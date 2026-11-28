@@ -8,6 +8,15 @@ export interface RepositoryWorkspaceConfig {
   pr_title?: string | null;
 }
 
+export interface SharedRepositoryWorkspace {
+  version: 1;
+  connector_id: string;
+  repository: string;
+  ref?: string | null;
+}
+
+export type SharedWorkspaceRole = 'edit' | 'verify' | 'publish';
+
 export interface DagApprovalPolicy {
   mode?: 'CONTINUATION' | 'INDEPENDENT';
   separate_initiator?: true;
@@ -24,10 +33,12 @@ export interface WorkflowStep {
   agent_id: string;
   prompt_template: string;
   depends_on: string[];
+  condition?: string | null;
   timeout_seconds?: number;
   mcp_servers?: string[];
   skills?: string[];
   params?: { workspace?: RepositoryWorkspaceConfig; required_outcome?: 'pull_request';
+    shared_workspace?: { role: SharedWorkspaceRole; source_step?: string; command?: string[]; approval_step?: string };
     agentId?: string; dag_approval?: DagApprovalPolicy; [key: string]: unknown };
 }
 

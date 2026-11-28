@@ -6,16 +6,39 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from threading import Barrier
+from types import SimpleNamespace
 
 import pytest
 from test_workflow_chat import setup
 from runtime.models import AgentRun, TaskStatus
 from runtime.claude_hosted.policy import context_for_task, require_read_workspace, read_tools
 from runtime.claude_hosted.broker import CredentialBroker, response_usage, validate_request
+from runtime.claude_hosted.worker import CLI_VERSION, SDK_VERSION, session_evidence
 from storage.runtime_settings import OrganizationRuntimeSettings
 from storage.hosted_budget import reserve, settle, task_usage
 from workflows.parser import WorkflowParser
 from workflows.settings import validate_settings
+
+
+def test_hosted_session_requires_exact_cli_evidence_and_repository():
+    data = {'claude_code_version': CLI_VERSION, 'cwd': '/workspace/repo', 'session_id': 'session'}
+    assert session_evidence(data) == {
+        'type': 'system', 'subtype': 'hosted_session_started', 'session_id': 'sdk_session',
+        'sdk_version': SDK_VERSION, 'cli_version': CLI_VERSION,
+    }
+    for field, value in [('claude_code_version', '0.0.0'), ('cwd', '/tmp'), ('session_id', None)]:
+        with pytest.raises(ValueError):
+            session_evidence({**data, field: value})
+
+
+def test_hosted_write_tools_require_explicit_editor_grants():
+    wildcard = SimpleNamespace(allowed_tools=['*'])
+    editor = SimpleNamespace(allowed_tools=['Read', 'Edit', 'Bash'])
+    assert read_tools(wildcard) == ('Read', 'Glob', 'Grep')
+    with pytest.raises(ValueError, match='explicit Write or Edit'):
+        read_tools(wildcard, editing=True)
+    assert read_tools(editor) == ('Read',)
+    assert read_tools(editor, editing=True) == ('Read', 'Edit')
 
 
 @pytest.fixture

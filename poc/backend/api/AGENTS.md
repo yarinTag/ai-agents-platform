@@ -443,3 +443,5 @@ update and chat validation reject CONTINUATION for exact governed PR write gates
 GET /api/v1/workflows/dag-approvals adds mode from frozen policy (legacy independent).
 POST decision remains {approve:boolean}; callers cannot override mode on a decision.
 Existing actor/department/role checks apply. No endpoint or live-state migration.
+
+Workflow POST/PUT validates exact shared GitHub targets against current department access. Playground rejects shared mode. GET /workflows/executions/{execution_id} projects scoped shared_workspace evidence and recovery eligibility and suppresses the sandbox path. POST /workflows/executions/{execution_id}/shared-publication/reconcile and POST /workflows/executions/{execution_id}/shared-workspace/recover require a current scoped personal manager and owning controller. Reconciliation records permitted GitHub reads. Recovery requires stopped-run evidence and confirms cleanup before release.

@@ -18,6 +18,7 @@ from workflows.parser import validate_workflow_definition
 
 from .workflows_models import WorkflowCreateRequest, WorkflowUpdateRequest, WorkflowResponse, WorkflowRevisionResponse
 from .workflows_mapping import _workflow_actor, _check_workflow_scope, _workflow_to_response
+from .shared_workspace_authoring import require_shared_workspace_target
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -69,6 +70,7 @@ def persist_workflow(req, request, db, workflow_id=None, initially_active=True, 
     from ..security.identity import load_actor
     actor = load_actor(request, db)
     actor.require(target_dept_id, 1)
+    require_shared_workspace_target(db, definition, org_id, target_dept_id)
     # Authoring must not grant scheduled execution/activation to read-level members.
     if not actor.allows(target_dept_id, 3):
         initially_active = False
@@ -272,6 +274,7 @@ def update_workflow(
                 raise HTTPException(status_code=403, detail="Not authorized to assign this department")
         elif not scope["is_org_admin"]:
             raise HTTPException(status_code=403, detail="Only organization admins can remove department scope")
+    proposed = None
     if req.definition_json is not None or req.definition_yaml is not None:
         try:
             data = _validated_definition(json.loads(req.definition_json) if req.definition_json is not None
@@ -288,8 +291,22 @@ def update_workflow(
             if "runner_agent_id" in original:
                 data["runner_agent_id"] = original["runner_agent_id"]
             changes["definition_json"] = json.dumps(data, ensure_ascii=False)
+            proposed = data
         except (ValueError, TypeError, AttributeError, yaml.YAMLError) as exc:
             raise HTTPException(status_code=400, detail=f"Invalid workflow definition: {exc}") from exc
+    elif "department_id" in changes:
+        try:
+            proposed = yaml.safe_load(wf.definition_json)
+        except yaml.YAMLError:
+            pass  # A department-only edit can retain a legacy invalid definition.
+        if isinstance(proposed, dict) and "shared_workspace" in proposed:
+            try:
+                _validated_definition(proposed)
+            except (ValueError, TypeError, AttributeError) as exc:
+                raise HTTPException(400, f"Invalid workflow definition: {exc}") from exc
+    if isinstance(proposed, dict):
+        require_shared_workspace_target(db, proposed, wf.organization_id,
+                                        changes.get("department_id", wf.department_id))
     try:
         updated = db.update_workflow(workflow_id, **changes, **_workflow_actor(request),
             expected_revision=req.expected_revision, change_summary=req.change_summary)

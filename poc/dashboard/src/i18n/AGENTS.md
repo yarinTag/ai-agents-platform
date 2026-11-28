@@ -237,3 +237,5 @@ workflowApproval.ts owns confirmAction/cancel in EN/HE for terminal decision con
 
 ## AI-47 workflow and navigation locale completion
 workflowHub.ts owns workflow list/run/action labels and navigation.ts owns shell navigation/department/logout labels in EN/HE. workflowRun.ts now covers log controls, state guidance and metadata labels. Canonical machine statuses and user/provider content are not translated.
+
+sharedWorkspace.ts owns English and Hebrew shared repository configuration, role, evidence, approval, reconciliation and recovery strings.

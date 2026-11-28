@@ -1,6 +1,7 @@
 """Workflow request and response contracts."""
 from typing import List, Optional, Dict, Any, Literal
 from pydantic import BaseModel, Field
+from .workflow_shared_workspace_evidence import SharedWorkspaceEvidence
 
 class WorkflowCreateRequest(BaseModel):
     name: str = Field(..., min_length=1)
@@ -79,11 +80,18 @@ class WorkflowExecutionResponse(BaseModel):
     error_message: Optional[str] = None
     notification_error: Optional[str] = None
     run_audit: Optional[Dict[str, Any]] = None
+    shared_workspace: SharedWorkspaceEvidence | None = None
+    can_reconcile_shared_publication: bool = False
+    can_recover_shared_workspace: bool = False
     created_at: Optional[str] = None
     payload_hash: Optional[str] = None
     is_deduplicated: Optional[bool] = False
     message: Optional[str] = None
     step_runs: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class SharedPublicationReconciliation(BaseModel):
+    state: Literal['PUSH_CONFIRMED', 'PR_CONFIRMED']
 
 class EvaluationRequest(BaseModel):
     rating: int = Field(..., ge=1, le=5)

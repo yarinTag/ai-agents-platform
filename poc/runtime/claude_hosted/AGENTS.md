@@ -23,3 +23,5 @@ No tests, imports/SDK execution, lint/typecheck/build, Docker, startup, paid cal
 Hosted final answers additionally use the existing direct_outcomes completed/blocked envelope. Missing/blocked outcomes are FAILED, never completed clarifications; a fresh execution is required after resolving input because resume is unsupported. The host rewrites the persisted result event accordingly before publication.
 
 Workflow mid-run budget checks subtract this execution’s already-accounted settled hosted usage from the incremental workflow total, avoiding charging the same in-flight SDK usage twice before final aggregate rollup.
+
+The digest-pinned image binds Agent SDK 0.2.177 to bundled Claude Code CLI 2.1.317 and checks session-init metadata. The editor uses an exact generation-bound writable lease with explicit Write/Edit grants. The verifier uses an independent read-only copy. Exact Docker terminal exit and cleanup govern shared attempt settlement.

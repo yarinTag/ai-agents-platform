@@ -28,7 +28,8 @@ class WorkflowStepRunner:
         step_outputs: Dict[str, str],
         trigger_payload: Optional[Dict[str, Any]],
         dept_id: Optional[str],
-        playground_workspace: Optional[str] = None
+        playground_workspace: Optional[str] = None,
+        *, shared_controller=None,
     ) -> WorkflowStepResult:
         """Execute a single workflow step with dynamic substitutions, skill injection, and agent reuse."""
         formatted_prompt = step.prompt_template
@@ -183,7 +184,14 @@ class WorkflowStepRunner:
                 raise RuntimeError("Channel delivery actions cannot run in the tool-free Playground")
             if workspace_config and playground_workspace:
                 raise RuntimeError("Repository workspaces cannot run in the tool-free Playground")
-            if pr_write:
+            if 'shared_workspace' in step.params:
+                if shared_controller is None or playground_workspace:
+                    raise ValueError('Shared workspace dispatch requires the owning workflow controller.')
+                from .shared_workspace_steps import execute_shared_step
+                updated_run = execute_shared_step(
+                    shared_controller, self.runtime, step, step_run, execution_id, formatted_prompt,
+                )
+            elif pr_write:
                 if playground_workspace:
                     raise RuntimeError("Approved GitHub writes cannot run in the tool-free Playground")
                 execute_approved_write(self.db, step, pr_write, step_run, execution_id)
@@ -270,11 +278,15 @@ class WorkflowStepRunner:
                     self.db.save_task_run(finished)
                     updated_run = finished
         except Exception as error:
-            updated_run = self.db.get_task_run(task_id) or step_run
-            updated_run.status = TaskStatus.FAILED
-            updated_run.error = str(error)
-            updated_run.ended_at = datetime.now()
-            self.db.save_task_run(updated_run)
+            if shared_controller is not None and 'shared_workspace' in step.params:
+                from storage.shared_workflow_runs import finish_shared_task
+                updated_run = finish_shared_task(self.db, step_run, error=str(error))
+            else:
+                updated_run = self.db.get_task_run(task_id) or step_run
+                updated_run.status = TaskStatus.FAILED
+                updated_run.error = str(error)
+                updated_run.ended_at = datetime.now()
+                self.db.save_task_run(updated_run)
             logger.warning("Workflow step %s did not complete: %s", step.key, error)
         finally:
             if workspace is not None:

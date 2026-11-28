@@ -55,6 +55,16 @@ export const getWorkflowExecutions = (workflowId?: string, limit: number = 50, d
 export const getWorkflowExecution = (executionId: string, signal?: AbortSignal) =>
   api.get<WorkflowExecution>(`/api/v1/workflows/executions/${executionId}`, { signal });
 
+export const reconcileSharedPublication = (executionId: string) =>
+  api.post<{ state: 'PUSH_CONFIRMED' | 'PR_CONFIRMED' }>(
+    `/api/v1/workflows/executions/${encodeURIComponent(executionId)}/shared-publication/reconcile`
+  );
+
+export const recoverSharedWorkspace = (executionId: string) =>
+  api.post<{ state: 'RELEASED' }>(
+    `/api/v1/workflows/executions/${encodeURIComponent(executionId)}/shared-workspace/recover`
+  );
+
 export const createWorkflow = (data: {
   name: string;
   description?: string;

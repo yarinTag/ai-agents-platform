@@ -10,10 +10,14 @@ logger = logging.getLogger(__name__)
 
 def consume_one(db):
     dag_approvals.expire(db)
-    item = dag_approvals.next_approved(db)
+    engine = get_workflow_engine()
+    controller = engine.shared_workspace_controller
+    if controller is not None:
+        from workflows.shared_workspace_approval import close_rejected_workspaces
+        close_rejected_workspaces(controller)
+    item = dag_approvals.next_approved(db, shared_host=controller.host_id if controller is not None else None)
     if item is None:
         return
-    engine = get_workflow_engine()
     try:
         engine.execute_workflow(item["workflow_id"], dag_approval_id=item["id"])
     except Exception:

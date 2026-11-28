@@ -172,3 +172,5 @@ Channel trigger settings use reviewed workflow route levels. Read requires workf
 DAG inbox and decision use department read admission followed by personal identity checks. The decision transaction enforces the saved approver roles, current membership, initiator separation, quorum and replay fencing.
 
 Scoped skill lookup and dashboard counts use the authenticated organization. Project skills additionally require project access, and system skills are read-only. Plugin routes check their resolved source before opening content or scanning a local path. Reliability aggregation checks organization and both workflow/execution department memberships before including an outcome.
+
+Shared publication reconciliation and shared workspace recovery require manager route permission and current personal identity with access to the exact execution department and resource.

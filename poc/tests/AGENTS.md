@@ -379,3 +379,5 @@ PostgreSQL fixture supports RUNNER_TEST_REQUIRE_RLS=1: missing explicit DSN or p
 
 ## PostgreSQL operation-intent journal
 test_runner_postgres_operations.py is selected by real PostgreSQL CI. It covers concurrent operation claims, crash/lease takeover denial, late UID after UNKNOWN/recovery without revival, duplicate/replaced UID, owner-vs-operation tokens, tenant boundaries, definitive not-dispatched recovery and refusal to assert Ready/Running/Released.
+
+Shared workspace cases cover authoring, run admission, revision capture, verifier receipts, commit construction, Draft PR evidence, independent approvals, reconciliation admission and hosted session identity. Cases were reviewed as source.

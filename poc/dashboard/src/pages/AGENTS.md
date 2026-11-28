@@ -350,3 +350,5 @@ Workflows uses workflowHub EN/HE copy and passes the dictionary to its column bu
 
 
 WorkflowLogs shares exported auditTime with RunAuditTimeline so SQLite UTC timestamps and durations agree with audit rows. It stacks its run filter below sm and wraps the heading at narrow widths.
+
+Workflow Logs shows current shared workspace base, frozen digest, checks and Draft PR state, with scoped reconciliation and stopped-workspace recovery actions that refresh the execution details.

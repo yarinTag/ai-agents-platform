@@ -432,3 +432,5 @@ AppSidebar and OfficeTopBar use navigation EN/HE copy. Menu, logout and departme
 
 
 RunAuditTimeline exports auditTime for log date/duration presentation (SQLite space-separated timestamps are UTC). StepEventTimeline localizes disclosure/empty-state controls and event times; raw diagnostic content remains unchanged.
+
+SharedWorkspaceFields and SharedVerifierCommand edit the shared target, step roles and deterministic verifier argv. SharedWorkspaceRunEvidence and SharedWorkspaceRecoveryAction render scoped evidence and recovery controls.

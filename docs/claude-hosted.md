@@ -17,13 +17,13 @@ Workflow engine -> hosted task runner -> SDK worker container -> HTTP relay cont
 
 Only the host broker decrypts the organization's Anthropic key. The worker sees an expiring, run-bound broker capability; it has no database or provider secret. The relay has no repository, secrets or external network. No host TCP listener or host-gateway mapping is used. A separate internal Docker network is created per hosted run. Repository data still goes to the organization's selected Anthropic model by design.
 
-The SDK and its bundled Claude process both run inside the container. Permission hooks complement the read-only mount, non-root process, read-only root, restricted network and resource limits. The first release does not expose Bash, file writes, agents, browser tools, external MCP, user plugins, hooks from the repository, workflow secrets or tool-network egress. Existing repository clone authorization is retained. Publication/draft PR workflows must continue using Direct API for now.
+The SDK and its bundled Claude process both run inside the container. The worker passes the exact wheel-bundled binary to the SDK via `cli_path`. It checks Claude Code 2.1.317 before starting the SDK and checks the live SDK init event for the same CLI version and `/workspace/repo` working directory. The host records SDK version, CLI version and image digest from this session and checks the Docker worker's terminal state. Permission hooks complement the read-only mount, non-root process, read-only root, restricted network and resource limits. The first release does not expose Bash, file writes, agents, browser tools, external MCP, user plugins, hooks from the repository, workflow secrets or tool-network egress. Existing repository clone authorization is retained. Publication/draft PR workflows must continue using Direct API for now.
 
 ## Configuration (not executed)
 
 Supported host: native Linux Docker. This Unix-socket bridge is not claimed to work through Docker Desktop on macOS/Windows or a remote Docker daemon. Host and Docker daemon must see the same local paths. The server must retain Docker daemon control; it is never given to the agent container.
 
-1. Prepare a trusted Debian Python 3.12+ base image pinned by digest. Build the template at poc/runtime/claude_hosted/Dockerfile only when deployment execution is authorized. It pins SDK 0.2.177; the worker independently checks that installed version. Review/lock transitive dependencies and scan the final image before deployment. Store the final image by digest.
+1. Prepare a trusted Debian Python 3.12+ base image pinned by digest. Build the template at poc/runtime/claude_hosted/Dockerfile only when deployment execution is authorized. It requires a wheel for SDK 0.2.177 and the bundled CLI pin for that release. Review/lock transitive dependencies and scan the final image before deployment. Preload the final image by digest. Task startup uses Docker's no-pull policy.
 2. Set PLATFORM_CLAUDE_SDK_IMAGE to that final name@sha256:... and PLATFORM_ENABLE_CLAUDE_SDK=true only after acceptance. No actual flag/environment change was made in this task.
 3. Configure PLATFORM_SECRETS_KEY and the organization's own direct_anthropic API key in Runtime settings. Configure the exact Anthropic default/model and explicit finite non-negative token prices through the existing pricing configuration. No environment/global API-key fallback.
 4. Use an organization/department-bound workflow agent with Read/Glob/Grep grants and an authorized GitHub clone_repository grant. Organization Anthropic credentials are independent of GitHub connector credentials. Hosted agent provider overrides must be absent or compatible with Anthropic.
@@ -52,6 +52,45 @@ IDs and model are illustrative. They must exist and be currently authorized. Mer
 ## Lifecycle and visibility
 
 Whole-DAG preflight checks the hosted step shape, current agent/tool grants, key/pricing configuration and static feature/image requirements before earlier steps execute. Existing integration preflight checks repository policy and rejects workflow secrets. Runtime rechecks policy on each model and tool authorization request. The host enforces timeout/cancel/shutdown, removes containers and checks actual process exit plus SDK result and completed tool activity. Failures never automatically switch backends or retry paid work. Final model answers must satisfy the existing completed/blocked envelope; missing input, unsupported deliverables or malformed outcomes fail rather than appear completed.
+
+The host creates the worker and records its Docker container ID before attach
+and launch. Completion checks the exit status of that exact container.
+Cleanup stops the attach client, force-removes worker and relay containers,
+and queries the daemon for their absence and network removal. Failure to
+confirm cleanup is an error. Durable host restart reconciliation and
+generation-bound writer dispatch are separate shared-workspace work.
+
+## Shared workspace role binding (AI-88 source contract)
+
+The hosted task entry point also accepts an internal binding containing the
+declared role and shared workspace generation. The editor must still own the
+exact durable writer attempt. A verifier must hold its exact pending receipt
+for that generation, base and digest. Every broker call rechecks this state,
+the agent's GitHub access, hosted tool grants, Anthropic key version and
+running execution identity.
+
+An editor's single worktree mount is writable and requires an explicit
+`Write` or `Edit` grant in addition to read tools. The wildcard still
+expands only to read tools. Worker hooks deny write paths outside the mount,
+Git metadata components and symlink traversal. Editor success requires a
+completed write tool call. The verification copy is mounted read-only and
+has a separate process and broker. Both roles retain fresh ephemeral sessions
+and the existing no-shell, no-workflow-secrets, and no-tool-egress boundaries.
+
+The source dispatcher reuses normal hosted task execution and finalization
+and binds its container evidence to the exact task and workspace generation.
+The callback currently executes synchronously under the host ownership lock.
+Only a returned dispatch with confirmed container cleanup can release its
+workspace lease, and only an observed worker exit can produce a verifier
+process receipt. The running task rechecks current lease authority once per
+second even while its SDK stream is idle.
+
+The engine accepts an explicitly injected controller. The default backend
+assembly supplies none and keeps shared execution disabled. Direct API
+integration and durable crash-time Docker recovery remain pending.
+Shared mounts reuse the existing unprivileged repository ownership setup.
+Deterministic verification commands use a separate no-network sandbox, with
+evidence linked to the same revision. Live compatibility remains pending.
 
 Workflow Logs uses existing events: execution_backend, system, assistant, tool_use (phase started/denied), tool_result, usage and result. Tool events are checkpointed about once per second; the page polls every five seconds. Model SSE is bounded/buffered at the broker, so this is not live token streaming. Thinking blocks and encrypted continuations are not exported. Session IDs are retained as tagged diagnostics, but sessions/files are ephemeral: **resume/fork is explicitly unsupported** and starting a fresh execution is required. This is not durable platform replay.
 

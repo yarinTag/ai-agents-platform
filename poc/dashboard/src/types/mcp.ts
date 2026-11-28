@@ -151,8 +151,34 @@ export interface RunAudit {
   receipts_truncated: boolean;
 }
 
+export interface SharedWorkspaceEvidence {
+  repository: string;
+  state: 'PROVISIONING' | 'READY' | 'FENCED' | 'RELEASED';
+  base_commit: string | null;
+  base_branch: string | null;
+  generation: number;
+  frozen_digest: string | null;
+  approval_state: 'PENDING' | 'APPROVED' | 'REJECTED' | 'TIMED_OUT' | 'CLAIMED' | null;
+  verifications: Array<{
+    step_key: string;
+    state: 'PENDING' | 'PASSED' | 'FAILED' | 'ABORTED';
+    exit_code: number | null;
+  }>;
+  verifications_truncated: boolean;
+  publication: {
+    state: 'PREPARED' | 'PUSH_IN_FLIGHT' | 'PUSH_CONFIRMED' | 'PR_IN_FLIGHT' | 'PR_CONFIRMED';
+    commit_oid: string;
+    changed_files: number;
+    pull_request_number: number | null;
+    pull_request_url: string | null;
+  } | null;
+}
+
 export interface WorkflowExecution {
   run_audit?: RunAudit | null;
+  shared_workspace?: SharedWorkspaceEvidence | null;
+  can_reconcile_shared_publication?: boolean;
+  can_recover_shared_workspace?: boolean;
   cost_summary?: CostSummary | null;
   step_runs?: Array<{
     id: string;
