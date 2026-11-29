@@ -1,5 +1,35 @@
 # Optional external adapters
 
+Inactive source_copy.PreparedSourceCopy(snapshot,parent,current) prepares a fresh
+private fd-anchored GitLab source copy, new files only (0400) and dirs0500, without
+Git metadata, executable grants, symlinks/hardlinks or credentials. Mandatory
+current(scope,commit_sha,snapshot_sha256) checks repeat through preparation and
+verify(). Exact inventory/bytes/UID/inode/link/mode checks precede internal receipt.
+Context close and failed entry clean only owned preparation data. Replaced roots
+are preserved; cleanup errors retain private reconciliation evidence. Modes are not a
+read-only mount, OS sandbox or Runner readiness/termination proof. No active
+registration, Job mount/cache or engine invocation. Exact contracts/gates:
+[source copy](../../docs/architecture/ai-62-source-copy.md).
+
+Inactive gitlab_snapshot.py/gitlab_snapshot_contracts.py extend GitLabReadClient
+with snapshot(ref): pinned recursive tree pagination and raw blobs, repeated
+current whole-repository read checks, Git object identity verification and bounded
+immutable opaque bytes. Only regular files/directories; links/submodules/LFS,
+traversal/.git/aliases and partial/capped inventories reject. No filesystem,
+checkout/cache/mount, writes or active tool. Stable encoded source bytes exclude
+plan/attempt authority to avoid input-checksum cycles. Exact limits/gates:
+[snapshot contract](../../docs/architecture/ai-62-gitlab-snapshot.md).
+
+Inactive gitlab_read_contracts.py/gitlab_read.py add GitLabReadClient bound to one
+numeric project, immutable plan, connector and explicit HTTPS origin/CA. project()
+projects exact-ID metadata; resolve_ref() freezes a branch/tag/ref to a full commit
+and verifies pinned SHA identity. Closed paths only, PRIVATE-TOKEN host callback,
+repeated current(scope,operation,subject) checks, post-read credential rotation
+check, no redirects/environment proxy/cookie auth or retries. No global discovery,
+checkout/cache/archive/submodule, write, catalog/tool or runtime wiring. Existing
+GitHub implementation is unchanged. Contract/gates and unexecuted scopes:
+[GitLab reader](../../docs/architecture/ai-62-gitlab-read.md).
+
 `channels.py` contains the single Telegram/Slack message delivery implementation used by MCP verification and workflow notifications. It has no startup/container imports. `find_channel_connector(database, provider, organization_id)` selects a connector only from the supplied tenant's catalog. `resolve_telegram_target` retains configured-chat placeholder resolution. `deliver_channel_message` accepts a configured connector, target and text, sends once with a five-second timeout, and succeeds only after HTTP 200 and provider `ok=true`.
 
 Telegram uses bot_token and chat_id/allowed_channels; Slack uses bot_token and the selected channel through chat.postMessage. Missing credentials/connectors or unsupported providers raise ChannelDeliveryError. Exceptions shown to users omit credential-bearing URLs and provider bodies. There are no automatic retries or simulated successes.
@@ -143,3 +173,39 @@ may decide CONTINUATION; INDEPENDENT requires another eligible person. Slack reu
 the same card content. Delivery/callback signatures and identity checks are unchanged.
 The shared storage eligibility applies mode to callbacks and quorum/resume, and
 protected exact PR writes retain mandatory INDEPENDENT authorization.
+
+AI-81 reuses repo_workspace.validate_repository_target for the shared workflow declaration. The function checks existing exact GitHub owner/repo and plain ref syntax and performs no I/O.
+
+AI-82 shared_run_workspace.SharedRunWorkspace prepares a pinned private checkout on the owning host using the scoped Git cache and current editor authority. The host lock serializes preparation, writer launch/settlement, and release. The trusted stop proof must match the writer attempt and generation. Source-only, absent from the active runner.
+
+AI-83 shared_workspace_tree captures a stopped writer's regular file tree by fd-relative no-follow traversal. The SHA-256 binds the exact base commit, UTF-8 file paths, Git modes, byte lengths and file digests. Limits are 40,000 entries, depth 64, 128 MiB total and 32 MiB per file. Empty directories have no Git representation. Verification copies are fresh trees checked against the expected descriptor. SharedRunWorkspace.freeze_writer stages and promotes by generation under the host lock, then records the digest and clears the matching writer lease. No verifier execution is connected.
+
+AI-83 shared_workspace_verification creates a verified independent file copy for a declared verifier, confines synchronous dispatch to the host ownership lock, and waits outside the lock. Trusted stop proof and current authorization precede receipt settlement. Ambiguous dispatch retains the pending claim/copy for reconciliation. No runtime adapter registered.
+
+AI-84 shared_workspace_commit builds a host-only Git candidate using raw blob hashing and an isolated index, verifies the tree inventory and pinned parent, and applies publication path/size/secret limits. repo_workspace._run supports optional trusted stdin for Git plumbing.
+
+AI-84 shared_workspace_publish checks declared publisher and verifier evidence, current/frozen capability and pinned base before dispatch. shared_workspace_github uses an exact create-only Git push and fixed GitHub REST endpoints, validating open-draft/head/base/repository/marker evidence. Reconciliation is read-only and PR evidence additionally needs list_pull_requests. Pending effects are never automatically redispatched. No runtime wiring or GitHub calls executed.
+
+Shared workspace preflight captures the scope and checks each role's current repository authority under frozen policy before dispatch and start notifications. The controller repeats authorization per actual operation.
+
+Generic task startup treats params.shared_workspace as requiring an explicit prepared sandbox, preventing accidental host inference or tools from a shared role with no owning dispatch.
+
+Shared publish uses the live declared approval barrier and exact manifest on each write check. Workspace admission alone can evaluate an approval-required publisher policy without granting dispatch. Telegram approval cards show the safe shared revision summary.
+
+SharedRunWorkspace.admit_new distinguishes pilot dispatch from approved-host drain. Default app mode is off.
+
+reconcile_shared_publication requires a current operator-authorization callback before provider observation and receipt settlement. It performs exact positive GitHub reconciliation and never dispatches push or PR creation.
+
+Shared Docker cleanup uses exact recorded IDs and positive absence. The internal stopped-workspace recovery fences a failed/cancelled execution and can adopt only a uniquely observed exact name/label after uncertain creation. Unverified absence retains the fence.
+
+Shared recovery requires the free run-wide owner lock and exact durable host before marking an orphan RUNNING execution and active task/step rows failed. It then fences and retires journaled resources, retaining unresolved holds.
+
+Stopped shared recovery records recovered_at after exact resource settlement or confirmation that no checkout was created. Repeating an already completed recovery is safe.
+
+Shared checkout uses materialize_shared_checkout to reconstruct exact pinned blobs and Git modes without worktree filters. The cache's default materializer remains the legacy path.
+
+Shared publication retains confirmed Draft PR evidence even if the subsequent current-authority check prevents the workflow from reporting success.
+
+Shared publication takes the exact durable publisher task ID from workflow dispatch and refuses substitution on an existing intent.
+
+SharedRunWorkspace binds the declared editor agent to immutable checkout ownership as well as the editor step key.

@@ -1,10 +1,72 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Inactive PostgreSQL policy capture uses a native same-cursor port in shared
+governance.store.capture. No runtime admission/grant or GitLab capability is
+enabled; organization→policy locks must precede Runner locks. Source cases only.
+
+Inactive source_copy prepares a fresh private source tree from verified snapshot
+bytes, repeatedly checks current authority and preserves root identity during
+verification/cleanup. Contract: docs/architecture/ai-62-source-copy.md. No runtime
+mount, agent launch or isolation/termination acceptance. Source cases not run.
+
+Inactive GitLab snapshot source reads pinned trees/raw blobs into bounded opaque
+untrusted bytes, verifies object identities and rejects unsafe/partial inventories.
+docs/architecture/ai-62-gitlab-snapshot.md defines the contract. No filesystem
+checkout/mount/cache, active tool or runtime verification. Source cases not run.
+
+Inactive GitLab project/ref reads have fixed root HTTPS origin/CA, exact numeric
+project and repeated host authority checks. docs/architecture/ai-62-gitlab-read.md
+defines contracts and unexecuted tests. No checkout/cache/write/runtime activation.
+
+Inactive canonical opaque input assembly verifies exact plan checksum and bound
+base/source inventory with current access checks. Contract:
+docs/architecture/ai-57-input-assembly.md. No file/home/config restore, Job upload,
+Ready assertion or runtime verification. Source cases only, not executed.
+
+Inactive PostgresArtifacts.read_base pins input to plan.base_version and requires
+bound parent lineage plus current source authorization. Base0 inherits nothing;
+read_current remains head inspection. No latest-version fallback, file/home
+restore, complete input assembly or runtime verification is provided.
+
+runner.provisioning adds an inactive explicit one-resource Provision coordinator
+using concrete PostgreSQL/TLS and atomic receipts. No Job/Ready/retry, active
+registration or runtime verification. Pending receipt errors retain private
+reconciliation evidence and never authorize resending.
+
+Inactive runner_cluster_receipts.fail atomically handles create rejection or
+ambiguity with late UID retention and revoked/UNKNOWN attempt fencing. Committed
+NOT_DISPATCHED remains ambiguous; no automatic reset/replay or runtime execution.
+
+Inactive runner_cluster_receipts explicitly settles create UID/effect receipts
+atomically after matching original authority. It preserves cancellation and
+UNKNOWN operation fences. No readiness/cleanup success or active controller.
+
+Inactive storage.runner_cluster_dispatch binds create permission to current owner,
+operation token, mandatory policy reader and durable IN_FLIGHT effects. No active
+controller, automatic result handling or cluster acceptance. Source cases only, not run.
+
+Source-only single-organization SQLite freeze and PostgreSQL STAGED/ABORTED cutover decisions are documented in docs/architecture/ai-52-source-freeze-cutover.md and poc/storage/AGENTS.md. They provide no live activation/backend selection, hold release or self-healing fallback after cutover. No database was opened/frozen, initialization/test/build/import/runtime performed; current implementation/source-review-only authorization remains.
+
+Current PostgreSQL personal/configuration/archive-metadata authority adapters are opt-in source only. Exact signatures, organization-first locks and production cutover/effect limitations: docs/architecture/ai-52-current-postgres-authority.md and poc/storage/AGENTS.md. Existing governance validation is reused; no active backend, role/grant changes or runtime execution. Tests/imports/build/typecheck remain prohibited for this work.
+
+AI-52/55 adds separate CLI --profile operational-history (v4, 61 source tables), scoped operational state and immutable replay holds without activating live consumers. Exact contracts: docs/architecture/ai-52-operational-migration.md and poc/storage/AGENTS.md. No tests/imports/build/typecheck/CLI/database operations performed; current source-review-only authorization remains. Prior v1/v2/v3 profiles do not auto-upgrade.
+
+AI-52/55 adds opt-in CLI --profile agent-history (v3, 37 source tables), strict tenant/agent/task closure, immutable import evidence and mandatory replay holds. Source contract: docs/architecture/ai-52-agent-task-migration.md and poc/storage/AGENTS.md. Preview/import/tests were not run; this does not switch the active SQLite backend or authorize runtime verification. Existing v1/v2 profile hashes/signatures remain unchanged.
+
+AI-58/65 artifact lineage/quarantine is an inactive storage source slice; exact contracts and remaining gates: docs/architecture/ai-58-artifact-access.md and poc/storage/AGENTS.md. No enterprise Runner activation or PostgreSQL cutover. The user explicitly selected implementation/source review only on 2026-11-27: no tests/build/typecheck/runtime verification. Prior artifact evidence does not cover this change.
+
 AI-56 source-only Runner contracts are in `poc/runner/` and the opt-in
 `storage/sandbox_runner.py` journal. See [module guide](poc/runner/AGENTS.md) and
 [lifecycle plan](docs/architecture/ai-56-runner-lifecycle.md). No execution backend,
-schema startup hook, Kubernetes mutation client or live readiness/cleanup claim
-is enabled. AI-51/52/53/55 and real infrastructure verification remain gates.
+schema startup hook or live readiness/cleanup claim is enabled. The inactive
+[concrete HTTPS transport](docs/architecture/ai-56-kubernetes-transport.md) is not
+wired to a journal controller or execution. Cluster-side admission/fencing,
+AI-51/52/53/55 and real infrastructure verification remain gates.
+
+Runner mutation errors conservatively retain UNKNOWN for timeout/throttling or
+unrecognized/malformed Status reasons, including 4xx. Only reviewed status/reason
+pairs are definite REJECTED; neither outcome grants replay. Additional real TLS
+error-only source cases remain unexecuted; transport is still inactive.
 
 AI-53 adds offline sandbox profile and manifest contracts in `poc/governance/`.
 See [security design and staged acceptance](docs/architecture/ai-53-sandbox-isolation.md).
@@ -331,3 +393,40 @@ See docs/architecture/ai-51-deployment-contract.md for exact modes, residency
 declarations, PostgreSQL target and AI-52/55 ownership. These models neither
 activate a deployment nor verify real endpoints, isolation or Air-Gap. No runtime
 verification, migrations or startup were performed for this source slice.
+
+
+AI-52/55 artifact persistence is opt-in and inactive: local immutable blobs → manifest commit → fenced environment-head CAS. No default database/startup/workflow changes. See docs/architecture/ai-52-artifact-promotion.md and storage/AGENTS.md for transactional policy, retention and crash boundaries; full production cutover and cluster acceptance remain open.
+
+AI-81 shared workspaces are authorable with a versioned GitHub target and an edit/verify/publish DAG. Runtime admission remains blocked pending the owning lifecycle and publication gates. See docs/architecture/ai-81-shared-workspace.md.
+
+AI-82 adds source-only run workspace ownership, host-local checkout and single-writer lease contracts. The SQLite schema installer is opt-in and unexecuted. See docs/architecture/ai-82-shared-workspace-ownership.md.
+
+AI-83 source-only freeze contract records a generation-bound exact file revision after trusted writer stop proof. Verification receipts and active runtime remain separate.
+
+AI-83 source-only verifier receipts require exact generation/base/digest, trusted process outcome and termination evidence. See docs/architecture/ai-82-shared-workspace-ownership.md.
+
+AI-84 source-only candidate construction uses a verified workspace copy and a private Git index. The publication journal is opt-in and does not dispatch outbound mutations.
+
+AI-84 source-only shared publisher uses create-only branch dispatch, Draft PR creation and exact positive remote reconciliation. Approval-required policy stays fail closed pending revision-bound approval.
+
+AI-87 checks the SDK/CLI pin and requires the official SDK session-init evidence and exact Docker exit. No image, Docker, SDK or provider execution was performed.
+
+AI-88 source-only hosted workspace bindings validate the current writer or verifier reservation on every broker request. Shared DAG dispatch and runtime verification remain pending.
+
+AI-88 synchronous hosted dispatch reuses TaskExecutor and normal finalization; an exact returned attempt and cleanup proof gate freeze and verifier receipt. Runtime admission remains disabled.
+
+Shared workspace dependency-ordered dispatch and final close are wired behind explicit controller injection. Default backend assembly is unchanged. Runtime verification was not performed.
+
+Shared verifier command is an explicit saved argv action. It is tied to the exact frozen revision and uses Docker exit and cleanup evidence under the inactive opt-in controller.
+
+Shared Direct API source dispatch reuses the model worker and sandbox tools, with a bound mount, ambient shell disabled, periodic current policy checks and exact exit/cleanup evidence. No live validation.
+
+Shared publication revalidates the claimed independent approval against exact repository, base, frozen digest and check receipt IDs before dispatch. Source only.
+
+AI-86 shared workspace rollout is opt-in via PLATFORM_SHARED_WORKSPACE_MODE. The server checks a separately installed SQLite layout, private owning-host root and explicit local Docker socket. No schema or live state was changed.
+
+AI-86 reconciliation is explicit and restricted to scoped personal managers on the owning host. The action records remote evidence only.
+
+AI-86 shared Docker launch persists the exact resource identity before start. Recovery retains fences when creation or cleanup cannot be proven. Source only.
+
+AI-86 shared dispatch locks an owning run and stores one durable host/revision admission. Recovery requires a free run lock and exact owner before failing an orphaned RUNNING state. Source only.
