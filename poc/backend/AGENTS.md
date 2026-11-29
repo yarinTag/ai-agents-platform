@@ -175,3 +175,5 @@ channel_trigger_worker.consume_one(engine, *, event_id=None) forwards an optiona
 Shared workspace controller assembly is configured for pilot or drain with an optional SQLite layout, a stable host identity, a private workspace root and an explicit local Docker socket. The approval worker selects shared continuations for the owning host.
 
 The workflow create endpoint accepts initially_active=false for draft creation. See the REST API guide.
+
+The workflow update route validates current shared-workspace authoring access before explicit activation of an existing definition. See the REST API guide.

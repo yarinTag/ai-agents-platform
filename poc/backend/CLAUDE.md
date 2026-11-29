@@ -246,3 +246,5 @@ For explicitly scoped operational verification, consume_one accepts event_id and
 Shared workspace authoring, admission, execution evidence and terminal recovery use the scoped Workflow API. See api/AGENTS.md.
 
 Preserve separate workflow authoring and activation permissions. The initially_active create field can opt out of startup activation and the existing role check still forces inactive creation when required.
+
+Keep AI-81 shared target checks on definition, department and explicit activation updates. A revoked grant must not prevent deactivation.

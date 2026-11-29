@@ -294,7 +294,7 @@ def update_workflow(
             proposed = data
         except (ValueError, TypeError, AttributeError, yaml.YAMLError) as exc:
             raise HTTPException(status_code=400, detail=f"Invalid workflow definition: {exc}") from exc
-    elif "department_id" in changes:
+    elif "department_id" in changes or changes.get("is_active") is True:
         try:
             proposed = yaml.safe_load(wf.definition_json)
         except yaml.YAMLError:
