@@ -24,4 +24,20 @@ Hosted final answers additionally use the existing direct_outcomes completed/blo
 
 Workflow mid-run budget checks subtract this execution’s already-accounted settled hosted usage from the incremental workflow total, avoiding charging the same in-flight SDK usage twice before final aggregate rollup.
 
+AI-87 the digest-pinned image is preloaded and selected with no-pull. The worker resolves only the bundled SDK 0.2.177 CLI, checks 2.1.317 and passes cli_path. It emits hosted_session_started only after matching CLI-version/cwd init evidence, and the host adds the image digest. Docker create yields an exact container ID before start/attach. Clean completion requires exited 0 on that ID, and teardown checks worker, relay and network absence. Read-only policy and broker accounting remain in force. No runtime verification performed.
+
+AI-88 shared_policy.SharedHostedBinding binds role, generation and optional verifier receipt ID. Every hosted authorization rechecks READY, scoped GitHub authority, exact writer or pending verification task and current tools. Editor may mount only its worktree read/write and needs explicit Write/Edit. Verifier mounts its own checked copy read-only. Bash, secrets and egress stay unavailable. Shared dispatcher and live verification are pending.
+
+AI-88 HostedWorkspaceAttempt binds execution, organization, task, role generation and verification receipt ID. Completion evidence comes from the exact Docker worker terminal exit and confirmed cleanup after the synchronous dispatch returns. The host rechecks current shared authority once per second during idle execution. No automatic restart recovery.
+
+preflight_hosted accepts editing=False by default. Shared edit preflight checks explicit editor grants before any hosted dispatch. No deployment or live verification.
+
+AI-88 shared mounting applies repository sandbox UID/GID ownership to only the leased editor worktree or the independent verifier copy. The default hosted read-only path retains its existing ownership behavior.
+
+The shared workspace role and tool authorization helpers are reused by the Direct API shared adapter. This does not route Direct API via the SDK or credential broker.
+
+Shared HostedContainers uses deterministic attempt labels, persists network/relay/worker IDs, then starts exact containers. Close records positive absence before the lease can settle. Legacy hosted sessions retain their original names and teardown path.
+
+Shared writer authorization matches the declared editor agent stored on the run workspace before exposing the leased worktree.
+
 The digest-pinned image binds Agent SDK 0.2.177 to bundled Claude Code CLI 2.1.317 and checks session-init metadata. The editor uses an exact generation-bound writable lease with explicit Write/Edit grants. The verifier uses an independent read-only copy. Exact Docker terminal exit and cleanup govern shared attempt settlement.

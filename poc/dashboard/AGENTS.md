@@ -155,7 +155,7 @@ WorkflowAssistant now selects an authoring model/provider from authenticated con
 `/workflow-assistant` has been removed from `src/App.tsx`, `AppSidebar.tsx`, and `OfficeTopBar.tsx`. Workflow authoring and AI generation remain consolidated in `/workflows`.
 
 ## Friendly workflow chat window
-Workflows has a Create with AI action opening WorkflowChatModal: a simple conversation, configured-model label, department selector, step preview and explicit Create workflow. An expandable resource list shows exact authorized repository/channel/tool IDs. useWorkflowChat owns typed context reads, job polling/cancellation, request ID reuse on retries and explicit creation. No removed Workflow Assistant route is restored. New English/Hebrew copy lives in i18n/workflowChat.ts. Runtime/settings changes refresh context; existing jobs keep their captured model. Nothing executes automatically. No build or runtime verification was run.
+Create with AI opens the lazy, workflow-capability-gated /workflows/create-with-ai route from OfficeTopBar and the Workflows hub. WorkflowChatPage displays a responsive conversation, configured model, department selector, and preview. useWorkflowChat keeps URL recovery, polling, explicit cancellation, and inactive creation. Source review only.
 
 The AI creation window can recover the authorized stored chat from ?workflowChat=<request-id>. Connection/timeout/HTTP details and transient-error clearing distinguish dev-server reloads from model failures.
 
@@ -341,10 +341,26 @@ mode. EN/HE guidance explains roles and protected PR-write independence.
 ## AI-47 component locale boundary
 I18nProvider now wraps LocalizedApp so the shared Ant Design ConfigProvider receives the selected EN/HE locale and direction, including table pagination, empty states and confirmation controls. AuthProvider remains inside the same UI boundary; no authentication or permission contract changes.
 
-Workflow Builder supports versioned GitHub shared workspaces with edit, verify and publish roles. Workflow Logs shows scoped revision, verification and Draft PR evidence and exposes eligible recovery actions.
+AI-85 the visual Workflow builder supports explicit shared workspace opt-in, authorized GitHub connector/repository choices, base branch, edit/verify/publish roles, verifier source and per-step engine. YAML round trips preserve the same source contract. Execution still depends on host admission.
+
+AI-85 Workflow Logs presents shared repository workspace state, pinned base, current digest and check receipts, pending/unknown remote effects, and a confirmed Draft PR link.
+
+The shared workspace builder preserves verifier argv authored via YAML and displays it without an execution engine picker for deterministic checks.
+
+The shared publisher can select an independent approval step. Logs show the matching revision's approval state.
+
+A scoped personal manager can check an uncertain stopped shared publication from Workflow Logs. On success the UI reloads confirmed push or PR evidence.
+
+AI-86 Workflow Logs exposes Recover interrupted workspace with explicit confirmation and refreshes the run after the API action.
+
+The AI creation page offers editable starter prompts and explains when the workflow preview appears.
+
+The AI creation page starts with a full-width conversation. The workflow preview opens after the first accepted message or when recovering an existing conversation. Runtime configuration is accessed through Settings.
+
+The Workflows list gives the name column more space than the other columns and truncates overflowing names with a hover title.
 
 The Workflows hub opens the manual editor inline with sticky save actions. A new draft starts empty with no selected connectors, delivery binding or enabled webhook. Saving creates it inactive.
 
 The manual editor populates the complete YAML document for existing workflows and provides a populated definition skeleton for new drafts. The YAML panel is directly editable.
 
-AI workflow creation opens at `/workflows/create-with-ai` from the top bar and Workflows hub. Legacy recovery links redirect with the job ID. The responsive conversation uses the full width until the preview opens. Runtime configuration is accessed through Settings. The Workflows table reserves 34% for the name and truncates overflowing names with an ellipsis.
+Workflow Builder supports versioned GitHub shared workspaces with edit, verify and publish roles. Workflow Logs shows scoped revision, verification and Draft PR evidence and exposes eligible recovery actions.

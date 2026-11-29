@@ -204,9 +204,9 @@ McpHubTabs removes the duplicate Workflow Channels tab (`McpWorkflowChannels`) a
 The `/workflow-assistant` route has been removed from `src/App.tsx` and the sidebar navigation. Workflow creation and AI playbook generation are consolidated under `/workflows` (`Workflows.tsx` and `CreateWorkflowModal.tsx`).
 
 ## New friendly AI creation window
-Workflows.tsx owns a chatOpen flag and mounts WorkflowChatModal from Create with AI. Successful inactive creation reloads the existing workflow list; manual creation, editing, logs and history remain separate existing actions. This new window replaces no removed route and restores none of the deleted assistant files.
+WorkflowChatPage owns /workflows/create-with-ai with a conversation and preview in responsive cards. Explicit creation saves an inactive workflow and offers a link back to the Workflows list, which loads on entry.
 
-Workflows initializes the AI modal from ?workflowChat=<private-request-id> to recover an existing conversation after reload. Explicit close removes only this query parameter; other route query parameters are preserved.
+Workflows forwards legacy ?workflowChat=<private-request-id> links to /workflows/create-with-ai using history replacement. The dedicated page preserves the job ID on refresh and removes it on New chat.
 
 The workflow Run modal exposes Run location: Run on this server (manual UI default) or Send to message queue. The former sends use_queue=false&background=true and returns promptly without the broker; the latter sends use_queue=true. Playground retains its separate tool-free path. Structured CAPABILITY_UNAVAILABLE errors now render a useful queue-specific or capability-specific message instead of passing an object to message.error. No automatic fallback/retry occurs.
 
@@ -274,7 +274,7 @@ polling global endpoints. App supplies a read-only department access view to non
 and routes legacy Settings navigation through that same protected organization view. Each feature remounts on scope/role changes. No runtime
 checks were performed; exact exceptions/limitations are in docs/access-control-audit.md.
 
-Workflow create and Create with AI entry points and recovery modal are enabled for canRead. Existing editing/deletion/settings and execution controls retain their respective roles. No local runtime verification performed.
+Manual creation, Create with AI and the dedicated authoring route are available to canRead users. Editing, deletion, settings and execution continue to use their existing role gates.
 
 
 WorkflowLogs mounts WorkflowApprovalPanel keyed by execution ID; Telegram links open /workflows/{workflow_id}/logs?execution={execution_id}. Gate reads/polling and role controls remain backend-authorized. WAITING_APPROVAL retains persisted step/run state without blocking a worker.
@@ -351,8 +351,18 @@ Workflows uses workflowHub EN/HE copy and passes the dictionary to its column bu
 
 WorkflowLogs shares exported auditTime with RunAuditTimeline so SQLite UTC timestamps and durations agree with audit rows. It stacks its run filter below sm and wraps the heading at narrow widths.
 
-Workflow Logs shows current shared workspace base, frozen digest, checks and Draft PR state, with scoped reconciliation and stopped-workspace recovery actions that refresh the execution details.
+AI-85 WorkflowLogs displays SharedWorkspaceRunEvidence after the regular run audit when scoped shared_workspace metadata is available.
+
+WorkflowLogs sends explicit shared-publication reconciliation via the scoped backend hint and refreshes the run after a confirmed result.
+
+WorkflowLogs displays SharedWorkspaceRecoveryAction for scoped eligible runs, including those with a durable admission and no checkout.
+
+WorkflowChatPage uses a guided conversation empty state and a dedicated preview empty state. Selecting a starter prompt fills and focuses the composer.
+
+WorkflowChatPage gives Conversation the full grid before the first message. The preview takes a smaller column on wide screens once a chat begins and stacks below the conversation on narrow screens.
+
+The Workflows list uses fixed column layout with a 900px horizontal scroll floor and a 34% name column. Names use single-line ellipsis with the full name on hover. Descriptions, department names, and trigger labels can wrap.
 
 Workflows renders the shared manual editor inline for creation and management-authorized editing, including the existing edit deep link. Saving reloads the list. Cancel returns to the list.
 
-WorkflowChatPage replaces the chat modal. Selecting a starter prompt fills and focuses the composer. The preview appears after the first message is accepted or a conversation is recovered. Workflows uses a fixed table layout with a 900px scroll floor and single-line name ellipsis with a full hover title.
+Workflow Logs shows current shared workspace base, frozen digest, checks and Draft PR state, with scoped reconciliation and stopped-workspace recovery actions that refresh the execution details.

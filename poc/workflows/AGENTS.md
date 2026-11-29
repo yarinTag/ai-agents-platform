@@ -302,4 +302,32 @@ checkpoint at definition validation, suspend and actual write authorization. The
 terminal human_approval/merge contract is separate and has no new mode opt-out.
 See ../../docs/explicit-approval-policy.md.
 
+AI-81 parses root shared_workspace version 1 and params.shared_workspace roles edit, verify and publish. The single edit step supplies each required verifier via source_step and a transitive dependency. Publish transitively depends on every verifier. Backend preflight denies shared execution and Playground admission before agent dispatch. See docs/architecture/ai-81-shared-workspace.md.
+
+AI-88 shared_workspace_steps supplies an internal synchronous hosted edit/verify/publish dispatcher. WorkflowStepRunner accepts an owning shared_controller keyword; an absent controller fails closed for shared roles. The engine still does not supply the controller and admission remains disabled. Direct API shared steps require a separate adapter.
+
+WorkflowEngine accepts shared_workspace_controller explicitly. Only admitted shared definitions receive it; engine serializes their DAG stages, forbids checkpoint/external source workspace use during this slice, and requires PR_CONFIRMED before reporting completion. The initial runtime admission recognizes hosted Claude Code edit/verify and deterministic publish. Default backend assembly supplies no controller.
+
+Shared verify params accept a bounded command argv with no execution_backend override. SharedVerificationCommand creates an exact named/ID-bound unprivileged no-network verifier on a read-only independent copy, rechecks current execution access while waiting, and records actual Docker exit and cleanup. Uncertain creation stays pending. No raw command logs are retained.
+
+shared_workspace_direct.DirectWorkspaceDispatch starts a pinned no-egress sandbox with read/write only for the leased editor and read-only for the verifier. It binds the Direct API worker to the current role/generation/agent, authorizes on startup and while running, and requires exact worker exit plus confirmed sandbox cleanup. The default app still does not inject the controller.
+
+params.shared_workspace.approval_step optionally names the single independent DAG barrier after all required verifiers and before publish. The checkpoint retains the owning workspace, immutable revision and exact successful receipts. The publisher checks current eligible quorum and exact checkpoint on every write boundary.
+
+Shared engine admission recognizes the owning controller's admit_new flag. Drain mode permits existing approved continuations and denies fresh shared runs. Legacy workflow admission remains independent.
+
+Shared verifier and Direct API tool containers require the durable Docker workspace journal. Exact create evidence precedes start; read-only and writable mount modes are unchanged.
+
+Shared WorkflowEngine dispatch holds a separate host run lock around execution and approval claim, and creates one durable shared admission after current actor authorization. Duplicate fresh attempts fail closed and approval resumes require the prior owner.
+
+Shared engine admission recomputes the revision-scoped payload hash before sandbox setup and rejects a stale caller or queued execution hash.
+
+Shared publisher dispatch binds its intent to the persisted publishing step task before external writes.
+
+Shared publish returns durable task state after a guarded completion update. A confirmed remote PR remains independently recorded if the task stops before completion.
+
+Shared step errors and deterministic verifier exits now preserve persisted cancellation. Workflow teardown can retain cleanup diagnostics without changing a cancelled run to failed.
+
+Direct API shared editor authority carries the exact persisted task agent into the shared lease check.
+
 Root shared_workspace version 1 declares the repository target. params.shared_workspace defines edit, verify and publish, with required verifier dependencies and an optional independent approval barrier. The owning controller serializes shared runs and requires confirmed Draft PR evidence for completion. Verifiers use Claude Code, Direct API or saved argv on a frozen copy.

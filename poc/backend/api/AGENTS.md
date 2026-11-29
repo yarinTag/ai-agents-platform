@@ -444,6 +444,20 @@ GET /api/v1/workflows/dag-approvals adds mode from frozen policy (legacy indepen
 POST decision remains {approve:boolean}; callers cannot override mode on a decision.
 Existing actor/department/role checks apply. No endpoint or live-state migration.
 
-Workflow POST/PUT validates exact shared GitHub targets against current department access. Playground rejects shared mode. GET /workflows/executions/{execution_id} projects scoped shared_workspace evidence and recovery eligibility and suppresses the sandbox path. POST /workflows/executions/{execution_id}/shared-publication/reconcile and POST /workflows/executions/{execution_id}/shared-workspace/recover require a current scoped personal manager and owning controller. Reconciliation records permitted GitHub reads. Recovery requires stopped-run evidence and confirms cleanup before release.
+AI-81 workflow POST/PUT accepts the versioned shared workspace definition. Shared targets require the exact approved GitHub repository on a connected in-tenant connector and active department clone/explicit publish grants. A department move rechecks the target. Invalid definition returns HTTP 400, unavailable targets return HTTP 422, and Playground rejects shared mode before queueing. See docs/architecture/ai-81-shared-workspace.md.
+
+AI-85 GET /workflows/executions/{execution_id} adds optional shared_workspace. It returns repository, lifecycle, pinned base, generation/digest, up to 50 latest current-revision verifier states and exit codes, and matching publication state/commit/count/confirmed Draft PR. The shared detail hides sandbox_path. No source bytes, host paths, secrets, attempt IDs or raw logs appear in the new projection. Uninstalled schema and legacy runs return null.
+
+Shared execution detail additionally exposes scoped approval_state PENDING/APPROVED/REJECTED/TIMED_OUT/CLAIMED for a matching frozen revision, or null.
+
+POST /workflows/executions/{execution_id}/shared-publication/reconcile is a personal-manager action for FAILED/CANCELLED shared runs on the owning server. Returns state PUSH_CONFIRMED/PR_CONFIRMED on exact read evidence; unresolved or active returns 409 and missing controller returns 503. Execution detail can_reconcile_shared_publication is an authorization hint. Audit action workflow.shared-publication.reconcile records the actor and outcome.
+
+POST /workflows/executions/{execution_id}/shared-workspace/recover returns RELEASED only after ownership-aware recovery and cleanup. Active/wrong-host/unknown results return 409, and missing controller returns 503. Requires a scoped personal manager and records workflow.shared-workspace.recover audit outcomes.
+
+Manual and webhook shared-workspace requests reject new dispatch with HTTP 409 when the owning controller is off or draining. Existing matching runs can still be returned by deduplication.
+
+Execution detail exposes can_recover_shared_workspace for a scoped personal manager when admissions indicate a recoverable run. Shared admissions suppress sandbox_path even before checkout creation or after recovery.
 
 POST /api/v1/workflows/ accepts initially_active (boolean, default true) in WorkflowCreateRequest. False saves an inactive record in the original create transaction. Users without activation authority are still forced inactive regardless of the requested value. UpdateWorkflow and AI chat creation retain their existing behavior.
+
+Workflow POST/PUT validates exact shared GitHub targets against current department access. Playground rejects shared mode. GET /workflows/executions/{execution_id} projects scoped shared_workspace evidence and recovery eligibility and suppresses the sandbox path. POST /workflows/executions/{execution_id}/shared-publication/reconcile and POST /workflows/executions/{execution_id}/shared-workspace/recover require a current scoped personal manager and owning controller. Reconciliation records permitted GitHub reads. Recovery requires stopped-run evidence and confirms cleanup before release.

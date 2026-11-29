@@ -6,7 +6,7 @@ recorded personal vote from missing authority/separation of duties. This adds no
 authority or API field; current server decisions and stale-row handling remain
 authoritative. History and vanished pending rows do not show this eligibility hint.
 
-AI-41 acceptance: WorkflowChatModal retains the localized rejection summary,
+AI-41 acceptance: WorkflowChatPage retains the localized rejection summary,
 resource badges and setup links after current-policy rejection. Raw server errors
 are in a collapsed localized validation-details disclosure, rendered wrapped LTR;
 they neither replace the proposal nor enable creation. No server API changes.
@@ -170,17 +170,17 @@ AppSidebar Operations no longer links to `/workflow-assistant` and OfficeTopBar 
 ## Direct API provider & model selection controls (2026-10-31)
 `RuntimeSetupModal` presents Direct HTTP API providers (`NVIDIA NIM`, `Anthropic`, `OpenAI`, `OpenRouter`) without the legacy CLI toggle. Operators can select the primary API provider, toggle additional enabled providers (`enabled_providers`), enter or override provider API keys (`Input.Password`), and choose the default model per provider from a searchable `<Select>` populated with that provider's catalog (`provider.config.models`). Saving dispatches `platform:runtime-changed`, and `ModelSelector` listens for `platform:runtime-changed` to reload `/api/v1/models/` so model dropdowns across the platform always reflect the configured provider(s).
 
-## New WorkflowChatModal and hook
-WorkflowChatModal({onClose,onCreated}) is mounted by Workflows while open. It offers example prompts, a plain chat textarea (Ctrl/Cmd+Enter sends), configured-model label, current department selector, a simple vertical step preview and explicit creation. Resource details are collapsed by default and show exact allowed repo/channel/tool IDs. No fabricated defaults are inserted. The preview's ready/errors and authoritative draft job ID come from the server. It saves inactive and shows a success message; onCreated refreshes Workflows.
+## Workflow authoring navigation and hook
+OfficeTopBar links canRead users to /workflows/create-with-ai and highlights the active route. useWorkflowChat supplies the dedicated page with department context, URL recovery, generation polling and explicit inactive creation. Stop cancels an active generation. Navigation leaves the generation available through its recovery URL.
 useWorkflowChat owns context reload/cancellation, private job polling (1.5s; transient failures retry after4s), create/stop, stable request IDs on retried submissions, and listener cleanup. The department is fixed during a conversation; Start over clears in-memory chat before switching. Runtime settings changes refresh metadata, not the submitted job selection. Closing an active chat requests cancellation; failed cancellation keeps the window open. Conversation/resource data is not browser-persisted. New typed DTOs are in types/workflowChat.ts; requests use the shared services facade.
 
 Chat reconnect correction: useWorkflowChat separates transient connection errors from action/model errors, clears connection errors after successful reads, and reports network/timeout/HTTP/422 details instead of a generic banner. workflowChat URL query IDs recover authorized stored messages/result after refresh. Sending is blocked while an unresolved recovery is pending; Retry reconnects, and Close remains available. The model label uses the submitted job model when a job exists.
 
-WorkflowChatModal's resource list adds Available/Unavailable status from connectors[].execution_supported. A connected integration without a supported granted execution tool is shown unavailable; this does not alter credentials or grants.
+WorkflowChatPage's resource list adds Available/Unavailable status from connectors[].execution_supported. A connected integration without a supported granted execution tool is shown unavailable; this does not alter credentials or grants.
 
 Workflow destination selectors now use channel_labels for option labels and retain exact IDs as option values. useWorkflowResources exposes getChannelLabel(provider,id); builder persists channel_name independently of channel_id. Diagram nodes and final publish caption prefer channel_name. Workflow chat previews/resource lists resolve labels by connector_id+channel_id from the authorized catalog. Unknown labels fall back to IDs. Delivery payloads and governance scopes never resolve labels as identifiers.
 
-WorkflowChatModal previews equipped skill names per step and lists organization plugin skills in the resource panel. It preserves exact skills IDs through proposal/confirmed creation.
+WorkflowChatPage previews equipped skill names per step and lists organization plugin skills in the resource panel. It preserves exact skills IDs through proposal/confirmed creation.
 
 WorkflowStepsPanel replaces Connected Skills/Step Skills with one Workflow Skills
 section, describing inheritance and direct-action exclusion. No per-step selector
@@ -191,7 +191,7 @@ removal from the shared selection to take effect. Plugin attachments prefer thei
 canonical path IDs. AI chat previews show one shared skill list, including old
 step assignments. Existing raw YAML remains readable without automatic DB edits.
 
-WorkflowChatModal renders planned agent entries using the localized dedicated-runner-on-confirmation label. It preserves the reserved ID in authoring payloads; backend creation replaces it with the real runner ID.
+WorkflowChatPage renders planned agent entries using the localized dedicated-runner-on-confirmation label. It preserves the reserved ID in authoring payloads; backend creation replaces it with the real runner ID.
 
 Workflow manual agent selection uses getAgents() rather than a static role list.
 useWorkflowResources filters to the selected department or org-wide agents and
@@ -221,7 +221,7 @@ StepEventTimeline recognizes usage events as Usage & cost: per-call tokens, pric
 `layout/OfficeTopBar.tsx` and `robotic/DepartmentSelect.tsx` resolve `d.id || d.department_id` for option values while displaying `d.name` as the option label, ensuring the initial `activeDepartmentId` matches its dropdown option.
 
 
-WorkflowChatModal previews each typed workspace as repository plus read-files or code-changes/draft-PR badge. Resource catalog shows workspace_operations separately from connector tools; workspace-only capability contributes to availability. EN/HE labels live in workflowChat.ts. No permissions are changed by preview. No build/typecheck performed.
+WorkflowChatPage previews each typed workspace as repository plus read-files or code-changes/draft-PR badge. Resource catalog shows workspace_operations separately from connector tools; workspace-only capability contributes to availability. EN/HE labels live in workflowChat.ts. No permissions are changed by preview. No build/typecheck performed.
 
 
 ## Visual repository workspace authoring (2026-11-01)
@@ -229,7 +229,7 @@ WorkflowRepositoryFields is mounted once per step by WorkflowStepsPanel. It sele
 Both visual fields and AI preview show workspace_readiness errors as configuration warnings. Draft creation remains separate from execution. New labels are EN/HE in workflowChat.ts. No tests/build/typecheck/startup performed.
 
 
-The existing Channel Binding → Notification Mode selector now offers Start/each step/completion, Start/completion, Completion only (success/failure), and None, retaining readable legacy modes. WorkflowChatModal previews the configured cadence alongside its channel instead of rendering progress updates as steps. No new settings page or notification stages. No build/typecheck performed.
+The existing Channel Binding → Notification Mode selector now offers Start/each step/completion, Start/completion, Completion only (success/failure), and None, retaining readable legacy modes. WorkflowChatPage previews the configured cadence alongside its channel instead of rendering progress updates as steps. No new settings page or notification stages. No build/typecheck performed.
 
 
 Notification Mode now shows exactly four friendly options: Every step, Start and finish, Finish only, Off. Legacy final-only values display as Finish only without changing persisted semantics merely by viewing the form; selecting a mode uses its canonical value. Legacy entries are no longer offered in the dropdown. No tests/build/typecheck performed.
@@ -312,7 +312,7 @@ All feature instances remount on user/org/department/effective-role changes. No 
 component execution or tests performed; contracts are in docs/access-control-audit.md.
 
 
-WorkflowApprovalPanel polls the scoped per-execution approval API and renders report, pinned PR SHAs, expiry, actual merge receipts/status and authenticated manager/admin approve/reject confirmations. No bearer token is embedded in external links. WorkflowChatModal displays human gate/merge intent in preview. UI does not implement Telegram callbacks.
+WorkflowApprovalPanel polls the scoped per-execution approval API and renders report, pinned PR SHAs, expiry, actual merge receipts/status and authenticated manager/admin approve/reject confirmations. No bearer token is embedded in external links. WorkflowChatPage displays human gate/merge intent in preview. UI does not implement Telegram callbacks.
 
 
 AI-14 static governance wireframes (docs/design/governance-wireframes.{svg,png}) use existing Ant Design palette/cards/tags/tabs. Actual robotic exports are DepartmentSelect/ModelSelector/CollapsiblePluginCard, not historical nonexistent RoboticHeader/Card names. Shared approval UI must separate decision from action/provider receipt; proposed middle-DAG continuation is not shipped by this design.
@@ -362,7 +362,7 @@ DagApprovalFields edits approval roles, TTL and quorum in the visual step builde
 Workflow chat polls job status while generation is active. Terminal results do not reload the catalog, and authorization or missing-job errors clear the recovery URL to avoid a follow-up fetch of the same job.
 Workflow chat Retry starts a new generation using the failed job's conversation. Workflow log approval details load on entry and when the log Refresh button is pressed.
 LazyFeatureRoute resets its error boundary on pathname changes and explicit retries. Query changes, including the workflow chat recovery ID, preserve the mounted feature and its local state.
-WorkflowChatModal displays saved generation diagnostics in an expandable section for failed chat jobs, including the job ID, provider, model, token counts and validation issue details.
+WorkflowChatPage displays saved generation diagnostics in an expandable section for failed chat jobs, including the job ID, provider, model, token counts and validation issue details.
 
 WorkflowApprovalPanel keeps the decision submission guards and reloads on execution changes or an optional explicit refresh signal from Workflow Logs.
     1. **`OPERATIONS`**: Workflows (`/workflows`), Live Flow (`/flow`), Agents Roster (`/agents`).
@@ -385,13 +385,13 @@ WorkflowApprovalPanel polls the latest approval every three seconds when showing
 
 PrEvidence displays historical review logs as a compact PR entry with readiness and incomplete-evidence badges. A keyboard-accessible disclosure contains the blocker count, recovery guidance, pinned revisions and review details. Action receipts retain their visible reconciliation warnings.
 
-AI-41 WorkflowChatModal shows DAG predecessor names, marks exact tool/resource references using persisted AI-40 clarification positions, and links to department access and MCP Hub setup. Ready previews identify their validated references; the server remains authoritative at creation.
+AI-41 WorkflowChatPage shows DAG predecessor names, marks exact tool/resource references using persisted AI-40 clarification positions, and links to department access and MCP Hub setup. Ready previews identify their validated references; the server remains authoritative at creation.
 
 Workflow Chat preview marks dashboard approval checkpoints using the same human approval badge as channel-delivered gates.
 
 Workflow Chat handles a create-time HTTP 422 with validation errors by applying the current errors and clarification positions to the preview and disabling creation until the draft changes.
 
-WorkflowChatModal previews the selected channel trigger and pattern with activation status. The server binds the principal at confirmation.
+WorkflowChatPage previews the selected channel trigger and pattern with activation status. The server binds the principal at confirmation.
 
 AI-49 the approval editor accepts Slack and Telegram Send+Approve bindings. Approval inboxes and run audit distinguish the two verified providers.
 
@@ -418,7 +418,7 @@ source; no browser or application runtime check performed.
 
 DagApprovalFields adds a localized mode Select (CONTINUATION|INDEPENDENT, independent
 default), with current-role and protected-write guidance. Updates canonicalize the
-legacy separate_initiator flag. WorkflowChatModal shows proposal checkpoint mode;
+legacy separate_initiator flag. WorkflowChatPage shows proposal checkpoint mode;
 DagApprovalsInbox displays the server's frozen mode, defaulting absent legacy data
 to Independent. Decision buttons still depend solely on server can_decide/my_vote.
 
@@ -433,12 +433,24 @@ AppSidebar and OfficeTopBar use navigation EN/HE copy. Menu, logout and departme
 
 RunAuditTimeline exports auditTime for log date/duration presentation (SQLite space-separated timestamps are UTC). StepEventTimeline localizes disclosure/empty-state controls and event times; raw diagnostic content remains unchanged.
 
-SharedWorkspaceFields and SharedVerifierCommand edit the shared target, step roles and deterministic verifier argv. SharedWorkspaceRunEvidence and SharedWorkspaceRecoveryAction render scoped evidence and recovery controls.
+AI-85 SharedWorkspaceFields and useWorkflowBuilder manage root shared_workspace version 1 and step params.shared_workspace roles. The connector list uses existing clone and publish metadata. Verifier source selection adds an edit dependency. Turning the feature off clears shared role/backend fields in the draft. Failed conversion preserves a visible validation problem and blocks the stale visual save. Legacy step fields remain available for unrelated steps.
 
-CreateWorkflowModal supports inline rendering in Workflows. WorkflowStepsPanel exposes name, description and step cards. Each appended step follows its predecessor by default, with editable Runs after dependencies. Schedule, notifications, skills and detailed step settings are expandable. The diagram is read-only and YAML uses explicit edit/apply. Model validation and optimistic edit revision remain in use.
+AI-85 SharedWorkspaceRunEvidence displays scoped current-revision metadata, latest checks, publication progress and an unknown-outcome warning for ended runs. Only confirmed GitHub Draft PR links are rendered.
+
+SharedWorkspaceFields preserves params.shared_workspace.command when changing a verifier source. Its read-only command summary replaces the engine selector for deterministic verification. YAML remains the command authoring entry point.
+
+SharedWorkspaceFields exposes an optional independent publish approval reference and preserves it through YAML. SharedWorkspaceRunEvidence shows the scoped revision-bound approval state.
+
+SharedWorkspaceRunEvidence has a scoped Check GitHub outcome action for stopped unresolved publication, with progress and error feedback.
+
+SharedWorkspaceRecoveryAction confirms recovery, shows in-progress/error state, and refreshes evidence even when part of cleanup remains unresolved.
+
+SharedVerifierCommand edits the verifier's explicit JSON argv through Apply. Clearing the applied command restores agent-based verification; applying a command clears the engine override. Backend validation still applies.
+
+CreateWorkflowModal supports inline rendering in Workflows. WorkflowStepsPanel exposes name, description and step cards. Each appended step follows its predecessor by default, with editable Runs after dependencies. Schedule, notifications, skills, workspace and detailed step settings are expandable. The diagram is read-only and YAML uses explicit edit/apply. Model validation and optimistic edit revision remain in use.
 
 WorkflowYamlPanel directly edits the complete YAML buffer. Apply validates the text and updates the builder with step aliases, flow dependencies and full definition extension fields. Copy and download use the current buffer.
 
-OfficeTopBar displays the localized AI creation link for canRead users. useWorkflowChat supplies the dedicated page with recovery, job polling, explicit cancellation and inactive creation.
+SharedWorkspaceFields and SharedVerifierCommand edit the shared target, step roles and deterministic verifier argv. SharedWorkspaceRunEvidence and SharedWorkspaceRecoveryAction render scoped evidence and recovery controls.
 
 SharedWorkspaceFields types its role selector as RoleChoice, matching the supported role options and change handler.
