@@ -54,13 +54,19 @@ export const createWorkflowColumns = (model: Pick<
     {
       title: text.name,
       key: 'name',
+      width: '34%',
       render: (_: any, record: PlatformWorkflow) => (
         <div>
-          <Space orientation="horizontal" size={6}>
-            <ApartmentOutlined style={{ color: '#8b5cf6', fontSize: 16 }} />
-            <strong style={{ color: '#f0f6fc', fontSize: 14 }}>{record.name}</strong>
-          </Space>
-          <div style={{ color: '#8b949e', fontSize: 12, marginTop: 2 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <ApartmentOutlined style={{ color: '#8b5cf6', fontSize: 16, flexShrink: 0 }} />
+            <strong dir="auto" title={record.name} style={{
+              color: '#f0f6fc', fontSize: 14, minWidth: 0,
+              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+            }}>
+              {record.name}
+            </strong>
+          </div>
+          <div style={{ color: '#8b949e', fontSize: 12, marginTop: 2, overflowWrap: 'anywhere' }}>
             {record.description || record.id}
           </div>
         </div>
@@ -73,7 +79,7 @@ export const createWorkflowColumns = (model: Pick<
       render: (dept: string) =>
         dept ? (
           <Tooltip title={dept}>
-            <Tag color="cyan">{departmentNames.get(dept)?.trim() || dept}</Tag>
+            <Tag color="cyan" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{departmentNames.get(dept)?.trim() || dept}</Tag>
           </Tooltip>
         ) : (
           <Tag color="default">{text.global}</Tag>
@@ -86,7 +92,7 @@ export const createWorkflowColumns = (model: Pick<
         <Space direction="vertical" size={2}>
           {record.cron_expression && (
             <Tooltip title={`${text.cron}: ${record.cron_expression}`}>
-              <Tag icon={<ClockCircleOutlined />} color="purple">
+              <Tag icon={<ClockCircleOutlined />} color="purple" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
                 {record.cron_expression}
               </Tag>
             </Tooltip>
@@ -113,6 +119,7 @@ export const createWorkflowColumns = (model: Pick<
                     <SlackOutlined />
                   )
                 }
+                style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}
                 color={record.channel_binding.provider === 'telegram' ? 'blue' : 'green'}
               >
                 {channelLabel(record.channel_binding)}

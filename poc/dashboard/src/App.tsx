@@ -17,6 +17,7 @@ import { OptionalRuntimeSetup } from './components/common/OptionalRuntimeSetup';
 const featureRoutes = [
   { path: '/office', load: () => import('./pages/OfficeView') },
   { path: '/workflows', capability: 'workflows', load: () => import('./pages/Workflows') },
+  { path: '/workflows/create-with-ai', capability: 'workflows', load: () => import('./pages/WorkflowChatPage') },
   { path: '/workflows/:workflowId/logs', capability: 'workflows', load: () => import('./pages/WorkflowLogs') },
   { path: '/flow', load: () => import('./pages/AgentFlow') },
   { path: '/agents', load: () => import('./pages/Agents') },
