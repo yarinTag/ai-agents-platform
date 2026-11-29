@@ -242,3 +242,5 @@ actual FastAPI/SQLite and provider callback paths without model/provider calls.
 
 ## Scoped ingress verification
 For explicitly scoped operational verification, consume_one accepts event_id and does not fall through to another pending ingress event. Default global worker behavior is unchanged. Always establish external authorization separately; this selector creates none.
+
+Preserve separate workflow authoring and activation permissions. The initially_active create field can opt out of startup activation and the existing role check still forces inactive creation when required.

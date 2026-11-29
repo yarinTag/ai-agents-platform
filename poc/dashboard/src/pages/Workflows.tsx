@@ -63,7 +63,6 @@ export const WorkflowsPage: React.FC = () => {
     copyToClipboard,
     getParsedWorkflowSteps,
     handleDeleteStepFromCanvas,
-    telegramConnector,
     totalWorkflows,
     activeWorkflows,
     queuedRuns,
@@ -85,6 +84,21 @@ export const WorkflowsPage: React.FC = () => {
 
   if (search.has('workflowChat')) {
     return <Navigate to={{ pathname: '/workflows/create-with-ai', search: search.toString() }} replace />;
+  }
+
+  if (createModalOpen && canRead && (!editingWorkflow || canManage)) {
+    return <CreateWorkflowModal
+      key={editingWorkflow?.id || 'new'}
+      inline
+      open
+      workflow={editingWorkflow}
+      onClose={() => { setCreateModalOpen(false); setEditingWorkflow(null); }}
+      onSuccess={() => {
+        setCreateModalOpen(false);
+        setEditingWorkflow(null);
+        void loadData();
+      }}
+    />;
   }
 
   const workflowColumns = createWorkflowColumns(model, {
@@ -423,23 +437,6 @@ export const WorkflowsPage: React.FC = () => {
         onClose={() => setHistoryWorkflow(null)} />}
       {settingsWorkflow && <WorkflowSettingsDrawer key={settingsWorkflow.id} workflow={settingsWorkflow}
         onClose={() => setSettingsWorkflow(null)} onSaved={() => { void loadData(); }} />}
-      {createModalOpen && <CreateWorkflowModal
-        key={editingWorkflow?.id || 'new'}
-        workflow={editingWorkflow}
-        open={createModalOpen}
-        onClose={() => { setCreateModalOpen(false); setEditingWorkflow(null); }}
-        onSuccess={() => {
-          setCreateModalOpen(false);
-          setEditingWorkflow(null);
-          loadData();
-        }}
-        defaultChannelProvider={telegramConnector ? 'telegram' : 'slack'}
-        defaultChannelId={
-          telegramConnector?.configuration?.allowed_channels?.[0] ||
-          telegramConnector?.configuration?.chat_id ||
-          'Hermes_test'
-        }
-      />}
     </div>
   );
 };

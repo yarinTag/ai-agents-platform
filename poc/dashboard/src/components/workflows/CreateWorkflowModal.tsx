@@ -1,7 +1,7 @@
 import { ResourceWarning } from '../common/ResourceWarning';
 import React from 'react';
-import { Modal, Tabs, Form, Input, Button, Checkbox, Tag, Radio, message } from 'antd';
-import { ThunderboltOutlined, CodeOutlined, ApartmentOutlined, SendOutlined, SlackOutlined, RocketOutlined, ToolOutlined, FileTextOutlined, GithubOutlined, FolderOpenOutlined } from '@ant-design/icons';
+import { Alert, Collapse, Modal, Form, Input, Button, Checkbox, Radio, Space } from 'antd';
+import { FileTextOutlined, GithubOutlined, FolderOpenOutlined } from '@ant-design/icons';
 
 import type { CreateWorkflowModalProps } from './workflowBuilderTypes';
 import { useWorkflowBuilder } from './useWorkflowBuilder';
@@ -19,116 +19,45 @@ export const CreateWorkflowModal: React.FC<CreateWorkflowModalProps> = (props) =
   const {
     open, onClose, activeTab, setActiveTab, saving,
     workflow, formatting, definitionError, yamlContent, yamlDirty, changeSummary, setChangeSummary,
-    channelProvider, channelId, allowedMcps, workflowSkills,
-    createSkillModalOpen, setCreateSkillModalOpen, newSkillForm, creatingSkill, steps,
+    createSkillModalOpen, setCreateSkillModalOpen, newSkillForm, creatingSkill,
     handleCreateNewSkill, handleSaveWorkflow,
   } = model;
-  return (
-    <Modal
-      title={
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <RocketOutlined style={{ color: '#38bdf8', fontSize: '20px' }} />
-          <div>
-            <span style={{ fontSize: '16px', fontWeight: 800, color: '#f0f6fc' }}>
-              {workflow ? `Edit Workflow · revision ${workflow.revision || 1}` : 'Create Workflow, Canvas DAG & Auto YAML Playbook'}
-            </span>
-            <div style={{ fontSize: '12px', color: '#8b949e', fontWeight: 400 }}>
-              Design multi-agent DAG pipelines restricted strictly to configured MCPs with attached skills
-            </div>
-          </div>
-        </div>
-      }
-      open={open}
-      onCancel={onClose}
-      width={1000}
-      footer={[
-        <div key="summary" style={{ float: 'left', display: 'flex', alignItems: 'center', gap: '8px', paddingTop: '4px' }}>
-          <Tag color="cyan">{steps.length} Steps in DAG</Tag>
-          <Tag color="purple"><ToolOutlined /> {allowedMcps.length} MCPs</Tag>
-          <Tag color="gold"><FileTextOutlined /> {workflowSkills.length} Skills</Tag>
-          {channelProvider && channelId && (
-            <Tag color={channelProvider === 'telegram' ? 'blue' : 'gold'}>
-              {channelProvider === 'telegram' ? <SendOutlined /> : <SlackOutlined />} {channelId}
-            </Tag>
-          )}
-        </div>,
-        <Button key="cancel" onClick={onClose} style={{ background: '#161b22', borderColor: '#30363d', color: '#8b949e' }}>
-          Cancel
-        </Button>,
-        <Button
-          key="save"
-          type="primary"
-          icon={<ThunderboltOutlined />}
-          loading={saving}
-          disabled={formatting || (definitionError && !yamlDirty) || !yamlContent.trim() || model.resourcesUnavailable}
-          onClick={handleSaveWorkflow}
-          style={{ background: '#059669', borderColor: '#059669', fontWeight: 700 }}
-        >
-          {workflow ? 'Save Changes' : 'Deploy & Save Workflow'}
-        </Button>,
-      ]}
-    >
+  if (!open) return null;
+
+  const title = workflow ? 'Edit workflow' : 'Create workflow';
+  const actions = (
+    <Space wrap>
+      <Button onClick={onClose} disabled={saving}>Cancel</Button>
+      <Button type="primary" loading={saving}
+        disabled={formatting || model.generating || definitionError || yamlDirty || !yamlContent.trim() ||
+          !model.workflowName.trim() || !model.steps.length || model.resourcesUnavailable}
+        onClick={handleSaveWorkflow}>
+        {workflow ? 'Save changes' : 'Save as inactive'}
+      </Button>
+    </Space>
+  );
+
+  const editor = (
+    <>
       <ResourceWarning errors={[model.connectorError, model.skillsError, model.repositoryError]} onRetry={model.reloadResources} />
-      {workflow && <Input style={{ marginBottom: 16 }} placeholder="Change note (optional)" maxLength={500}
-        value={changeSummary} onChange={event => setChangeSummary(event.target.value)} />}
-      <Tabs
-        activeKey={activeTab}
-        onChange={key => {
-          if (yamlDirty && key !== activeTab) { message.warning('Apply YAML changes to the visual builder before switching tabs.'); return; }
-          setActiveTab(key);
-        }}
-        items={[
-          ...(workflow?.department_id ? [{
-            key: 'channel-trigger', label: triggerText.title,
-            children: open ? <ChannelTriggerPanel key={workflow.id} workflowId={workflow.id}
-              onSaved={revision => props.onSuccess({ ...workflow, revision })} /> : null,
-          }] : []),
-          {
-            key: 'ai',
-            label: (
-              <span style={{ fontWeight: 600 }}>
-                <ThunderboltOutlined style={{ color: '#38bdf8' }} /> 1. AI & MCP Scope (Quick Generator & MCP Setup)
-              </span>
-            ),
-            children: (
-              <WorkflowGeneratorPanel model={model} />
-            ),
-          },
-          {
-            key: 'canvas',
-            label: (
-              <span style={{ fontWeight: 600 }}>
-                <ApartmentOutlined style={{ color: '#10b981' }} /> 2. Workflow Canvas (Visual Flow)
-              </span>
-            ),
-            children: (
-              <WorkflowDiagramPanel model={model} />
-            ),
-          },
-          {
-            key: 'builder',
-            label: (
-              <span style={{ fontWeight: 600 }}>
-                <ToolOutlined style={{ color: '#a855f7' }} /> 3. Visual Step & Skill Builder (Steps & Skills)
-              </span>
-            ),
-            children: (
-              <WorkflowStepsPanel model={model} />
-            ),
-          },
-          {
-            key: 'yaml',
-            label: (
-              <span style={{ fontWeight: 600 }}>
-                <CodeOutlined style={{ color: '#f59e0b' }} /> 4. Live YAML Playbook (Generated YAML File)
-              </span>
-            ),
-            children: (
-              <WorkflowYamlPanel model={model} />
-            ),
-          },
-        ]}
-      />
+      {definitionError && <Alert type="error" showIcon message="Review the workflow definition before saving." style={{ marginBottom: 12 }} />}
+      <div hidden={yamlDirty}>
+        <WorkflowStepsPanel model={model} />
+        {workflow && <Input style={{ marginBottom: 16 }} aria-label="Change note" placeholder="Change note (optional)" maxLength={500}
+          value={changeSummary} onChange={event => setChangeSummary(event.target.value)} />}
+      </div>
+      <Collapse accordion activeKey={[activeTab]} onChange={keys => {
+        if (!yamlDirty && !formatting && !model.generating) setActiveTab(keys[0] || '');
+      }} items={[
+        ...(workflow?.department_id ? [{
+          key: 'channel-trigger', label: triggerText.title,
+          children: activeTab === 'channel-trigger' ? <ChannelTriggerPanel key={workflow.id} workflowId={workflow.id}
+            onSaved={revision => props.onSuccess({ ...workflow, revision })} /> : null,
+        }] : []),
+        { key: 'canvas', label: 'Workflow diagram', children: <WorkflowDiagramPanel model={model} /> },
+        { key: 'ai', label: 'Templates and connector scope', children: <WorkflowGeneratorPanel model={model} /> },
+        { key: 'yaml', label: 'Advanced · YAML', children: <WorkflowYamlPanel model={model} /> },
+      ]} />
 
       {/* Modal to Create New Skill with Git / Local repo location */}
       <Modal
@@ -203,6 +132,18 @@ export const CreateWorkflowModal: React.FC<CreateWorkflowModalProps> = (props) =
           </Form.Item>
         </Form>
       </Modal>
-    </Modal>
+    </>
   );
+
+  return props.inline ? (
+    <section aria-labelledby="workflow-editor-title" style={{ width: 'min(100%, 1000px)', marginInline: 'auto', paddingBlockEnd: 24 }}>
+      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
+        gap: 12, marginBlockEnd: 20, padding: '16px 20px', borderRadius: 12, border: '1px solid #30363d',
+        background: '#161b22', position: 'sticky', top: 0, zIndex: 5 }}>
+        <h1 id="workflow-editor-title" style={{ margin: 0, fontSize: 24 }}>{title}</h1>
+        {actions}
+      </header>
+      {editor}
+    </section>
+  ) : <Modal open title={title} onCancel={saving ? undefined : onClose} width={1000} footer={actions}>{editor}</Modal>;
 };

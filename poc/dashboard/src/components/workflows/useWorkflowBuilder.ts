@@ -15,7 +15,22 @@ function clearUnavailableSummary(step: WorkflowStep): WorkflowStep {
   return { ...step, params: { ...step.params, dag_approval: { ...policy, summary_step: undefined } } };
 }
 
-export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelProvider = 'telegram', defaultChannelId = '', departmentId, workflow }: CreateWorkflowModalProps) {
+function readBuilderSteps(data: Record<string, any>): WorkflowStep[] {
+  return (data.steps || []).map((step: WorkflowStep & {
+    id?: string; prompt?: string; instructions?: string; action?: string;
+    agent?: string; params?: { agentId?: string };
+  }, index: number) => {
+    const key = step.key || step.id || step.name?.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `step_${index + 1}`;
+    return { ...step, key,
+      agent_id: step.agent_id || step.params?.agentId || step.agent || 'default-agent',
+      prompt_template: step.prompt_template || step.instructions || step.prompt || step.action || '',
+      depends_on: Array.from(new Set([...(step.depends_on || []),
+        ...(data.flow || []).filter((edge: { from: string; to: string }) => edge.to === key && edge.from).map((edge: { from: string }) => edge.from)])),
+    };
+  });
+}
+
+export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelProvider = '', defaultChannelId = '', departmentId, workflow }: CreateWorkflowModalProps) {
   const { departments, activeDepartmentId } = useAuth();
   const effectiveDepartmentId = workflow ? workflow.department_id : departmentId || activeDepartmentId || departments[0]?.id;
   const baseDefinition = useRef<Record<string, any>>({});
@@ -25,73 +40,35 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
   const [definitionError, setDefinitionError] = useState(false);
   const [changeSummary, setChangeSummary] = useState('');
 
-  const [activeTab, setActiveTab] = useState<string>('ai');
+  const [activeTab, setActiveTab] = useState<string>('');
   const [generating, setGenerating] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
 
-  // Form states
   const [promptText, setPromptText] = useState<string>('');
-  const [workflowName, setWorkflowName] = useState<string>('GitHub PR Review & Autonomous Gate');
-  const [description, setDescription] = useState<string>(
-    'Autonomous pipeline that inspects pull requests, validates architecture contracts, runs QA tests, and alerts the team.'
-  );
+  const [workflowName, setWorkflowName] = useState('');
+  const [description, setDescription] = useState('');
   const [cronExpression, setCronExpression] = useState<string>('');
-  const [webhookEnabled, setWebhookEnabled] = useState<boolean>(true);
+  const [webhookEnabled, setWebhookEnabled] = useState(false);
   const [targetRepo, setTargetRepo] = useState<string>('');
 
-  // Channel binding
   const [channelProvider, setChannelProvider] = useState<string>(defaultChannelProvider);
   const [channelId, setChannelId] = useState<string>(defaultChannelId);
-  const [triggerEnabled, setTriggerEnabled] = useState<boolean>(true);
+  const [triggerEnabled, setTriggerEnabled] = useState(false);
   const [notifyMode, setNotifyMode] = useState<string>('COMPLETION_ONLY');
   const [allowedMcps, setAllowedMcps] = useState<string[]>([]);
   const [workflowSkills, setWorkflowSkills] = useState<AttachedSkill[]>([]);
-  const resources = useWorkflowResources({ open, editing: Boolean(workflow), channelProvider, channelId, setChannelId, setAllowedMcps, setTargetRepo, departmentId: effectiveDepartmentId, workflowId: workflow?.id });
+  const resources = useWorkflowResources({ open, editing: Boolean(workflow), channelProvider, channelId, setChannelId, setTargetRepo, departmentId: effectiveDepartmentId, workflowId: workflow?.id });
   const { agentOptions, getChannelLabel, installedMcps, telegramChannels, slackChannels, githubRepos, catalogSkills, setCatalogSkills, resourcesLoading, connectorError, skillsError, repositoryError, reloadResources } = resources;
   const [createSkillModalOpen, setCreateSkillModalOpen] = useState<boolean>(false);
   const [newSkillForm] = Form.useForm();
   const [creatingSkill, setCreatingSkill] = useState<boolean>(false);
 
-  // Steps
-  const [steps, setSteps] = useState<WorkflowStep[]>([
-    {
-      key: 'pr_triage',
-      name: 'PR Diff & Architecture Analysis',
-      agent_id: '__workflow_runner__',
-      prompt_template: 'Inspect incoming PR {{pr_id}} on repository {{repo}}. Review architectural adherence, API contracts, and code diff.',
-      depends_on: [],
-      timeout_seconds: 300,
-      mcp_servers: [],
-      skills: [],
-    },
-    {
-      key: 'qa_validation',
-      name: 'Automated Test Suite & Regression Check',
-      agent_id: '__workflow_runner__',
-      prompt_template: 'Execute test suites and verify 100% pass rate for PR {{pr_id}} changes: {{pr_triage.output}}.',
-      depends_on: ['pr_triage'],
-      timeout_seconds: 300,
-      mcp_servers: [],
-      skills: [],
-    },
-    {
-      key: 'security_audit',
-      name: 'Secrets & Security Release Audit',
-      agent_id: '__workflow_runner__',
-      prompt_template: 'Perform secrets scan, CVE check, and readiness gate audit for PR {{pr_id}}.',
-      depends_on: ['qa_validation'],
-      timeout_seconds: 240,
-      mcp_servers: [],
-      skills: [],
-    },
-  ]);
+  const [steps, setSteps] = useState<WorkflowStep[]>([]);
 
-  // Live YAML state
   const [yamlContent, setYamlContent] = useState<string>('');
   const [yamlDirty, setYamlDirty] = useState<boolean>(false);
 
-  // Generate YAML from current state
   const syncToYaml = async (
     curName = workflowName,
     curDesc = description,
@@ -146,10 +123,11 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
         setYamlDirty(false);
         setDefinitionError(false);
       }
-    } catch (err) {
-      if (sequence === conversionSequence.current) setDefinitionError(true);
-      console.error('Failed to format YAML', err);
-      message.error('Could not update YAML. Check step dependencies before saving.');
+    } catch (err: any) {
+      if (sequence === conversionSequence.current) {
+        setDefinitionError(true);
+        message.error('Could not update YAML. Check step dependencies before saving.');
+      }
     } finally { if (sequence === conversionSequence.current) setFormatting(false); }
   };
 
@@ -165,24 +143,13 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
       setDescription(workflow.description || '');
       setCronExpression(workflow.cron_expression || '');
       setWebhookEnabled(workflow.webhook_enabled);
-      setSteps((data.steps || []).map((step: WorkflowStep & {
-        id?: string; prompt?: string; instructions?: string; action?: string;
-        agent?: string; params?: { agentId?: string };
-      }, index: number) => {
-        const key = step.key || step.id || step.name?.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `step_${index + 1}`;
-        return { ...step, key,
-          agent_id: step.agent_id || step.params?.agentId || step.agent || 'default-agent',
-          prompt_template: step.prompt_template || step.instructions || step.prompt || step.action || '',
-          depends_on: Array.from(new Set([...(step.depends_on || []),
-            ...(data.flow || []).filter((edge: { from: string; to: string }) => edge.to === key && edge.from).map((edge: { from: string }) => edge.from)])),
-        };
-      }));
+      setSteps(readBuilderSteps(data));
       setAllowedMcps(data.mcp_servers || []);
       setWorkflowSkills(collectWorkflowSkills(data));
       const binding = data.metadata?.channel_binding;
       setChannelProvider(binding?.provider || ''); setChannelId(binding?.channel_id || '');
       setTriggerEnabled(binding?.trigger_enabled ?? false); setNotifyMode(binding?.notify_mode || 'NONE');
-      setChangeSummary(''); setYamlDirty(false); setDefinitionError(false); setActiveTab('builder');
+      setChangeSummary(''); setYamlDirty(false); setDefinitionError(false); setActiveTab('');
       setFormatting(true);
       convertWorkflowFormat({ json_content: workflow.definition_json }).then(response => {
         if (!disposed && sequence === conversionSequence.current) setYamlContent(response.data.yaml_content);
@@ -205,7 +172,6 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
     setFormatting(false); setYamlContent(value); setYamlDirty(true);
   };
 
-  // Trigger AI/Template generator
   const handleGenerateTemplate = async (tmplType?: string) => {
     if (resourcesUnavailable) { message.error('Required workflow resources are unavailable. Retry loading them first.'); return; }
     const generationSequence = ++conversionSequence.current;
@@ -252,7 +218,7 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
       }
 
       message.success(`Generated workflow playbook: "${data.name}" (${data.steps_count} steps)`);
-      setActiveTab('canvas'); // Switch immediately to the visual Canvas graph!
+      setActiveTab('');
     } catch (err) {
       message.error('Failed to generate workflow');
     } finally {
@@ -260,18 +226,19 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
     }
   };
 
-  // Step operations
   const handleAddStep = () => {
-    const newKey = `step_${steps.length + 1}`;
+    let stepNumber = steps.length + 1;
+    while (steps.some(step => step.key === `step_${stepNumber}`)) stepNumber += 1;
+    const newKey = `step_${stepNumber}`;
     const prevKey = steps.length > 0 ? steps[steps.length - 1].key : '';
     const newStep: WorkflowStep = {
       key: newKey,
       name: `Step ${steps.length + 1}`,
       agent_id: workflow ? `wf-agent-${workflow.id}` : '__workflow_runner__',
-      prompt_template: 'Process input and execute task for step.',
+      prompt_template: '',
       depends_on: prevKey ? [prevKey] : [],
       timeout_seconds: 300,
-      mcp_servers: allowedMcps.slice(0, 1),
+      mcp_servers: [],
       skills: [],
     };
     const updated = [...steps, newStep];
@@ -399,28 +366,33 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
 
   // Sync edited YAML back to visual state
   const handleSyncYamlToVisual = async () => {
+    setFormatting(true);
     try {
       const res = await convertWorkflowFormat({ yaml_content: yamlContent });
       const parsed = JSON.parse(res.data.json_content);
       baseDefinition.current = parsed;
-      if (parsed.name) setWorkflowName(parsed.name);
-      if (parsed.description !== undefined) setDescription(parsed.description || '');
-      if (parsed.steps) setSteps(parsed.steps);
-      if (parsed.mcp_servers) setAllowedMcps(parsed.mcp_servers);
+      setWorkflowName(parsed.name || '');
+      setDescription(parsed.description || '');
+      setSteps(readBuilderSteps(parsed));
+      setAllowedMcps(parsed.mcp_servers || []);
       setWorkflowSkills(collectWorkflowSkills(parsed));
       setCronExpression(parsed.cron_expression || '');
-      if (parsed.webhook_enabled !== undefined) setWebhookEnabled(parsed.webhook_enabled);
+      setWebhookEnabled(parsed.webhook_enabled ?? false);
       if (parsed.metadata?.channel_binding) {
         setChannelProvider(parsed.metadata.channel_binding.provider);
         setChannelId(parsed.metadata.channel_binding.channel_id);
         setTriggerEnabled(parsed.metadata.channel_binding.trigger_enabled ?? false);
         setNotifyMode(parsed.metadata.channel_binding.notify_mode || 'NONE');
-      } else { setChannelProvider(''); setChannelId(''); }
+      } else {
+        setChannelProvider(''); setChannelId(''); setTriggerEnabled(false); setNotifyMode('NONE');
+      }
       setDefinitionError(false);
       setYamlDirty(false);
-      message.success('YAML synchronized with visual builder & canvas!');
+      message.success('YAML changes applied.');
     } catch (err: any) {
       message.error(err?.response?.data?.detail || 'Invalid YAML format');
+    } finally {
+      setFormatting(false);
     }
   };
 
@@ -442,8 +414,8 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
       const res = workflow
         ? await updateWorkflow(workflow.id, { ...payload, expected_revision: workflow.revision || 1,
             change_summary: changeSummary || undefined })
-        : await createWorkflow(payload);
-      message.success(workflow ? `Workflow saved as revision ${res.data.revision}` : `Workflow "${workflowName}" created and active!`);
+        : await createWorkflow({ ...payload, initially_active: false });
+      message.success(workflow ? `Workflow saved as revision ${res.data.revision}` : `Workflow "${workflowName}" saved as inactive.`);
       onSuccess(res.data);
       onClose();
     } catch (err: any) {

@@ -443,3 +443,5 @@ update and chat validation reject CONTINUATION for exact governed PR write gates
 GET /api/v1/workflows/dag-approvals adds mode from frozen policy (legacy independent).
 POST decision remains {approve:boolean}; callers cannot override mode on a decision.
 Existing actor/department/role checks apply. No endpoint or live-state migration.
+
+POST /api/v1/workflows/ accepts initially_active (boolean, default true) in WorkflowCreateRequest. False saves an inactive record in the original create transaction. Users without activation authority are still forced inactive regardless of the requested value. UpdateWorkflow and AI chat creation retain their existing behavior.

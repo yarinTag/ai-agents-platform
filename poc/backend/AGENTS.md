@@ -171,3 +171,5 @@ Channel approval worker also advances confirmed PR receipts from either dashboar
 
 ## Scoped ingress verification
 channel_trigger_worker.consume_one(engine, *, event_id=None) forwards an optional trusted exact-event selector to storage.claim. Selected processing never claims unrelated pending ingress. The normal background run loop still omits it; no new route, worker startup or permissions are introduced.
+
+The workflow create endpoint accepts initially_active=false for draft creation. See the REST API guide.
