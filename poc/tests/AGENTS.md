@@ -521,3 +521,5 @@ Shared task source coverage checks that a late cleanup error does not replace a 
 Shared-workspace SQLite source fixtures include the immutable editor-agent identity used by writer fencing.
 
 Shared run source coverage rejects a replay of a settled editor task and checks that the rejected transaction leaves no writer and no generation advance. Unexecuted.
+
+Artifact crash-boundary tests launch the interpreter from poc so child processes import the same storage packages under root-level CI. The intentional exits and PostgreSQL/filesystem assertions still run against the real test services.

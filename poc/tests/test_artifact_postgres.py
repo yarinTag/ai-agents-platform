@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 
@@ -13,6 +14,8 @@ from storage.artifact_blobs import BlobConflict, LocalArtifactBlobs
 from storage.artifact_postgres import PostgresArtifacts, initialize
 from storage.runner_postgres import RunnerConflict
 from poc.tests.test_runner_postgres import journal, owned, plan
+
+POC_ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.fixture
@@ -151,7 +154,7 @@ LocalArtifactBlobs(sys.argv[1]).put('org-a',b'orphaned bytes')
 os._exit(73)
 """
     result = subprocess.run([sys.executable, '-c', code, str(artifacts.blobs.root)],
-                            timeout=10, check=False)
+                            cwd=POC_ROOT, timeout=10, check=False)
     assert result.returncode == 73
     assert artifacts.read_current(*args(owner)) is None
     with journal.transaction('org-a') as cursor:
@@ -187,7 +190,7 @@ a.commit('org-a',owner['attempt_id'],owner['claim_token'],owner['owner_epoch'],b
 os._exit(74)
 """
     result = subprocess.run([sys.executable, '-c', code, schema,
-        str(artifacts.blobs.root), json.dumps(owner)], timeout=10, check=False)
+        str(artifacts.blobs.root), json.dumps(owner)], cwd=POC_ROOT, timeout=10, check=False)
     assert result.returncode == 74
     assert artifacts.read_current(*args(owner)) is None
     with journal.transaction('org-a') as cursor:
