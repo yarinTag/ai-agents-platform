@@ -432,3 +432,5 @@ AppSidebar and OfficeTopBar use navigation EN/HE copy. Menu, logout and departme
 
 
 RunAuditTimeline exports auditTime for log date/duration presentation (SQLite space-separated timestamps are UTC). StepEventTimeline localizes disclosure/empty-state controls and event times; raw diagnostic content remains unchanged.
+
+OfficeTopBar displays the localized AI creation link for canRead users. useWorkflowChat supplies the dedicated page with recovery, job polling, explicit cancellation and inactive creation.

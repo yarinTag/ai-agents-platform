@@ -403,3 +403,5 @@ Workflow hub/log and shell labels use typed EN/HE dictionaries. Preserve the ser
 
 ## AI-47 component locale boundary
 I18nProvider now wraps LocalizedApp so the shared Ant Design ConfigProvider receives the selected EN/HE locale and direction, including table pagination, empty states and confirmation controls. AuthProvider remains inside the same UI boundary; no authentication or permission contract changes.
+
+AI workflow creation opens at `/workflows/create-with-ai` from the top bar and Workflows hub. Legacy recovery links redirect with the job ID. The responsive conversation uses the full width until the preview opens. Runtime configuration is accessed through Settings. Preserve URL recovery, explicit inactive creation and full name on hover in the workflows table.

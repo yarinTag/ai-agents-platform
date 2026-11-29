@@ -6,7 +6,7 @@ import { useTranslation } from '../../i18n';
 import { useWorkflowChatText } from '../../i18n/workflowChat';
 import type { ChatWorkflow, WorkflowChatContext, WorkflowChatJob, WorkflowChatMessage, WorkflowChatRequest } from '../../types/workflowChat';
 
-export function useWorkflowChat(onCreated: () => void) {
+export function useWorkflowChat() {
   const text = useWorkflowChatText();
   const { locale } = useTranslation();
   const [search, setSearch] = useSearchParams();
@@ -152,7 +152,7 @@ export function useWorkflowChat(onCreated: () => void) {
     try {
       const { data } = await api.createWorkflowFromChat(job.id);
       if (!alive.current) return;
-      setJob({ ...job, status: 'CREATED', workflow_id: data.id }); onCreated();
+      setJob({ ...job, status: 'CREATED', workflow_id: data.id });
     } catch (e) {
       if (!alive.current) return;
       const detail = axios.isAxiosError(e) && e.response?.status === 422 ? e.response.data?.detail : null;
