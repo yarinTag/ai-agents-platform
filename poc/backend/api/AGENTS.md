@@ -449,3 +449,5 @@ Workflow POST/PUT validates exact shared GitHub targets against current departme
 POST /api/v1/workflows/ accepts initially_active (boolean, default true) in WorkflowCreateRequest. False saves an inactive record in the original create transaction. Users without activation authority are still forced inactive regardless of the requested value. UpdateWorkflow and AI chat creation retain their existing behavior.
 
 AI-81 rechecks the saved shared workspace target when a workflow update explicitly requests is_active=true, even without a definition or department change. Target denial returns HTTP 422 and leaves the saved revision unchanged. Deactivation remains available after grant loss.
+
+AI-85 GET /workflows/executions redacts sandbox_path for scoped runs with a durable shared admission or workspace row. Legacy runs retain the existing response. Detail exposes only the scoped shared evidence projection.

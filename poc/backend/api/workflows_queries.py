@@ -83,7 +83,15 @@ def list_executions(
         except HTTPException:
             continue
         visible.append(record)
-    return [_with_notification_status(db, record) for record in visible]
+    from storage.shared_workflow_runs import shared_execution_ids
+    shared_ids = shared_execution_ids(db, [record.id for record in visible])
+    responses = []
+    for record in visible:
+        response = _with_notification_status(db, record)
+        if record.id in shared_ids:
+            response.sandbox_path = None
+        responses.append(response)
+    return responses
 
 @router.get("/executions/{execution_id}", response_model=WorkflowExecutionResponse)
 def get_execution_status(

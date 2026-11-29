@@ -385,3 +385,5 @@ Shared workspace cases cover authoring, run admission, revision capture, verifie
 AI-81 test_shared_workspace_authoring_api.py uses real FastAPI and SQLite to exercise create, YAML edit, revision history, invalid graphs, target grants, department changes and activation after revocation.
 
 AI-82–86 shared-workspace regression coverage is selected in backend core CI. Local Git and SQLite cases verify pinned bytes, frozen digests, durable ownership, stale verifier receipts, approval revocation and scoped reconciliation. Live Docker, inferred model output and GitHub publication have separate pilot acceptance criteria.
+
+AI-85 HTTP coverage checks path redaction in execution list and detail, scoped manager reconciliation and isolation from cross-tenant requests.
