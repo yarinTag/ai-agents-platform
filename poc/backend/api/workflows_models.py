@@ -11,6 +11,7 @@ class WorkflowCreateRequest(BaseModel):
     definition_json: Optional[str] = None
     cron_expression: Optional[str] = None
     webhook_enabled: bool = True
+    initially_active: bool = True
     organization_id: Optional[str] = None
 
 class WorkflowUpdateRequest(BaseModel):

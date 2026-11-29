@@ -14,7 +14,6 @@ interface WorkflowResourceOptions {
   channelProvider: string;
   channelId: string;
   setChannelId: (value: string) => void;
-  setAllowedMcps: (value: string[]) => void;
   setTargetRepo: Dispatch<SetStateAction<string>>;
 }
 
@@ -49,7 +48,6 @@ export function useWorkflowResources(options: WorkflowResourceOptions) {
         const connectors = data?.connectors || [];
         const ids = Array.from(new Set(connectors.map((connector) => connector.id || connector.provider)));
         setInstalledMcps(ids);
-        if (!options.editing) options.setAllowedMcps(ids);
         const telegram = configuredResourceValues(connectors, 'telegram', 'allowed_channels', 'chat_id');
         const slack = configuredResourceValues(connectors, 'slack', 'allowed_channels', 'default_channel');
         const labels: Record<string, string> = {};

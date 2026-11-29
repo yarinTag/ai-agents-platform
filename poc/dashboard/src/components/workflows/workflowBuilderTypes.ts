@@ -53,6 +53,7 @@ export interface AttachedSkill {
 
 export interface CreateWorkflowModalProps {
   open: boolean;
+  inline?: boolean;
   onClose: () => void;
   onSuccess: (workflow: PlatformWorkflow) => void;
   defaultChannelProvider?: string;

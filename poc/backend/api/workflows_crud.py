@@ -31,7 +31,7 @@ def create_workflow(
     request: Request,
     db: DatabaseManager = Depends(get_db_manager)
 ):
-    return persist_workflow(req, request, db)
+    return persist_workflow(req, request, db, initially_active=req.initially_active)
 
 
 def persist_workflow(req, request, db, workflow_id=None, initially_active=True, *, channel_trigger=None):

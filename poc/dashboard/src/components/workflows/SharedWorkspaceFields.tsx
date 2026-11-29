@@ -74,7 +74,7 @@ export function SharedWorkspaceFields({ model }: { model: ReturnType<typeof useW
             return <Form.Item key={step.key} label={step.name || step.key}
               extra={conflicting ? text.conflicts : undefined}>
               <Space wrap>
-                <Select aria-label={step.name || step.key} value={role} options={choices.map(choice => ({
+                <Select<RoleChoice> aria-label={step.name || step.key} value={role} options={choices.map(choice => ({
                   ...choice, disabled: conflicting && choice.value !== 'none',
                 }))} onChange={value => changeRole(step, index, value)} />
                 {role === 'verify' && <Select aria-label={text.editor} placeholder={text.editor} value={use?.source_step}

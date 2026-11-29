@@ -1,14 +1,17 @@
 import { useNavigationText } from '../../i18n/navigation';
 import { useTranslation } from '../../i18n';
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { Tooltip, Button, Tag, Popconfirm, Select } from 'antd';
 import {
+  BulbOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
   LogoutOutlined,
   UserOutlined,
 } from '@ant-design/icons';
+import { usePermissions } from '../../hooks/usePermissions';
+import { useWorkflowChatText } from '../../i18n/workflowChat';
 import { useAuth } from '../../context/AuthContext';
 
 interface OfficeTopBarProps {
@@ -18,6 +21,8 @@ interface OfficeTopBarProps {
 
 export const OfficeTopBar: React.FC<OfficeTopBarProps> = ({ collapsed = false, onToggleCollapse }) => {
   const text = useNavigationText();
+  const workflowText = useWorkflowChatText();
+  const { canRead } = usePermissions();
   const { locale } = useTranslation();
   const [timeStr, setTimeStr] = useState('');
   const { user, departments, activeDepartmentId, setActiveDepartmentId, logout } = useAuth();
@@ -125,6 +130,13 @@ export const OfficeTopBar: React.FC<OfficeTopBarProps> = ({ collapsed = false, o
 
       {/* Right: Department Selector + User & Role + Logout + Clock */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', maxWidth: '100%' }}>
+        {canRead && <NavLink to="/workflows/create-with-ai" end style={({ isActive }) => ({
+          display: 'inline-flex', alignItems: 'center', gap: 7, padding: '5px 11px',
+          borderRadius: 8, border: '1px solid #365c55', background: isActive ? '#174c40' : '#142923',
+          color: '#a7f3d0', fontWeight: 600, textDecoration: 'none',
+        })}>
+          <BulbOutlined aria-hidden="true" /> {workflowText.entry}
+        </NavLink>}
         {/* Compact Department Selector Dropdown */}
         {departments && departments.length > 0 && (() => {
           const deptOptions = [

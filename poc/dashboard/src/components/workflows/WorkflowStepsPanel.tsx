@@ -1,6 +1,6 @@
 import { PrPermissionSummary } from './PrPermissionSummary';
 import { useWorkflowChatText } from '../../i18n/workflowChat';
-import { Form, Input, Button, Select, Checkbox, Tag, Row, Col, Card, Space } from 'antd';
+import { Form, Input, Button, Select, Checkbox, Tag, Row, Col, Card, Space, Collapse } from 'antd';
 import { PlusOutlined, DeleteOutlined, FileTextOutlined, GithubOutlined, FolderOpenOutlined, GlobalOutlined, LinkOutlined } from '@ant-design/icons';
 
 
@@ -12,7 +12,7 @@ import { SharedWorkspaceFields } from './SharedWorkspaceFields';
 export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWorkflowBuilder> }) {
   const {
     workflowName, setWorkflowName, description, setDescription, cronExpression,
-    setCronExpression, webhookEnabled, channelProvider, setChannelProvider, channelId,
+    setCronExpression, webhookEnabled, setWebhookEnabled, channelProvider, setChannelProvider, channelId,
     setChannelId, triggerEnabled, setTriggerEnabled, notifyMode, setNotifyMode,
     agentOptions, getChannelLabel, telegramChannels, slackChannels, allowedMcps, workflowSkills, catalogSkills,
     setCreateSkillModalOpen, steps, syncToYaml, handleAddStep, handleUpdateStep,
@@ -20,12 +20,13 @@ export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWork
   } = model;
   const text = useWorkflowChatText();
   return (
-<div style={{ maxHeight: '480px', overflowY: 'auto', paddingRight: '4px' }}>
+<div>
                 {/* Basic Meta */}
                 <Row gutter={12} style={{ marginBottom: '12px' }}>
-                  <Col span={14}>
+                  <Col span={24}>
                     <Form.Item label={<span style={{ color: '#f0f6fc' }}>Workflow Name</span>} style={{ marginBottom: '8px' }}>
                       <Input
+                        aria-label="Workflow name" placeholder="e.g. Weekly team summary"
                         value={workflowName}
                         onChange={(e) => {
                           setWorkflowName(e.target.value);
@@ -35,19 +36,7 @@ export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWork
                       />
                     </Form.Item>
                   </Col>
-                  <Col span={10}>
-                    <Form.Item label={<span style={{ color: '#f0f6fc' }}>Cron Schedule (Optional)</span>} style={{ marginBottom: '8px' }}>
-                      <Input
-                        placeholder="e.g. 0 9 * * * (Every day 9 AM)"
-                        value={cronExpression}
-                        onChange={(e) => {
-                          setCronExpression(e.target.value);
-                          syncToYaml(workflowName, description, steps, e.target.value);
-                        }}
-                        style={{ background: '#161b22', borderColor: '#30363d', color: '#f0f6fc' }}
-                      />
-                    </Form.Item>
-                  </Col>
+
                 </Row>
 
                 <Form.Item label={<span style={{ color: '#f0f6fc' }}>Description</span>} style={{ marginBottom: '12px' }}>
@@ -62,7 +51,25 @@ export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWork
                   />
                 </Form.Item>
 
-                <SharedWorkspaceFields model={model} />
+                <Collapse ghost style={{ marginBottom: 16 }} items={[
+                  { key: 'timing', label: 'When to run and notify', children: <>
+                    <div>
+                    <Form.Item label={<span style={{ color: '#f0f6fc' }}>Cron Schedule (Optional)</span>} style={{ marginBottom: '8px' }}>
+                      <Input
+                        placeholder="e.g. 0 9 * * * (Every day 9 AM)"
+                        value={cronExpression}
+                        onChange={(e) => {
+                          setCronExpression(e.target.value);
+                          syncToYaml(workflowName, description, steps, e.target.value);
+                        }}
+                        style={{ background: '#161b22', borderColor: '#30363d', color: '#f0f6fc' }}
+                      />
+                    </Form.Item>
+                  </div>
+                    <Checkbox checked={webhookEnabled} onChange={event => {
+                      setWebhookEnabled(event.target.checked);
+                      void syncToYaml(workflowName, description, steps, cronExpression, event.target.checked);
+                    }}>Enable webhook</Checkbox>
                 {/* Channel Binding Section */}
                 <Card
                   size="small"
@@ -215,6 +222,9 @@ export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWork
                   </Row>
                 </Card>
 
+                  </> },
+                  { key: 'resources', label: 'Workflow skills and workspace', children: <>
+                <SharedWorkspaceFields model={model} />
                 {/* Skills Management Section */}
                 <Card
                   size="small"
@@ -303,21 +313,11 @@ export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWork
                   )}
                 </Card>
 
-                {/* Steps Section */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                  <span style={{ fontSize: '13px', fontWeight: 700, color: '#38bdf8' }}>
-                    DAG Execution Steps ({steps.length}):
-                  </span>
-                  <Button
-                    size="small"
-                    type="dashed"
-                    icon={<PlusOutlined />}
-                    onClick={handleAddStep}
-                    style={{ color: '#38bdf8', borderColor: '#0284c7', background: 'transparent' }}
-                  >
-                    Add Step
-                  </Button>
-                </div>
+                  </> },
+                ]} />
+
+                <h2 style={{ fontSize: 18, marginBlock: '16px 10px' }}>Steps</h2>
+                {!steps.length && <p style={{ color: '#8b949e' }}>Add a step to give an agent its first task.</p>}
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '16px' }}>
                   {steps.map((st, idx) => (
@@ -335,13 +335,68 @@ export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWork
                         <Button
                           size="small"
                           danger
+                          aria-label={`Delete ${st.name || st.key}`}
                           icon={<DeleteOutlined />}
                           onClick={() => handleDeleteStep(idx)}
                         />
                       }
                     >
                       <Row gutter={8} style={{ marginBottom: '8px' }}>
-                        <Col span={8}>
+
+                        <Col xs={24} sm={12}>
+                          <span style={{ fontSize: '11px', color: '#8b949e' }}>Step Name:</span>
+                          <Input
+                            size="small"
+                            aria-label="Step name"
+                            value={st.name}
+                            onChange={(e) => handleUpdateStep(idx, { name: e.target.value })}
+                            style={{ background: '#0d1117', borderColor: '#30363d', color: '#f0f6fc' }}
+                          />
+                        </Col>
+                        <Col xs={24} sm={12}>
+                          <span style={{ fontSize: '11px', color: '#8b949e' }}>Assigned Agent:</span>
+                          <Select
+                            size="small"
+                            style={{ width: '100%' }}
+                            aria-label="Assigned agent"
+                            value={st.agent_id}
+                            onChange={(val) => handleUpdateStep(idx, { agent_id: val })}
+                            options={agentOptions.map(option => option.value === '__workflow_runner__' ? { ...option, label: text.plannedRunner } : option)}
+                          />
+                        </Col>
+                      </Row>
+
+                      <div style={{ marginBottom: '8px' }}>
+                        <span style={{ fontSize: '11px', color: '#8b949e' }}>What should the agent do?</span>
+                        <Input.TextArea
+                          rows={2}
+                          aria-label="Step task"
+                          size="small"
+                          value={st.prompt_template}
+                          onChange={(e) => handleUpdateStep(idx, { prompt_template: e.target.value })}
+                          style={{ background: '#0d1117', borderColor: '#30363d', color: '#f0f6fc' }}
+                        />
+                      </div>
+
+                      <Row gutter={8}>
+                        <Col span={24}>
+                          <span style={{ fontSize: '11px', color: '#8b949e' }}>Runs after</span>
+                          <Select
+                            mode="multiple"
+                            size="small"
+                            style={{ width: '100%' }}
+                            aria-label="Runs after"
+                            value={st.depends_on}
+                            onChange={(val) => handleUpdateStep(idx, { depends_on: val })}
+                            options={steps.filter((_, i) => i !== idx).map((s) => ({ label: s.name || s.key, value: s.key }))}
+                            placeholder="No prerequisite steps"
+                          />
+                        </Col>
+
+                      </Row>
+                      <Collapse ghost items={[{ key: 'advanced', label: 'Step settings', children: <>
+                        <Row gutter={8}>
+                          <Col span={8}>
                           <span style={{ fontSize: '11px', color: '#8b949e' }}>Step Key:</span>
                           <Input
                             size="small"
@@ -350,27 +405,17 @@ export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWork
                             style={{ background: '#0d1117', borderColor: '#30363d', color: '#f0f6fc' }}
                           />
                         </Col>
-                        <Col span={8}>
-                          <span style={{ fontSize: '11px', color: '#8b949e' }}>Step Name:</span>
+                          <Col span={8}>
+                          <span style={{ fontSize: '11px', color: '#8b949e' }}>Timeout (Seconds):</span>
                           <Input
                             size="small"
-                            value={st.name}
-                            onChange={(e) => handleUpdateStep(idx, { name: e.target.value })}
+                            type="number"
+                            value={st.timeout_seconds || 300}
+                            onChange={(e) => handleUpdateStep(idx, { timeout_seconds: parseInt(e.target.value) || 300 })}
                             style={{ background: '#0d1117', borderColor: '#30363d', color: '#f0f6fc' }}
                           />
                         </Col>
-                        <Col span={8}>
-                          <span style={{ fontSize: '11px', color: '#8b949e' }}>Assigned Agent:</span>
-                          <Select
-                            size="small"
-                            style={{ width: '100%' }}
-                            value={st.agent_id}
-                            onChange={(val) => handleUpdateStep(idx, { agent_id: val })}
-                            options={agentOptions.map(option => option.value === '__workflow_runner__' ? { ...option, label: text.plannedRunner } : option)}
-                          />
-                        </Col>
-                      </Row>
-
+                        </Row>
                       <PrPermissionSummary step={st} />
                       {/* MCP and Skill assignment per step */}
                       {!st.params?.shared_workspace && <DagApprovalFields department={model.effectiveDepartmentId} step={st} onChange={changes => handleUpdateStep(idx, changes)} />}
@@ -394,44 +439,12 @@ export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWork
 
                       </Row>
 
-                      <div style={{ marginBottom: '8px' }}>
-                        <span style={{ fontSize: '11px', color: '#8b949e' }}>Prompt Template (with interpolation):</span>
-                        <Input.TextArea
-                          rows={2}
-                          size="small"
-                          value={st.prompt_template}
-                          onChange={(e) => handleUpdateStep(idx, { prompt_template: e.target.value })}
-                          style={{ background: '#0d1117', borderColor: '#30363d', color: '#f0f6fc' }}
-                        />
-                      </div>
-
-                      <Row gutter={8}>
-                        <Col span={16}>
-                          <span style={{ fontSize: '11px', color: '#8b949e' }}>Depends On (DAG prior steps):</span>
-                          <Select
-                            mode="multiple"
-                            size="small"
-                            style={{ width: '100%' }}
-                            value={st.depends_on}
-                            onChange={(val) => handleUpdateStep(idx, { depends_on: val })}
-                            options={steps.filter((_, i) => i !== idx).map((s) => ({ label: s.key, value: s.key }))}
-                            placeholder="Select parent steps..."
-                          />
-                        </Col>
-                        <Col span={8}>
-                          <span style={{ fontSize: '11px', color: '#8b949e' }}>Timeout (Seconds):</span>
-                          <Input
-                            size="small"
-                            type="number"
-                            value={st.timeout_seconds || 300}
-                            onChange={(e) => handleUpdateStep(idx, { timeout_seconds: parseInt(e.target.value) || 300 })}
-                            style={{ background: '#0d1117', borderColor: '#30363d', color: '#f0f6fc' }}
-                          />
-                        </Col>
-                      </Row>
+                      </> }]} />
                     </Card>
                   ))}
                 </div>
+                <Button block type="dashed" icon={<PlusOutlined />} onClick={handleAddStep}
+                  style={{ marginBottom: 16 }}>Add step</Button>
               </div>
   );
 }

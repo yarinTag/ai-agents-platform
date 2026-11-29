@@ -445,3 +445,5 @@ POST decision remains {approve:boolean}; callers cannot override mode on a decis
 Existing actor/department/role checks apply. No endpoint or live-state migration.
 
 Workflow POST/PUT validates exact shared GitHub targets against current department access. Playground rejects shared mode. GET /workflows/executions/{execution_id} projects scoped shared_workspace evidence and recovery eligibility and suppresses the sandbox path. POST /workflows/executions/{execution_id}/shared-publication/reconcile and POST /workflows/executions/{execution_id}/shared-workspace/recover require a current scoped personal manager and owning controller. Reconciliation records permitted GitHub reads. Recovery requires stopped-run evidence and confirms cleanup before release.
+
+POST /api/v1/workflows/ accepts initially_active (boolean, default true) in WorkflowCreateRequest. False saves an inactive record in the original create transaction. Users without activation authority are still forced inactive regardless of the requested value. UpdateWorkflow and AI chat creation retain their existing behavior.

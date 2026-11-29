@@ -1,12 +1,11 @@
 # Friendly workflow creation chat
 
-Open **Workflows → Create with AI**, describe the outcome and answer the assistant's
+Open **Create with AI** from the top menu or the Workflows hub, then describe the outcome and answer the assistant's
 questions. The chat uses the model selected in Runtime settings. Its preview
 shows the steps, execution agents and delivery destination; **Create workflow**
 saves the reviewed workflow inactive. Activate it separately after review.
 
-This is a new implementation. The removed Workflow Assistant, its standalone
-page, old schema and internal MCP authoring service are not restored.
+The dedicated page opens at `/workflows/create-with-ai`. The conversation starts at full width. After the first message is accepted, the workflow preview opens beside the wider conversation panel on wide screens or below it on narrow screens. Configure the model in Settings. A generation can be recovered using its `workflowChat` URL parameter. Use **Stop** to cancel an active generation.
 
 ## Repositories, channels and permissions
 
@@ -69,7 +68,7 @@ needed to read an existing reply.
 
 - API and policy: `poc/backend/api/workflow_chat*.py`.
 - Tool-free runtime bridge: `poc/runtime/workflow_chat.py`.
-- UI: `WorkflowChatModal.tsx` and `useWorkflowChat.ts`.
+- UI: `WorkflowChatPage.tsx` and `useWorkflowChat.ts`.
 - Real SQLite/FastAPI policy/creation cases: `poc/tests/test_workflow_chat.py`.
 
 Source/whitespace review was performed. Tests, builds, type checking, application
