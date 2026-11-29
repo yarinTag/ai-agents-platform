@@ -187,3 +187,5 @@ AI-86 stopped shared workspace recovery is an audited personal-manager operation
 The workflow create endpoint accepts initially_active=false for draft creation. See the REST API guide.
 
 Shared workspace controller assembly is configured for pilot or drain with an optional SQLite layout, a stable host identity, a private workspace root and an explicit local Docker socket. The approval worker selects shared continuations for the owning host.
+
+The workflow update route validates current shared-workspace authoring access before explicit activation of an existing definition. See the REST API guide.

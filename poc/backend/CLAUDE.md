@@ -258,3 +258,5 @@ Shared recovery routes use the exact run-wide lock, durable owner and scoped per
 Preserve separate workflow authoring and activation permissions. The initially_active create field can opt out of startup activation and the existing role check still forces inactive creation when required.
 
 Shared workspace authoring, admission, execution evidence and terminal recovery use the scoped Workflow API. See api/AGENTS.md.
+
+Keep AI-81 shared target checks on definition, department and explicit activation updates. A revoked grant must not prevent deactivation.

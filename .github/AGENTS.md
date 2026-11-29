@@ -122,3 +122,5 @@ PostgreSQL persistence contracts is a required CI job, using an isolated postgre
 
 ## PostgreSQL operation-intent journal
 The required PostgreSQL job also selects test_runner_postgres_operations.py; no skip or privileged-role acceptance is allowed.
+
+The core backend suite runs AI-81 shared workspace definition tests and HTTP authoring regressions using the real FastAPI router and SQLite revision history.

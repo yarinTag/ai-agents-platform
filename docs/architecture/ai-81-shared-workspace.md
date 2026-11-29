@@ -127,3 +127,5 @@ file content and verifier log excerpts. The shared detail response suppresses
 the legacy sandbox path. Evidence remains readable after checkout release.
 The dashboard treats in-flight effects on ended runs as unknown and shows a
 link only for a confirmed Draft PR.
+
+An explicit activation update rechecks the saved target with current grants even when the definition is omitted. Revocation blocks activation with SHARED_WORKSPACE_TARGET. Deactivation remains available. The core backend CI suite exercises authoring via FastAPI and records changes in real SQLite revision history.
