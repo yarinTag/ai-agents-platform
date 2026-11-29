@@ -143,3 +143,13 @@ may decide CONTINUATION; INDEPENDENT requires another eligible person. Slack reu
 the same card content. Delivery/callback signatures and identity checks are unchanged.
 The shared storage eligibility applies mode to callbacks and quorum/resume, and
 protected exact PR writes retain mandatory INDEPENDENT authorization.
+
+Dependabot workflow merge review policy: provider PR user login exactly
+`dependabot[bot]` with type `Bot` satisfies the platform review-count requirement
+without a GitHub APPROVED review. Evidence keeps `review_approved` factual and adds
+`review_requirement_satisfied` and `review_exemption` (`dependabot` or null).
+Candidate selection and fresh merge checks use the effective requirement; legacy
+receipts fall back to actual `review_approved`. Fresh provider evidence is always
+required. Human workflow approval, changes-requested blockers, CI, protected-branch
+checks, base freshness, SHA pins and authorization remain enforced. GitHub can
+still reject a merge under its own review rules. No runtime verification performed.

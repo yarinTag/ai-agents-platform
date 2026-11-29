@@ -8,6 +8,12 @@ from .github_prs import GitHubReads
 MERGE_OPERATION = 'merge_pull_request'
 
 
+def review_satisfied(evidence):
+    # Older persisted receipts require an actual approval. New evidence explicitly
+    # distinguishes the platform review policy from an observed GitHub approval.
+    return evidence.get('review_requirement_satisfied', evidence.get('review_approved')) is True
+
+
 def merge_tool(db, connector):
     identifier = 'tool_merge_' + hashlib.sha256(connector.id.encode()).hexdigest()[:24]
     return db.get_mcp_tool(identifier) or db.save_mcp_tool({'id': identifier, 'connector_id': connector.id,
@@ -68,7 +74,7 @@ def pinned_subjects(db, execution_id, source_step, *, allow_approval_only=False)
         if value.get('partial') is not False or value.get('evidence_version') != 2:
             continue
         eligible = value.get('approval_ready') is True and value.get('observed_ci_passed') is True
-        merge_ready = (value.get('candidate_ready') is True and value.get('review_approved') is True
+        merge_ready = (value.get('candidate_ready') is True and review_satisfied(value)
                        and value.get('base_up_to_date') is True and value.get('required_checks_satisfied') is True)
         if not (merge_ready or (allow_approval_only and eligible)):
             continue
@@ -104,7 +110,7 @@ def fresh_review(db, approval, subject, merge, extra_authorize=None):
     if (result.get('partial') is not False or result.get('evidence_version') != 2
             or result.get('approval_ready') is not True or result.get('observed_ci_passed') is not True):
         raise ToolAccessError('Current PR evidence is incomplete or observed CI is not passing.')
-    if merge and (result.get('candidate_ready') is not True or result.get('review_approved') is not True
+    if merge and (result.get('candidate_ready') is not True or not review_satisfied(result)
                   or result.get('base_up_to_date') is not True or result.get('required_checks_satisfied') is not True):
         raise ToolAccessError('PR merge requires current GitHub approval, an up-to-date base and passing protected-branch checks.')
     return client

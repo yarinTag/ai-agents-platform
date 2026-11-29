@@ -73,6 +73,7 @@ jobs:
               poc/tests/test_connector_execution_security.py
               poc/tests/test_workflow_chat.py
               poc/tests/test_workflow_pr_authoring.py
+              poc/tests/test_dependabot_review_policy.py
           - suite: runtime
             files: >-
               poc/tests/test_execution_backends.py
