@@ -3,9 +3,8 @@ import { useTranslation } from '../i18n';
 import { usePermissions } from '../hooks/usePermissions';
 import { useAuth } from '../context/AuthContext';
 import React, { useEffect, useState } from 'react';
-import { WorkflowChatModal } from '../components/workflows/WorkflowChatModal';
 import { useWorkflowChatText } from '../i18n/workflowChat';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Table, Button, Modal, Space, Card, Row, Col, Statistic, Tabs, Input, message, Switch, Form, Alert, Select, Collapse } from 'antd';
 import { ApartmentOutlined, PlayCircleOutlined, PlusOutlined, ReloadOutlined, CodeOutlined, ThunderboltOutlined, CheckCircleOutlined, SyncOutlined, SafetyCertificateOutlined, CopyOutlined } from '@ant-design/icons';
 import { WorkflowHistoryDrawer } from '../components/workflows/WorkflowHistoryDrawer';
@@ -27,14 +26,10 @@ export const WorkflowsPage: React.FC = () => {
   const model = useWorkflowsPage();
   const text = useWorkflowHubText();
   const { locale, dir } = useTranslation();
-  const [chatSearch, setChatSearch] = useSearchParams();
-  const [chatOpen, setChatOpen] = useState(() => chatSearch.has('workflowChat'));
+  const [search, setSearch] = useSearchParams();
+  const navigate = useNavigate();
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const approvalText = useDagApprovalsText();
-  const closeChat = () => {
-    setChatOpen(false);
-    setChatSearch(previous => { const next = new URLSearchParams(previous); next.delete('workflowChat'); return next; }, { replace: true });
-  };
   const chatText = useWorkflowChatText();
   const {
     workflows,
@@ -74,18 +69,22 @@ export const WorkflowsPage: React.FC = () => {
     deduplicatedRuns,
   } = model;
   useEffect(() => {
-    const editId = chatSearch.get('edit');
-    if (!editId || loading || !canManage) return;
+    const editId = search.get('edit');
+    if (search.has('workflowChat') || !editId || loading || !canManage) return;
     const workflow = workflows.find(item => item.id === editId);
     if (!workflow) return;
     setEditingWorkflow(workflow);
     setCreateModalOpen(true);
-    setChatSearch(previous => {
+    setSearch(previous => {
       const next = new URLSearchParams(previous);
       next.delete('edit');
       return next;
     }, { replace: true });
-  }, [chatSearch, loading, canManage, workflows, setEditingWorkflow, setCreateModalOpen, setChatSearch]);
+  }, [search, loading, canManage, workflows, setEditingWorkflow, setCreateModalOpen, setSearch]);
+
+  if (search.has('workflowChat')) {
+    return <Navigate to={{ pathname: '/workflows/create-with-ai', search: search.toString() }} replace />;
+  }
 
   if (createModalOpen && canRead && (!editingWorkflow || canManage)) {
     return <CreateWorkflowModal
@@ -141,7 +140,7 @@ export const WorkflowsPage: React.FC = () => {
 
         <Space size={10} wrap>
           <Button disabled={!canRead} onClick={() => setApprovalsOpen(true)}>{approvalText.title}</Button>
-          <Button disabled={!canRead} onClick={() => setChatOpen(true)}>{chatText.entry}</Button>
+          <Button disabled={!canRead} onClick={() => navigate('/workflows/create-with-ai')}>{chatText.entry}</Button>
           <Button
             icon={<ReloadOutlined spin={loading} />}
             onClick={() => loadData()}
@@ -267,7 +266,7 @@ export const WorkflowsPage: React.FC = () => {
                   columns={workflowColumns}
                   rowKey="id"
                   loading={loading}
-                  scroll={{ x: 'max-content' }} pagination={{ pageSize: 10 }}
+                  tableLayout="fixed" scroll={{ x: 900 }} pagination={{ pageSize: 10 }}
                   style={{ marginTop: 8 }}
                 />
               ),
@@ -430,7 +429,6 @@ export const WorkflowsPage: React.FC = () => {
         </pre>
       </Modal>
 
-      {chatOpen && canRead && <WorkflowChatModal onClose={closeChat} onCreated={() => { void loadData(); }} />}
       <WorkflowExecutionDrawer {...model} />
       {canRead && <DagApprovalsInbox open={approvalsOpen} onClose={() => setApprovalsOpen(false)} />}
 

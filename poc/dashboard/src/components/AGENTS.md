@@ -436,3 +436,5 @@ RunAuditTimeline exports auditTime for log date/duration presentation (SQLite sp
 CreateWorkflowModal supports inline rendering in Workflows. WorkflowStepsPanel exposes name, description and step cards. Each appended step follows its predecessor by default, with editable Runs after dependencies. Schedule, notifications, skills and detailed step settings are expandable. The diagram is read-only and YAML uses explicit edit/apply. Model validation and optimistic edit revision remain in use.
 
 WorkflowYamlPanel directly edits the complete YAML buffer. Apply validates the text and updates the builder with step aliases, flow dependencies and full definition extension fields. Copy and download use the current buffer.
+
+OfficeTopBar displays the localized AI creation link for canRead users. useWorkflowChat supplies the dedicated page with recovery, job polling, explicit cancellation and inactive creation.
