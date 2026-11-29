@@ -79,6 +79,26 @@ def finish_shared_task(db, run, *, error=None, exit_code=None):
     return current
 
 
+def shared_execution_ids(db, execution_ids):
+    """Identify shared executions for path redaction in authorized list results."""
+    if not execution_ids:
+        return set()
+    placeholders = ','.join('?' for _ in execution_ids)
+    with db._get_connection() as conn:
+        tables = conn.execute("""
+            SELECT name FROM sqlite_master WHERE type='table'
+            AND name IN ('shared_workflow_runs', 'shared_run_workspaces')
+        """).fetchall()
+        return {
+            row['execution_id']
+            for table in tables
+            for row in conn.execute(
+                f"SELECT execution_id FROM {table['name']} WHERE execution_id IN ({placeholders})",
+                execution_ids,
+            )
+        }
+
+
 def shared_run_recovery_status(db, execution, organization_id):
     """Return None for legacy runs, otherwise whether scoped recovery applies."""
     with db._get_connection() as conn:

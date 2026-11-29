@@ -463,3 +463,5 @@ POST /api/v1/workflows/ accepts initially_active (boolean, default true) in Work
 Workflow POST/PUT validates exact shared GitHub targets against current department access. Playground rejects shared mode. GET /workflows/executions/{execution_id} projects scoped shared_workspace evidence and recovery eligibility and suppresses the sandbox path. POST /workflows/executions/{execution_id}/shared-publication/reconcile and POST /workflows/executions/{execution_id}/shared-workspace/recover require a current scoped personal manager and owning controller. Reconciliation records permitted GitHub reads. Recovery requires stopped-run evidence and confirms cleanup before release.
 
 AI-81 rechecks the saved shared workspace target when a workflow update explicitly requests is_active=true, even without a definition or department change. Target denial returns HTTP 422 and leaves the saved revision unchanged. Deactivation remains available after grant loss.
+
+AI-85 GET /workflows/executions redacts sandbox_path for scoped runs with a durable shared admission or workspace row. Legacy runs retain the existing response. Detail exposes only the scoped shared evidence projection.

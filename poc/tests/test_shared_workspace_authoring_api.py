@@ -17,7 +17,11 @@ def authoring(state):
     db.create_department(id=DEPARTMENT, name='Shared Engineering', organization_id='org-a')
     db.save_mcp_connector({
         'id': CONNECTOR, 'name': 'GitHub', 'provider': 'github', 'status': 'CONNECTED',
-        'configuration': {'allowed_repos': ['example/repository']}, 'organization_id': 'org-a',
+        'configuration': {
+            'allowed_repos': ['example/repository'],
+            'department_default_tools': ['clone_repository'],
+        },
+        'organization_id': 'org-a',
     })
     db.grant_department_mcp_access(DEPARTMENT, CONNECTOR, allowed_tools=TOOLS, organization_id='org-a')
     return db, client

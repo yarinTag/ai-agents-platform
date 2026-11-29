@@ -190,3 +190,80 @@ def test_private_unix_http_transport_checks_real_authorization(hosted):
             assert response.status == 200 and json.loads(response.read())['allowed']
         finally:
             connection.close()
+
+
+def test_shared_hosted_mounts_require_current_lease_or_exact_frozen_receipt(hosted):
+    from dataclasses import replace
+
+    from integrations.tool_definitions import ToolAccessError
+    from integrations.tool_scopes import prepare_execution_context
+    from runtime.claude_hosted.shared_policy import SharedHostedBinding
+    from storage.shared_workspace import install_shared_workspace_schema
+    from poc.tests.test_shared_workspace_contract import shared_definition
+
+    db, _, agent, _, _, tmp_path = hosted
+    agent.allowed_tools = ['Read', 'Edit']
+    db.save_agent(agent)
+    db.grant_department_mcp_access('dept-chat', 'github',
+        allowed_tools=['clone_repository', 'open_pull_request'], organization_id='org-chat')
+    definition = shared_definition()
+    definition['shared_workspace'].update(connector_id='github', repository='team/allowed')
+    for step in definition['steps']:
+        step['agent_id'] = agent.id
+        if step['key'] == 'verify':
+            step['params']['execution_backend'] = 'claude_code'
+    workflow = db.create_workflow(id='hosted-shared-wf', name='Shared', definition_json=json.dumps(definition),
+                                  organization_id='org-chat', department_id='dept-chat')
+    execution = db.create_workflow_execution('hosted-shared-exec', workflow.id, 'MANUAL',
+                                               department_id='dept-chat')
+    prepare_execution_context(db, execution, workflow, WorkflowParser.from_dict(definition), {'sub': 'chat-user'})
+
+    root = tmp_path / 'shared'
+    (root / 'repo').mkdir(parents=True)
+    (root / 'verify-1').mkdir()
+    attempts = {}
+    for key in ('edit', 'verify'):
+        task = AgentRun(run_id=f'wf_task_hosted_{key}', agent_id=agent.id, project_id=None, prompt='Review files.',
+                        status=TaskStatus.RUNNING, organization_id='org-chat', created_at=datetime.now())
+        db.save_task_run(task)
+        db.save_workflow_step_run(dict(id=f'shared-{key}', execution_id=execution.id, step_key=key,
+            agent_id=agent.id, status='RUNNING', task_run_id=task.run_id, input_data='', output_data=None,
+            input_tokens=0, output_tokens=0, cost_usd=0, started_at=None, completed_at=None))
+        attempts[key] = task
+    with db._get_connection() as conn:
+        install_shared_workspace_schema(conn)
+        conn.execute("""
+            INSERT INTO shared_run_workspaces (
+                execution_id, organization_id, department_id, workflow_id, workflow_revision,
+                connector_id, repository, requested_ref, host_id, local_root, editor_step, editor_agent_id,
+                state, base_commit, base_branch, generation, writer_attempt
+            ) VALUES (?, 'org-chat', 'dept-chat', ?, ?, 'github', 'team/allowed', 'main', 'host', ?,
+                      'edit', ?, 'READY', 'base', 'main', 1, ?)
+        """, (execution.id, workflow.id, workflow.revision, str(root), agent.id, attempts['edit'].run_id))
+
+    model = 'claude-sonnet-4-20250514'
+    editor = context_for_task(db, attempts['edit'], agent, model, shared=SharedHostedBinding('edit', 1))
+    assert editor.authorize(db)[0] == {'worktree': str(root / 'repo'), 'mode': 'write', 'shared_mode': True}
+    assert 'Edit' in editor.tools
+    with pytest.raises(ValueError, match='generation changed'):
+        replace(editor, shared=SharedHostedBinding('edit', 2)).authorize(db)
+
+    with db._get_connection() as conn:
+        conn.execute("UPDATE shared_run_workspaces SET writer_attempt=NULL, frozen_digest='frozen' WHERE execution_id=?",
+                     (execution.id,))
+        conn.execute("""
+            INSERT INTO shared_workspace_verifications (id, execution_id, generation, base_commit, frozen_digest,
+                step_key, attempt, state)
+            VALUES (1, ?, 1, 'base', 'frozen', 'verify', ?, 'PENDING')
+        """, (execution.id, attempts['verify'].run_id))
+    with pytest.raises(ValueError, match='no current writer lease'):
+        editor.authorize(db)
+    verifier = context_for_task(db, attempts['verify'], agent, model, shared=SharedHostedBinding('verify', 1, 1))
+    assert verifier.authorize(db)[0] == {'worktree': str(root / 'verify-1'), 'mode': 'read', 'shared_mode': True}
+    assert 'Edit' not in verifier.tools
+    with pytest.raises(ValueError, match='no current frozen revision reservation'):
+        replace(verifier, shared=SharedHostedBinding('verify', 1, 2)).authorize(db)
+
+    db.revoke_department_mcp_access('dept-chat', 'github')
+    with pytest.raises(ToolAccessError, match='no active grant'):
+        verifier.authorize(db)

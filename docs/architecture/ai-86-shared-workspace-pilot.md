@@ -3,18 +3,18 @@
 ## Current evidence
 
 The feature has a source implementation. The default server mode is `off`.
-No deployment, schema installation, tests, Docker run, inference, or GitHub
-mutation was performed for this pilot. A live acceptance record is required
+The CI suites cover isolated HTTP, SQLite, and Git contracts and an offline
+Docker check of the official SDK wheel and bundled native CLI. No deployment,
+pilot schema installation, inference, or GitHub mutation was performed for this pilot. A live acceptance record is required
 before treating the feature as production-ready.
 
 ## Ticket acceptance status
 
-The entries below identify source evidence and the outstanding acceptance
-proof. A test listed in source is an unexecuted case.
+The entries below identify source or CI evidence and the acceptance proof still needed for a live pilot.
 
 | Ticket | Source evidence | Acceptance proof still required |
 | --- | --- | --- |
-| AI-81 | Workflow schema, editor/verify/publish dependency checks, scoped authoring, contract cases | Execute JSON/YAML save and revision round trip through the API and verify rejected definitions and Playground admission |
+| AI-81 | Workflow schema, editor/verify/publish dependency checks, scoped authoring, contract cases | Covered in backend core CI via real HTTP, SQLite history, and preflight contract tests |
 | AI-82 | Run owner, checkout and writer journal, ownership and recovery cases | Demonstrate concurrent isolated checkouts, exact editor identity, cancellation and cleanup on the owning Linux host |
 | AI-83 | Raw pinned base, canonical tree capture, checked verifier copies and receipt generations | Demonstrate actual verifier process exit, frozen-content equality and no effect from modifications to the verifier copy |
 | AI-84 | Raw Git commit builder, approval binding, push/PR journal and scoped reconciliation | Compare a real Draft PR head tree with checked bytes; exercise lost responses and prove they yield no repeated mutations |
@@ -24,8 +24,7 @@ proof. A test listed in source is an unexecuted case.
 | AI-88 | Generation-bound editor/verifier mounts and runtime dispatch for both engines | Exercise mixed per-step execution and show failed or revoked tasks cannot progress to publication |
 | AI-89 | Pilot acceptance procedure | Capture one end-to-end disposable GitHub run and its fault/recovery evidence through normal entry points |
 
-The current source-only instruction prevents these execution checks. Leave
-the pilot off until the checks are authorized and their results are recorded.
+Leave the pilot off until the live checks are authorized and their results are recorded. The hosted image check uses no provider credentials and does not start an inference session.
 
 ## Authorized deployment procedure
 
