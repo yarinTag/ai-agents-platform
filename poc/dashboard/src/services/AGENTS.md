@@ -328,3 +328,5 @@ The decision body stays {approve}; no caller policy override, credentials or cac
 
 
 workflowCosts.formatCost accepts optional locale (default en); Hebrew presentation labels preserve free, no_usage, unavailable, estimate and reference distinctions without changing numeric amounts. Workflow logs/execution columns pass their selected locale.
+
+createWorkflow accepts optional initially_active. The manual editor sends false and clients that omit the field keep the API default.

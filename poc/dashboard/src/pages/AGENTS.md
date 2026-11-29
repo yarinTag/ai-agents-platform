@@ -350,3 +350,5 @@ Workflows uses workflowHub EN/HE copy and passes the dictionary to its column bu
 
 
 WorkflowLogs shares exported auditTime with RunAuditTimeline so SQLite UTC timestamps and durations agree with audit rows. It stacks its run filter below sm and wraps the heading at narrow widths.
+
+Workflows renders the shared manual editor inline for creation and management-authorized editing, including the existing edit deep link. Saving reloads the list. Cancel returns to the list.

@@ -63,6 +63,7 @@ export const createWorkflow = (data: {
   definition_json?: string;
   cron_expression?: string;
   webhook_enabled?: boolean;
+  initially_active?: boolean;
 }) => api.post<PlatformWorkflow>('/api/v1/workflows/', data);
 
 export const generateWorkflowDefinition = (params: {

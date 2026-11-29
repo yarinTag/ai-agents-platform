@@ -1,67 +1,33 @@
-import { Input, Button, Space } from 'antd';
-import { CopyOutlined, DownloadOutlined, CheckOutlined, SyncOutlined } from '@ant-design/icons';
-
-import { useWorkflowBuilder } from './useWorkflowBuilder';
+import { Button, Input, Space, Typography } from 'antd';
+import { CheckOutlined, CopyOutlined, DownloadOutlined } from '@ant-design/icons';
+import type { useWorkflowBuilder } from './useWorkflowBuilder';
 
 export function WorkflowYamlPanel({ model }: { model: ReturnType<typeof useWorkflowBuilder> }) {
-  const {
-    copied, yamlContent, yamlDirty,
-    handleCopyYaml, handleDownloadYaml, handleSyncYamlToVisual,
-    handleYamlChange,
-  } = model;
-  return (
-<div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                  <div style={{ color: '#8b949e', fontSize: '12px' }}>
-                    Production-ready declarative YAML file generated automatically with MCPs and skills:
-                  </div>
-                  <Space>
-                    {yamlDirty && (
-                      <Button
-                        size="small"
-                        icon={<SyncOutlined />}
-                        onClick={handleSyncYamlToVisual}
-                        style={{ background: '#1e3a8a', borderColor: '#2563eb', color: '#60a5fa' }}
-                      >
-                        Sync to Visual Builder
-                      </Button>
-                    )}
-                    <Button
-                      size="small"
-                      icon={copied ? <CheckOutlined /> : <CopyOutlined />}
-                      onClick={handleCopyYaml}
-                      style={{ background: '#161b22', borderColor: '#30363d', color: '#f0f6fc' }}
-                    >
-                      {copied ? 'Copied!' : 'Copy YAML'}
-                    </Button>
-                    <Button
-                      size="small"
-                      icon={<DownloadOutlined />}
-                      onClick={handleDownloadYaml}
-                      style={{ background: '#161b22', borderColor: '#30363d', color: '#38bdf8' }}
-                    >
-                      Download .yaml
-                    </Button>
-                  </Space>
-                </div>
+  const { copied, yamlContent, yamlDirty, formatting, generating, saving } = model;
+  const busy = formatting || generating || saving;
 
-                <Input.TextArea
-                  rows={15}
-                  value={yamlContent}
-                  onChange={(e) => {
-                    handleYamlChange(e.target.value);
-                  }}
-                  style={{
-                    fontFamily: 'monospace',
-                    fontSize: '12px',
-                    background: '#090d13',
-                    borderColor: '#30363d',
-                    color: '#34d399',
-                    borderRadius: '8px',
-                    padding: '12px',
-                    lineHeight: '1.5',
-                  }}
-                />
-              </div>
+  return (
+    <div>
+      <Space wrap style={{ marginBlockEnd: 12 }}>
+        <Button type="primary" disabled={!yamlDirty || !yamlContent.trim() || busy}
+          loading={yamlDirty && formatting} onClick={model.handleSyncYamlToVisual}>
+          Apply YAML
+        </Button>
+        <Button icon={copied ? <CheckOutlined /> : <CopyOutlined />} disabled={!yamlContent}
+          onClick={model.handleCopyYaml}>
+          {copied ? 'Copied' : 'Copy'}
+        </Button>
+        <Button icon={<DownloadOutlined />} disabled={!yamlContent} onClick={model.handleDownloadYaml}>
+          Download YAML
+        </Button>
+      </Space>
+      <Typography.Paragraph type="secondary">
+        Edit the full workflow definition, then apply it to validate your changes before saving.
+      </Typography.Paragraph>
+      <Input.TextArea aria-label="Workflow YAML" dir="ltr" spellCheck={false}
+        rows={20} readOnly={busy} value={yamlContent}
+        onChange={event => model.handleYamlChange(event.target.value)}
+        style={{ fontFamily: 'monospace', background: '#090d13', lineHeight: 1.5 }} />
+    </div>
   );
 }
