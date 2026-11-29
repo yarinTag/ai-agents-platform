@@ -126,3 +126,5 @@ The required PostgreSQL job also selects test_runner_postgres_operations.py; no 
 The core backend suite runs AI-81 shared workspace definition tests and HTTP authoring regressions using the real FastAPI router and SQLite revision history.
 
 Backend core CI runs the shared-workspace real Git, SQLite, POSIX run lock, revision-bound approval and reconciliation admission suites alongside authoring. It requires no live provider or Docker socket.
+
+The required Hosted Claude SDK and CLI job builds the existing hosted Dockerfile from a digest-pinned Python image and runs the production bundled CLI version check with networking disabled. It uses no deployment or provider credentials and publishes no image.

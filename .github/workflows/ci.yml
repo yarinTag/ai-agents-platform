@@ -247,10 +247,40 @@ jobs:
           push: false
           cache-from: type=gha,scope=pr-${{ matrix.component }}
           cache-to: type=gha,mode=max,scope=pr-${{ matrix.component }}
+  hosted-sdk:
+    name: Hosted Claude SDK and CLI
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build the hosted image without deployment credentials
+        env:
+          BASE_IMAGE: docker.io/library/python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+        run: |
+          docker build --build-arg "BASE_IMAGE=$BASE_IMAGE" \
+            --tag hosted-claude-ci poc/runtime/claude_hosted
+      - name: Verify the official bundled CLI with network disabled
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev \
+            --mount "type=bind,src=$PWD/poc/runtime/claude_hosted/worker.py,dst=/app/worker.py,readonly" \
+            hosted-claude-ci python3 -c '
+          import sys
+          sys.path.insert(0, "/app")
+          from claude_agent_sdk import ClaudeAgentOptions
+          from worker import CLI_VERSION, ROOT, SDK_VERSION, bundled_cli
+
+          options = ClaudeAgentOptions(cwd=str(ROOT), cli_path=str(bundled_cli()))
+          assert options.cwd == "/workspace/repo"
+          assert options.cli_path.endswith("/claude_agent_sdk/_bundled/claude")
+          print(f"Verified SDK {SDK_VERSION} and native CLI {CLI_VERSION}")
+          '
   gate:
     name: CI required
     if: always()
-    needs: [plan, backend, postgres, frontend, containers]
+    needs: [plan, backend, postgres, frontend, containers, hosted-sdk]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -262,11 +292,13 @@ jobs:
           POSTGRES: ${{ needs.postgres.result }}
           FRONTEND: ${{ needs.frontend.result }}
           CONTAINERS: ${{ needs.containers.result }}
+          HOSTED_SDK: ${{ needs.hosted-sdk.result }}
         run: |
           test "$PLAN" = success
           test "$BACKEND" = success
           test "$POSTGRES" = success
           test "$FRONTEND" = success
+          test "$HOSTED_SDK" = success
           if [ "$PUBLISH" = true ]; then
             test "$CONTAINERS" = skipped
           else

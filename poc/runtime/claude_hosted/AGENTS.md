@@ -25,3 +25,5 @@ Hosted final answers additionally use the existing direct_outcomes completed/blo
 Workflow mid-run budget checks subtract this execution’s already-accounted settled hosted usage from the incremental workflow total, avoiding charging the same in-flight SDK usage twice before final aggregate rollup.
 
 The digest-pinned image binds Agent SDK 0.2.177 to bundled Claude Code CLI 2.1.317 and checks session-init metadata. The editor uses an exact generation-bound writable lease with explicit Write/Edit grants. The verifier uses an independent read-only copy. Exact Docker terminal exit and cleanup govern shared attempt settlement.
+
+The required hosted image CI verifies that the pinned SDK wheel imports, contains the exact bundled native CLI, and accepts that CLI as the configured client binary. The probe runs in Docker without networking or provider credentials. Live session-init and brokered inference remain separate acceptance.
