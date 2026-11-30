@@ -379,3 +379,13 @@ PostgreSQL fixture supports RUNNER_TEST_REQUIRE_RLS=1: missing explicit DSN or p
 
 ## PostgreSQL operation-intent journal
 test_runner_postgres_operations.py is selected by real PostgreSQL CI. It covers concurrent operation claims, crash/lease takeover denial, late UID after UNKNOWN/recovery without revival, duplicate/replaced UID, owner-vs-operation tokens, tenant boundaries, definitive not-dispatched recovery and refusal to assert Ready/Running/Released.
+
+Shared workspace cases cover authoring, run admission, revision capture, verifier receipts, commit construction, Draft PR evidence, independent approvals, reconciliation admission and hosted session identity. Cases were reviewed as source.
+
+AI-81 test_shared_workspace_authoring_api.py uses real FastAPI and SQLite to exercise create, YAML edit, revision history, invalid graphs, target grants, department changes and activation after revocation.
+
+AI-82–86 shared-workspace regression coverage is selected in backend core CI. Local Git and SQLite cases verify pinned bytes, frozen digests, durable ownership, stale verifier receipts, approval revocation and scoped reconciliation. Live Docker, inferred model output and GitHub publication have separate pilot acceptance criteria.
+
+AI-85 HTTP coverage checks path redaction in execution list and detail, scoped manager reconciliation and isolation from cross-tenant requests.
+
+AI-88 hosted regression uses persisted SQLite step and task identities, captured policy, exact lease/receipt generations and private directory fixtures. It covers write vs read role binding and connector revocation without provider calls.

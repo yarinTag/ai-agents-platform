@@ -292,6 +292,7 @@ def get_workflow_engine():
     global _workflow_engine
     capabilities.require("workflows")
     if _workflow_engine is None:
+        from .shared_workspace_wiring import configured_shared_workspace
         from .workflow_wiring import prompt_guard, sanitize_output, approval_dispatch
         from workflows.engine import WorkflowEngine
         from workflows.sandbox import SandboxManager
@@ -305,12 +306,14 @@ def get_workflow_engine():
             except Exception:
                 capabilities.mark("notifications", "UNAVAILABLE", "Notification adapter unavailable")
                 logger.exception("Optional notification adapter unavailable")
+        database = get_db_manager()
         _workflow_engine = WorkflowEngine(
-            db_manager=get_db_manager(),
+            db_manager=database,
             runtime_adapter=get_runtime_adapter(),
             sandbox_manager=SandboxManager(), notifier=notifier, skill_context=get_skill_context,
             prompt_guard=prompt_guard(get_db_manager()), output_sanitizer=sanitize_output,
-            approval_dispatch=approval_dispatch(get_db_manager())
+            approval_dispatch=approval_dispatch(database),
+            shared_workspace_controller=configured_shared_workspace(database),
         )
     return _workflow_engine
 

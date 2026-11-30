@@ -19,12 +19,44 @@ def validate_step_backends(definition):
         step_backend(settings, step)
 
 
-def preflight_backends(definition, *, playground=False, db=None, workflow=None):
+def preflight_backends(definition, *, playground=False, db=None, workflow=None, shared_enabled=False):
     """Check every AI step before any model/tool/notification side effect."""
+    from .shared_workspace import preflight_shared_workspace
+    preflight_shared_workspace(definition, playground=playground, enabled=shared_enabled)
     settings = validate_settings(definition.settings)
     for step in definition.steps:
         selected = step_backend(settings, step)
         approval = step.params.get('human_approval') is not None or step.params.get('dag_approval') is not None
+        shared = step.params.get('shared_workspace')
+        if shared:
+            role = shared['role']
+            if role == 'publish':
+                continue
+            if role == 'verify' and shared.get('command'):
+                from .repo_sandbox import sandbox_image
+                sandbox_image()
+                continue
+            if selected.value == 'direct_api':
+                from .repo_sandbox import sandbox_image
+                from runtime.claude_hosted.policy import read_tools
+                from runtime.claude_hosted.shared_policy import validate_shared_role
+                sandbox_image()
+                validate_shared_role(step, settings, role)
+                if db is not None and workflow is not None:
+                    agent = db.get_agent(step.agent_id)
+                    if not agent or agent.organization_id != workflow.organization_id or db.list_workflow_secrets(workflow.id):
+                        raise ValueError('Shared Direct API requires a scoped agent and no mounted workflow secrets.')
+                    read_tools(agent, editing=role == 'edit')
+                continue
+            if selected.value != 'claude_code':
+                raise ValueError('Shared edit/verify requires a registered backend adapter for the selected runtime.')
+            from runtime.claude_hosted.policy import preflight_hosted
+            from runtime.claude_hosted.shared_policy import validate_shared_role
+            require_backend(selected)
+            validate_shared_role(step, settings, role)
+            if db is not None and workflow is not None:
+                preflight_hosted(db, workflow, step, settings, editing=role == 'edit')
+            continue
         if playground and approval:
             raise ValueError('Human approval and merging are unavailable in Playground.')
         if step.params.get('channel_action') is not None or approval:

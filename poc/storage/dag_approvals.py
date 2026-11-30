@@ -44,7 +44,7 @@ def _transaction(db):
 def suspend(db, *, execution_id, step_key, revision, initiator_id, policy, checkpoint):
     """Publish the wait and its complete predecessor checkpoint in one commit."""
     mode = approval_mode(policy)
-    if checkpoint.get("approved_pr_write") and mode != "INDEPENDENT":
+    if (checkpoint.get("approved_pr_write") or checkpoint.get("approved_shared_workspace")) and mode != "INDEPENDENT":
         raise ApprovalConflict("Protected writes require INDEPENDENT approval.")
     identifier = f"dga_{uuid4().hex}"
     with _transaction(db) as conn:
@@ -97,7 +97,7 @@ def _eligible(conn, row, policy, user_id):
         checkpoint = json.loads(row["checkpoint_json"])
     except (ValueError, TypeError):
         return False
-    if checkpoint.get("approved_pr_write") and mode != "INDEPENDENT":
+    if (checkpoint.get("approved_pr_write") or checkpoint.get("approved_shared_workspace")) and mode != "INDEPENDENT":
         return False
     if mode == "CONTINUATION":
         return True
@@ -198,13 +198,23 @@ def expire(db):
             _finish(conn, row, "TIMED_OUT", now)
 
 
-def next_approved(db):
+def next_approved(db, *, shared_host=None):
     with db._get_connection() as conn:
-        row = conn.execute("""SELECT a.id,a.execution_id,x.workflow_id
+        legacy = "json_type(a.checkpoint_json, '$.approved_shared_workspace') IS NULL"
+        owner = ""
+        arguments = [int(time.time())]
+        if shared_host and conn.execute("""SELECT 1 FROM sqlite_master
+            WHERE type='table' AND name='shared_run_workspaces'""").fetchone():
+            owner = """OR EXISTS (SELECT 1 FROM shared_run_workspaces s
+                WHERE s.execution_id=a.execution_id AND s.organization_id=a.organization_id
+                  AND s.department_id=a.department_id AND s.workflow_revision=a.workflow_revision
+                  AND s.host_id=? AND s.state='READY' AND s.writer_attempt IS NULL)"""
+            arguments.append(shared_host)
+        row = conn.execute(f"""SELECT a.id,a.execution_id,x.workflow_id
             FROM workflow_dag_approvals a JOIN workflow_executions x
                 ON x.id=a.execution_id AND x.status='WAITING_APPROVAL'
-            WHERE a.status='APPROVED' AND a.expires_at>?
-            ORDER BY a.decided_at,a.id LIMIT 1""", (int(time.time()),)).fetchone()
+            WHERE a.status='APPROVED' AND a.expires_at>? AND ({legacy} {owner})
+            ORDER BY a.decided_at,a.id LIMIT 1""", arguments).fetchone()
         return dict(row) if row else None
 
 
@@ -215,6 +225,11 @@ def fail_resume(db, identifier):
                            (identifier,)).fetchone()
         if row:
             _finish(conn, row, "REJECTED", int(time.time()))
+
+
+def shared_publication_summary(manifest):
+    return (f"Publish a Draft PR in {manifest['repository']} targeting {manifest['base_branch']} "
+            f"at {manifest['base_commit']}, with verified revision {manifest['digest']}.")
 
 
 def inbox(db, organization_id, department_id, user_id, *, after="", view="pending", execution_id=None):
@@ -249,6 +264,9 @@ def inbox(db, organization_id, department_id, user_id, *, after="", view="pendin
             intent = checkpoint.get("approved_pr_write")
             if intent:
                 outputs["approved_pr_write"] = intent["description"]
+            shared = checkpoint.get("approved_shared_workspace")
+            if shared:
+                outputs["approved_shared_workspace"] = shared_publication_summary(shared)
             source = conn.execute("""SELECT d.message_id FROM dag_channel_callbacks c
                 JOIN dag_channel_deliveries d ON d.approval_id=c.approval_id WHERE c.approval_id=? AND c.user_id=?""",
                 (row["id"], row["decided_by"])).fetchone() if row["decided_by"] else None

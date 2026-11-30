@@ -50,6 +50,14 @@ class RepositoryWorkspace(BaseModel):
     pr_title: Optional[str] = Field(default=None, min_length=1, max_length=200)
 
 
+def validate_repository_target(repository, ref):
+    if not valid_repository(repository):
+        raise ValueError('Workspace repository must be an exact owner/repo name.')
+    if ref is not None and (not _REF.fullmatch(ref) or '..' in ref
+            or '//' in ref or ref.endswith(('/', '.lock'))):
+        raise ValueError('Workspace ref must be a plain branch or tag name.')
+
+
 def workspace_configuration(step):
     raw = (step.params or {}).get('workspace')
     if raw is None:
@@ -59,11 +67,7 @@ def workspace_configuration(step):
     parsed = RepositoryWorkspace.model_validate(raw)
     if (step.params or {}).get('required_outcome') == 'pull_request' and parsed.mode != 'write':
         raise ValueError('A required pull request needs a write repository workspace.')
-    if not valid_repository(parsed.repository):
-        raise ValueError('Workspace repository must be an exact owner/repo name.')
-    if parsed.ref is not None and (not _REF.fullmatch(parsed.ref) or '..' in parsed.ref
-            or '//' in parsed.ref or parsed.ref.endswith(('/', '.lock'))):
-        raise ValueError('Workspace ref must be a plain branch or tag name.')
+    validate_repository_target(parsed.repository, parsed.ref)
     if step.mcp_servers:
         raise ValueError('A repository workspace step cannot also declare connector tools.')
     if (step.params or {}).get('channel_action') is not None:
@@ -78,7 +82,7 @@ def _tool(db, connector, operation):
         'name': operation, 'description': OPERATIONS[operation], 'input_schema': {'type': 'object'}})
 
 
-def authorize_workspace(db, execution_id, step, config):
+def authorize_workspace(db, execution_id, step, config, *, approval_check=None, approval_preflight=False):
     """Recheck current tenant, initiator, connector, repository and grants. Returns (connector, agent)."""
     execution = db.get_workflow_execution(execution_id)
     workflow = db.get_workflow(execution.workflow_id) if execution else None
@@ -111,7 +115,15 @@ def authorize_workspace(db, execution_id, step, config):
         if not agent_tool_allowed(db, agent, connector, _tool(db, connector, operation)):
             raise ToolAccessError(f'The execution agent is not allowed to use {operation}.')
         from governance.enforcement import require_capability
-        require_capability(db, execution_id, agent, connector, operation, config.repository, branch=config.ref)
+        approval_path = False
+        if operation == PUBLISH_OPERATION:
+            if approval_check is not None:
+                approval_check()
+                approval_path = True
+            elif approval_preflight:
+                approval_path = True
+        require_capability(db, execution_id, agent, connector, operation, config.repository, branch=config.ref,
+                           approval_path=approval_path)
     budget = db.check_department_budget(department_id)
     if not budget.get('allowed'):
         raise ToolAccessError('Department budget does not permit repository work.')
@@ -143,9 +155,10 @@ def _git_env(worktree, token=None):
     return env
 
 
-def _run(args, env, timeout=180):
+def _run(args, env, timeout=180, *, stdin=None):
     try:
-        result = subprocess.run(args, env=env, capture_output=True, text=True, timeout=timeout, check=False)
+        result = subprocess.run(args, env=env, capture_output=True, text=True, encoding='utf-8',
+                                input=stdin, timeout=timeout, check=False)
     except subprocess.TimeoutExpired as exc:
         raise ToolAccessError('A git operation timed out.') from exc
     if result.returncode != 0:
@@ -288,7 +301,8 @@ def step_requires_workspace(db, task_id):
     from workflows.parser import WorkflowParser
     definition = WorkflowParser.from_json(workflow.definition_json)
     step = next((s for s in definition.steps if s.key == row['step_key']), None)
-    return bool(step and (step.params or {}).get('workspace') is not None)
+    return bool(step and ((step.params or {}).get('workspace') is not None
+                         or (step.params or {}).get('shared_workspace') is not None))
 
 
 def close_workspace(db, workspace):

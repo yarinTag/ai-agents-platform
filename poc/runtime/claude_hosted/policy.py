@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from integrations.repo_workspace import authorize_workspace, load_workspace, workspace_configuration
 from integrations.tool_scopes import execution_context
 from storage.runtime_settings import OrganizationRuntimeSettings
+from .shared_policy import SharedHostedBinding, shared_workspace
 
-SDK_VERSION = '0.2.177'
 IMAGE_ENV = 'PLATFORM_CLAUDE_SDK_IMAGE'
 TOOLS = ('Read', 'Glob', 'Grep')
 IMAGE_PATTERN = re.compile(r'[a-z0-9][a-z0-9._/:-]{0,255}@sha256:[0-9a-f]{64}')
@@ -35,7 +35,7 @@ def require_read_workspace(step, settings):
     return config
 
 
-def read_tools(agent):
+def read_tools(agent, *, editing=False):
     aliases = {'read': 'Read', 'view': 'Read', 'View': 'Read', 'glob': 'Glob', 'grep': 'Grep'}
     configured = set()
     for value in agent.allowed_tools or []:
@@ -46,7 +46,12 @@ def read_tools(agent):
     tools = tuple(tool for tool in TOOLS if tool in configured)
     if not tools:
         raise ValueError('Claude Agent SDK requires explicit Read, Glob or Grep agent grants.')
-    return tools
+    if not editing:
+        return tools
+    edits = tuple(tool for tool in ('Write', 'Edit') if tool in configured)
+    if not edits:
+        raise ValueError('Hosted editing requires an explicit Write or Edit agent grant.')
+    return (*tools, *edits)
 
 
 @dataclass(frozen=True)
@@ -63,6 +68,7 @@ class HostedContext:
     model: str
     tools: tuple
     max_tokens: int
+    shared: SharedHostedBinding | None = None
 
     def authorize(self, db):
         if time.monotonic() >= self.deadline:
@@ -88,16 +94,20 @@ class HostedContext:
         settings = settings_for_workflow(workflow)
         if step_backend(settings, step).value != 'claude_code':
             raise ValueError('Hosted workflow backend changed.')
-        config = require_read_workspace(step, settings)
-        authorize_workspace(db, self.execution_id, step, config)
-        workspace = load_workspace(db, self.task_id)
-        if (not workspace or workspace['state'] != 'ACTIVE' or workspace['repository'] != config.repository
-                or workspace.get('connector_id') != config.connector_id
-                or workspace.get('execution_id') != self.execution_id or workspace.get('mode') != 'read'):
-            raise ValueError('Hosted repository workspace is no longer active.')
+        editing = self.shared is not None and self.shared.role == 'edit'
+        if self.shared is not None:
+            workspace = shared_workspace(db, self, definition, step, settings)
+        else:
+            config = require_read_workspace(step, settings)
+            authorize_workspace(db, self.execution_id, step, config)
+            workspace = load_workspace(db, self.task_id)
+            if (not workspace or workspace['state'] != 'ACTIVE' or workspace['repository'] != config.repository
+                    or workspace.get('connector_id') != config.connector_id
+                    or workspace.get('execution_id') != self.execution_id or workspace.get('mode') != 'read'):
+                raise ValueError('Hosted repository workspace is no longer active.')
         if db.list_workflow_secrets(workflow.id):
             raise ValueError('Claude Agent SDK does not accept workflow secrets in this release.')
-        if not set(self.tools) <= set(read_tools(agent)):
+        if not set(self.tools) <= set(read_tools(agent, editing=editing)):
             raise ValueError('Hosted agent tool grants were revoked.')
         credentials = OrganizationRuntimeSettings(db, self.organization_id)
         if credentials.credential_version('direct_anthropic') != self.credential_version:
@@ -105,7 +115,7 @@ class HostedContext:
         return workspace, credentials
 
 
-def context_for_task(db, run, agent, model):
+def context_for_task(db, run, agent, model, *, shared=None):
     if not run.run_id.startswith('wf_task_') or not model.startswith('claude-'):
         raise ValueError('Claude Agent SDK requires a workflow repository task and an explicit Claude model.')
     with db._get_connection() as conn:
@@ -128,8 +138,9 @@ def context_for_task(db, run, agent, model):
         raise ValueError('Configure an Anthropic API key for this organization.')
     context = HostedContext(run.run_id, execution.id, workflow.id, workflow.organization_id,
         workflow.department_id, step.key, agent.id, version,
-        time.monotonic() + min(max(step.timeout_seconds, 1), 1800), model, read_tools(agent),
-        min(max(agent.max_tokens, 1), 32000))
+        time.monotonic() + min(max(step.timeout_seconds, 1), 1800), model,
+        read_tools(agent, editing=shared is not None and shared.role == 'edit'),
+        min(max(agent.max_tokens, 1), 32000), shared)
     context.authorize(db)
     return context
 
@@ -147,13 +158,13 @@ def resolve_sdk_model(agent, credentials):
     return model
 
 
-def preflight_hosted(db, workflow, step, settings):
+def preflight_hosted(db, workflow, step, settings, *, editing=False):
     from dataclasses import replace
     from runtime.direct_pricing import pricing
     agent = db.get_agent(step.agent_id)
     if not agent or agent.organization_id != workflow.organization_id:
         raise ValueError('Hosted agent must exist in the workflow organization.')
-    read_tools(agent)
+    read_tools(agent, editing=editing)
     if db.list_workflow_secrets(workflow.id):
         raise ValueError('Hosted SDK read-only steps do not accept workflow secrets.')
     credentials = OrganizationRuntimeSettings(db, workflow.organization_id)

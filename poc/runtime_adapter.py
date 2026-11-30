@@ -174,6 +174,26 @@ class ClaudeCodeRuntimeAdapter:
     def start_playground_task(self, agent_id, task_id, prompt, workspace):
         return playground.start_playground_task(self, agent_id, task_id, prompt, workspace)
 
+    def execute_shared_workspace_task(self, attempt, prompt, *, direct=False):
+        """Execute a server-owned leased attempt synchronously with normal finalization."""
+        db = self.services.database()
+        run = db.get_task_run(attempt.task_id)
+        agent = db.get_agent(run.agent_id) if run else None
+        if (not run or not agent or run.status != TaskStatus.RUNNING
+                or run.organization_id != attempt.organization_id or self._shutting_down):
+            raise ValueError('Shared workspace task is not running in the owning organization.')
+        if attempt.task_id in self._runs or sum(
+            process.poll() is None for process in self._processes.values()
+        ) >= self.max_concurrent_runs:
+            raise ValueError('Shared workspace task cannot reserve this runtime slot.')
+        self._runs[attempt.task_id] = run
+        try:
+            binding = {'direct_attempt' if direct else 'hosted_attempt': attempt}
+            self._executor.execute(run.run_id, agent, None, prompt, None, False, **binding)
+        finally:
+            attempt.returned = True
+        return run
+
     def start_task(
         self,
         agent_id: str,

@@ -351,6 +351,8 @@ Workflows uses workflowHub EN/HE copy and passes the dictionary to its column bu
 
 WorkflowLogs shares exported auditTime with RunAuditTimeline so SQLite UTC timestamps and durations agree with audit rows. It stacks its run filter below sm and wraps the heading at narrow widths.
 
+Workflow Logs shows current shared workspace base, frozen digest, checks and Draft PR state, with scoped reconciliation and stopped-workspace recovery actions that refresh the execution details.
+
 Workflows renders the shared manual editor inline for creation and management-authorized editing, including the existing edit deep link. Saving reloads the list. Cancel returns to the list.
 
 WorkflowChatPage replaces the chat modal. Selecting a starter prompt fills and focuses the composer. The preview appears after the first message is accepted or a conversation is recovered. Workflows uses a fixed table layout with a 900px scroll floor and single-line name ellipsis with a full hover title.

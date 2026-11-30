@@ -1,8 +1,11 @@
 import { auditTime, RunAuditTimeline } from '../components/workflows/RunAuditTimeline';
+import { SharedWorkspaceRunEvidence } from '../components/workflows/SharedWorkspaceRunEvidence';
+import { SharedWorkspaceRecoveryAction } from '../components/workflows/SharedWorkspaceRecoveryAction';
 import { PrAuditEvidence } from '../components/workflows/PrEvidence';
 import { useTranslation } from '../i18n';
 import { useWorkflowRunText } from '../i18n/workflowRun';
 import { formatCost } from '../services/workflowCosts';
+import { reconcileSharedPublication } from '../services/workflowsApi';
 import React, { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Alert, Button, Card, Col, Collapse, Empty, Grid, Input, Row, Segmented, Space, Spin, Tag, Typography } from 'antd';
@@ -348,6 +351,14 @@ export const WorkflowLogsPage: React.FC = () => {
                   </Card>
                   <RunAuditTimeline execution={execution} onReview={execution.trigger_type === 'PLAYGROUND'
                     ? undefined : () => setApprovalRunId(execution.id)} />
+                  {execution.shared_workspace && <SharedWorkspaceRunEvidence key={execution.id}
+                    evidence={execution.shared_workspace} runStatus={execution.status}
+                    onReconcile={execution.can_reconcile_shared_publication ? async () => {
+                      await reconcileSharedPublication(execution.id);
+                      refresh();
+                    } : undefined} />}
+                  {execution.can_recover_shared_workspace && <SharedWorkspaceRecoveryAction key={`recovery-${execution.id}`}
+                    executionId={execution.id} refresh={refresh} />}
 
                   <Input.Search
                     placeholder={runText.search}

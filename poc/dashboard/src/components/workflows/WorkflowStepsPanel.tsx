@@ -7,6 +7,7 @@ import { PlusOutlined, DeleteOutlined, FileTextOutlined, GithubOutlined, FolderO
 import { useWorkflowBuilder } from './useWorkflowBuilder';
 import { WorkflowRepositoryFields } from './WorkflowRepositoryFields';
 import { DagApprovalFields } from './DagApprovalFields';
+import { SharedWorkspaceFields } from './SharedWorkspaceFields';
 
 export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWorkflowBuilder> }) {
   const {
@@ -222,7 +223,8 @@ export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWork
                 </Card>
 
                   </> },
-                  { key: 'resources', label: 'Workflow skills', children: <>
+                  { key: 'resources', label: 'Workflow skills and workspace', children: <>
+                <SharedWorkspaceFields model={model} />
                 {/* Skills Management Section */}
                 <Card
                   size="small"
@@ -416,8 +418,8 @@ export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWork
                         </Row>
                       <PrPermissionSummary step={st} />
                       {/* MCP and Skill assignment per step */}
-                      <DagApprovalFields department={model.effectiveDepartmentId} step={st} onChange={changes => handleUpdateStep(idx, changes)} />
-                      {!st.params?.dag_approval && <WorkflowRepositoryFields step={st} catalog={model.workspaceCatalog}
+                      {!st.params?.shared_workspace && <DagApprovalFields department={model.effectiveDepartmentId} step={st} onChange={changes => handleUpdateStep(idx, changes)} />}
+                      {!st.params?.dag_approval && !st.params?.shared_workspace && <WorkflowRepositoryFields step={st} catalog={model.workspaceCatalog}
                         error={model.workspaceCatalogError} loading={model.resourcesLoading}
                         onChange={changes => handleUpdateStep(idx, changes)} />}
                       <Row gutter={8} style={{ marginBottom: '8px' }}>
@@ -425,7 +427,7 @@ export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWork
                           <span style={{ fontSize: '11px', color: '#8b949e' }}>Step MCP Connectors:</span>
                           <Select
                             mode="multiple"
-                            disabled={Boolean(st.params?.workspace || st.params?.dag_approval)}
+                            disabled={Boolean(st.params?.workspace || st.params?.dag_approval || st.params?.shared_workspace)}
                             size="small"
                             style={{ width: '100%' }}
                             value={st.mcp_servers || []}

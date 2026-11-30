@@ -331,3 +331,5 @@ See docs/architecture/ai-51-deployment-contract.md for exact modes, residency
 declarations, PostgreSQL target and AI-52/55 ownership. These models neither
 activate a deployment nor verify real endpoints, isolation or Air-Gap. No runtime
 verification, migrations or startup were performed for this source slice.
+
+The opt-in shared workspace pilot, SQLite installer and Linux Docker prerequisites are documented in docs/architecture/ai-86-shared-workspace-pilot.md. Default mode is off.

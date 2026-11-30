@@ -74,6 +74,10 @@ def card_content(row, state, dashboard_origin):
     if intent:
         text += f"\n\n{intent['description']}"
         return text, url
+    shared = checkpoint.get("approved_shared_workspace")
+    if shared:
+        from storage.dag_approvals import shared_publication_summary
+        return f"{text}\n\n{shared_publication_summary(shared)}", url
     source = json.loads(row["policy_json"]).get("summary_step") if "policy_json" in row else None
     if "report" in row:
         subjects = json.loads(row["subjects_json"])

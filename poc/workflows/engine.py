@@ -25,6 +25,7 @@ from .conditions import evaluate_condition_rule, evaluate_trigger_conditions
 from .step_runner import WorkflowStepRunner
 from .stages import group_steps_into_stages
 from .agent_scope import require_agent_scope, require_workflow_actor
+from .shared_run_admission import declares_shared_workspace, lock_shared_execution, require_run_lock, require_shared_admission
 
 logger = logging.getLogger(__name__)
 
@@ -54,14 +55,17 @@ class WorkflowEngine:
         prompt_guard=None,
         output_sanitizer=None,
         approval_dispatch=None,
+        shared_workspace_controller=None,
     ):
         self.db = db_manager
         self.notifier = notifier
         self.runtime = runtime_adapter
+        self.shared_workspace_controller = shared_workspace_controller
         self._step_runner = WorkflowStepRunner(db_manager, runtime_adapter, skill_context, prompt_guard, output_sanitizer, approval_dispatch)
         self.orchestration = orchestration_engine
         self.sandbox_manager = sandbox_manager or SandboxManager()
 
+    @lock_shared_execution
     def execute_workflow(
         self,
         workflow_id: str,
@@ -87,6 +91,11 @@ class WorkflowEngine:
         workflow = self.db.get_workflow(workflow_id)
         if not workflow:
             raise ValueError(f"Workflow '{workflow_id}' not found")
+        if declares_shared_workspace(workflow) and not playground:
+            controller = self.shared_workspace_controller
+            if controller is None or (not controller.admit_new and not dag_approval_id):
+                raise ValueError("SHARED_WORKSPACE_UNAVAILABLE: shared workspace admission is disabled.")
+            require_run_lock(controller, execution_id, workflow.organization_id)
 
         if playground:
             if not self.runtime or not getattr(self.runtime.get_capabilities(), "supports_playground", False):
@@ -96,6 +105,8 @@ class WorkflowEngine:
         checkpoint = None
         if dag_approval_id:
             from storage.dag_approvals import claim_resume
+            from .shared_workspace_approval import require_resume_host
+            require_resume_host(self.db, self.shared_workspace_controller, dag_approval_id)
             checkpoint = claim_resume(self.db, dag_approval_id, workflow.id, workflow.revision)
             if checkpoint is None:
                 raise ValueError("DAG continuation is no longer eligible or already claimed.")
@@ -139,8 +150,16 @@ class WorkflowEngine:
         if not execution_id:
             execution_id = f"{'pg_exec_' if playground else 'wf_exec_'}{uuid.uuid4().hex[:12]}"
 
+        computed_hash = compute_execution_hash(f"playground:{workflow_id}" if playground else workflow_id,
+                                               trigger_payload, revision=workflow.revision)
+        if not checkpoint and not playground and declares_shared_workspace(workflow) and payload_hash not in (None, computed_hash):
+            raise ValueError("Shared workflow dispatch refers to a different saved revision or input.")
+        require_shared_admission(self.shared_workspace_controller, workflow, execution_id,
+                                 resume=checkpoint is not None, playground=playground,
+                                 channel_claimed=trigger_type == "CHANNEL" and checkpoint is None,
+                                 payload_hash=computed_hash)
         if not payload_hash:
-            payload_hash = compute_execution_hash(f"playground:{workflow_id}" if playground else workflow_id, trigger_payload, revision=workflow.revision)
+            payload_hash = computed_hash
 
         # 2. Setup sandbox session
         sandbox = self.sandbox_manager.create_sandbox(
@@ -189,10 +208,18 @@ class WorkflowEngine:
                 sandbox.cleanup()
                 return self.db.get_workflow_execution(execution_id)
 
+        shared_controller = self.shared_workspace_controller if wf_def.shared_workspace is not None else None
         try:
             from .backend_policy import preflight_backends
-            preflight_backends(wf_def, playground=playground, db=self.db, workflow=workflow)
+            shared_enabled = shared_controller is not None and (shared_controller.admit_new or checkpoint is not None)
+            preflight_backends(wf_def, playground=playground, db=self.db, workflow=workflow,
+                               shared_enabled=shared_enabled)
             from .dag_approval_config import dag_approval_policy
+            if shared_controller is not None and (
+                    shared_controller.db is not self.db or source_workspace
+                    or not callable(getattr(self.runtime, "execute_shared_workspace_task", None))
+                    or (checkpoint is not None and not checkpoint.get("approved_shared_workspace"))):
+                raise ValueError("Shared workspaces require an owning host, supported runtime and fresh execution.")
             if any(dag_approval_policy(step) for step in wf_def.steps) and (
                 not dept_id or not (user_context or {}).get("sub") or source_workspace
             ):
@@ -207,6 +234,13 @@ class WorkflowEngine:
                 execution_id, status="FAILED", error_message=str(error),
                 completed_at=datetime.now().isoformat(),
             )
+            if checkpoint and shared_controller is not None:
+                try:
+                    from .shared_workspace_steps import close_shared_execution
+                    close_shared_execution(shared_controller, execution_id, workflow.organization_id,
+                                           require_publication=False)
+                except Exception:
+                    logger.warning("Shared workspace resume cleanup was not confirmed for %s", execution_id)
             sandbox.cleanup()
             raise
 
@@ -256,6 +290,7 @@ class WorkflowEngine:
         total_output_tokens = checkpoint["output_tokens"] if checkpoint else 0
         total_cost_usd = checkpoint["cost_usd"] if checkpoint else 0.0
         final_status = "COMPLETED"
+        suspended = False
         failure_error: Optional[str] = None
 
         if not playground and checkpoint is None:
@@ -264,6 +299,8 @@ class WorkflowEngine:
         try:
             from .stages import isolate_approval_barriers
             stages = isolate_approval_barriers(self._group_steps_into_stages(wf_def.steps))
+            if shared_controller is not None:
+                stages = [[step] for stage in stages for step in stage]
             for stage in stages:
                 stage = [step for step in stage if step.key not in step_outputs]
                 if not stage:
@@ -283,6 +320,11 @@ class WorkflowEngine:
                 if approval:
                     from storage.dag_approvals import suspend
                     from .pr_write_approval import approval_manifest
+                    shared_manifest = None
+                    if shared_controller is not None:
+                        from .shared_workspace_approval import checkpoint_manifest
+                        shared_manifest = checkpoint_manifest(shared_controller, wf_def, execution_id,
+                                                              workflow.organization_id)
                     suspend(self.db, execution_id=execution_id, step_key=stage[0].key,
                             revision=workflow.revision, initiator_id=user_context["sub"],
                             policy=approval.model_dump(), checkpoint={
@@ -290,17 +332,21 @@ class WorkflowEngine:
                                 "output_tokens": total_output_tokens, "cost_usd": total_cost_usd,
                                 "trigger_payload": trigger_payload,
                                 "approved_pr_write": approval_manifest(wf_def, stage[0].key),
+                                **({"approved_shared_workspace": shared_manifest} if shared_manifest else {}),
                             })
+                    suspended = True
                     return self.db.get_workflow_execution(execution_id)
                 if len(stage) == 1:
                     # Sequential step execution
+                    context = {"shared_controller": shared_controller} if shared_controller is not None else {}
                     res = self._execute_single_step(
                         step=stage[0],
                         execution_id=execution_id,
                         step_outputs=step_outputs,
                         trigger_payload=trigger_payload,
                         dept_id=dept_id,
-                        playground_workspace=sandbox.path if playground else None
+                        playground_workspace=sandbox.path if playground else None,
+                        **context,
                     )
                     step_outputs[res.step_key] = res.output or ""
                     total_input_tokens += res.input_tokens
@@ -362,6 +408,15 @@ class WorkflowEngine:
             failure_error = str(e)
             logger.error(f"Workflow execution {execution_id} failed: {e}", exc_info=True)
         finally:
+            if shared_controller is not None and not suspended:
+                try:
+                    from .shared_workspace_steps import close_shared_execution
+                    close_shared_execution(shared_controller, execution_id, workflow.organization_id,
+                                           require_publication=final_status == "COMPLETED")
+                except Exception as error:
+                    if final_status != "CANCELLED":
+                        final_status = "FAILED"
+                    failure_error = failure_error or str(error)
             sandbox.cleanup()
 
         # Update final execution record
@@ -395,9 +450,12 @@ class WorkflowEngine:
         except Exception:
             logger.warning('Workflow lifecycle notification failed for %s', execution_id)
 
-    def _execute_single_step(self, step, execution_id, step_outputs, trigger_payload, dept_id, playground_workspace=None):
+    def _execute_single_step(self, step, execution_id, step_outputs, trigger_payload, dept_id, playground_workspace=None,
+                             *, shared_controller=None):
         self._step_runner.runtime = self.runtime
-        return self._step_runner.execute(step, execution_id, step_outputs, trigger_payload, dept_id, playground_workspace)
+        context = {"shared_controller": shared_controller} if shared_controller is not None else {}
+        return self._step_runner.execute(step, execution_id, step_outputs, trigger_payload, dept_id,
+                                         playground_workspace, **context)
 
     def _group_steps_into_stages(self, steps):
         return group_steps_into_stages(steps)
