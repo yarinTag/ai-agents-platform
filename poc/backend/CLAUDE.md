@@ -243,8 +243,20 @@ actual FastAPI/SQLite and provider callback paths without model/provider calls.
 ## Scoped ingress verification
 For explicitly scoped operational verification, consume_one accepts event_id and does not fall through to another pending ingress event. Default global worker behavior is unchanged. Always establish external authorization separately; this selector creates none.
 
-Shared workspace authoring, admission, execution evidence and terminal recovery use the scoped Workflow API. See api/AGENTS.md.
+AI-81 workflow CRUD checks shared GitHub workspace target availability at authoring time. Runtime admission remains blocked and Playground rejects the declaration before queueing.
+
+AI-85 shared workspace evidence from GET /workflows/executions/{execution_id} is metadata-only with exact execution/tenant/department and generation/digest checks. The schema is optional.
+
+Shared workspace approval evidence is projected only for the scoped current generation. No startup or approval workflow run was executed.
+
+AI-86 shared workspace pilot/drain configuration is static and default off. No host or schema change was executed.
+
+AI-86 shared publication reconciliation uses current role and resource checks before remote reads and before evidence settlement. No provider calls executed.
+
+Shared recovery routes use the exact run-wide lock, durable owner and scoped personal manager. No Docker actions were executed in this task.
 
 Preserve separate workflow authoring and activation permissions. The initially_active create field can opt out of startup activation and the existing role check still forces inactive creation when required.
+
+Shared workspace authoring, admission, execution evidence and terminal recovery use the scoped Workflow API. See api/AGENTS.md.
 
 Keep AI-81 shared target checks on definition, department and explicit activation updates. A revoked grant must not prevent deactivation.

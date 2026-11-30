@@ -404,10 +404,20 @@ Workflow hub/log and shell labels use typed EN/HE dictionaries. Preserve the ser
 ## AI-47 component locale boundary
 I18nProvider now wraps LocalizedApp so the shared Ant Design ConfigProvider receives the selected EN/HE locale and direction, including table pagination, empty states and confirmation controls. AuthProvider remains inside the same UI boundary; no authentication or permission contract changes.
 
-Shared workspace visual/YAML configuration and Workflow Logs evidence use English and Hebrew sharedWorkspace strings.
+AI-85 shared workspace configuration uses the department resource catalog and backend conversion validation. Display permission and readiness as configuration feedback. Render/runtime verification was not executed.
+
+AI-85 the shared workspace evidence card is rendered only for scoped execution detail responses containing evidence. It distinguishes provisional publication from confirmed remote results.
+
+Keep /workflows/create-with-ai lazy and gated by workflow capability and canRead. Preserve workflowChat URL recovery and explicit inactive creation when changing the layout. Use logical directions for Hebrew support. Source review only.
+
+Starter prompts populate and focus the composer for review before sending. Keep the localized preview guidance visible before proposal generation.
+
+Keep runtime configuration controls off the AI creation page. Open the workflow preview when a conversation has messages or a proposal, and clear it with New chat.
+
+Keep full workflow names available on hover when truncating the name cell. Preserve horizontal scrolling for the Workflows list on narrow screens.
 
 Keep the manual editor step-first. Treat the diagram as a projection and require applying YAML changes before saving. New manual saves request initially_active=false. Preserve existing edit revision checks and activation.
 
 Keep YAML authoring content available before a visual draft has a name or steps. Apply validates the full definition and hydrates the visual editor using the same step normalization as saved workflow editing.
 
-AI workflow creation opens at `/workflows/create-with-ai` from the top bar and Workflows hub. Legacy recovery links redirect with the job ID. The responsive conversation uses the full width until the preview opens. Runtime configuration is accessed through Settings. Preserve URL recovery, explicit inactive creation and full name on hover in the workflows table.
+Shared workspace visual/YAML configuration and Workflow Logs evidence use English and Hebrew sharedWorkspace strings.

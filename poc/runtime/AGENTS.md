@@ -304,4 +304,18 @@ instructions default to INDEPENDENT and allow proposing CONTINUATION only for an
 explicitly requested personal confirmation/pause. The model cannot waive protected
 PR-write independence, current permissions or frozen decision authority.
 
+AI-87 Claude Code startup explicitly binds the SDK to the wheel-bundled CLI, checks version and live SDK session metadata, and includes the pinned image in hosted diagnostics. The per-step choice and broker path remain in use. Shared write integration is pending.
+
+AI-88 adds generation-bound Claude SDK edit/verify mounts through the existing host broker and execution worker. Editor requires explicit Write/Edit and an actual successful write tool result. Shared workspace execution is still blocked at preflight.
+
+AI-88 runtime adapter exposes internal execute_shared_hosted_task for a pre-created running leased task. TaskExecutor requires the saved Claude Code backend and receives the bound host attempt. No other runtime backend accepts the hosted attempt.
+
+Hosted Claude shared roles can pass opt-in engine preflight with role-specific grants and static backend readiness. The default application does not inject a shared controller.
+
+Shared hosted edit and verify mounts use the existing unprivileged repository ownership setup for root-owned hosts. No Docker validation was run.
+
+execute_shared_workspace_task replaces the hosted-only internal entry point and selects the persisted Claude Code or Direct API engine. Shared Direct API attaches an explicit host-owned sandbox descriptor, replaces allowedTools with scoped file tools, and periodically rechecks task/lease authorization. Generic starts for shared roles without a binding fail before inference.
+
+AI-86 shared runtime resources are journaled before Docker create and before start. Shared Hosted uses the journal for its isolated network, relay and worker. Existing hosted-only behavior remains separate.
+
 execute_shared_workspace_task uses the persisted Claude Code or Direct API backend with an explicit host-owned role binding. Shared Direct API receives scoped filesystem tools and rechecks lease authority. Generic shared-role starts without a bound sandbox fail before inference.

@@ -238,6 +238,22 @@ workflowApproval.ts owns confirmAction/cancel in EN/HE for terminal decision con
 ## AI-47 workflow and navigation locale completion
 workflowHub.ts owns workflow list/run/action labels and navigation.ts owns shell navigation/department/logout labels in EN/HE. workflowRun.ts now covers log controls, state guidance and metadata labels. Canonical machine statuses and user/provider content are not translated.
 
-sharedWorkspace.ts owns English and Hebrew shared repository configuration, role, evidence, approval, reconciliation and recovery strings.
+AI-85 sharedWorkspace.ts owns English and Hebrew shared repository workspace, role, execution engine and configuration feedback labels.
 
-workflowChat supplies English and Hebrew labels for the conversation, back link, starter prompt guidance and preview.
+AI-85 sharedWorkspace.ts also owns English and Hebrew shared workspace evidence, verification and publication state labels.
+
+Shared workspace labels include independent publication approval and revision-bound approval states in English and Hebrew.
+
+Shared workspace text includes localized reconciliation action and error labels.
+
+Shared workspace text includes English and Hebrew interrupted-run recovery confirmation and error labels.
+
+Shared workspace labels include command editing and argv validation in English and Hebrew.
+
+workflowChat supplies English and Hebrew conversation headings and return links for /workflows/create-with-ai. The top bar and Workflows hub use the same localized Create with AI label.
+
+workflowChat localizes the starter prompt guidance and preview empty state in English and Hebrew.
+
+The AI creation page uses the localized missing-model guidance to direct users to Runtime settings.
+
+sharedWorkspace.ts owns English and Hebrew shared repository configuration, role, evidence, approval, reconciliation and recovery strings.

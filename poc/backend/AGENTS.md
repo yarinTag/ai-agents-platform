@@ -172,8 +172,20 @@ Channel approval worker also advances confirmed PR receipts from either dashboar
 ## Scoped ingress verification
 channel_trigger_worker.consume_one(engine, *, event_id=None) forwards an optional trusted exact-event selector to storage.claim. Selected processing never claims unrelated pending ingress. The normal background run loop still omits it; no new route, worker startup or permissions are introduced.
 
-Shared workspace controller assembly is configured for pilot or drain with an optional SQLite layout, a stable host identity, a private workspace root and an explicit local Docker socket. The approval worker selects shared continuations for the owning host.
+AI-81 adds shared-workspace authoring in the workflow CRUD routes and a fail-closed Playground guard. See api/AGENTS.md and docs/architecture/ai-81-shared-workspace.md.
+
+AI-85 execution detail projects scoped shared workspace evidence after resource authorization and suppresses the sandbox path on those responses. See api/AGENTS.md.
+
+The DAG worker routes approved shared checkpoints to their owning host and releases idle workspaces after rejected or expired shared approval. Default engines supply no shared controller.
+
+AI-86 shared_workspace_wiring.configured_shared_workspace composes the controller for pilot/drain on Linux with explicit local Docker socket, stable host ID, private canonical root and exact optional SQLite layout. Default off and invalid settings preserve normal workflow service.
+
+AI-86 Workflows exposes a scoped personal-manager action to reconcile a stopped shared publication. It updates evidence and audit records and performs permitted GitHub reads.
+
+AI-86 stopped shared workspace recovery is an audited personal-manager operation on the owning controller.
 
 The workflow create endpoint accepts initially_active=false for draft creation. See the REST API guide.
+
+Shared workspace controller assembly is configured for pilot or drain with an optional SQLite layout, a stable host identity, a private workspace root and an explicit local Docker socket. The approval worker selects shared continuations for the owning host.
 
 The workflow update route validates current shared-workspace authoring access before explicit activation of an existing definition. See the REST API guide.

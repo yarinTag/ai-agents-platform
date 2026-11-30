@@ -173,4 +173,8 @@ DAG inbox and decision use department read admission followed by personal identi
 
 Scoped skill lookup and dashboard counts use the authenticated organization. Project skills additionally require project access, and system skills are read-only. Plugin routes check their resolved source before opening content or scanning a local path. Reliability aggregation checks organization and both workflow/execution department memberships before including an outcome.
 
+Shared publication reconciliation is manager level in reviewed route permissions and additionally requires a personal user, current execution resource/department scope and an ended execution.
+
+Shared workspace recovery requires manager route permission plus an active personal identity and exact execution department/resource authorization.
+
 Shared publication reconciliation and shared workspace recovery require manager route permission and current personal identity with access to the exact execution department and resource.
