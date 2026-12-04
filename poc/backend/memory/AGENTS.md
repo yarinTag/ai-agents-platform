@@ -1,5 +1,10 @@
 # AGENTS.md - Project Shared Memory & Knowledge Base Service
 
+Explicit empty author_agent_id is checked as an agent identity and returns404,
+before storage; it cannot bypass validation and cause a foreign-key error.
+Deleted declared sources remain unreadable/undeletable through this API, including
+admins. Blind quarantine in AI-65 is the explicit evidence-preserving isolation path.
+
 ## 1. Service Identity & Mission
 The **Project Shared Memory & Knowledge Base Service** (`poc/backend/memory/`) is the persistent institutional brain of the platform. It prevents redundant discovery by enabling agents to persist architectural decision records (ADRs), coding conventions, operational insights, and post-mortem lessons that are immediately shared across all agents in the workspace.
 

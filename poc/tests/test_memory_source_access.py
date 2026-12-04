@@ -162,6 +162,27 @@ def test_category_filter_preserves_source_visibility(memories):
     assert {item['id'] for item in case.db.list_project_memories('shared', 'INSIGHT')} == {'public'}
 
 
+def test_empty_author_is_rejected_before_storage(memories):
+    case = memories
+    response = case.client.post('/api/v1/projects/shared/memories',
+        headers=headers(case.actors['atlas', 'ORG_ADMIN']),
+        json={'title': 'Candidate', 'content': 'Candidate', 'author_agent_id': ''})
+    assert response.status_code == 404
+    assert case.queue.empty()
+
+
+def test_selected_department_revocation_hides_even_source_free_events(memories):
+    case = memories
+    user = case.actors['atlas', 'MEMBER']
+    case.db.add_user_to_department(department_id='atlas_finance', user_id=user.id, role='MEMBER')
+    scope = EventScope(case.db, {'org_id': 'atlas', 'user_id': user.id,
+                                'selected_department_id': 'atlas_engineering'})
+    event = PlatformEvent(event_type='memory.created', project_id='shared', payload={'id': 'public'})
+    assert scope.allows(event)
+    case.db.remove_user_from_department('atlas_engineering', user.id)
+    assert not scope.allows(event)
+
+
 def test_existing_admin_only_memory_write_policy_is_preserved(memories):
     case = memories
     manager = headers(case.actors['atlas', 'MANAGER'])

@@ -1,5 +1,8 @@
 # Test source organization
 
+Source-memory regressions include empty author identity before persistence and
+selected-department revocation during a stream while another membership remains.
+
 AI-56 `test_runner_journal.py` defines real temporary SQLite contract cases for
 immutable plan idempotency, tenant-denied cancellation, concurrent single-winner
 claims, cancellation with late UID receipts, ambiguous-operation fencing and

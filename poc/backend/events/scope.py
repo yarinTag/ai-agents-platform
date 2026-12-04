@@ -45,6 +45,8 @@ class EventScope:
                 return False
             departments = ({item.id: 4 for item in self.db.list_departments(organization_id=self.org_id) if item}
                            if self.is_org_admin else {identifier: 1 for identifier in self.department_ids})
+            if self.selected_department and self.selected_department not in departments:
+                return False
             actor = Actor(self.db, self.org_id, self.user_id,
                           'ORG_ADMIN' if self.is_org_admin else 'MEMBER', departments,
                           selected_department=self.selected_department)

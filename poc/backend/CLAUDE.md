@@ -1,5 +1,8 @@
 # CLAUDE.md - Backend Guidelines (FastAPI & Services)
 
+Memory writes validate explicit empty author IDs before persistence; event streams
+recheck the selected department even for source-free org-wide memory events.
+
 This document provides developer guidelines, operational invariants, and coding standards for developing backend services within `poc/backend/`, `poc/persistence.py`, `poc/workflows/`, and `poc/orchestration/`.
 
 ---

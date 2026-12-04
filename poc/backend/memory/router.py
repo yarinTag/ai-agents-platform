@@ -62,7 +62,7 @@ async def create_memory(
         "confidence": payload.confidence
     }
     require_memory(resources, project_id, memory)
-    if payload.author_agent_id:
+    if payload.author_agent_id is not None:
         resources.require('agent', payload.author_agent_id)
     mem = db.create_project_memory(memory)
 

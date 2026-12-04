@@ -1,5 +1,9 @@
 # AGENTS.md - Events & Real-Time Streaming Bus Service
 
+memory.created reevaluates selected-department membership per event, including
+source-free org-wide memories; another remaining membership cannot keep that
+selected stream authorized after revocation.
+
 ## 1. Service Identity & Mission
 The **Events & Real-Time Streaming Bus Service** (`poc/events.py` & `poc/backend/events/router.py`) provides the reactive backbone of the platform. It captures lifecycle events from agents, tasks, schedules, approvals, and chats, broadcasting them instantaneously to connected UI dashboards and external listeners.
 
