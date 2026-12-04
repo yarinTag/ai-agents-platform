@@ -185,6 +185,7 @@ jobs:
           uv run --no-sync python -m pytest --noconftest -q
           poc/tests/test_runner_postgres.py
           poc/tests/test_runner_postgres_operations.py
+          poc/tests/test_runner_postgres_cleanup.py
           poc/tests/test_runner_cluster_dispatch.py
           poc/tests/test_runner_cluster_receipts.py
           poc/tests/test_runner_cluster_failures.py

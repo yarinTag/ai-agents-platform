@@ -480,6 +480,14 @@ PostgreSQL fixture supports RUNNER_TEST_REQUIRE_RLS=1: missing explicit DSN or p
 ## PostgreSQL operation-intent journal
 test_runner_postgres_operations.py is selected by real PostgreSQL CI. It covers concurrent operation claims, crash/lease takeover denial, late UID after UNKNOWN/recovery without revival, duplicate/replaced UID, owner-vs-operation tokens, tenant boundaries, definitive not-dispatched recovery and refusal to assert Ready/Running/Released.
 
+test_runner_postgres_cleanup.py is selected by required PostgreSQL CI. Real isolated
+schemas verify atomic revocation/intent, exclusive dispatch, exact UID/token checks,
+unknown outcome fencing and late acknowledgements after recovery, definite-unsent
+retry, expired-attempt cleanup, creation receipt preservation, tenant RLS, SQL-trigger
+rollback and new external-effect denial. Fixtures seed acknowledged identities only;
+no cluster transport or process termination is simulated or claimed. Local runtime
+verification remains restricted.
+
 Shared workspace cases cover authoring, run admission, revision capture, verifier receipts, commit construction, Draft PR evidence, independent approvals, reconciliation admission and hosted session identity. Cases were reviewed as source.
 
 AI-81 test_shared_workspace_authoring_api.py uses real FastAPI and SQLite to exercise create, YAML edit, revision history, invalid graphs, target grants, department changes and activation after revocation.

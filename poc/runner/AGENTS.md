@@ -72,6 +72,15 @@ Production dashboard build and typecheck passed; backend tests remain unexecuted
 
 
 ## PostgreSQL operation-intent journal
+The PostgreSQL source foundation includes PostgresRunnerOperations (storage): durable Provision/Start intents and exact acknowledged resource UIDs with separate operation tokens. Ambiguous outcomes fence execution and retain late receipts.
+
+PostgresRunnerCleanup adds independently journaled Stop/Delete intents for exact
+acknowledged resource UIDs. Execution revocation and cleanup reservation are atomic;
+uncertain cleanup blocks redispatch while creation claims retain late evidence.
+REQUEST_ACCEPTED records the API acknowledgement of the target UID. Process/VM
+termination, Released, mutation transport and workflow activation require later
+implementation and real-cluster acceptance. See storage/AGENTS.md and the AI-55
+operation-intent contract for exact state, schema and internal caller authority.
 The PostgreSQL source foundation includes PostgresRunnerOperations (storage): durable Provision/Start intents and exact acknowledged resource UIDs with separate operation tokens. Ambiguous outcomes fence execution and retain late receipts. No cleanup claim, readiness success or workflow activation is introduced.
 
 ## Inactive concrete HTTPS transport
