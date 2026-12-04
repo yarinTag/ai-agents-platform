@@ -1,5 +1,9 @@
 # CLAUDE.md - Frontend Guidelines (Dashboard)
 
+Editor review repairs preserve dirty YAML across department changes and fence
+skill-creation continuations. Request-generation mount state uses layout effects,
+so StrictMode remount setup precedes consumer layout requests.
+
 This document provides developer instructions, architectural invariants, and component standards for Claude Code working on the `poc/dashboard` React application.
 
 ---

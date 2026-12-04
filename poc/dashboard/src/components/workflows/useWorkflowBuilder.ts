@@ -145,10 +145,10 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
 
   useLayoutEffect(() => {
     invalidateConversion(); invalidateSave();
-    setFormatting(false); setGenerating(false); setSaving(false);
+    setFormatting(false); setGenerating(false); setSaving(false); setCreatingSkill(false);
     if (!open) return;
     if (!workflow) {
-      syncToYaml();
+      if (!yamlDirty) syncToYaml();
       return () => { invalidateConversion(); invalidateSave(); };
     }
     const isCurrent = beginConversion();
@@ -344,6 +344,8 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
   };
 
   const handleCreateNewSkill = async (values: any) => {
+    const isCurrent = beginConversion();
+    setFormatting(false); setGenerating(false);
     setCreatingSkill(true);
     try {
       const skillId = values.name.toLowerCase().replace(/[^a-z0-9]/g, '-');
@@ -364,6 +366,8 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
         }).catch(() => {});
       }
 
+      if (!isCurrent()) return;
+      setCreatingSkill(false);
       const updated = [...workflowSkills, newSkill];
       setWorkflowSkills(updated);
       syncToYaml(workflowName, description, steps, cronExpression, webhookEnabled, channelProvider, channelId, triggerEnabled, notifyMode, allowedMcps, updated);
@@ -371,9 +375,9 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
       setCreateSkillModalOpen(false);
       newSkillForm.resetFields();
     } catch (err) {
-      message.error('Failed to create skill');
+      if (isCurrent()) message.error('Failed to create skill');
     } finally {
-      setCreatingSkill(false);
+      if (isCurrent()) setCreatingSkill(false);
     }
   };
 
