@@ -48,6 +48,13 @@ def test_valid_stream_preserves_cumulative_counts_and_cache_usage():
     assert response_usage(wire(events), True) == {
         'input_tokens': 100, 'output_tokens': 30, 'cache_read_input_tokens': 20,
         'cache_creation_input_tokens': 0}
+
+
+def test_sse_data_colon_accepts_the_optional_single_space():
+    standard = wire([START, DELTA, STOP])
+    compact = standard.replace(b'data: ', b'data:')
+    assert response_usage(compact, True) == response_usage(standard, True)
+    assert response_usage(compact, True)['output_tokens'] == 25
     assert response_usage(b'{"usage":{"input_tokens":0,"output_tokens":0}}', False) == {
         'input_tokens': 0, 'output_tokens': 0, 'cache_read_input_tokens': 0,
         'cache_creation_input_tokens': 0}

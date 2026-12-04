@@ -1,5 +1,8 @@
 # Isolated Claude Agent SDK hosting
 
+Usage parsing accepts SSE data: with or without its optional single leading space;
+both forms retain the same strict ordering and terminal accounting requirements.
+
 AI-59 accounting evidence: broker response_usage returns None for malformed JSON/UTF-8,
 invalid shapes, duplicate/out-of-order stream boundaries, missing output deltas and
 decreasing/invalid cumulative counters. Exactly one start and terminal stop are required;

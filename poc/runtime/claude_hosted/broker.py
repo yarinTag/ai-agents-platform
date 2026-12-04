@@ -67,9 +67,10 @@ def _response_usage(data, streaming):
     else:
         usage, started, delta, done = {}, False, False, False
         for line in data.decode('utf-8').splitlines():
-            if not line.startswith('data: '):
+            if not line.startswith('data:'):
                 continue
-            event = json.loads(line[6:])
+            payload = line[5:]
+            event = json.loads(payload[1:] if payload.startswith(' ') else payload)
             if not isinstance(event, dict):
                 return None
             kind = event.get('type')
@@ -77,7 +78,7 @@ def _response_usage(data, streaming):
                 continue
             if done:
                 return None
-            if event.get('type') == 'message_start':
+            if kind == 'message_start':
                 if started:
                     return None
                 started = True
@@ -90,7 +91,7 @@ def _response_usage(data, streaming):
                 if any(type(usage.get(key, 0)) is not int or usage.get(key, 0) < 0
                        for key in ('cache_read_input_tokens', 'cache_creation_input_tokens')):
                     return None
-            elif event.get('type') == 'message_delta':
+            elif kind == 'message_delta':
                 update = event.get('usage')
                 if not started or not isinstance(update, dict) or 'output_tokens' not in update:
                     return None
@@ -101,11 +102,11 @@ def _response_usage(data, streaming):
                             return None
                 usage.update(update)
                 delta = True
-            elif event.get('type') == 'message_stop':
+            elif kind == 'message_stop':
                 if not started or not delta:
                     return None
                 done = True
-            elif event.get('type') == 'error':
+            elif kind == 'error':
                 return None
             elif not started:
                 return None
