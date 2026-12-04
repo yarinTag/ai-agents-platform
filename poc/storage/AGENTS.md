@@ -1,5 +1,40 @@
 # SQLite storage components
 
+## Combined AI-65 operational migration contract
+The source-only v4 collaboration inventory preserves project_memories.quarantined
+and revision as required INTEGER columns. Snapshot validation and generated target
+CHECK constraints require quarantined IN(0,1) and revision>0. Quarantine is never
+dropped/reset during archive import; content remains archived with its state.
+The schema signature changes accordingly: previously initialized v4 target schemas
+with the old inventory fail signature validation and require a separately reviewed
+upgrade/fresh staging target. No existing schema or database was changed locally.
+
+ConnectionStore configures busy_timeout before attempting journal_mode=WAL.
+Memory quarantine validates its callback before opening a transaction and requires
+exactly one CAS-updated row before audit. Nested readers rely on established WAL;
+this ordering does not convert a locked legacy non-WAL database during a write.
+
+## AI-65 memory quarantine and atomic audit
+
+collaboration_schema adds project_memories.quarantined INTEGER NOT NULL DEFAULT0
+CHECK(0|1) and revision INTEGER NOT NULL DEFAULT1 CHECK(>0), additively/idempotently.
+Existing rows start active and retain their content/source fields. Default listing
+requires quarantined=0; literal include_quarantined=True opts in for trusted review.
+
+set_project_memory_quarantine is exported by legacy_api. It uses BEGIN IMMEDIATE,
+current ACTIVE/ORG_ADMIN user and organization/project checks, a mandatory current
+authorization callback, exact expected_revision and one state/audit transaction.
+The callback governs source readability for restoration. Invalid transitions fail;
+stale revisions raise MemoryReviewConflict. Idempotent no-ops retain revision and
+write no duplicate audit. Audit actions MEMORY_QUARANTINED/MEMORY_RESTORED store actor,
+entity ID and organization/project/revision/categorical reason, with no content.
+
+AuditRepository.log_audit accepts optional keyword-only connection. With a supplied
+connection it neither commits nor closes the caller's transaction. Default calls
+retain their own connection/commit behavior. Memory review reuses this audit writer
+so an audit failure rolls back the state change. No active database was migrated
+as part of source development.
+
 ## AI-58 memory source listing boundary
 
 MemoryRepository.list_project_memories(project_id,category=None,*,include_sourced=False)

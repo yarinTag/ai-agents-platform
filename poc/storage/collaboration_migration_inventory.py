@@ -19,7 +19,7 @@ def add_tables(inventory):
         anchors=(('conversation_id', 'agent_conversations', 'id'), ('agent_id', 'agents', 'id'),
                  ('task_id', 'task_runs', 'run_id')))
     add('project_memories', 'id project_id category title content tags author_agent_id created_at '
-        'updated_at source_task_id source_run_id', reals='confidence',
+        'updated_at source_task_id source_run_id', reals='confidence', integers='quarantined revision',
         anchors=(('project_id', 'projects', 'id'), ('author_agent_id', 'agents', 'id'),
                  ('source_task_id', 'task_runs', 'run_id')))
     add('war_room_sessions', 'id title topic project_id moderator_agent_id participant_agent_ids '
@@ -59,7 +59,7 @@ REQUIRED = {
     'agent_interactions': 'id task_id requester_agent_id target_approver_id interaction_type title content',
     'agent_conversations': 'id agent_id',
     'chat_messages': 'id conversation_id agent_id sender_type message_type content',
-    'project_memories': 'id project_id category title content',
+    'project_memories': 'id project_id category title content quarantined revision',
     'war_room_sessions': 'id title topic moderator_agent_id participant_agent_ids status',
     'war_room_messages': 'id session_id agent_id message_type content',
     'agent_messages': 'id from_agent_id to_agent_id message_type content status',
@@ -68,4 +68,4 @@ REQUIRED = {
 }
 UNIQUES = {name: (('id',),) for name in REQUIRED if name not in {'super_agent_configs', 'team_members'}}
 UNIQUES['super_agent_configs'] = (('agent_id',),)
-CHECKS = {}
+CHECKS = {'project_memories': ('quarantined IN (0,1)', 'revision > 0')}

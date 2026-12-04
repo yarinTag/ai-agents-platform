@@ -1,5 +1,30 @@
 # AGENTS.md - Project Shared Memory & Knowledge Base Service
 
+GET memory lists expose quarantined as a JSON boolean, matching mutation responses;
+the SQLite storage representation remains constrained INTEGER0/1.
+
+## AI-65 project-memory quarantine
+
+POST /api/v1/projects/{project_id}/memories/{memory_id}/quarantine takes strict
+expected_revision>=1 and reason=SUSPICIOUS_CONTENT|INVALID_PROVENANCE|POLICY_REVIEW.
+POST .../{memory_id}/restore takes only strict expected_revision and records
+REVIEW_COMPLETED. Both require a personal active organization administrator and
+return metadata only: id, project_id, quarantined:boolean, revision. Stale revision
+returns409. Wrong project/tenant or unavailable restore lineage returns404.
+
+Quarantine can isolate an exact project-owned memory without exposing source text.
+Restore repeats current source visibility, including selected department, under
+the SQLite write transaction. State/revision and content-free audit commit together.
+An already-matching state with current revision is an idempotent no-op. Existing
+content, source metadata and historical events are retained.
+
+Default list/context/runtime reads and live/replayed creation events omit quarantined
+items. GET /memories?include_quarantined=true requires admin and still filters current
+source access. The context endpoint always excludes quarantined items. Admin deletion
+retains source checks while permitting deletion of a readable quarantined item.
+Legacy records initialize quarantined=0/revision=1. This slice isolates single memory
+records; transitive descendant quarantine, snapshot restoration and executable-state
+policy remain later AI-65 work.
 Explicit empty author_agent_id is checked as an agent identity and returns404,
 before storage; it cannot bypass validation and cause a foreign-key error.
 Deleted declared sources remain unreadable/undeletable through this API, including

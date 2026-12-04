@@ -1,5 +1,6 @@
 """Audit persistence operations; dependencies are injected callbacks."""
 from datetime import datetime
+from contextlib import nullcontext
 from typing import Any, Dict, List, Optional
 import json
 import uuid
@@ -17,19 +18,22 @@ class AuditRepository:
         entity_id: str,
         details: Optional[Dict[str, Any]] = None,
         ip_address: Optional[str] = None,
-        correlation_id: Optional[str] = None
+        correlation_id: Optional[str] = None,
+        *,
+        connection=None
     ) -> Dict[str, Any]:
         """Record an immutable security audit trail event."""
         log_id = f"aud_{uuid.uuid4().hex[:12]}"
         now = datetime.now().isoformat()
         details_json = json.dumps(details) if details is not None else None
-        with self._get_connection() as conn:
+        with (self._get_connection() if connection is None else nullcontext(connection)) as conn:
             conn.execute("""
                 INSERT INTO audit_logs
                 (id, action, actor, entity_type, entity_id, details, ip_address, correlation_id, timestamp)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (log_id, action, actor, entity_type, entity_id, details_json, ip_address, correlation_id, now))
-            conn.commit()
+            if connection is None:
+                conn.commit()
 
         return {
             "id": log_id,

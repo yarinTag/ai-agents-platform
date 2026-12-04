@@ -1,5 +1,21 @@
 # Test source organization
 
+Combined quarantine/migration regressions round-trip quarantined content and its
+revision through real SQLite/PostgreSQL. Corrupt flag/revision values are rejected
+before import rather than normalized or omitted. No local execution performed.
+
+Admin review-list coverage asserts a JSON boolean quarantine state.
+
+Quarantine review coverage includes scoped deletion, disabled/demoted personal
+admins, real API-key service identity rejection and strict restore extra fields.
+
+test_memory_quarantine.py uses real SQLite/FastAPI and existing memory-source fixtures.
+It explicitly registers both memories and its access_lab fixture dependency for isolated collection.
+Security CI covers context/runtime/event exclusion, scoped admin review, strict CAS,
+concurrent review claims, idempotent audit, source-aware restore, content-free blind
+isolation, role/tenant/payload rejection, real SQL-trigger rollback, caller-owned audit
+transactions and additive legacy schema initialization. No service mocks or live
+provider/agent execution. Local runtime verification remains restricted.
 Source-memory regressions include empty author identity before persistence and
 selected-department revocation during a stream while another membership remains.
 Cleanup review regressions verify per-kind labels/namespace, invalid inputs before

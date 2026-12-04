@@ -55,7 +55,9 @@ def _register_unavailable(app, name, prefix):
         )
     # Shared prefixes must never mask another capability's routes.
     if name == "memory":
-        paths = (prefix + "/{project_id}/memories", prefix + "/{project_id}/memories/{memory_id}", prefix + "/{project_id}/context-prompt")
+        paths = (prefix + "/{project_id}/memories", prefix + "/{project_id}/memories/{memory_id}",
+                 prefix + "/{project_id}/context-prompt", prefix + "/{project_id}/memories/{memory_id}/quarantine",
+                 prefix + "/{project_id}/memories/{memory_id}/restore")
     elif name == "auth-audit":
         paths = (prefix + "/status", prefix + "/logs")
     elif name == "projects":

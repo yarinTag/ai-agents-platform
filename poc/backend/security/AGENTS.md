@@ -1,5 +1,15 @@
 # AGENTS.md - Security & Production Hardening Service
 
+## AI-65 memory review admission
+
+route_permissions registers quarantine_memory and restore_memory as projects-domain
+admin actions. Handlers require personal identity and storage rechecks current
+ACTIVE/ORG_ADMIN membership plus exact organization/project inside BEGIN IMMEDIATE.
+Current Actor/Resources is reconstructed under the lock for project/source policy.
+Blind quarantine returns only ID/state/revision metadata; restore requires readable
+declared sources. include_quarantined listing is admin-only and source-filtered.
+No review action accepts client-supplied actor identity or arbitrary reason text.
+
 ## 1. Service Identity & Mission
 The **Security & Production Hardening Service** (`poc/backend/security/`) enforces security boundaries, request authentication, JWT token lifecycle, rate limiting, request correlation tracking, and uniform exception responses across the AI Agents Platform API.
 

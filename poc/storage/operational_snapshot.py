@@ -77,6 +77,9 @@ def validate_rows(org, rows):
         optional_json(row, 'metadata', dict)
     for row in rows['project_memories']:
         string_list(row, 'tags')
+        if (type(row['quarantined']) is not int or row['quarantined'] not in (0, 1)
+                or type(row['revision']) is not int or row['revision'] < 1):
+            raise MigrationConflict('Invalid archived memory quarantine or revision.')
     for row in rows['war_room_sessions']:
         string_list(row, 'participant_agent_ids')
     for row in rows['agent_messages']:

@@ -1,5 +1,7 @@
 # CLAUDE.md - Backend Guidelines (FastAPI & Services)
 
+Quarantine list and mutation APIs use a consistent boolean state representation.
+
 Memory writes validate explicit empty author IDs before persistence; event streams
 recheck the selected department even for source-free org-wide memory events.
 Scoped PR audit projection preserves review_requirement_satisfied and review_exemption,
@@ -261,3 +263,10 @@ these checks for memory.created replay/live events. Unscoped runtime memory list
 omits task-sourced items. Source-free legacy project sharing remains available.
 Source metadata and historical events are preserved; unsupported identities fail
 closed. Automatic lineage and initiator-aware runtime injection remain separate work.
+
+AI-65 memory quarantine/restore requires a personal active org admin, strict expected
+revision and categorical reasons. State and content-free audit share one transaction.
+Default contexts/runtime listings/events exclude quarantine. Admin review listing
+retains source checks. Blind isolation returns metadata only; restoration rechecks
+source access under the write lock. Source/content/history is retained. See the
+memory guide for the single-record scope and remaining descendant/snapshot work.

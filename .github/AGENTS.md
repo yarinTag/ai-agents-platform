@@ -1,5 +1,8 @@
 # GitHub automation
 
+Security CI additionally selects test_memory_quarantine.py for AI-65 real SQLite/
+FastAPI quarantine, restoration, CAS/audit rollback, legacy schema and context/event
+exclusion contracts. It uses the same disposable job and existing CI required gate.
 Required PostgreSQL selection includes test_postgres_policy_capture.py for
 same-cursor current ceiling capture and actual lock ordering. Configured only;
 no local tests/imports/build/CI execution in this source-only task.

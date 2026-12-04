@@ -1,5 +1,9 @@
 # AGENTS.md - Events & Real-Time Streaming Bus Service
 
+AI-65 memory.created visibility also excludes quarantined records through the shared
+memory access helper. This applies to historical replay and live delivery, including
+admin streams. Explicit review listing is a separate authorized HTTP operation.
+Stored event payloads are preserved, and visibility is reevaluated after restoration.
 memory.created reevaluates selected-department membership per event, including
 source-free org-wide memories; another remaining membership cannot keep that
 selected stream authorized after revocation.
