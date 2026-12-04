@@ -82,8 +82,14 @@ jobs:
               poc/tests/test_connector_execution_security.py
               poc/tests/test_workflow_chat.py
               poc/tests/test_workflow_pr_authoring.py
+              poc/tests/test_dependabot_review_policy.py
           - suite: runtime
             files: >-
+              poc/tests/test_kubernetes_protocol.py
+              poc/tests/test_kubernetes_transport_https.py
+              poc/tests/test_gitlab_read_contracts.py
+              poc/tests/test_gitlab_snapshot_contracts.py
+              poc/tests/test_gitlab_read_https.py
               poc/tests/test_execution_backends.py
               poc/tests/test_claude_hosted.py
               poc/tests/test_completion_validation.py
@@ -195,8 +201,25 @@ jobs:
           poc/tests/test_runner_postgres_operations.py
           poc/tests/test_runner_postgres_cleanup.py
           poc/tests/test_runner_kubernetes_cleanup.py
+          poc/tests/test_runner_cluster_dispatch.py
+          poc/tests/test_runner_cluster_receipts.py
+          poc/tests/test_runner_cluster_failures.py
+          poc/tests/test_runner_provisioning.py
+          poc/tests/test_artifact_postgres.py
+          poc/tests/test_artifact_access.py
+          poc/tests/test_artifact_base.py
+          poc/tests/test_runner_input_payload.py
+          poc/tests/test_artifact_input_assembly.py
+          poc/tests/test_source_copy.py
           poc/tests/test_configuration_migration.py
           poc/tests/test_execution_migration.py
+          poc/tests/test_agent_migration.py
+          poc/tests/test_operational_migration.py
+          poc/tests/test_postgres_current_authority.py
+          poc/tests/test_postgres_policy_capture.py
+          poc/tests/test_postgres_capability_inspection.py
+          poc/tests/test_sqlite_cutover_fence.py
+          poc/tests/test_postgres_cutover_decisions.py
           --junitxml=reports/postgres.xml
       - name: Reject skipped PostgreSQL evidence
         if: always()

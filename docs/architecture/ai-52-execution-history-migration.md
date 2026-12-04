@@ -1,5 +1,10 @@
 # AI-52/55: execution evidence migration and replay quarantine
 
+2026-11-27 source-only extension: [agent/task migration](ai-52-agent-task-migration.md)
+adds a separate v3 agent-history profile containing this inventory plus eight
+agent/resource/task tables and task replay holds. v2 remains compatible and is
+not implicitly upgraded. Shared execution holds use the selected profile's digest.
+
 Status: source implementation, 2026-11-20. No tests, imports, CLI, database
 extraction/import, application startup or provider actions were executed.
 

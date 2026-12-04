@@ -52,6 +52,9 @@ def save(db, organization_id, scope_type, scope_id, document, expected_revision,
 
 
 def capture(db, organization_id, department_id):
+    native_capture = getattr(db, 'capture_capability_policies', None)
+    if callable(native_capture):
+        return native_capture(organization_id, department_id)
     records = []
     with db._get_connection() as conn:
         conn.execute('BEGIN')

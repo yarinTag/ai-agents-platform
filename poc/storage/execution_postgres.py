@@ -49,7 +49,7 @@ class ExecutionHistoryMigration(ConfigurationMigration):
 
     @classmethod
     def finalize(cls, cursor, org, rows, *, new_import):
-        source_hash = snapshot_digest(org, rows)
+        source_hash = cls.snapshot_digest(org, rows)
         expected = recovery_reasons(rows)
         cursor.execute('SELECT execution_id,source_sha256,reasons_json,replay_allowed '
                        'FROM execution_recovery_holds WHERE organization_id=%s', (org,))

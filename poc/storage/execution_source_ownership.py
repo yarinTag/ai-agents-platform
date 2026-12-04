@@ -3,7 +3,7 @@ from .configuration_snapshot import MigrationConflict
 from .execution_snapshot import json_value
 
 
-def validate_source_ownership(connection, org, rows):
+def validate_source_ownership(connection, org, rows, *, reject_unowned=False):
     references = {'users': set(), 'agents': set(), 'task_runs': set(),
                   'channel_bindings': set(), 'external_identity_links': set(), 'mcp_connectors': set()}
     sources = (
@@ -54,7 +54,11 @@ def validate_source_ownership(connection, org, rows):
         for offset in range(0, len(ordered), 400):
             batch = ordered[offset:offset + 400]
             marks = ','.join('?' for _ in batch)
+            ownership = ('(organization_id IS NULL OR organization_id<>?)' if reject_unowned
+                         else '(organization_id IS NOT NULL AND organization_id<>?)')
             foreign = connection.execute(f'SELECT 1 FROM {table} WHERE {key} IN ({marks}) '
-                'AND organization_id IS NOT NULL AND organization_id<>? LIMIT 1', (*batch, org)).fetchone()
+                f'AND {ownership} LIMIT 1', (*batch, org)).fetchone()
             if foreign:
+                if reject_unowned:
+                    raise MigrationConflict(f'Foreign or unowned surviving reference in {table}.')
                 raise MigrationConflict(f'Historical reference belongs to another organization in {table}.')

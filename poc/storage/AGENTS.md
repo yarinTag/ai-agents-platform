@@ -1,5 +1,36 @@
 # SQLite storage components
 
+## Review repair contracts
+Native-schema PostgresRunnerJournal transactions lock the current organization
+FOR UPDATE before installation/attempt/effect locks, serializing policy writes
+and callbacks in the same order. Standalone journal schemas have no organization
+table or policy authority; they retain isolated source-test behavior. Callbacks
+must use this transaction and must not lock another organization or commit.
+bind_inputs rejects Stopping/Released/CleanupFailed and UNKNOWN operations.
+Idempotent artifact commits recheck the computed snapshot itself for quarantine
+after canonical hashing and blob I/O, before inserting or reusing metadata.
+Create failure receipts preserve Released as well as Stopping. Local blob staging
+cleanup runs only after successful creation, preserving the original open error.
+Cutover control DDL uses the configuration-schema advisory lock. freeze_source,
+inspect_frozen, stage and record_abort accept keyword max_rows (default100000),
+which must match the approved migration extraction limit. Freeze checks prior org.
+Opt-in shared_workflow_* / shared_workspace_* state remains an explicit migration
+gate: operational_source_ownership rejects unmapped tables rather than dropping
+them. Master shared execution redaction contracts are retained during integration.
+
+## AI-52/55 single-organization source freeze and staged decisions
+cutover_contracts.py defines strict FrozenSource v1 identity/snapshot/guard/excluded-setting hashes and actor/time. sqlite_cutover_guards.py/sqlite_cutover_fence.py implement explicit whole-file single-tenant-admin freeze, final same-transaction snapshot verification and durable DML guards for 61 v4 tables plus platform_settings. New platform_authority_fence singleton stores FROZEN|THAWED, immutable proof, actor/time and guard hash; normal connections cannot mutate it. configuration_snapshot.extract_rows_on_connection and operational_snapshot_on_connection reuse the existing extractor inside the caller snapshot without transaction changes. postgres_cutover_decisions.py explicitly adds FORCE-RLS installation_cutover_decisions (tenant/cutover PK, immutable proof/hash, STAGED|ABORTED, revision, actor/times; one STAGED/org), verifies real source/target rows and all holds, and permits thaw only under matching durable target ABORTED/current-admin locks. No activation/backend switch, default DB, automatic source fallback or hold release. Exact APIs/schema/limits: ../../docs/architecture/ai-52-source-freeze-cutover.md. No freeze/database/CLI/tests/imports/build/runtime operation was run; source-only verification remains in force.
+
+## AI-52/55 current PostgreSQL identity/policy adapters
+postgres_authorized_history.py binds the correct per-operation current authority for v4 personal history reads using explicit actor_id/selected_department and no caller validator. Private frozen context always uses the admin-only callback. Low-level generic callback stores remain internal; archive replay/mutation/current-policy capture remains denied.
+postgres_identity.py locks current personal user/membership/department state on the caller's verified tenant cursor and returns an immutable transaction-scoped actor; no JWT-role/service fallback. postgres_policy_view.py adapts locked current resource reads to existing governance.validation, with strict connector JSON and shared github_default_access mapping from department_permissions.py. postgres_authorized_configuration.py provides concrete rank-checked v1 workflow get/update and restriction-only policy writes; no caller validator/actor label or execution capture. Shared workflow update now locks organization SHARE before workflow UPDATE to match policy organization-first ordering. postgres_archive_authority.py supplies current resource validators for agent/task/execution/private frozen context/ingress/budget/conversation metadata, with bounded ancestry/steps and no content or replay authority. No active backend/routes/schema/grant changes. Exact signatures/locks/limitations: ../../docs/architecture/ai-52-current-postgres-authority.md. Source-only; tests/imports/build/typecheck/runtime were not run.
+
+## AI-52/55 operational migration v4
+operational_migration_spec.py composes 61 source tables: v3 plus channel/identity/invitation/budget/authoring state, sessions/schedules/memory/collaboration, and provably scoped event/audit logs. channel_migration_inventory.py/collaboration_migration_inventory.py and migration_queries.py own fixed scoped queries; operational_snapshot.py/operational_source_ownership.py check exact schema, foreign/unowned closure, lifecycle/revision/resource consistency and unknown source tables. Global platform_settings is not copied; tenant-owned standalone SQLite Runner rows require separate reconciliation. operational_postgres.py adds explicit atomic import and FORCE-RLS operational_recovery_holds (tenant/table/key PK, full source hash/reasons, replay_allowed FALSE-only), preserving existing task/execution holds with the v4 digest. No tokens/statuses/budget reservations are reset or replayed. postgres_operational_history.py provides current-validator-required ingress/budget/conversation metadata without text/tokens/session IDs. CLI --profile operational-history remains fresh-namespace, preview-default and inactive. Exact fields/states/ports/exclusions: ../../docs/architecture/ai-52-operational-migration.md. No tests/imports/build/typecheck/CLI/database/runtime verification performed.
+
+## AI-52/55 agent/task migration v3
+agent_migration_spec.py composes the 29-table configuration/history inventory with projects, agents, skills, mcp_agent_permissions, task_runs, mcp_tool_calls, access_resource_owners and explicitly owned agent_templates (37 source tables). agent_snapshot.py/agent_source_ownership.py validate exact schema/tenant closure, strict JSON, source-side foreign/unowned references, hierarchy cycles and step/task/call identity consistency without recreating deleted identities. agent_postgres.py reuses atomic preview-bound import and adds FORCE-RLS task_recovery_holds (tenant/task PK+FK, source_sha256, reasons_json, replay_allowed FALSE-only); execution holds use the selected profile digest. postgres_agent_history.py exposes current-validator-required metadata-only agent/task views and denies mutations/dispatch. CLI --profile agent-history is opt-in, fresh namespace only; v1/v2 contracts remain unchanged. No live DB, cutover, runtime or current-policy adapter. Exact columns/APIs/limits: ../../docs/architecture/ai-52-agent-task-migration.md. Source-only; tests/build/typecheck/imports/migration were not run.
+
 ## AI-56 opt-in runner journal
 
 `sandbox_runner.py` exposes explicit initialize(conn) and RunnerJournal(connect).
@@ -341,6 +372,99 @@ STARTED-token, revoked-attempt, immutable plan and installation recovery-epoch c
 immediately before the injected Kubernetes cleanup transport can send DELETE.
 Recovery rotation invalidates further dispatch while finish can retain a late UID
 acknowledgement. The adapter contract is owned by poc/runner/AGENTS.md.
+
+## AI-52/55 immutable artifact persistence
+artifact_blobs.py owns explicit local backend-only tenant/content-addressed immutable objects (16MiB maximum), no-follow descriptor operations, fsync publication and checksum/type/size verification. artifact_postgres.py provides explicit initialize plus PostgresArtifacts(journal,blobs,authorize): commit writes blob before immutable manifest; promote performs pinned-base CAS under installation→attempt→head locks; read_current exposes only promoted verified data with current transactional policy and live attempt ownership. New agent_artifact_manifests, agent_environment_heads and agent_artifact_promotions have composite tenant keys/FKs and FORCE RLS. History reuses the Runner journal. Commit/promotion recheck lease after file I/O or lock waits; revoke/recovery and stale-owner writes fail. Callback must lock current PostgreSQL policy; no production policy adapter, startup/runtime wiring, executable restore, GC or full migration is provided. Exact fields, API, retention and crash contracts: ../../docs/architecture/ai-52-artifact-promotion.md.
+
+Artifact persistence local acceptance on 2026-11-27: 19 new and36 existing PostgreSQL contracts passed (55 total, zero skips) against disposable PostgreSQL14.18/restricted role and real local files. PostgreSQL17 CI selection is configured but not yet executed for this change.
+
+## AI-58/65 artifact access source slice
+artifact_access.py adds PostgresArtifactAccess with mandatory current transactional source/management validators, immutable pre-output input receipts, intersected audiences and transitive lineage. PostgresArtifacts accepts access= on the same journal; commit/promote/read recheck current sources, ancestor integrity/retention and sticky quarantine after I/O/lock waits. Missing validators cannot downgrade bound/shared/source-bearing artifacts; legacy/no-receipt data stays creator-private. Explicit initialization adds agent_artifact_inputs (tenant/attempt PK+FK, inputs_json) and agent_artifact_quarantine (tenant/snapshot PK, installation, actor, categorical reason/time, composite FKs), both FORCE RLS. Quarantine takes installation UPDATE versus artifact SHARE and preserves heads/receipts. No production adapter, broker or API wiring. Contract: ../../docs/architecture/ai-58-artifact-access.md. Tests/build/typecheck/runtime were explicitly declined; prior artifact evidence does not cover this change.
+# Inactive Runner cluster dispatch authority
+
+postgres_policy_capture.py supplies PostgresPolicyView.capture_capability_policies
+(org,department) as a native governance.store.capture port, using its existing
+cursor and app.current_org_id. Organization SHARE precedes department/policy SHARE
+locks; governed policy writers' organization UPDATE also fences first insertion
+of absent policy rows. It returns the same current organization/department policy
+shape, strict parsed documents, virtual revision0 defaults and DB UTC captured_at.
+No SQLite SQL shim/connection, fallback, new schema or execution authority.
+Callers must acquire organization/policy scope before installation→attempt→effect
+locks; do not call this port after acquiring Runner locks in a competing order.
+The full evaluator resource/budget/runtime adapter, immutable authority capture,
+governed grant writers and actual cutover remain open; GitLab is still ungrantable
+in the implemented registry. Real PostgreSQL source cases were not run.
+
+artifact_input_assembly.PostgresArtifactInputAssembler(artifacts).assemble(org,
+attempt,token,epoch,*,sources) composes canonical opaque inputs with exact read_base
+and mandatory current transactional source/access checks. Input receipt parents
+must equal only the exact base or []; supplied+inherited source descriptors must
+equal the bound inventory. Final UTF8 JSON bytes SHA256 must match plan.input_sha256.
+Current permissions, lineage/quarantine and ownership/lifetime are revalidated
+before returning bytes. No input file/restore/upload, HTTP endpoint, new schema,
+default configuration or Ready/runtime activation. Approved planning capture,
+GitLab checkout and point-of-use delivery remain gates. Contract:
+docs/architecture/ai-57-input-assembly.md. Source cases were not run.
+
+artifact_base.py owns PostgresArtifacts.read_base(org,attempt,token,epoch), the
+inactive trusted-input path for exact plan.base_version. read_current remains
+head inspection and must not supply execution inputs. Base0 returns no inherited
+artifact even when a newer head exists. Positive bases require matching head
+installation/agent ownership, exact scoped promotion version, immutable manifest
+provenance/epochs and opaque-data/untrusted type. A pre-bound agent_artifact_inputs
+receipt must contain that snapshot and the plan input digest; access validator
+is mandatory. Current permissions, retention, full input lineage and quarantine
+are checked before/after blob I/O with lease/deadline recheck. Head SHARE lock
+preserves environment ownership through the read. No latest-head fallback,
+filesystem restore, config/home loading, new schema, active wiring or Ready claim.
+The complete assembled input digest/staging and current production validators
+remain separate gates. Source PostgreSQL/file cases were added but not run.
+
+runner_cluster_dispatch.PostgresClusterCreateAuthority is a host-only transport
+callback bound to immutable plan, owner_token/epoch and operation_token. Under
+installation→attempt locks it checks current lease/recovery/revocation, operation,
+ordered acknowledged resource prerequisites and exact durable namespace UID.
+Mandatory current_policy(cursor, plan) reads current authority and must return
+exactly True without transaction changes or external I/O. There is no default.
+It atomically inserts an IN_FLIGHT sandbox_runner_effects row and history event
+CLUSTER_CREATE_DISPATCH_STARTED before returning True after commit. Stable effect
+ID cluster-create:{attempt_id}:{kind} prevents another dispatch; unresolved effects
+block progression. No new schema, default connection or runtime wiring.
+This authorizes only create, never cleanup; it does not settle a result, record
+UIDs or advance lifecycle states. A future trusted controller must retain late
+UIDs and settle receipts; failures/crashes after commit remain unresolved.
+HTTP request hashes come from the trusted closed renderer, not end users; this
+callback alone does not inspect request bodies or enforce server admission.
+The post-commit dispatch race requires server-side epoch/namespace/deadline fencing.
+Source cases use disposable real PostgreSQL and remain unexecuted.
+
+runner_cluster_receipts.PostgresClusterCreateReceipts(authority).acknowledge(
+request_sha256, resource) is a separate host-only explicit result path, not an
+endpoint. It locks installation→attempt→effect, requires original operation and
+ownership tokens/epoch, exact stored plan and dispatched request digest, and
+atomically stores the validated OwnedResource with a SUCCEEDED create effect.
+receipt_json is canonical {kind:kubernetes-create,resource:{kind,name,uid}};
+CLUSTER_CREATE_ACKNOWLEDGED and RESOURCE_ACKNOWLEDGED share that transaction.
+Exact repeats are idempotent; replacement UIDs, wrong digests, undispatched or
+FAILED effects reject. Late IN_FLIGHT/UNKNOWN results may settle after recovery
+or cancellation; attempt revocation, UNKNOWN operation and lifecycle stay fenced.
+Metadata-drift error.resource is cleanup provenance only and must not use this
+success path. _record_resource(cursor,row,operation_token,resource) is the shared
+private implementation also used by public record_resource; caller owns locks.
+No new schema, connection, dispatch, readiness, cleanup or runtime wiring.
+
+PostgresClusterCreateReceipts.fail(request_sha256, kind, ClusterTransportError)
+matches the original committed dispatch under installation→attempt→effect locks.
+It atomically retains an optional UNKNOWN late UID, records effect FAILED for
+REJECTED or UNKNOWN for UNKNOWN/NOT_DISPATCHED, sets revoked=True and operation_state
+UNKNOWN without clearing its token, and enters CleanupFailed (preserving Stopping).
+FAILED receipt_json is canonical {kind:kubernetes-create-rejected,resource_kind,
+code}; UNKNOWN stores no terminal receipt/body. History CLUSTER_CREATE_FAILED or
+CLUSTER_CREATE_UNKNOWN shares the transaction. Repeats are idempotent with exact
+terminal provenance; SUCCEEDED/FAILED cannot be rewritten. An existing UID for
+that kind contradicts definite rejection. NOT_DISPATCHED cannot reset an already
+committed intent: actual unsent reconciliation remains separate future work.
+This path never authorizes replay or readiness/termination. No runtime executed.
 
 The opt-in SQLite schema tracks exact run ownership, writer attempts, frozen generations, verifier receipts, publication intents and Docker resource identities. Shared checkpoints require INDEPENDENT mode and select approved continuations for the owning host. See ../../docs/architecture/ai-82-shared-workspace-ownership.md and ../../docs/architecture/ai-84-shared-workspace-publication.md.
 
