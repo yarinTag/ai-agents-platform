@@ -1,5 +1,8 @@
 # AGENTS.md - UI Component Library & Design System
 
+Role regression coverage includes undefined legacy params and verify-to-edit
+transition, preserving explicit engine/unrelated settings and original inputs.
+
 AI-47 Chrome role acceptance: DagApprovalsInbox shows localized read-only guidance
 for a current pending approval when server can_decide is false, distinguishing a
 recorded personal vote from missing authority/separation of duties. This adds no

@@ -51,3 +51,18 @@ test('removing an absent role preserves a legacy step by identity', () => {
   const original = step({ execution_backend: 'direct_api', workspace: { repository: 'owner/repo' } });
   assert.equal(removeSharedWorkspaceRole(original), original);
 });
+
+test('undefined params remain removable and can receive a new role', () => {
+  const original = Object.freeze({ ...step({}), params: undefined });
+  assert.equal(removeSharedWorkspaceRole(original), original);
+  assert.deepEqual(setSharedWorkspaceRole(original, 'edit').params,
+    { execution_backend: 'claude_code', shared_workspace: { role: 'edit' } });
+});
+
+test('verify to edit removes verifier-only fields and preserves the engine', () => {
+  const original = step({ execution_backend: 'direct_api', extra: 'keep',
+    shared_workspace: { role: 'verify', source_step: 'editor', command: ['check'] } });
+  assert.deepEqual(setSharedWorkspaceRole(original, 'edit').params,
+    { execution_backend: 'direct_api', extra: 'keep', shared_workspace: { role: 'edit' } });
+  assert.equal(original.params.shared_workspace.source_step, 'editor');
+});

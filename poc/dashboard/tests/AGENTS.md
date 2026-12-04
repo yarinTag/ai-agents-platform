@@ -1,5 +1,7 @@
 # Dashboard logic tests
 
+Role cases additionally cover undefined legacy params and verify-to-edit transitions.
+
 sharedWorkspaceDefinition.test.mjs covers saved-role reselection, verifier and
 approval field retention, role transitions, explicit backend preservation when
 removing a role or disabling shared mode, input immutability and legacy no-ops.
