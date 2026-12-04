@@ -76,6 +76,7 @@ jobs:
               poc/tests/test_telegram_acceptance.py
               poc/tests/test_telegram_trigger_acceptance.py
               poc/tests/test_access_policy.py
+              poc/tests/test_memory_source_access.py
               poc/tests/test_access_lab_setup.py
               poc/tests/test_skill_connections.py
               poc/tests/test_organization_provider_credentials.py

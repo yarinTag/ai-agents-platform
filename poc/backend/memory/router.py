@@ -3,7 +3,7 @@ Project Shared Memory & Knowledge Base API endpoints.
 Enables agents to persist and share architectural decisions, conventions, and learnings.
 """
 
-from fastapi import APIRouter, HTTPException, Depends, status
+from fastapi import APIRouter, HTTPException, Depends, Request, status
 from typing import List, Optional, Dict, Any
 from pydantic import BaseModel, Field
 from datetime import datetime
@@ -11,6 +11,7 @@ from datetime import datetime
 from ..dependencies import get_db_manager, get_event_bus
 from persistence import DatabaseManager
 from events import EventBus, PlatformEvent
+from .access import has_declared_source, request_resources, require_memory, visible_memory
 
 router = APIRouter()
 
@@ -29,23 +30,27 @@ class MemoryCreate(BaseModel):
 @router.get("/{project_id}/memories")
 async def list_memories(
     project_id: str,
+    request: Request,
     category: Optional[str] = None,
     db: DatabaseManager = Depends(get_db_manager)
 ):
     """Retrieve shared knowledge memories for a project."""
-    memories = db.list_project_memories(project_id=project_id, category=category)
-    return memories
+    resources = request_resources(request)
+    memories = db.list_project_memories(project_id=project_id, category=category, include_sourced=True)
+    return [memory for memory in memories if visible_memory(resources, project_id, memory)]
 
 
 @router.post("/{project_id}/memories", status_code=status.HTTP_201_CREATED)
 async def create_memory(
     project_id: str,
     payload: MemoryCreate,
+    request: Request,
     db: DatabaseManager = Depends(get_db_manager),
     event_bus: EventBus = Depends(get_event_bus)
 ):
     """Save a new knowledge memory, ADR, or convention to the project pool."""
-    mem = db.create_project_memory({
+    resources = request_resources(request)
+    memory = {
         "project_id": project_id,
         "category": payload.category,
         "title": payload.title,
@@ -55,7 +60,11 @@ async def create_memory(
         "source_task_id": payload.source_task_id,
         "source_run_id": payload.source_run_id,
         "confidence": payload.confidence
-    })
+    }
+    require_memory(resources, project_id, memory)
+    if payload.author_agent_id is not None:
+        resources.require('agent', payload.author_agent_id)
+    mem = db.create_project_memory(memory)
 
 
     # Broadcast memory created event
@@ -66,7 +75,7 @@ async def create_memory(
         agent_id=payload.author_agent_id,
         payload={
             "id": mem["id"],
-            "title": mem["title"],
+            **({} if has_declared_source(mem) else {"title": mem["title"]}),
             "category": mem["category"]
         },
         source="memory_api"
@@ -79,9 +88,11 @@ async def create_memory(
 async def delete_memory(
     project_id: str,
     memory_id: str,
+    request: Request,
     db: DatabaseManager = Depends(get_db_manager)
 ):
     """Delete a memory item."""
+    require_memory(request_resources(request), project_id, db.get_project_memory(memory_id))
     success = db.delete_project_memory(memory_id)
     if not success:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Memory item not found")
@@ -91,10 +102,13 @@ async def delete_memory(
 @router.get("/{project_id}/context-prompt")
 async def get_context_prompt(
     project_id: str,
+    request: Request,
     db: DatabaseManager = Depends(get_db_manager)
 ):
     """Generate Markdown prompt containing all shared knowledge and ADRs for LLM prompt injection."""
-    memories = db.list_project_memories(project_id=project_id)
+    resources = request_resources(request)
+    memories = [memory for memory in db.list_project_memories(project_id=project_id, include_sourced=True)
+                if visible_memory(resources, project_id, memory)]
     if not memories:
         return {"context_prompt": "", "memories_count": 0}
 

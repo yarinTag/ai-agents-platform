@@ -1,5 +1,10 @@
 # AGENTS.md - Project Shared Memory & Knowledge Base Service
 
+Explicit empty author_agent_id is checked as an agent identity and returns404,
+before storage; it cannot bypass validation and cause a foreign-key error.
+Deleted declared sources remain unreadable/undeletable through this API, including
+admins. Blind quarantine in AI-65 is the explicit evidence-preserving isolation path.
+
 ## 1. Service Identity & Mission
 The **Project Shared Memory & Knowledge Base Service** (`poc/backend/memory/`) is the persistent institutional brain of the platform. It prevents redundant discovery by enabling agents to persist architectural decision records (ADRs), coding conventions, operational insights, and post-mortem lessons that are immediately shared across all agents in the workspace.
 
@@ -46,3 +51,32 @@ The **Project Shared Memory & Knowledge Base Service** (`poc/backend/memory/`) i
 
 > [!IMPORTANT]
 > Whenever any shared memory categorization, endpoint, prompt injection format, or storage logic in `poc/backend/memory/` is modified, the developer or agent **MUST** update this `AGENTS.md` file within the **SAME commit**.
+
+## AI-58 declared task-source access
+
+access.py reuses request.state.access_resources and current Actor/Resources policy.
+Both source_task_id and source_run_id resolve to task_runs.run_id. Every declared
+source must exist, belong to the memory's project and remain readable by the
+requester. Missing, foreign, wrong-project, empty and revoked source IDs fail closed.
+A workflow execution ID without a task-run identity is unsupported.
+
+Existing route policy keeps create/delete at organization-admin level. Source
+checks add read constraints under the selected department and do not grant writes
+to project members/managers. Regression fixtures use scoped admins for source
+denials and separately assert manager writes remain HTTP403.
+
+GET /{project_id}/memories and GET /{project_id}/context-prompt explicitly include
+task-sourced rows before per-record authorization. Hidden rows contribute neither
+content nor memories_count. POST validates sources and author_agent_id before
+insertion/event publication. DELETE repeats source visibility as well as the
+existing project-management admission. Denials use HTTP404 with "Memory not found
+in the authorized project." Source-free legacy memories retain project sharing.
+Source-backed memory.created events omit free-text titles. EventScope checks current
+memory/source access for live/replayed events, including historical event titles.
+
+Storage listing excludes task-sourced rows by default so orchestration callers
+without an initiator cannot inject them. Initiator-aware HTTP readers use
+include_sourced=True. No schema or history is rewritten. This slice governs declared
+task sources only; automatic provenance, general artifact classification and
+initiator-aware runtime restoration remain later AI-58 work. Source omission does
+not establish that content has no protected lineage.

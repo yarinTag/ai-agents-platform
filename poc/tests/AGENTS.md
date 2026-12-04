@@ -1,5 +1,7 @@
 # Test source organization
 
+Source-memory regressions include empty author identity before persistence and
+selected-department revocation during a stream while another membership remains.
 Cleanup review regressions verify per-kind labels/namespace, invalid inputs before
 authorization and real pre-Start Namespace deletion without claiming Released.
 They also retain guards during an in-flight Start without a Job receipt, and use
@@ -516,6 +518,17 @@ AI-82–86 shared-workspace regression coverage is selected in backend core CI. 
 AI-85 HTTP coverage checks path redaction in execution list and detail, scoped manager reconciliation and isolation from cross-tenant requests.
 
 AI-88 hosted regression uses persisted SQLite step and task identities, captured policy, exact lease/receipt generations and private directory fixtures. It covers write vs read role binding and connector revocation without provider calls.
+
+test_memory_source_access.py uses real SQLite/FastAPI, current users/memberships,
+AgentRun records, a real isolated EventBus and EventScope. Security CI covers declared
+source list/context/count filtering, multi-source membership revocation, selected
+department/admin limits, foreign/missing/wrong-project sources, denied create/delete,
+source-free compatibility, metadata-only source events, historical event gating and
+unscoped runtime omission. No model/provider calls, mocks or active platform data.
+
+Memory source mutation fixtures use organization admins selected into Engineering
+to exercise source denials beyond the existing admin-only route gate. Manager
+create/delete remain HTTP403, verified as a separate compatibility regression.
 `test_dependabot_review_policy.py` covers exact provider Bot identity exemption,
 ordinary review counts, legacy receipt compatibility, and retained CI/change-request
 blockers through pure policy functions. Tests were not executed.

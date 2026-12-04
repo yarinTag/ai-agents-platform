@@ -1,5 +1,15 @@
 # SQLite storage components
 
+## AI-58 memory source listing boundary
+
+MemoryRepository.list_project_memories(project_id,category=None,*,include_sourced=False)
+excludes rows with non-null source_task_id or source_run_id by default. Only literal
+include_sourced=True opts in for a trusted initiator-aware caller, which must check
+current source access before exposing content. Backend memory HTTP routes use this
+path with Actor/Resources checks. Unscoped orchestration readers receive source-free
+shared rows only. get_project_memory remains a private/raw policy and maintenance
+lookup. Existing source columns and stored rows are unchanged; missing, empty or
+unresolvable lineage is never auto-cleared.
 ## Review repair contracts
 Native-schema PostgresRunnerJournal transactions lock the current organization
 FOR UPDATE before installation/attempt/effect locks, serializing policy writes
