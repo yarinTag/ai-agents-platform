@@ -1,5 +1,9 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Hosted usage evidence requires ordered start/delta/stop accounting and nondecreasing
+nonnegative integer counts. Invalid evidence remains UNKNOWN with its budget hold.
+See poc/runtime/claude_hosted/AGENTS.md. Local runtime verification remains restricted.
+
 AI-56 source-only Runner contracts are in `poc/runner/` and the opt-in
 `storage/sandbox_runner.py` journal. See [module guide](poc/runner/AGENTS.md) and
 [lifecycle plan](docs/architecture/ai-56-runner-lifecycle.md). No execution backend,

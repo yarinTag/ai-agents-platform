@@ -53,23 +53,61 @@ def validate_request(body, context):
 
 
 def response_usage(data, streaming):
+    try:
+        return _response_usage(data, streaming)
+    except (ValueError, TypeError, AttributeError, UnicodeError):
+        return None
+
+
+def _response_usage(data, streaming):
     """Missing terminal usage is an ambiguous charge, never zero."""
     if not streaming:
         obj = json.loads(data)
         usage = obj.get('usage')
     else:
-        usage, done = {}, False
+        usage, started, delta, done = {}, False, False, False
         for line in data.decode('utf-8').splitlines():
             if not line.startswith('data: '):
                 continue
             event = json.loads(line[6:])
+            if not isinstance(event, dict):
+                return None
+            kind = event.get('type')
+            if kind == 'ping':
+                continue
+            if done:
+                return None
             if event.get('type') == 'message_start':
-                usage.update((event.get('message') or {}).get('usage') or {})
+                if started:
+                    return None
+                started = True
+                usage = (event.get('message') or {}).get('usage')
+                if not isinstance(usage, dict):
+                    return None
+                if any(type(usage.get(key)) is not int or usage[key] < 0
+                       for key in ('input_tokens', 'output_tokens')):
+                    return None
+                if any(type(usage.get(key, 0)) is not int or usage.get(key, 0) < 0
+                       for key in ('cache_read_input_tokens', 'cache_creation_input_tokens')):
+                    return None
             elif event.get('type') == 'message_delta':
-                usage.update(event.get('usage') or {})
+                update = event.get('usage')
+                if not started or not isinstance(update, dict) or 'output_tokens' not in update:
+                    return None
+                for key in ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'):
+                    if key in update:
+                        value = update[key]
+                        if type(value) is not int or value < usage.get(key, 0):
+                            return None
+                usage.update(update)
+                delta = True
             elif event.get('type') == 'message_stop':
+                if not started or not delta:
+                    return None
                 done = True
             elif event.get('type') == 'error':
+                return None
+            elif not started:
                 return None
         if not done:
             return None

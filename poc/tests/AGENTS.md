@@ -1,5 +1,10 @@
 # Test source organization
 
+test_hosted_usage_evidence.py covers malformed JSON/UTF-8, stream ordering,
+duplicate terminal evidence, counter regression and valid cumulative/cache usage.
+It explicitly imports hosted and setup fixture dependencies. A real SQLite reservation
+case proves unknown evidence retains reserved budget. No provider/network calls.
+
 AI-56 `test_runner_journal.py` defines real temporary SQLite contract cases for
 immutable plan idempotency, tenant-denied cancellation, concurrent single-winner
 claims, cancellation with late UID receipts, ambiguous-operation fencing and

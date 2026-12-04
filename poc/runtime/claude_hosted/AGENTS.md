@@ -1,5 +1,12 @@
 # Isolated Claude Agent SDK hosting
 
+AI-59 accounting evidence: broker response_usage returns None for malformed JSON/UTF-8,
+invalid shapes, duplicate/out-of-order stream boundaries, missing output deltas and
+decreasing/invalid cumulative counters. Exactly one start and terminal stop are required;
+pings are ignored, including terminal keepalives. Existing cache counters are preserved.
+Unknown dispatched usage retains the existing durable reservation and closes the session.
+This is accounting validation, not full content-block protocol validation or a general broker.
+
 This module owns an opt-in **read-only repository analysis** backend for `execution_backend=claude_code`. Direct API remains unchanged; Codex/Antigravity remain pending. No SDK/package/image was installed, built or run during implementation.
 
 ## Module contracts

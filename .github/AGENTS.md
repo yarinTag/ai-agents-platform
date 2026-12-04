@@ -1,5 +1,8 @@
 # GitHub automation
 
+Runtime CI includes test_hosted_usage_evidence.py: strict terminal accounting and
+real SQLite preservation of UNKNOWN hosted budget reservations, without provider calls.
+
 ## Gemini PR reviews
 .gemini/config.yaml enables automatic summaries and reviews for non-draft PRs.
 There is no Claude review workflow or Claude credential requirement.

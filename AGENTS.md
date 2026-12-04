@@ -1,5 +1,9 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+AI-59 hosted broker accounting rejects malformed or contradictory streaming usage;
+unknown dispatched charges retain durable reservations. See hosted runtime guide.
+No general attempt-capability broker, Vault integration or live inference is added.
+
 AI-56 inactive Runner source foundation: [module guide](poc/runner/AGENTS.md),
 [lifecycle contract](docs/architecture/ai-56-runner-lifecycle.md). Strict immutable
 plans, opt-in SQLite claims and read-only Kubernetes ownership inspection are not
