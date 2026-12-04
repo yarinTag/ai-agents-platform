@@ -410,4 +410,11 @@ Keep the manual editor step-first. Treat the diagram as a projection and require
 
 Keep YAML authoring content available before a visual draft has a name or steps. Apply validates the full definition and hydrates the visual editor using the same step normalization as saved workflow editing.
 
+AI-85 editor async responses are fenced through useRequestGeneration. Context
+changes invalidate both conversion/generation and save requests; YAML apply checks
+freshness before state hydration. Keep saving on its own channel so background
+formatting cannot suppress save completion. Existing dispatched server writes can
+finish after navigation; obsolete UI responses are ignored. Source/diff review
+only, with CI and browser validation still required.
+
 AI workflow creation opens at `/workflows/create-with-ai` from the top bar and Workflows hub. Legacy recovery links redirect with the job ID. The responsive conversation uses the full width until the preview opens. Runtime configuration is accessed through Settings. Preserve URL recovery, explicit inactive creation and full name on hover in the workflows table.

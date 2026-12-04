@@ -442,3 +442,12 @@ WorkflowYamlPanel directly edits the complete YAML buffer. Apply validates the t
 OfficeTopBar displays the localized AI creation link for canRead users. useWorkflowChat supplies the dedicated page with recovery, job polling, explicit cancellation and inactive creation.
 
 SharedWorkspaceFields types its role selector as RoleChoice, matching the supported role options and change handler.
+
+AI-85 useWorkflowBuilder reuses useRequestGeneration for conversion/generation and
+an independent save request channel. Opening/closing the editor, switching workflow
+or effective department, and unmounting invalidate pending completions. YAML apply
+checks freshness before hydrating any visual state. Superseded conversion/load/
+generation failures and finalizers cannot replace current errors or busy state.
+Save checks freshness before dispatch and after its response. An already-dispatched
+server save may complete after navigation; its stale response cannot close or
+replace the newly opened editor. Local runtime verification remains restricted.
