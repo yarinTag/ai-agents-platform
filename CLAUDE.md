@@ -333,3 +333,9 @@ activate a deployment nor verify real endpoints, isolation or Air-Gap. No runtim
 verification, migrations or startup were performed for this source slice.
 
 The opt-in shared workspace pilot, SQLite installer and Linux Docker prerequisites are documented in docs/architecture/ai-86-shared-workspace-pilot.md. Default mode is off.
+
+AI-55/56 PostgreSQL cleanup intents are implemented in storage/runner_postgres_cleanup.py.
+Use exact acknowledged resource UIDs and atomic execution revocation. Preserve
+unknown creation/cleanup receipts. REQUEST_ACCEPTED is transport acknowledgement;
+process termination and Released require future verified adapter evidence. See
+docs/architecture/ai-55-postgres-operation-intents.md. The module remains opt-in.

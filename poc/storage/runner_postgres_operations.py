@@ -12,7 +12,8 @@ class PostgresRunnerOperations:
 
     Provision/Start intent claims require current ownership and exact revision.
     UNKNOWN is permanently fenced; late UID evidence cannot authorize execution.
-    Cleanup claims and verified Ready/Running/Released transitions remain absent.
+    Cleanup claims belong to runner_postgres_cleanup. Verified cluster lifecycle
+    transitions require separate adapter evidence.
     """
     def __init__(self, journal):
         self.journal = journal

@@ -311,7 +311,30 @@ Existing Runner/configuration/execution-history PostgreSQL contracts are now sel
 
 
 ## PostgreSQL operation-intent journal
-PostgresRunnerOperations is an opt-in journal for Provision/Start intents, separate from owner leases. begin requires exact revision/current owner and writes STARTED plus a distinct operation_token before any transport. Resources must match immutable plan kind/name; repeated UID is idempotent and replacements fail. UNKNOWN revokes, preserves token and late UID evidence, and blocks takeover. NOT_DISPATCHED is forbidden after relevant resource acknowledgments. No successful Ready/Running/Released transition or cleanup claim is supplied. Explicit initialize additively adds operation_token; existing in-flight rows without one remain fenced and require reconciliation. No startup/runner activation.
+PostgresRunnerOperations is an opt-in journal for Provision/Start intents, separate from owner leases. begin requires exact revision/current owner and writes STARTED plus a distinct operation_token before any transport. Resources must match immutable plan kind/name; repeated UID is idempotent and replacements fail. UNKNOWN revokes, preserves token and late UID evidence, and blocks takeover. NOT_DISPATCHED is forbidden after relevant resource acknowledgments. Successful Ready/Running/Released transitions require future adapter evidence. Cleanup intents are owned separately below. Explicit initialize additively adds operation_token; existing in-flight rows without one remain fenced and require reconciliation. No startup/runner activation.
+
+## AI-55/56 PostgreSQL cleanup intents
+
+runner_postgres_cleanup.PostgresRunnerCleanup.begin(org,attempt,revision,operation,resource)
+accepts Stop for an acknowledged Job or Delete for an acknowledged resource. Exact
+kind/name/UID and attempt revision are required. Installation -> attempt -> cleanup
+locks serialize dispatch. begin revokes execution and moves it to Stopping in the
+same transaction as STARTED plus an independent operation token. Existing creation
+claims, late UIDs and external-effect receipts retain their original identities.
+Cleanup can retire known resources after execution expiry/revoke/restore; trusted
+internal callers must authorize this action separately from execution ownership.
+
+sandbox_runner_cleanup has composite PK organization_id/attempt_id/cleanup_id, a
+tenant FK to attempts, operation, resource_kind/name/uid, plan_sha256, recovery_epoch,
+operation_token, state, acknowledged_uid, revision and updated_at. The ID hashes the
+operation and exact target. FORCE RLS uses the journal tenant context. A partial
+unique index admits one STARTED/UNKNOWN cleanup per attempt. Only NOT_DISPATCHED can
+be reclaimed with a new token. finish accepts NOT_DISPATCHED, UNKNOWN or
+REQUEST_ACCEPTED with the exact acknowledged UID. Duplicate identical receipts are
+idempotent; UNKNOWN can retain a late REQUEST_ACCEPTED receipt across recovery.
+Acknowledgement is transport evidence only; termination/Released requires separate
+verification. Tokens stay private. Explicit initialization owns the additive table;
+startup, transport, workflows and active databases are outside this source slice.
 
 The opt-in SQLite schema tracks exact run ownership, writer attempts, frozen generations, verifier receipts, publication intents and Docker resource identities. Shared checkpoints require INDEPENDENT mode and select approved continuations for the owning host. See ../../docs/architecture/ai-82-shared-workspace-ownership.md and ../../docs/architecture/ai-84-shared-workspace-publication.md.
 

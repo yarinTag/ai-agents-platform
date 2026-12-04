@@ -6,6 +6,12 @@ plans, opt-in SQLite claims and read-only Kubernetes ownership inspection are no
 registered with startup/workflow execution. No mutation transport or verified
 Ready/Running/Released transitions are implemented; prerequisite gates remain open.
 
+AI-55/56 now includes opt-in PostgreSQL UID-bound cleanup intents in
+storage/runner_postgres_cleanup.py. Stop/Delete reservation atomically revokes
+execution, preserves creation receipts and fences unknown cleanup dispatches.
+The [operation-intent contract](docs/architecture/ai-55-postgres-operation-intents.md)
+defines transport acknowledgements and the remaining cluster-termination gates.
+
 AI-53 sandbox security planning and initial offline profile/manifest contracts are
 documented in [sandbox isolation](docs/architecture/ai-53-sandbox-isolation.md) and
 owned by [governance](poc/governance/AGENTS.md). No Kubernetes Runner/admission path

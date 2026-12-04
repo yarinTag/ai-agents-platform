@@ -123,6 +123,11 @@ PostgreSQL persistence contracts is a required CI job, using an isolated postgre
 ## PostgreSQL operation-intent journal
 The required PostgreSQL job also selects test_runner_postgres_operations.py; no skip or privileged-role acceptance is allowed.
 
+AI-55/56 additionally selects test_runner_postgres_cleanup.py in the same required
+PostgreSQL job. It uses the existing real disposable server and restricted role for
+cleanup intent/revocation atomicity, tenant RLS, concurrency and uncertainty contracts.
+Existing skip rejection and CI required aggregation apply to the new file.
+
 The core backend suite runs AI-81 shared workspace definition tests and HTTP authoring regressions using the real FastAPI router and SQLite revision history.
 
 Backend core CI runs the shared-workspace real Git, SQLite, POSIX run lock, revision-bound approval and reconciliation admission suites alongside authoring. It requires no live provider or Docker socket.
