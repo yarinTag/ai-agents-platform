@@ -173,6 +173,15 @@ PostgreSQL job. It uses the existing real disposable server and restricted role 
 cleanup intent/revocation atomicity, tenant RLS, concurrency and uncertainty contracts.
 Existing skip rejection and CI required aggregation apply to the new file.
 
+AI-56 PostgreSQL CI also runs test_runner_kubernetes_cleanup.py against a real
+disposable kind cluster named ai56-cleanup. kind v0.31.0 is verified by its pinned
+SHA-256; the Kubernetes 1.35 node image uses the release-published immutable digest.
+RUNNER_TEST_REQUIRE_KUBERNETES=1, explicit temporary kubeconfig and disposable
+cluster acknowledgement fail closed. Test Jobs are suspended and run no agent
+image. Existing no-skip/JUnit aggregation covers these cases. Always-run teardown
+deletes only the named CI cluster. No production kubeconfig or provider credentials
+are used, and this API acceptance does not certify Kata/Cilium isolation.
+
 The core backend suite runs AI-81 shared workspace definition tests and HTTP authoring regressions using the real FastAPI router and SQLite revision history.
 
 Backend core CI runs the shared-workspace real Git, SQLite, POSIX run lock, revision-bound approval and reconciliation admission suites alongside authoring. It requires no live provider or Docker socket.

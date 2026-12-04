@@ -65,6 +65,22 @@ class PostgresRunnerCleanup:
             j.history(cursor, stopped, 'CLEANUP_' + operation.upper() + '_STARTED', cleanup_id)
             return result
 
+    def require_dispatch(self, org, attempt, cleanup_id, token):
+        """Recheck the cleanup claim and installation epoch immediately before IO."""
+        j = self.journal
+        with j.transaction(org) as cursor:
+            row, installation = j.locked_attempt(cursor, org, attempt)
+            cursor.execute('SELECT * FROM sandbox_runner_cleanup WHERE organization_id=%s '
+                'AND attempt_id=%s AND cleanup_id=%s FOR UPDATE', (org, attempt, cleanup_id))
+            claim = cursor.fetchone()
+            if (not claim or claim['state'] != 'STARTED' or not row['revoked']
+                    or row['state'] not in {'Stopping', 'CleanupFailed'}
+                    or claim['plan_sha256'] != row['plan_sha256']
+                    or claim['recovery_epoch'] != installation['recovery_epoch']
+                    or not isinstance(token, str)
+                    or not secrets.compare_digest(claim['operation_token'], token)):
+                raise RunnerConflict('Cleanup dispatch authority changed.')
+
     def finish(self, org, attempt, cleanup_id, token, *, outcome, acknowledged_uid=None):
         if outcome not in {'NOT_DISPATCHED', 'UNKNOWN', 'REQUEST_ACCEPTED'}:
             raise RunnerConflict('Cleanup outcome cannot assert process termination or release.')

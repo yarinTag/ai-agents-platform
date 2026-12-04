@@ -152,3 +152,39 @@ The reviewer confirmed the fixes and found no further blocking defect in this
 inactive slice. A duplicated validation block identified during re-review was
 removed. This is independent AI source feedback, not human security certification,
 executed tests or cluster acceptance evidence.
+
+## Explicit Kubernetes Stop/Delete transport
+
+`runner.kubernetes_api.KubernetesCleanupApi` takes an HTTPS origin, explicit CA file,
+installation ID and fresh token provider. TLS hostname verification, proxy/environment
+credential independence, redirect denial and bounded JSON/timeouts are enforced.
+Only the canonical sandbox namespace and known resource paths are supported. Provider
+bodies, credentials and arbitrary exceptions stay outside the categorical result.
+
+`runner.kubernetes_cleanup.dispatch_cleanup(cleanup, api, org, attempt, revision,
+operation, resource, authorize=...)` reads the immutable plan and exact resource
+receipts from PostgreSQL. It requires a matching installation and recorded namespace
+UID. The trusted authorization callback checks current cleanup policy before journal
+reservation and again before the mutation. The journal revokes execution atomically
+and rechecks its current recovery epoch/token immediately before sending DELETE.
+
+Stop/Delete of a Job use [DeleteOptions](https://kubernetes.io/docs/reference/kubernetes-api/definitions/delete-options-v1-meta/)
+with exact UID preconditions and Foreground propagation. A replacement before the
+read is rejected locally; a replacement after the read is rejected by Kubernetes.
+The response must acknowledge the same UID. Preparation failures or authenticated
+absence settle NOT_DISPATCHED; failures after the dispatch boundary settle UNKNOWN.
+A journal-settlement failure preserves uncertainty and requires operator inspection.
+An already accepted or unresolved intent cannot dispatch again through this entry.
+
+Namespace/network-policy/quota/service-account removal is restricted to the pre-Start
+path with no recorded Job and no possible Start operation. Removing these protections
+after work may have started requires independent process/VM termination evidence.
+REQUEST_ACCEPTED records only the API acknowledgement. Absence and foreground delete
+acceptance do not establish Released, termination, isolation or staging readiness.
+
+Required CI uses real PostgreSQL and a disposable loopback kind API, pinned to the
+[kind v0.31.0 binary and node-image release](https://github.com/kubernetes-sigs/kind/releases/tag/v0.31.0).
+Only suspended fixture Jobs are created. RBAC, UID races, TLS rejection, policy/recovery
+changes and receipt persistence are verified through real APIs. The test credentials,
+cluster and namespaces are disposable. Production startup, Provision/Start transport,
+Kata/Cilium verification and agent/workflow integration remain separate gates.

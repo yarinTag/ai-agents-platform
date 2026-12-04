@@ -407,6 +407,14 @@ Use exact acknowledged resource UIDs and atomic execution revocation. Preserve
 unknown creation/cleanup receipts. REQUEST_ACCEPTED is transport acknowledgement;
 process termination and Released require future verified adapter evidence. See
 docs/architecture/ai-55-postgres-operation-intents.md. The module remains opt-in.
+
+AI-56 adds explicit Kubernetes cleanup HTTP transport in runner/kubernetes_api.py
+and journal-bound dispatch in runner/kubernetes_cleanup.py. Supply the exact HTTPS
+server/CA/installation and current token/authorization callbacks. Foreground UID
+deletion produces request-acceptance evidence; process/VM termination and Released
+need separate verification. Recovery and unknown outcomes fence further dispatch.
+Required CI uses only a disposable kind API and suspended Jobs. No active Runner
+or production cluster is configured by this implementation.
 AI-52/55 artifact persistence is opt-in and inactive: local immutable blobs → manifest commit → fenced environment-head CAS. No default database/startup/workflow changes. See docs/architecture/ai-52-artifact-promotion.md and storage/AGENTS.md for transactional policy, retention and crash boundaries; full production cutover and cluster acceptance remain open.
 
 AI-81 shared workspaces are authorable with a versioned GitHub target and an edit/verify/publish DAG. Runtime admission remains blocked pending the owning lifecycle and publication gates. See docs/architecture/ai-81-shared-workspace.md.

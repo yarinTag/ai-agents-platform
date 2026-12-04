@@ -1,5 +1,11 @@
 # Test source organization
 
+Cleanup review regressions verify per-kind labels/namespace, invalid inputs before
+authorization and real pre-Start Namespace deletion without claiming Released.
+They also retain guards during an in-flight Start without a Job receipt, and use
+a real PostgreSQL rejection trigger to prove CLEANUP_JOURNAL_UNCONFIRMED fencing.
+Namespace absence uses a surviving test-cluster observer service account with an
+exact namespace grant, distinguishing real404 from revoked/deleted-account401.
 Dependabot policy cases exercise collect through an isolated real FastAPI/SQLite
 evidence replay, including changes requested and author mutation. These are offline
 collector contracts, not live GitHub acceptance. Real persisted review receipts test
@@ -487,6 +493,19 @@ retry, expired-attempt cleanup, creation receipt preservation, tenant RLS, SQL-t
 rollback and new external-effect denial. Fixtures seed acknowledged identities only;
 no cluster transport or process termination is simulated or claimed. Local runtime
 verification remains restricted.
+
+test_runner_kubernetes_cleanup.py and runner_kubernetes_support.py exercise the
+actual TLS Kubernetes API and real PostgreSQL under explicit disposable kind
+configuration. Required CI fails on missing kubeconfig/cluster acknowledgement;
+fixtures accept only kind-ai56-cleanup on a loopback endpoint and create uniquely
+named namespaces plus suspended Jobs. Namespace-scoped RBAC and a namespace-name
+limited ClusterRole supply short-lived service-account tokens. Credentials remain
+in temporary files outside artifacts. Tests cover acknowledged Stop/Delete, UID
+replacement before/after reads, genuine 409/403 responses, policy/recovery changes,
+absence, retained protection resources, pre-Start cleanup, installation mismatch,
+untrusted CA and endpoint rejection. Teardown uses exact fixture UIDs. These are
+API transport contracts; they do not verify Kata/Cilium, running agent termination
+or Released. Local cluster/runtime execution remains restricted.
 
 Shared workspace cases cover authoring, run admission, revision capture, verifier receipts, commit construction, Draft PR evidence, independent approvals, reconciliation admission and hosted session identity. Cases were reviewed as source.
 

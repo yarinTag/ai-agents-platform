@@ -367,6 +367,11 @@ Acknowledgement is transport evidence only; termination/Released requires separa
 verification. Tokens stay private. Explicit initialization owns the additive table;
 startup, transport, workflows and active databases are outside this source slice.
 
+PostgresRunnerCleanup.require_dispatch(org,attempt,cleanup_id,token) repeats locked
+STARTED-token, revoked-attempt, immutable plan and installation recovery-epoch checks
+immediately before the injected Kubernetes cleanup transport can send DELETE.
+Recovery rotation invalidates further dispatch while finish can retain a late UID
+acknowledgement. The adapter contract is owned by poc/runner/AGENTS.md.
 
 ## AI-52/55 immutable artifact persistence
 artifact_blobs.py owns explicit local backend-only tenant/content-addressed immutable objects (16MiB maximum), no-follow descriptor operations, fsync publication and checksum/type/size verification. artifact_postgres.py provides explicit initialize plus PostgresArtifacts(journal,blobs,authorize): commit writes blob before immutable manifest; promote performs pinned-base CAS under installation→attempt→head locks; read_current exposes only promoted verified data with current transactional policy and live attempt ownership. New agent_artifact_manifests, agent_environment_heads and agent_artifact_promotions have composite tenant keys/FKs and FORCE RLS. History reuses the Runner journal. Commit/promotion recheck lease after file I/O or lock waits; revoke/recovery and stale-owner writes fail. Callback must lock current PostgreSQL policy; no production policy adapter, startup/runtime wiring, executable restore, GC or full migration is provided. Exact fields, API, retention and crash contracts: ../../docs/architecture/ai-52-artifact-promotion.md.
