@@ -1,5 +1,10 @@
 # Isolated Runner foundation (AI-56)
 
+Cleanup review repairs validate resource type, Stop/Delete semantics and exact
+integer revision before invoking caller authorization. Current DB claims still
+recheck concurrency. Objects match their own (kind,name) rendered manifest labels
+and namespace; Namespace is validated once. HTTP media types are normalized.
+
 This package is inactive: no startup registration, execution backend, Kubernetes
 credentials, HTTP endpoint, workflow dispatch or host fallback. The explicit
 Kubernetes cleanup transport below is available only to an injected trusted caller.

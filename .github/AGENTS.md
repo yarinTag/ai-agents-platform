@@ -130,7 +130,7 @@ Existing skip rejection and CI required aggregation apply to the new file.
 
 AI-56 PostgreSQL CI also runs test_runner_kubernetes_cleanup.py against a real
 disposable kind cluster named ai56-cleanup. kind v0.31.0 is verified by its pinned
-SHA-256; the Kubernetes1.35 node image uses the release-published immutable digest.
+SHA-256; the Kubernetes 1.35 node image uses the release-published immutable digest.
 RUNNER_TEST_REQUIRE_KUBERNETES=1, explicit temporary kubeconfig and disposable
 cluster acknowledgement fail closed. Test Jobs are suspended and run no agent
 image. Existing no-skip/JUnit aggregation covers these cases. Always-run teardown

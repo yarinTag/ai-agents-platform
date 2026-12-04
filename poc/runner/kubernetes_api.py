@@ -65,7 +65,7 @@ class KubernetesCleanupApi:
                     headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/json'}) as response:
                 if response.status_code not in {200, 202, 404}:
                     raise KubernetesApiError('CLUSTER_REQUEST_REJECTED')
-                if response.headers.get('content-type', '').split(';')[0] != 'application/json':
+                if response.headers.get('content-type', '').split(';')[0].strip().lower() != 'application/json':
                     raise KubernetesApiError('INVALID_CLUSTER_RESPONSE')
                 content = bytearray()
                 for chunk in response.iter_bytes():

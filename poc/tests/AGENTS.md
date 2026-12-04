@@ -1,5 +1,8 @@
 # Test source organization
 
+Cleanup review regressions verify per-kind labels/namespace, invalid inputs before
+authorization and real pre-Start Namespace deletion without claiming Released.
+
 AI-56 `test_runner_journal.py` defines real temporary SQLite contract cases for
 immutable plan idempotency, tenant-denied cancellation, concurrent single-winner
 claims, cancellation with late UID receipts, ambiguous-operation fencing and

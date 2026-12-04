@@ -5,7 +5,8 @@ import ssl
 import pytest
 
 from runner.kubernetes_api import KubernetesApiError, KubernetesCleanupApi
-from runner.kubernetes_cleanup import dispatch_cleanup, resource_path
+from runner.kubernetes_cleanup import dispatch_cleanup, resource_path, _identity
+from runner.models import OwnedResource
 from storage.runner_postgres import RunnerConflict
 from poc.tests.test_runner_postgres import journal
 from poc.tests.runner_kubernetes_support import cluster, kube_case, create, delete, wait_job_delete_denied
@@ -15,6 +16,43 @@ def allow(plan, operation, resource):
     assert plan.attempt.organization_id == 'org-a'
     assert operation in {'Stop', 'Delete'}
     assert resource.kind == 'Job'
+
+
+def test_namespaced_identity_uses_its_own_manifest_and_namespace():
+    resource = OwnedResource(kind='ServiceAccount', name='worker', uid='uid-worker')
+    manifest = {'metadata': {'name': 'worker', 'namespace': 'owned', 'labels': {'role': 'account'}}}
+    document = {'kind': 'ServiceAccount', 'metadata': {
+        'name': 'worker', 'uid': 'uid-worker', 'namespace': 'owned', 'labels': {'role': 'account'}}}
+    _identity(document, resource, manifest)
+    document['metadata']['namespace'] = 'other'
+    with pytest.raises(KubernetesApiError):
+        _identity(document, resource, manifest)
+
+
+@pytest.mark.parametrize('bad', ['resource', 'operation', 'revision', 'stale'])
+def test_invalid_cleanup_is_rejected_before_authorizer(kube_case, bad):
+    case = kube_case
+    row = case.journal.get('org-a', case.plan.attempt.attempt_id)
+    def forbidden(*_):
+        pytest.fail('Invalid input must not invoke authorization')
+    with pytest.raises(RunnerConflict):
+        dispatch_cleanup(case.cleanup, case.api, 'org-a', row['attempt_id'],
+            True if bad == 'revision' else row['revision'] - (bad == 'stale'),
+            'Invalid' if bad == 'operation' else 'Stop',
+            {} if bad == 'resource' else case.job, authorize=forbidden)
+
+
+def test_prestart_namespace_cleanup_uses_namespace_manifest(kube_case):
+    case = kube_case
+    with case.journal.transaction('org-a') as cursor:
+        cursor.execute("UPDATE sandbox_runner_attempts SET resources_json=%s,operation='Provision',"
+            "state='Preparing' WHERE organization_id='org-a' AND attempt_id=%s",
+            (json.dumps([r.model_dump() for r in case.receipts[:-1]]), case.plan.attempt.attempt_id))
+    row = case.journal.get('org-a', case.plan.attempt.attempt_id)
+    result = dispatch_cleanup(case.cleanup, case.api, 'org-a', row['attempt_id'], row['revision'],
+                             'Delete', case.receipts[0], authorize=lambda *_: True)
+    assert result.state == 'REQUEST_ACCEPTED'
+    assert case.journal.get('org-a', row['attempt_id'])['state'] == 'Stopping'
 
 
 def dispatch(case, operation='Stop', authorize=allow):

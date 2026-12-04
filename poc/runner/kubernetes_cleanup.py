@@ -24,14 +24,16 @@ def resource_path(namespace, resource):
     return f'{prefixes[resource.kind]}/namespaces/{namespace}/{collections[resource.kind]}/{resource.name}'
 
 
-def _identity(document, resource, expected_labels):
+def _identity(document, resource, manifest):
     metadata = document.get('metadata')
     if not isinstance(metadata, dict) or document.get('kind') != resource.kind:
         raise KubernetesApiError('RESOURCE_IDENTITY_MISMATCH')
     labels = metadata.get('labels')
+    expected = manifest['metadata']
     if (metadata.get('uid') != resource.uid or metadata.get('name') != resource.name
+            or metadata.get('namespace') != expected.get('namespace')
             or not isinstance(labels, dict)
-            or any(labels.get(key) != value for key, value in expected_labels.items())):
+            or any(labels.get(key) != value for key, value in expected['labels'].items())):
         raise KubernetesApiError('RESOURCE_IDENTITY_MISMATCH')
 
 
@@ -43,12 +45,17 @@ def dispatch_cleanup(cleanup, api, org, attempt, revision, operation, resource, 
     may have started, independent termination evidence is required for their future
     removal. API acceptance never establishes process termination or Released.
     """
+    if (not isinstance(resource, OwnedResource) or operation not in {'Stop', 'Delete'}
+            or (operation == 'Stop' and resource.kind != 'Job') or type(revision) is not int):
+        raise RunnerConflict('Exact cleanup resource, operation and revision required.')
     resource = OwnedResource.model_validate(resource.model_dump())
     row = cleanup.journal.get(org, attempt)
+    if row['revision'] != revision:
+        raise RunnerConflict('Stale cleanup revision.')
     plan = RunnerPlan.model_validate_json(row['plan_json'])
     owned = [OwnedResource.model_validate(item) for item in json.loads(row['resources_json'])]
     manifests = build_sandbox_bundle(plan.profile, plan.attempt)
-    expected = {(item['kind'], item['metadata']['name']) for item in manifests}
+    expected = {(item['kind'], item['metadata']['name']): item for item in manifests}
     namespace = manifests[0]['metadata']['name']
     parents = [item for item in owned if item.kind == 'Namespace' and item.name == namespace]
     if (api.installation_id != row['installation_id'] or len(parents) != 1
@@ -67,12 +74,13 @@ def dispatch_cleanup(cleanup, api, org, attempt, revision, operation, resource, 
         if parent is None:
             cleanup.finish(*args, outcome='NOT_DISPATCHED')
             return CleanupResult('NOT_DISPATCHED', 'NAMESPACE_ABSENT_NOT_TERMINATION_PROOF')
-        _identity(parent, parents[0], manifests[0]['metadata']['labels'])
+        _identity(parent, parents[0], expected[('Namespace', namespace)])
         target = parent if resource.kind == 'Namespace' else api.get(resource_path(namespace, resource))
         if target is None:
             cleanup.finish(*args, outcome='NOT_DISPATCHED')
             return CleanupResult('NOT_DISPATCHED', 'RESOURCE_ABSENT_NOT_TERMINATION_PROOF')
-        _identity(target, resource, manifests[-1]['metadata']['labels'])
+        if resource.kind != 'Namespace':
+            _identity(target, resource, expected[(resource.kind, resource.name)])
         authorize(plan, operation, resource)
         cleanup.require_dispatch(*args)
         dispatched = True
