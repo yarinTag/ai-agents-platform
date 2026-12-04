@@ -189,3 +189,47 @@ def test_legacy_schema_upgrade_is_additive_and_preserves_existing_state(tmp_path
         initialize(conn)
         row = conn.execute("SELECT * FROM project_memories WHERE id='legacy'").fetchone()
         assert row['quarantined'] == 1 and row['revision'] == 2 and row['content'] == 'Original content'
+
+
+def test_admin_delete_of_quarantined_memory_still_requires_source_access(memories):
+    case = memories
+    assert review(case).status_code == 200
+    assert case.client.delete('/api/v1/projects/shared/memories/public',
+        headers=headers(case.actors['atlas', 'ORG_ADMIN'])).status_code == 204
+    assert review(case, 'restricted', department='atlas_engineering').status_code == 200
+    assert case.client.delete('/api/v1/projects/shared/memories/restricted',
+        headers=headers(case.actors['atlas', 'ORG_ADMIN'], department='atlas_engineering')).status_code == 404
+    assert case.db.get_project_memory('restricted') is not None
+
+
+@pytest.mark.parametrize('restore', [False, True])
+@pytest.mark.parametrize('change', ['disabled', 'demoted', 'service'])
+def test_review_rejects_nonpersonal_or_revoked_admin(memories, monkeypatch, restore, change):
+    case = memories
+    assert review(case).status_code == 200
+    auth = headers(case.actors['atlas', 'ORG_ADMIN'])
+    if change == 'service':
+        monkeypatch.setenv('PLATFORM_API_KEY', 'isolated-memory-review-service-key')
+        monkeypatch.setenv('PLATFORM_API_KEY_ORG_ID', 'atlas')
+        auth = {'X-API-Key': 'isolated-memory-review-service-key'}
+    else:
+        case.db.update_user(case.actors['atlas', 'ORG_ADMIN'].id,
+            **({'status': 'INACTIVE'} if change == 'disabled' else {'role': 'MEMBER'}))
+    action = 'restore' if restore else 'quarantine'
+    payload = {'expected_revision': 2}
+    if not restore:
+        payload['reason'] = 'POLICY_REVIEW'
+    response = case.client.post(f'/api/v1/projects/shared/memories/public/{action}', json=payload, headers=auth)
+    assert response.status_code in {401, 403}
+    assert case.db.get_project_memory('public')['revision'] == 2
+    assert len(case.db.get_audit_logs(entity_type='project_memory')) == 1
+
+
+def test_restore_rejects_extra_fields_without_changing_state(memories):
+    case = memories
+    assert review(case).status_code == 200
+    response = case.client.post('/api/v1/projects/shared/memories/public/restore',
+        json={'expected_revision': 2, 'reason': 'forged'},
+        headers=headers(case.actors['atlas', 'ORG_ADMIN']))
+    assert response.status_code == 422
+    assert case.db.get_project_memory('public')['revision'] == 2

@@ -34,10 +34,9 @@ class ConnectionStore:
         try:
             # Enable foreign keys
             conn.execute("PRAGMA foreign_keys = ON")
+            conn.execute("PRAGMA busy_timeout = 5000")
             # Enable WAL mode for better concurrent access
             conn.execute("PRAGMA journal_mode = WAL")
-            # Enable busy timeout (5000ms) to prevent immediate locking errors
-            conn.execute("PRAGMA busy_timeout = 5000")
             # Return rows as dictionaries
             conn.row_factory = sqlite3.Row
             try:

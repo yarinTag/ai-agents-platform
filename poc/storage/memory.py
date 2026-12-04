@@ -94,7 +94,8 @@ class MemoryRepository:
                                       quarantined, reason, actor_id, organization_id, authorize):
         """Personal-admin CAS and content-free audit share one SQLite transaction."""
         reasons = {'SUSPICIOUS_CONTENT', 'INVALID_PROVENANCE', 'POLICY_REVIEW'} if quarantined else {'REVIEW_COMPLETED'}
-        if type(expected_revision) is not int or expected_revision < 1 or type(quarantined) is not bool or reason not in reasons:
+        if (type(expected_revision) is not int or expected_revision < 1 or type(quarantined) is not bool
+                or reason not in reasons or not callable(authorize)):
             raise ValueError('Invalid memory review transition.')
         with self._get_connection() as conn:
             conn.execute('BEGIN IMMEDIATE')
@@ -115,9 +116,11 @@ class MemoryRepository:
             if bool(row['quarantined']) == quarantined:
                 return result
             now = datetime.now().isoformat()
-            conn.execute('UPDATE project_memories SET quarantined=?,revision=revision+1,updated_at=? '
+            updated = conn.execute('UPDATE project_memories SET quarantined=?,revision=revision+1,updated_at=? '
                          'WHERE id=? AND project_id=? AND revision=?',
                          (int(quarantined), now, memory_id, project_id, expected_revision))
+            if updated.rowcount != 1:
+                raise MemoryReviewConflict('Memory revision changed. Reload before reviewing.')
             result['revision'] += 1
             AuditRepository(self._get_connection).log_audit(
                 action='MEMORY_QUARANTINED' if quarantined else 'MEMORY_RESTORED',

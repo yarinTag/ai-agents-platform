@@ -1,5 +1,10 @@
 # SQLite storage components
 
+ConnectionStore configures busy_timeout before attempting journal_mode=WAL.
+Memory quarantine validates its callback before opening a transaction and requires
+exactly one CAS-updated row before audit. Nested readers rely on established WAL;
+this ordering does not convert a locked legacy non-WAL database during a write.
+
 ## AI-65 memory quarantine and atomic audit
 
 collaboration_schema adds project_memories.quarantined INTEGER NOT NULL DEFAULT0
