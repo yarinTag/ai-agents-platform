@@ -2,6 +2,9 @@
 
 Role regression coverage includes undefined legacy params and verify-to-edit
 transition, preserving explicit engine/unrelated settings and original inputs.
+PrEvidence readiness uses review_requirement_satisfied with a nullish legacy
+review_approved fallback. Exemption does not imply an observed human approval;
+all existing revision, CI, branch-policy and blocker gates remain required.
 
 AI-47 Chrome role acceptance: DagApprovalsInbox shows localized read-only guidance
 for a current pending approval when server can_decide is false, distinguishing a
