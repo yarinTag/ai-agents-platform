@@ -2,6 +2,8 @@
 
 Cleanup review regressions verify per-kind labels/namespace, invalid inputs before
 authorization and real pre-Start Namespace deletion without claiming Released.
+They also retain guards during an in-flight Start without a Job receipt, and use
+a real PostgreSQL rejection trigger to prove CLEANUP_JOURNAL_UNCONFIRMED fencing.
 
 AI-56 `test_runner_journal.py` defines real temporary SQLite contract cases for
 immutable plan idempotency, tenant-denied cancellation, concurrent single-winner

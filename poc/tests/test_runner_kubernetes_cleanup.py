@@ -55,6 +55,32 @@ def test_prestart_namespace_cleanup_uses_namespace_manifest(kube_case):
     assert case.journal.get('org-a', row['attempt_id'])['state'] == 'Stopping'
 
 
+def test_inflight_start_without_job_receipt_blocks_guard_deletion(kube_case):
+    case = kube_case
+    with case.journal.transaction('org-a') as cursor:
+        cursor.execute("UPDATE sandbox_runner_attempts SET resources_json=%s,operation='Start',"
+            "operation_state='STARTED',state='Ready' WHERE organization_id='org-a' AND attempt_id=%s",
+            (json.dumps([r.model_dump() for r in case.receipts[:-1]]), case.plan.attempt.attempt_id))
+    row = case.journal.get('org-a', case.plan.attempt.attempt_id)
+    with pytest.raises(RunnerConflict, match='termination'):
+        dispatch_cleanup(case.cleanup, case.api, 'org-a', row['attempt_id'], row['revision'],
+            'Delete', case.receipts[0], authorize=lambda *_: pytest.fail('Guard must remain fenced'))
+
+
+def test_receipt_sql_failure_reports_cleanup_journal_unconfirmed(kube_case):
+    case = kube_case
+    with case.journal.transaction('org-a') as cursor:
+        cursor.execute("CREATE FUNCTION reject_cleanup_receipt() RETURNS trigger LANGUAGE plpgsql AS $$ "
+                       "BEGIN RAISE EXCEPTION 'isolated receipt failure'; END; $$")
+        cursor.execute('CREATE TRIGGER reject_cleanup_receipt BEFORE UPDATE ON sandbox_runner_cleanup '
+                       'FOR EACH ROW EXECUTE FUNCTION reject_cleanup_receipt()')
+    result = dispatch(case)
+    assert result.state == 'UNKNOWN' and result.reason == 'CLEANUP_JOURNAL_UNCONFIRMED'
+    with case.journal.transaction('org-a') as cursor:
+        cursor.execute('SELECT state FROM sandbox_runner_cleanup')
+        assert cursor.fetchone()['state'] == 'STARTED'
+
+
 def dispatch(case, operation='Stop', authorize=allow):
     row = case.journal.get('org-a', case.plan.attempt.attempt_id)
     return dispatch_cleanup(case.cleanup, case.api, 'org-a', row['attempt_id'], row['revision'],
