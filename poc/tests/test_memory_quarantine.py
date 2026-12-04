@@ -10,7 +10,7 @@ from events import PlatformEvent
 from orchestration.memory_resolution import resolve_from_memory
 from storage.audit import AuditRepository
 from storage.collaboration_schema import initialize
-from poc.tests.test_access_policy import headers
+from poc.tests.test_access_policy import access_lab, headers
 from poc.tests.test_memory_source_access import memories
 
 

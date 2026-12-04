@@ -1,6 +1,7 @@
 # Test source organization
 
 test_memory_quarantine.py uses real SQLite/FastAPI and existing memory-source fixtures.
+It explicitly registers both memories and its access_lab fixture dependency for isolated collection.
 Security CI covers context/runtime/event exclusion, scoped admin review, strict CAS,
 concurrent review claims, idempotent audit, source-aware restore, content-free blind
 isolation, role/tenant/payload rejection, real SQL-trigger rollback, caller-owned audit
