@@ -1,12 +1,13 @@
 import { collectWorkflowSkills } from './workflowSkillSelection';
 import { useWorkflowResources } from './useWorkflowResources';
 import { removeSharedWorkspaceRole } from './sharedWorkspaceDefinition';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Form, message } from 'antd';
 
 import { createWorkflow, updateWorkflow, generateWorkflowDefinition, convertWorkflowFormat, createSkill } from '../../services/api';
 
 import { useAuth } from '../../context/AuthContext';
+import { useRequestGeneration } from '../../hooks/useRequestGeneration';
 
 import type { WorkflowStep, AttachedSkill, CreateWorkflowModalProps, SharedRepositoryWorkspace } from './workflowBuilderTypes';
 
@@ -35,7 +36,9 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
   const { departments, activeDepartmentId } = useAuth();
   const effectiveDepartmentId = workflow ? workflow.department_id : departmentId || activeDepartmentId || departments[0]?.id;
   const baseDefinition = useRef<Record<string, any>>({});
-  const conversionSequence = useRef(0);
+  const { begin: beginConversion, invalidate: invalidateConversion } = useRequestGeneration();
+  const { begin: beginSave, invalidate: invalidateSave } = useRequestGeneration();
+  const { begin: beginSkill, invalidate: invalidateSkill } = useRequestGeneration();
   const draftId = useRef(`wf_${Math.random().toString(36).substring(2, 10)}`);
   const [formatting, setFormatting] = useState(false);
   const [definitionError, setDefinitionError] = useState(false);
@@ -117,18 +120,19 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
       metadata,
     };
 
-    const sequence = ++conversionSequence.current;
+    const isCurrent = beginConversion();
+    setGenerating(false);
     setFormatting(true);
     try {
       const res = await convertWorkflowFormat({ json_content: JSON.stringify(payload, null, 2) });
-      if (sequence === conversionSequence.current) {
+      if (isCurrent()) {
         setYamlContent(res.data.yaml_content);
         setYamlDirty(false);
         setDefinitionError(false);
         setSharedValidation(null);
       }
     } catch (err: any) {
-      if (sequence === conversionSequence.current) {
+      if (isCurrent()) {
         setDefinitionError(true);
         const detail = err?.response?.data?.detail;
         if (baseDefinition.current.shared_workspace) {
@@ -137,14 +141,18 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
           message.error('Could not update YAML. Check step dependencies before saving.');
         }
       }
-    } finally { if (sequence === conversionSequence.current) setFormatting(false); }
+    } finally { if (isCurrent()) setFormatting(false); }
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    invalidateConversion(); invalidateSave(); invalidateSkill();
+    setFormatting(false); setGenerating(false); setSaving(false); setCreatingSkill(false);
     if (!open) return;
-    if (!workflow) { syncToYaml(); return; }
-    let disposed = false;
-    const sequence = ++conversionSequence.current;
+    if (!workflow) {
+      if (!yamlDirty) syncToYaml();
+      return () => { invalidateConversion(); invalidateSave(); invalidateSkill(); };
+    }
+    const isCurrent = beginConversion();
     try {
       const data = JSON.parse(workflow.definition_json);
       baseDefinition.current = data;
@@ -163,12 +171,12 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
       setChangeSummary(''); setYamlDirty(false); setDefinitionError(false); setActiveTab('');
       setFormatting(true);
       convertWorkflowFormat({ json_content: workflow.definition_json }).then(response => {
-        if (!disposed && sequence === conversionSequence.current) setYamlContent(response.data.yaml_content);
-      }).catch(() => { if (!disposed) { setDefinitionError(true); message.error('Unable to load workflow definition'); } })
-        .finally(() => { if (!disposed && sequence === conversionSequence.current) setFormatting(false); });
+        if (isCurrent()) setYamlContent(response.data.yaml_content);
+      }).catch(() => { if (isCurrent()) { setDefinitionError(true); message.error('Unable to load workflow definition'); } })
+        .finally(() => { if (isCurrent()) setFormatting(false); });
     } catch { message.error('Invalid saved workflow definition'); }
-    return () => { disposed = true; };
-  }, [open, workflow?.id]);
+    return () => { invalidateConversion(); invalidateSave(); invalidateSkill(); };
+  }, [open, workflow?.id, effectiveDepartmentId]);
 
   useEffect(() => {
     if (open && !workflow && !resourcesLoading && !yamlDirty) syncToYaml();
@@ -179,13 +187,14 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
     Boolean(skillsError && (workflowSkills.length || steps.some(step => step.skills?.length)));
 
   const handleYamlChange = (value: string) => {
-    conversionSequence.current += 1;
+    invalidateConversion(); setGenerating(false);
     setFormatting(false); setYamlContent(value); setYamlDirty(true);
   };
 
   const handleGenerateTemplate = async (tmplType?: string) => {
     if (resourcesUnavailable) { message.error('Required workflow resources are unavailable. Retry loading them first.'); return; }
-    const generationSequence = ++conversionSequence.current;
+    const isCurrent = beginConversion();
+    setFormatting(false);
     setGenerating(true);
     try {
       const res = await generateWorkflowDefinition({
@@ -198,7 +207,7 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
         target_repo: targetRepo,
       });
 
-      if (generationSequence !== conversionSequence.current) return;
+      if (!isCurrent()) return;
       const data = res.data;
       setWorkflowName(data.name);
       setDescription(data.description);
@@ -233,9 +242,9 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
       message.success(`Generated workflow playbook: "${data.name}" (${data.steps_count} steps)`);
       setActiveTab('');
     } catch (err) {
-      message.error('Failed to generate workflow');
+      if (isCurrent()) message.error('Failed to generate workflow');
     } finally {
-      setGenerating(false);
+      if (isCurrent()) setGenerating(false);
     }
   };
 
@@ -336,6 +345,8 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
   };
 
   const handleCreateNewSkill = async (values: any) => {
+    const isCurrent = beginConversion(), skillCurrent = beginSkill();
+    setFormatting(false); setGenerating(false);
     setCreatingSkill(true);
     try {
       const skillId = values.name.toLowerCase().replace(/[^a-z0-9]/g, '-');
@@ -356,6 +367,8 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
         }).catch(() => {});
       }
 
+      if (!isCurrent()) return;
+      setCreatingSkill(false);
       const updated = [...workflowSkills, newSkill];
       setWorkflowSkills(updated);
       syncToYaml(workflowName, description, steps, cronExpression, webhookEnabled, channelProvider, channelId, triggerEnabled, notifyMode, allowedMcps, updated);
@@ -363,9 +376,9 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
       setCreateSkillModalOpen(false);
       newSkillForm.resetFields();
     } catch (err) {
-      message.error('Failed to create skill');
+      if (isCurrent()) message.error('Failed to create skill');
     } finally {
-      setCreatingSkill(false);
+      if (skillCurrent()) setCreatingSkill(false);
     }
   };
 
@@ -393,9 +406,12 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
 
   // Sync edited YAML back to visual state
   const handleSyncYamlToVisual = async () => {
+    const isCurrent = beginConversion();
+    setGenerating(false);
     setFormatting(true);
     try {
       const res = await convertWorkflowFormat({ yaml_content: yamlContent });
+      if (!isCurrent()) return;
       const parsed = JSON.parse(res.data.json_content);
       baseDefinition.current = parsed;
       setSharedWorkspace(parsed.shared_workspace || null);
@@ -419,18 +435,20 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
       setYamlDirty(false);
       message.success('YAML changes applied.');
     } catch (err: any) {
-      message.error(err?.response?.data?.detail || 'Invalid YAML format');
+      if (isCurrent()) message.error(err?.response?.data?.detail || 'Invalid YAML format');
     } finally {
-      setFormatting(false);
+      if (isCurrent()) setFormatting(false);
     }
   };
 
   // Submit & Save
   const handleSaveWorkflow = async () => {
     if (resourcesUnavailable) { message.error('Required workflow resources are unavailable. Retry loading them first.'); return; }
+    const isCurrent = beginSave();
     setSaving(true);
     try {
       const converted = await convertWorkflowFormat({ yaml_content: yamlContent });
+      if (!isCurrent()) return;
       const data = JSON.parse(converted.data.json_content);
       const payload = {
         name: data.name || workflowName,
@@ -444,13 +462,14 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
         ? await updateWorkflow(workflow.id, { ...payload, expected_revision: workflow.revision || 1,
             change_summary: changeSummary || undefined })
         : await createWorkflow({ ...payload, initially_active: false });
+      if (!isCurrent()) return;
       message.success(workflow ? `Workflow saved as revision ${res.data.revision}` : `Workflow "${workflowName}" saved as inactive.`);
       onSuccess(res.data);
       onClose();
     } catch (err: any) {
-      message.error(err?.response?.data?.detail || 'Failed to create workflow');
+      if (isCurrent()) message.error(err?.response?.data?.detail || 'Failed to create workflow');
     } finally {
-      setSaving(false);
+      if (isCurrent()) setSaving(false);
     }
   };
 

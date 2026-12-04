@@ -1,5 +1,13 @@
 # AGENTS.md - Events & Real-Time Streaming Bus Service
 
+AI-65 memory.created visibility also excludes quarantined records through the shared
+memory access helper. This applies to historical replay and live delivery, including
+admin streams. Explicit review listing is a separate authorized HTTP operation.
+Stored event payloads are preserved, and visibility is reevaluated after restoration.
+memory.created reevaluates selected-department membership per event, including
+source-free org-wide memories; another remaining membership cannot keep that
+selected stream authorized after revocation.
+
 ## 1. Service Identity & Mission
 The **Events & Real-Time Streaming Bus Service** (`poc/events.py` & `poc/backend/events/router.py`) provides the reactive backbone of the platform. It captures lifecycle events from agents, tasks, schedules, approvals, and chats, broadcasting them instantaneously to connected UI dashboards and external listeners.
 
@@ -80,3 +88,13 @@ model calls, tests or application startup were executed locally.
 AI-15 plans per-connector verified ingress, normalized bounded events, durable dedup/outbox and authorized trigger principals. No such listener is implemented/enabled by this ADR; saved trigger_enabled is not delivery evidence. Provider authenticity must precede privileged event interpretation; policy independently authorizes the normalized sender and action.
 
 Dashboard skill counts query the current organization and enforce the existing project visibility policy.
+
+## AI-58 memory event source visibility
+
+EventScope applies backend.memory.access.visible_memory to memory.created before
+the ordinary owner check, for live and replayed events. It resolves the recorded
+memory ID/project and every declared task source with a fresh current Actor/Resources
+read scope. Missing/deleted records, foreign project references and inaccessible
+sources drop the event, including legacy events with a free-text title. The current
+account role must be recognized. Admin/selected-department scope continues through
+source checks. Stored event content/history is preserved.

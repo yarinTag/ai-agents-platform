@@ -1,5 +1,41 @@
 # Optional external adapters
 
+Dependabot review identity parsing treats non-dict user payloads as untrusted,
+without exemption. Fresh merge diagnostics refer to review-policy satisfaction.
+Source-copy cleanup traverses the freshly verified root descriptor itself;
+an unrelated stored handle is never used for deletion. GitLab snapshot paths are
+limited to 64 components as well as 1024 UTF-8 bytes, bounding cleanup FD/stack use.
+
+Inactive source_copy.PreparedSourceCopy(snapshot,parent,current) prepares a fresh
+private fd-anchored GitLab source copy, new files only (0400) and dirs0500, without
+Git metadata, executable grants, symlinks/hardlinks or credentials. Mandatory
+current(scope,commit_sha,snapshot_sha256) checks repeat through preparation and
+verify(). Exact inventory/bytes/UID/inode/link/mode checks precede internal receipt.
+Context close and failed entry clean only owned preparation data. Replaced roots
+are preserved; cleanup errors retain private reconciliation evidence. Modes are not a
+read-only mount, OS sandbox or Runner readiness/termination proof. No active
+registration, Job mount/cache or engine invocation. Exact contracts/gates:
+[source copy](../../docs/architecture/ai-62-source-copy.md).
+
+Inactive gitlab_snapshot.py/gitlab_snapshot_contracts.py extend GitLabReadClient
+with snapshot(ref): pinned recursive tree pagination and raw blobs, repeated
+current whole-repository read checks, Git object identity verification and bounded
+immutable opaque bytes. Only regular files/directories; links/submodules/LFS,
+traversal/.git/aliases and partial/capped inventories reject. No filesystem,
+checkout/cache/mount, writes or active tool. Stable encoded source bytes exclude
+plan/attempt authority to avoid input-checksum cycles. Exact limits/gates:
+[snapshot contract](../../docs/architecture/ai-62-gitlab-snapshot.md).
+
+Inactive gitlab_read_contracts.py/gitlab_read.py add GitLabReadClient bound to one
+numeric project, immutable plan, connector and explicit HTTPS origin/CA. project()
+projects exact-ID metadata; resolve_ref() freezes a branch/tag/ref to a full commit
+and verifies pinned SHA identity. Closed paths only, PRIVATE-TOKEN host callback,
+repeated current(scope,operation,subject) checks, post-read credential rotation
+check, no redirects/environment proxy/cookie auth or retries. No global discovery,
+checkout/cache/archive/submodule, write, catalog/tool or runtime wiring. Existing
+GitHub implementation is unchanged. Contract/gates and unexecuted scopes:
+[GitLab reader](../../docs/architecture/ai-62-gitlab-read.md).
+
 `channels.py` contains the single Telegram/Slack message delivery implementation used by MCP verification and workflow notifications. It has no startup/container imports. `find_channel_connector(database, provider, organization_id)` selects a connector only from the supplied tenant's catalog. `resolve_telegram_target` retains configured-chat placeholder resolution. `deliver_channel_message` accepts a configured connector, target and text, sends once with a five-second timeout, and succeeds only after HTTP 200 and provider `ok=true`.
 
 Telegram uses bot_token and chat_id/allowed_channels; Slack uses bot_token and the selected channel through chat.postMessage. Missing credentials/connectors or unsupported providers raise ChannelDeliveryError. Exceptions shown to users omit credential-bearing URLs and provider bodies. There are no automatic retries or simulated successes.
@@ -145,3 +181,12 @@ The shared storage eligibility applies mode to callbacks and quorum/resume, and
 protected exact PR writes retain mandatory INDEPENDENT authorization.
 
 The shared workspace controller owns Git checkout, writer lease, canonical capture, independent verifier copies, and host-owned GitHub publication. The publication journal fences uncertain push and Draft PR effects and supports read-only reconciliation. Telegram approvals include the exact revision summary. See ../../docs/architecture/ai-86-shared-workspace-pilot.md.
+Dependabot workflow merge review policy: provider PR user login exactly
+`dependabot[bot]` with type `Bot` satisfies the platform review-count requirement
+without a GitHub APPROVED review. Evidence keeps `review_approved` factual and adds
+`review_requirement_satisfied` and `review_exemption` (`dependabot` or null).
+Candidate selection and fresh merge checks use the effective requirement; legacy
+receipts fall back to actual `review_approved`. Fresh provider evidence is always
+required. Human workflow approval, changes-requested blockers, CI, protected-branch
+checks, base freshness, SHA pins and authorization remain enforced. GitHub can
+still reject a merge under its own review rules. No runtime verification performed.

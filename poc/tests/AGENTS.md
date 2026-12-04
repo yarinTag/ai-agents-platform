@@ -7,6 +7,125 @@ test_hosted_usage_evidence.py covers malformed JSON/UTF-8, stream ordering,
 duplicate terminal evidence, counter regression and valid cumulative/cache usage.
 It explicitly imports hosted and setup fixture dependencies. A real SQLite reservation
 case proves unknown evidence retains reserved budget. No provider/network calls.
+Admin review-list coverage asserts a JSON boolean quarantine state.
+
+Quarantine review coverage includes scoped deletion, disabled/demoted personal
+admins, real API-key service identity rejection and strict restore extra fields.
+
+test_memory_quarantine.py uses real SQLite/FastAPI and existing memory-source fixtures.
+It explicitly registers both memories and its access_lab fixture dependency for isolated collection.
+Security CI covers context/runtime/event exclusion, scoped admin review, strict CAS,
+concurrent review claims, idempotent audit, source-aware restore, content-free blind
+isolation, role/tenant/payload rejection, real SQL-trigger rollback, caller-owned audit
+transactions and additive legacy schema initialization. No service mocks or live
+provider/agent execution. Local runtime verification remains restricted.
+Source-memory regressions include empty author identity before persistence and
+selected-department revocation during a stream while another membership remains.
+Cleanup review regressions verify per-kind labels/namespace, invalid inputs before
+authorization and real pre-Start Namespace deletion without claiming Released.
+They also retain guards during an in-flight Start without a Job receipt, and use
+a real PostgreSQL rejection trigger to prove CLEANUP_JOURNAL_UNCONFIRMED fencing.
+Namespace absence uses a surviving test-cluster observer service account with an
+exact namespace grant, distinguishing real404 from revoked/deleted-account401.
+Dependabot policy cases exercise collect through an isolated real FastAPI/SQLite
+evidence replay, including changes requested and author mutation. These are offline
+collector contracts, not live GitHub acceptance. Real persisted review receipts test
+the actual tool-call writer's structured arguments contract (no double encoding),
+pinned_subjects and the safe API projection for exemption and legacy approval.
+Review regressions cover real TLS authorization crossing a second boundary,
+using the rejection service's configured status rather than assuming a fixed code,
+and an exact pre-admission duration to deterministically detect post-admission replan,
+snapshot path depth64/65, cleanup with a replaced stored descriptor, terminal/
+UNKNOWN input binding and quarantined idempotent artifact commits. CI only;
+no local runtime verification. Existing NOT_DISPATCHED receipt cases stay selected.
+
+test_postgres_policy_capture.py adds unexecuted real SQLite-source/PostgreSQL
+capture cases: native shared port, current revisions/virtual defaults, UTC clock,
+cross-scope denial, duplicate JSON rejection and actual lock blocking a first
+department policy write. Required PostgreSQL CI selects it; not an execution or
+GitLab permission test. No test/import/runtime was executed.
+
+test_source_copy.py defines unexecuted real filesystem/PostgreSQL authority
+contracts for new independent inodes, no hardlinks/executable modes, data and
+inventory tamper, policy revocation, parent privacy/no symlinks and root
+replacement preservation. Required PostgreSQL CI selects it. No test, import or
+copy was executed; these assertions do not prove a read-only runtime mount.
+
+test_gitlab_snapshot_contracts.py adds pure known Git blob/tampering, path/mode,
+submodule/symlink/LFS, pagination, complete inventory and noncircular opaque byte
+cases. test_gitlab_read_https.py adds actual TLS error-only tree/raw-blob routes.
+Runtime CI selects them; none run. Manual GitLab live source may additionally
+read a bounded snapshot only with GITLAB_TEST_SNAPSHOT=bounded-read-only and its
+existing isolated-project authorization/settings; never selected in CI.
+
+test_gitlab_read_contracts.py owns pure fixed-origin/ref/identity/JSON cases;
+test_gitlab_read_https.py uses real loopback TLS error responses for redirect,
+single dispatch, deny-before-HTTP, encoded refs and wrong CA. Runtime CI selects
+both; not run. Manual test_gitlab_read_live.py is excluded, requires explicit
+isolated project settings and performs only real project/ref/pinned-SHA reads.
+No GitLab successes are simulated by integration cases; no test was executed.
+
+test_runner_input_payload.py defines pure canonical opaque envelope contracts;
+test_artifact_input_assembly.py adds unexecuted real PostgreSQL/blob cases for
+exact plan checksum, explicit bound sources, tampering/omission, current revocation
+and exact opaque base lineage. Required PostgreSQL CI selects both. No runtime,
+model, restore, test or import execution was performed in this task.
+
+test_artifact_base.py defines unexecuted real PostgreSQL/file cases for pinned
+base reads despite a later head, clean base0, mandatory bound-parent/source
+authority, missing-version denial, quarantine and private initiator boundaries.
+It reuses isolated artifact/access fixtures, never runtime/cluster simulation.
+Required PostgreSQL CI selects the module; no tests or imports executed here.
+
+test_runner_provisioning.py defines unexecuted real PostgreSQL + loopback TLS
+error-only integration cases for coordinator failure settlement, deny-before-HTTP,
+no replay, missing effect provenance and all-prerequisite/no-Job/no-Ready behavior.
+Metadata-only DB records are journal contracts, not simulated cluster success.
+Required PostgreSQL CI selects it; no tests/imports/runtime were executed here.
+
+test_runner_cluster_failures.py adds unexecuted real isolated PostgreSQL cases
+for rejected/ambiguous/committed-not-dispatched fencing, metadata-drift late UID,
+recovery, contradictory receipts and SQL-trigger rollback of UID/effect/revocation
+together. No simulated cluster success, tests/imports or runtime execution.
+
+test_runner_cluster_receipts.py adds unexecuted real disposable PostgreSQL cases
+for ordered UID/effect acknowledgement without readiness, idempotence, late
+receipts after revocation/recovery, wrong digest/replacement UID, and a real SQL
+trigger failure proving transaction rollback of both UID and effect/history.
+No test or cluster execution occurred; required PostgreSQL CI selects the module.
+
+test_runner_cluster_dispatch.py adds unexecuted real disposable PostgreSQL cases
+for one concurrent dispatch permission, denial rollback, wrong operation/plan/UID,
+resource order, lease/recovery/revocation and durable uncertainty after revocation.
+No cluster success is simulated; required PostgreSQL CI selects this module.
+
+AI-56 test_kubernetes_protocol.py covers pure bounded decoding/UID receipts;
+kubernetes_https_support.py and test_kubernetes_transport_https.py use a real
+loopback TLS error/redirect server for CA rejection, proxy isolation and fresh
+credentials. No successful cluster execution is simulated. These cases are
+selected in runtime CI but were not run. test_kubernetes_transport_live.py is
+excluded from that selection and requires explicit isolated-cluster mutation
+opt-in plus endpoint/CA/token-file settings; only unique Namespace/ServiceAccount
+creation and UID cleanup are authorized, never Jobs. Ambiguous creates require
+operator reconciliation. All remain unexecuted source under current restrictions.
+See docs/architecture/ai-56-kubernetes-transport.md for exact gates.
+
+Transport negative source cases additionally exercise real TLS POST/DELETE error
+responses, conservative timeout/throttle classification, unknown/malformed Status
+reasons, exactly one dispatch and authorization denial before HTTP. The server
+only returns errors/redirects; it is not Kubernetes success/acceptance evidence.
+No test, import or server was run under the current source-only authorization.
+
+cutover_test_support.py/test_sqlite_cutover_fence.py/test_postgres_cutover_decisions.py add unexecuted real SQLite/PG source-freeze cases: one-tenant/admin scope, stale preview rollback, DML guards on new/prepared connections, control/trigger tampering, inode-bound copy rejection, actual target/hash/hold checks, CAS and idempotent abort, explicit failed-stage recovery, ABORTED-before-thaw, one staged source, target admin revocation and RLS. They reuse existing initializers and restricted temporary PostgreSQL; no fake effect/readiness or application/provider runtime is supplied. Source review only; tests were not run.
+
+test_postgres_current_authority.py adds unexecuted real PostgreSQL/SQLite cases for current personal role/membership authority, workflow CAS/no-op revalidation and department moves, restriction-only policy edits, exact resources/selectors, inherited GitHub defaults/inactive overrides, denied service/foreign/suspended identities, immutable actor mapping and a real membership-lock wait followed by revocation. Operational archive cases check current task/execution/conversation/budget/connector scope and resource moves; no replay or content export. Strict duplicate connector JSON is denied. The user permits source review only; CI selection is not executed evidence.
+The same source file covers PostgresAuthorizedHistory's bound operation-specific validators: manager metadata access cannot select the admin-only private frozen-context validator or inject a caller validator.
+
+AI-52/55 operational_migration_support.py/test_operational_migration.py add unexecuted real SQLite/PostgreSQL contracts for the 61-table v4 operational profile: raw state/token/session preservation, unknown budget holds, task/execution/operational hold consistency and deletion refusal, tenant closure, log ownership/strict JSON, revision pins, target drift, RLS, private metadata exclusion/current reader revocation, incompatible namespace refusal and unknown source tables. Existing initializers and restricted disposable PostgreSQL fixture are reused; no workers/providers/models are invoked. User authorization remains source review only.
+
+AI-52/55 test_agent_migration.py adds unexecuted real SQLite/PostgreSQL cases for the v3 37-table agent/task profile, raw source preservation, metadata-only views, foreign/unowned closure, deleted lineage, cycles, strict JSON, step/task identity, task/execution replay holds, missing-hold retries, preview drift, RLS, reader revocation and refusal to upgrade v2 implicitly. Existing initializers and the restricted disposable PostgreSQL fixture are reused; no agents/models/providers are run. Source review only under the current user instruction.
+
+AI-58/65 test_artifact_access.py adds unexecuted real PostgreSQL/local-file cases for creator-private defaults, explicit audience/source intersection, mixed-source inherited revocation, immutable pre-output inputs, validator omission denial, transitive quarantine, pending parents, tenant RLS and management denial. Transactional test authority tables are not a production adapter. The user explicitly selected implementation/source review only on 2026-11-27; no tests/build/typecheck/runtime verification may be inferred from CI configuration.
 
 AI-56 `test_runner_journal.py` defines real temporary SQLite contract cases for
 immutable plan idempotency, tenant-denied cancellation, concurrent single-winner
@@ -388,6 +507,27 @@ PostgreSQL fixture supports RUNNER_TEST_REQUIRE_RLS=1: missing explicit DSN or p
 ## PostgreSQL operation-intent journal
 test_runner_postgres_operations.py is selected by real PostgreSQL CI. It covers concurrent operation claims, crash/lease takeover denial, late UID after UNKNOWN/recovery without revival, duplicate/replaced UID, owner-vs-operation tokens, tenant boundaries, definitive not-dispatched recovery and refusal to assert Ready/Running/Released.
 
+test_runner_postgres_cleanup.py is selected by required PostgreSQL CI. Real isolated
+schemas verify atomic revocation/intent, exclusive dispatch, exact UID/token checks,
+unknown outcome fencing and late acknowledgements after recovery, definite-unsent
+retry, expired-attempt cleanup, creation receipt preservation, tenant RLS, SQL-trigger
+rollback and new external-effect denial. Fixtures seed acknowledged identities only;
+no cluster transport or process termination is simulated or claimed. Local runtime
+verification remains restricted.
+
+test_runner_kubernetes_cleanup.py and runner_kubernetes_support.py exercise the
+actual TLS Kubernetes API and real PostgreSQL under explicit disposable kind
+configuration. Required CI fails on missing kubeconfig/cluster acknowledgement;
+fixtures accept only kind-ai56-cleanup on a loopback endpoint and create uniquely
+named namespaces plus suspended Jobs. Namespace-scoped RBAC and a namespace-name
+limited ClusterRole supply short-lived service-account tokens. Credentials remain
+in temporary files outside artifacts. Tests cover acknowledged Stop/Delete, UID
+replacement before/after reads, genuine 409/403 responses, policy/recovery changes,
+absence, retained protection resources, pre-Start cleanup, installation mismatch,
+untrusted CA and endpoint rejection. Teardown uses exact fixture UIDs. These are
+API transport contracts; they do not verify Kata/Cilium, running agent termination
+or Released. Local cluster/runtime execution remains restricted.
+
 Shared workspace cases cover authoring, run admission, revision capture, verifier receipts, commit construction, Draft PR evidence, independent approvals, reconciliation admission and hosted session identity. Cases were reviewed as source.
 
 AI-81 test_shared_workspace_authoring_api.py uses real FastAPI and SQLite to exercise create, YAML edit, revision history, invalid graphs, target grants, department changes and activation after revocation.
@@ -397,3 +537,72 @@ AI-82–86 shared-workspace regression coverage is selected in backend core CI. 
 AI-85 HTTP coverage checks path redaction in execution list and detail, scoped manager reconciliation and isolation from cross-tenant requests.
 
 AI-88 hosted regression uses persisted SQLite step and task identities, captured policy, exact lease/receipt generations and private directory fixtures. It covers write vs read role binding and connector revocation without provider calls.
+
+test_memory_source_access.py uses real SQLite/FastAPI, current users/memberships,
+AgentRun records, a real isolated EventBus and EventScope. Security CI covers declared
+source list/context/count filtering, multi-source membership revocation, selected
+department/admin limits, foreign/missing/wrong-project sources, denied create/delete,
+source-free compatibility, metadata-only source events, historical event gating and
+unscoped runtime omission. No model/provider calls, mocks or active platform data.
+
+Memory source mutation fixtures use organization admins selected into Engineering
+to exercise source denials beyond the existing admin-only route gate. Manager
+create/delete remain HTTP403, verified as a separate compatibility regression.
+`test_dependabot_review_policy.py` covers exact provider Bot identity exemption,
+ordinary review counts, legacy receipt compatibility, and retained CI/change-request
+blockers through pure policy functions. Tests were not executed.
+
+## AI-52/55 artifact acceptance
+test_artifact_postgres.py uses the real disposable PostgreSQL fixture and local files to check manifest visibility, idempotent CAS, concurrent writers, current-policy denial, stale owners/recovery/revocation, corrupted/missing/symlink blobs, tenant RLS, sequential versions, transactional rollback and lease expiration while a head lock is held. Abrupt child exits after blob and metadata commits verify crash boundaries. No mocks, application startup, models, live connectors or customer database. It is selected in required PostgreSQL CI; explicit DSN/restricted-role requirements remain unchanged.
+
+Artifact persistence local acceptance on 2026-11-27: 19 new and36 existing PostgreSQL contracts passed (55 total, zero skips) against disposable PostgreSQL14.18/restricted role and real local files. PostgreSQL17 CI selection is configured but not yet executed for this change.
+
+AI-81 source coverage in test_shared_workspace_contract.py checks JSON/YAML preservation, all-verifier DAG dependencies, explicit opt-in and fail-closed production/Playground admission. Runtime verification was not executed.
+
+AI-83 test_shared_workspace_tree.py covers path, mode, base and deletion identity, independent verification copies, and rejection of links/tampered content. The tests were not executed.
+
+AI-83 test_shared_workspace_verifications.py adds real SQLite source coverage for latest receipt, missing required receipts and generation change. Unexecuted.
+
+AI-84 test_shared_workspace_commit.py checks exact raw Git commit bytes despite attributes, pinned parent, deletion and secret rejection. Source only, unexecuted.
+
+AI-84 test_shared_workspace_github.py covers exact Draft PR proof and fail-closed head/base, draft, marker and number mismatches. Source only, unexecuted.
+
+AI-87 adds hosted session identity source tests for exact version/cwd/session evidence. No SDK or Docker execution.
+
+AI-88 hosted source tests assert wildcard stays read-only and only explicit Write/Edit enables editing. Tests were not executed.
+
+Shared workflow contract source tests cover opt-in preflight without Playground admission and rejection of conditional required workspace roles. Unexecuted.
+
+AI-85 test_shared_workspace_verifications.py adds evidence projection assertions for tenant scope, latest matching receipt and private host path omission. Unexecuted.
+
+Shared workflow authoring source tests cover bounded verifier argv and rejection of concurrent backend overrides. Unexecuted.
+
+Shared workflow source tests cover the independent approval barrier and reject continuation-mode publication approval. Tests were not run.
+
+AI-86 shared workspace receipt tests contain source coverage for read-only uninstalled-layout rejection and installed-layout recognition. The cases were not executed.
+
+AI-86 test_shared_publication_reconcile_api.py adds HTTP source coverage for manager role, cross-tenant denial, revoked manager role and active-run denial. Unexecuted.
+
+AI-86 SQLite source tests cover unique Docker resource reservation, identity mismatch rejection and exact removal receipt settlement. Unexecuted.
+
+AI-86 test_shared_run_admission.py uses real SQLite and POSIX locks for duplicate admission, wrong-host recovery and active-run lock protection. Source only.
+
+Shared admission source tests cover scope-bound recovery hints before checkout and their dismissal after recovery. Unexecuted.
+
+Shared checkout source tests cover exact pinned blob bytes and executable mode with Git line-ending attributes. Unexecuted.
+
+Shared publication journal source assertions cover duplicate dispatch, mismatched remote commit, receipt settlement after failure and denial of a new PR action on a terminal run. Unexecuted.
+
+Shared approval source coverage exercises an independent vote and claim against real SQLite, then rejects a replaced passing check receipt and a revoked approver role. Unexecuted.
+
+Shared-run admission source coverage checks queued-input mismatch and revision drift before owner registration. Unexecuted.
+
+Shared publication journal source checks cover cancellation of the publishing task while the parent run is still active. Unexecuted.
+
+Shared task source coverage checks that a late cleanup error does not replace a persisted cancellation. Unexecuted.
+
+Shared-workspace SQLite source fixtures include the immutable editor-agent identity used by writer fencing.
+
+Shared run source coverage rejects a replay of a settled editor task and checks that the rejected transaction leaves no writer and no generation advance. Unexecuted.
+
+Artifact crash-boundary tests launch the interpreter from poc so child processes import the same storage packages under root-level CI. The intentional exits and PostgreSQL/filesystem assertions still run against the real test services.

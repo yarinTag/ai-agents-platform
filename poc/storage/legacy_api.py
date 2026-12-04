@@ -75,6 +75,7 @@ METHOD_OWNERS = {
     "get_project_memory": "_memory",
     "list_project_memories": "_memory",
     "delete_project_memory": "_memory",
+    "set_project_memory_quarantine": "_memory",
     "create_war_room_session": "_war_room",
     "get_war_room_session": "_war_room",
     "list_war_room_sessions": "_war_room",

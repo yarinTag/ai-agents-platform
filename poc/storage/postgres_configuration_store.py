@@ -63,6 +63,11 @@ class PostgresConfigurationStore:
         if not isinstance(actor_id, str) or not actor_id or not actor_label:
             raise MigrationConflict('Recorded actor identity required.')
         with self.transaction(org) as cursor:
+            # Match policy writer ordering before locking any workflow resource.
+            cursor.execute('SELECT id FROM organizations WHERE organization_id=%s AND id=%s FOR SHARE',
+                           (org, org))
+            if not cursor.fetchone():
+                raise MigrationConflict('Organization not found.')
             cursor.execute('SELECT * FROM workflows WHERE organization_id=%s AND id=%s FOR UPDATE',
                            (org, workflow_id))
             row = cursor.fetchone()

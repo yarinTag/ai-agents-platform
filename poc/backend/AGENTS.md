@@ -1,5 +1,10 @@
 # AGENTS.md - Backend Architecture & Service Guide
 
+AI-65 memory quarantine/restore uses personal-admin scoped endpoints, transactional
+revision checks and audit. Optional-memory fallback routing now includes both review
+paths so unavailable capability returns its existing explicit failure response.
+Exact routes/models and context filtering are documented in memory/AGENTS.md.
+
 ## 1. Service Identity & Mission
 The **Backend Service** (`poc/backend/` and `poc/persistence.py`) forms the core server application for the AI Agents Platform. Built on FastAPI and SQLite (WAL mode), it coordinates multi-tenant organization administration, department budgeting guardrails, Model Context Protocol (MCP) integrations, plugin skill discovery, agent task execution, and real-time event distribution.
 
