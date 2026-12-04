@@ -162,7 +162,7 @@ def test_failed_intent_insert_rolls_back_revocation_and_history(journal):
     cleanup, _, row, resource = recorded(journal)
     with journal.transaction('org-a') as cursor:
         cursor.execute("""CREATE FUNCTION reject_cleanup() RETURNS trigger LANGUAGE plpgsql AS $$
-            BEGIN RAISE EXCEPTION 'intentional cleanup insertion failure'; END $$""")
+            BEGIN RAISE EXCEPTION 'intentional cleanup insertion failure'; END; $$""")
         cursor.execute('CREATE TRIGGER reject_cleanup BEFORE INSERT ON sandbox_runner_cleanup '
                        'FOR EACH ROW EXECUTE FUNCTION reject_cleanup()')
     with pytest.raises(psycopg2.errors.RaiseException):
