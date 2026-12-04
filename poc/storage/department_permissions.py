@@ -11,6 +11,27 @@ def github_default_operations():
     return {*OPERATIONS['github'], 'clone_repository', 'open_pull_request', 'merge_pull_request'}
 
 
+def github_default_access(row, department_id, connector_id):
+    """Pure inherited-grant mapping shared by SQLite and PostgreSQL readers."""
+    if not row:
+        return None
+    supported = github_default_operations()
+    try:
+        configuration = json.loads(row['configuration'] or '{}')
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(configuration, dict):
+        return None
+    configured = configuration.get('department_default_tools', sorted(supported))
+    if not isinstance(configured, list) or not configured or any(
+            not isinstance(tool, str) or tool not in supported for tool in configured):
+        return None
+    return DepartmentMCPAccess(id=f'inherited:{department_id}:{connector_id}',
+        department_id=department_id, connector_id=connector_id, organization_id=row['organization_id'],
+        allowed_tools=json.dumps(sorted(set(configured))), is_active=True,
+        granted_by_user_id=None, granted_at=row['created_at'])
+
+
 class DepartmentPermissionsRepository:
     def __init__(self, connection_factory, get_department):
         self._get_connection = connection_factory
@@ -21,23 +42,7 @@ class DepartmentPermissionsRepository:
             FROM mcp_connectors c JOIN departments d ON d.organization_id=c.organization_id
             WHERE d.id=? AND c.id=? AND lower(c.provider)='github' AND c.status='CONNECTED'""",
             (department_id, connector_id)).fetchone()
-        if not row:
-            return None
-        supported = github_default_operations()
-        try:
-            configuration = json.loads(row['configuration'] or '{}')
-        except (TypeError, ValueError):
-            return None
-        if not isinstance(configuration, dict):
-            return None
-        configured = configuration.get('department_default_tools', sorted(supported))
-        if not isinstance(configured, list) or not configured or any(
-                not isinstance(tool, str) or tool not in supported for tool in configured):
-            return None
-        return DepartmentMCPAccess(id=f'inherited:{department_id}:{connector_id}',
-            department_id=department_id, connector_id=connector_id, organization_id=row['organization_id'],
-            allowed_tools=json.dumps(sorted(set(configured))), is_active=True,
-            granted_by_user_id=None, granted_at=row['created_at'])
+        return github_default_access(row, department_id, connector_id)
 
     def grant_department_mcp_access(
         self,

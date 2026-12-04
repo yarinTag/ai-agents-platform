@@ -4,6 +4,8 @@ Editor review repairs preserve dirty YAML across department changes and fence
 skill-creation continuations. Request-generation mount state uses layout effects,
 so StrictMode remount setup precedes consumer layout requests.
 Skill completion uses a separate settlement generation for loading-state cleanup.
+PR readiness renders the explicit review policy result, falling back to observed
+approval only for legacy evidence. Review and policy facts remain distinct.
 
 This document provides developer instructions, architectural invariants, and component standards for Claude Code working on the `poc/dashboard` React application.
 
@@ -410,6 +412,12 @@ Workflow hub/log and shell labels use typed EN/HE dictionaries. Preserve the ser
 I18nProvider now wraps LocalizedApp so the shared Ant Design ConfigProvider receives the selected EN/HE locale and direction, including table pagination, empty states and confirmation controls. AuthProvider remains inside the same UI boundary; no authentication or permission contract changes.
 
 Shared workspace visual/YAML configuration and Workflow Logs evidence use English and Hebrew sharedWorkspace strings.
+
+AI-85 shared role changes preserve saved role-specific configuration on reselection.
+Removing a role or disabling shared mode preserves explicit execution backends.
+Changing to publish clears the backend because publication is server-owned.
+Regression cases are selected by the existing Dashboard CI glob. Local runtime
+verification remains restricted.
 
 Keep the manual editor step-first. Treat the diagram as a projection and require applying YAML changes before saving. New manual saves request initially_active=false. Preserve existing edit revision checks and activation.
 

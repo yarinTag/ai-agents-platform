@@ -8,6 +8,14 @@ EVIDENCE_VERSION = 2
 SHA = re.compile(r'(?:[0-9a-f]{40}|[0-9a-f]{64})\Z')
 
 
+def review_requirement(row, reviews, policy):
+    """Exempt only GitHub's Dependabot identity from the platform review count."""
+    user = row.get('user') if isinstance(row.get('user'), dict) else {}
+    exempt = user.get('login') == 'dependabot[bot]' and user.get('type') == 'Bot'
+    approved = sum(review['trusted_approval'] for review in reviews) >= policy['required_approvals']
+    return approved, approved or exempt, 'dependabot' if exempt else None
+
+
 def pinned_pull(client, number):
     from .github_prs import project_pull
     row = client.get(f'pulls/{number}')
@@ -180,16 +188,17 @@ def collect(client, number, include_files=True):
                   and compare.get('status') in ('ahead', 'identical'))
     end_row, end = pinned_pull(client, number)
     branch = client.get(branch_path)
-    changed = (end['head'] != pull['head'] or end['base'] != pull['base'] or not isinstance(branch, dict)
+    changed = (end_row.get('user') != row.get('user')
+               or end['head'] != pull['head'] or end['base'] != pull['base'] or not isinstance(branch, dict)
                or end_row.get('merge_commit_sha') != row.get('merge_commit_sha')
                or (branch.get('commit') or {}).get('sha') != target_sha)
     partial = files_partial or ci_partial or changed
     ci = bool(checks or statuses) and all(value['status'] == 'completed' and value['conclusion'] in ('success', 'neutral', 'skipped') for value in checks) and all(value['state'] == 'success' for value in statuses)
-    approved = sum(review['trusted_approval'] for review in reviews) >= policy['required_approvals']
+    approved, review_satisfied, review_exemption = review_requirement(end_row, reviews, policy)
     required = required_checks_pass(policy, checks, statuses, pull['head']['sha'], test_sha)
     codes = []
     if end.get('merged') is not False: codes.append('PR_STATE_UNKNOWN_OR_CLOSED')
-    if not approved: codes.append('REVIEW_APPROVAL_MISSING')
+    if not review_satisfied: codes.append('REVIEW_APPROVAL_MISSING')
     if not up_to_date or policy.get('base_sha') != pull['base']['sha']: codes.append('BASE_NOT_UP_TO_DATE')
     if not policy['known']: codes.append('BRANCH_POLICY_UNKNOWN_OR_UNSUPPORTED')
     if not policy['strict'] or not policy['enforce_admins']: codes.append('STRICT_PROTECTED_BASE_REQUIRED')
@@ -207,5 +216,6 @@ def collect(client, number, include_files=True):
             'target_sha': target_sha,
             'observed_ci_passed': ci and not ci_partial,
             'evidence_version': EVIDENCE_VERSION, 'review_approved': approved, 'base_up_to_date': up_to_date and not changed,
+            'review_requirement_satisfied': review_satisfied, 'review_exemption': review_exemption,
             'required_checks_satisfied': required, 'untrusted_external_data': True,
             'limitations': 'Branch policy diagnostics are reported separately. GitHub enforces repository merge rules when the approved merge is submitted.'}

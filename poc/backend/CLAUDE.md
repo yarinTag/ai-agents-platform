@@ -1,5 +1,9 @@
 # CLAUDE.md - Backend Guidelines (FastAPI & Services)
 
+Scoped PR audit projection preserves review_requirement_satisfied and review_exemption,
+separate from observed review_approved. The dashboard uses the explicit policy fact
+with a nullish legacy fallback; CI, current provider identity and all blockers remain required.
+
 This document provides developer guidelines, operational invariants, and coding standards for developing backend services within `poc/backend/`, `poc/persistence.py`, `poc/workflows/`, and `poc/orchestration/`.
 
 ---

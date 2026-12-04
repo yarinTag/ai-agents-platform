@@ -56,6 +56,14 @@ class PostgresRunnerJournal:
                 raise RunnerConflict('Journal requires a transactional connection.')
             with connection.cursor() as cursor:
                 cursor.execute("SELECT set_config('app.current_org_id', %s, true)", (org,))
+                # Native cutover policy writers lock this row before Runner state.
+                # Standalone source-only Runner schemas contain no policy authority.
+                cursor.execute("SELECT 1 FROM pg_tables WHERE schemaname=current_schema() "
+                               "AND tablename='organizations'")
+                if cursor.fetchone():
+                    cursor.execute('SELECT id FROM organizations WHERE id=%s FOR UPDATE', (org,))
+                    if cursor.fetchone() is None:
+                        raise RunnerConflict('Current organization policy scope unavailable.')
                 yield cursor
 
     @staticmethod
@@ -75,7 +83,7 @@ class PostgresRunnerJournal:
         return row
 
     def locked_attempt(self, cursor, org, attempt):
-        # Global lock order: installation -> attempt -> effect.
+        # Global lock order: organization policy -> installation -> attempt -> effect.
         cursor.execute('SELECT installation_id FROM sandbox_runner_attempts '
                        'WHERE organization_id=%s AND attempt_id=%s', (org, attempt))
         row = cursor.fetchone()
