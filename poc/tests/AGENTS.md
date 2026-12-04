@@ -4,6 +4,8 @@ Cleanup review regressions verify per-kind labels/namespace, invalid inputs befo
 authorization and real pre-Start Namespace deletion without claiming Released.
 They also retain guards during an in-flight Start without a Job receipt, and use
 a real PostgreSQL rejection trigger to prove CLEANUP_JOURNAL_UNCONFIRMED fencing.
+Namespace absence uses a surviving test-cluster observer service account with an
+exact namespace grant, distinguishing real404 from revoked/deleted-account401.
 
 AI-56 `test_runner_journal.py` defines real temporary SQLite contract cases for
 immutable plan idempotency, tenant-denied cancellation, concurrent single-winner

@@ -81,6 +81,31 @@ def test_receipt_sql_failure_reports_cleanup_journal_unconfirmed(kube_case):
         assert cursor.fetchone()['state'] == 'STARTED'
 
 
+def test_absent_namespace_is_not_termination_proof(kube_case):
+    case = kube_case
+    # A surviving observer identity can distinguish real 404 from a deleted SA's 401.
+    binding_path = '/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/' + case.role_name
+    binding = case.admin.get(binding_path).json()
+    binding['subjects'].append({'kind': 'ServiceAccount', 'name': 'default', 'namespace': 'default'})
+    response = case.admin.put(binding_path, json=binding)
+    response.raise_for_status()
+    token = create(case.admin, '/api/v1/namespaces/default/serviceaccounts/default/token', {
+        'apiVersion': 'authentication.k8s.io/v1', 'kind': 'TokenRequest',
+        'spec': {'expirationSeconds': 600}})['status']['token']
+    observer = KubernetesCleanupApi(server=case.server, ca_file=case.ca_file,
+        installation_id='install-a', token_provider=lambda: token)
+    try:
+        delete(case.admin, resource_path(case.namespace, case.receipts[0]), case.receipts[0].uid)
+        row = case.journal.get('org-a', case.plan.attempt.attempt_id)
+        result = dispatch_cleanup(case.cleanup, observer, 'org-a', row['attempt_id'], row['revision'],
+                                  'Stop', case.job, authorize=allow)
+        assert result.reason == 'NAMESPACE_ABSENT_NOT_TERMINATION_PROOF'
+        assert result.state == 'NOT_DISPATCHED'
+        assert case.journal.get('org-a', row['attempt_id'])['state'] == 'Stopping'
+    finally:
+        observer.close()
+
+
 def dispatch(case, operation='Stop', authorize=allow):
     row = case.journal.get('org-a', case.plan.attempt.attempt_id)
     return dispatch_cleanup(case.cleanup, case.api, 'org-a', row['attempt_id'], row['revision'],

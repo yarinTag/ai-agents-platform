@@ -156,7 +156,7 @@ def kube_case(cluster, journal):
                 (json.dumps([item.model_dump() for item in receipts]), 'org-a', row['attempt_id']))
         yield SimpleNamespace(api=client, admin=admin, journal=journal, cleanup=PostgresRunnerCleanup(journal),
             plan=configured, namespace=namespace, receipts=receipts, job=receipts[-1], binding=binding,
-            job_manifest=manifests[-1], ca_file=cluster.ca_file, server=cluster.server)
+            job_manifest=manifests[-1], ca_file=cluster.ca_file, server=cluster.server, role_name=role_name)
     finally:
         if client:
             client.close()
