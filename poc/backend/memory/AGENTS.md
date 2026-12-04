@@ -1,5 +1,8 @@
 # AGENTS.md - Project Shared Memory & Knowledge Base Service
 
+GET memory lists expose quarantined as a JSON boolean, matching mutation responses;
+the SQLite storage representation remains constrained INTEGER0/1.
+
 ## AI-65 project-memory quarantine
 
 POST /api/v1/projects/{project_id}/memories/{memory_id}/quarantine takes strict

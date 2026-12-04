@@ -50,7 +50,7 @@ def test_review_listing_requires_admin_and_current_source_access(memories):
     response = case.client.get('/api/v1/projects/shared/memories?include_quarantined=true',
                                headers=headers(case.actors['atlas', 'ORG_ADMIN'], department='atlas_engineering'))
     assert {item['id'] for item in response.json()} == {'public', 'visible'}
-    assert next(item for item in response.json() if item['id'] == 'public')['quarantined'] == 1
+    assert next(item for item in response.json() if item['id'] == 'public')['quarantined'] is True
 
 
 def test_restore_is_explicit_versioned_and_audited_without_content(memories):

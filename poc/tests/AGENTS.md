@@ -1,5 +1,7 @@
 # Test source organization
 
+Admin review-list coverage asserts a JSON boolean quarantine state.
+
 Quarantine review coverage includes scoped deletion, disabled/demoted personal
 admins, real API-key service identity rejection and strict restore extra fields.
 

@@ -60,7 +60,7 @@ async def list_memories(
         resources.actor.require(level=4)
     memories = db.list_project_memories(project_id=project_id, category=category,
                                        include_sourced=True, include_quarantined=include_quarantined)
-    return [memory for memory in memories if visible_memory(resources, project_id, memory,
+    return [{**memory, 'quarantined': bool(memory['quarantined'])} for memory in memories if visible_memory(resources, project_id, memory,
                                                             include_quarantined=include_quarantined)]
 
 

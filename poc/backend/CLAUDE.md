@@ -1,5 +1,7 @@
 # CLAUDE.md - Backend Guidelines (FastAPI & Services)
 
+Quarantine list and mutation APIs use a consistent boolean state representation.
+
 Memory writes validate explicit empty author IDs before persistence; event streams
 recheck the selected department even for source-free org-wide memory events.
 
