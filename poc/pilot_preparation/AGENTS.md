@@ -33,7 +33,7 @@ Root/fixture directories request0700. Partial write failures remain incomplete
 packets for the operator; no automatic recursive deletion or resumption is done.
 
 Evidence schema1 records expected target/pins, null actual host/images/platform
-revision, empty execution/evidence references and nine NOT_RUN scenarios. It is
+revision, empty execution/evidence references and twelve NOT_RUN scenarios. It is
 an operator worksheet, not an authenticated receipt verifier or acceptance gate.
 PREPARED means file generation only; live_acceptance_status remains NOT_RUN.
 

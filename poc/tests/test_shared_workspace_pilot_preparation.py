@@ -45,6 +45,7 @@ def test_packet_is_inactive_explicit_and_never_claims_live_acceptance(tmp_path):
     assert not yaml_definition.triggers and not yaml_definition.metadata.get('channel_binding')
     evidence = json.loads((root / 'evidence.json').read_text())
     assert evidence['execution_ids'] == [] and evidence['platform_commit'] is None
+    assert {'startup_and_version_denial', 'tool_and_network_denial', 'provider_timeout'} <= evidence['scenarios'].keys()
     assert all(s['status'] == 'NOT_RUN' and not s['evidence_refs'] for s in evidence['scenarios'].values())
     assert evidence['live_acceptance_status'] == 'NOT_RUN'
 

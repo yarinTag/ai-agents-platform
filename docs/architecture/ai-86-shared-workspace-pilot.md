@@ -60,7 +60,7 @@ The packet contains:
   `initially_active=false` and webhooks disabled. Use normal authenticated
   authoring; the server still checks current target permissions. Preparation does
   not submit this request or grant any access.
-- `evidence.json`: nine scenarios starting at `NOT_RUN`, empty execution/evidence
+- `evidence.json`: twelve scenarios starting at `NOT_RUN`, empty execution/evidence
   references and null actual host/image/platform identities. Expected SDK/CLI
   versions come from the current worker pins. The worksheet neither authenticates
   receipts nor automatically decides acceptance.
