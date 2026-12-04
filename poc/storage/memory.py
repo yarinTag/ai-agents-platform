@@ -1,9 +1,14 @@
 """Memory persistence operations; dependencies are injected callbacks."""
 from .row_mapping import decode_json_columns
+from .audit import AuditRepository
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 import json
 import uuid
+
+
+class MemoryReviewConflict(ValueError):
+    pass
 
 
 class MemoryRepository:
@@ -59,11 +64,14 @@ class MemoryRepository:
         project_id: str,
         category: Optional[str] = None,
         *,
-        include_sourced: bool = False
+        include_sourced: bool = False,
+        include_quarantined: bool = False
     ) -> List[Dict[str, Any]]:
         """Task-sourced content requires an explicit initiator-aware reader."""
         query = "SELECT * FROM project_memories WHERE project_id = ?"
         params: List[Any] = [project_id]
+        if include_quarantined is not True:
+            query += " AND quarantined = 0"
         if include_sourced is not True:
             query += " AND source_task_id IS NULL AND source_run_id IS NULL"
         if category:
@@ -81,3 +89,40 @@ class MemoryRepository:
             cur = conn.execute("DELETE FROM project_memories WHERE id = ?", (memory_id,))
             conn.commit()
             return cur.rowcount > 0
+
+    def set_project_memory_quarantine(self, project_id, memory_id, *, expected_revision,
+                                      quarantined, reason, actor_id, organization_id, authorize):
+        """Personal-admin CAS and content-free audit share one SQLite transaction."""
+        reasons = {'SUSPICIOUS_CONTENT', 'INVALID_PROVENANCE', 'POLICY_REVIEW'} if quarantined else {'REVIEW_COMPLETED'}
+        if type(expected_revision) is not int or expected_revision < 1 or type(quarantined) is not bool or reason not in reasons:
+            raise ValueError('Invalid memory review transition.')
+        with self._get_connection() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            user = conn.execute('SELECT organization_id,role,status FROM users WHERE id=?', (actor_id,)).fetchone()
+            if (not user or user['organization_id'] != organization_id
+                    or user['role'] != 'ORG_ADMIN' or user['status'] != 'ACTIVE'):
+                raise PermissionError('A current personal organization administrator is required.')
+            row = conn.execute('SELECT m.* FROM project_memories m JOIN projects p ON p.id=m.project_id '
+                'WHERE m.id=? AND m.project_id=? AND p.organization_id=?',
+                (memory_id, project_id, organization_id)).fetchone()
+            if row is None:
+                raise LookupError('Memory not found in the authorized project.')
+            authorize(decode_json_columns(row, 'tags'))
+            if row['revision'] != expected_revision:
+                raise MemoryReviewConflict('Memory revision changed. Reload before reviewing.')
+            result = {'id': memory_id, 'project_id': project_id,
+                      'quarantined': quarantined, 'revision': row['revision']}
+            if bool(row['quarantined']) == quarantined:
+                return result
+            now = datetime.now().isoformat()
+            conn.execute('UPDATE project_memories SET quarantined=?,revision=revision+1,updated_at=? '
+                         'WHERE id=? AND project_id=? AND revision=?',
+                         (int(quarantined), now, memory_id, project_id, expected_revision))
+            result['revision'] += 1
+            AuditRepository(self._get_connection).log_audit(
+                action='MEMORY_QUARANTINED' if quarantined else 'MEMORY_RESTORED',
+                actor=actor_id, entity_type='project_memory', entity_id=memory_id,
+                details={'organization_id': organization_id, 'project_id': project_id,
+                         'revision': result['revision'], 'reason': reason}, connection=conn)
+            conn.commit()
+            return result

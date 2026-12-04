@@ -131,6 +131,12 @@ The **AI Agents Platform** is an enterprise multi-tenant autonomous agent orches
 
 ## 4. Platform Invariant Rules & Guardrails
 
+AI-65 project-memory quarantine adds personal-admin CAS review/restore, atomic
+content-free audit and default context/runtime/event exclusion. Legacy rows start
+active. Current source policy governs restoration and explicit admin review listing.
+See [memory contracts](poc/backend/memory/AGENTS.md) for the single-record boundary
+and remaining descendant/snapshot gates.
+
 AI-58 declared task-source project memory is governed through current request
 Actor/Resources on list/context/create/delete and live/replayed memory events.
 Unscoped runtime memory reads omit task-sourced rows. Existing source-free sharing

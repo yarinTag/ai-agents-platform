@@ -1,5 +1,9 @@
 # GitHub automation
 
+Security CI additionally selects test_memory_quarantine.py for AI-65 real SQLite/
+FastAPI quarantine, restoration, CAS/audit rollback, legacy schema and context/event
+exclusion contracts. It uses the same disposable job and existing CI required gate.
+
 ## Gemini PR reviews
 .gemini/config.yaml enables automatic summaries and reviews for non-draft PRs.
 There is no Claude review workflow or Claude credential requirement.

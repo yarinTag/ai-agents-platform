@@ -1,5 +1,10 @@
 # AGENTS.md - Events & Real-Time Streaming Bus Service
 
+AI-65 memory.created visibility also excludes quarantined records through the shared
+memory access helper. This applies to historical replay and live delivery, including
+admin streams. Explicit review listing is a separate authorized HTTP operation.
+Stored event payloads are preserved, and visibility is reevaluated after restoration.
+
 ## 1. Service Identity & Mission
 The **Events & Real-Time Streaming Bus Service** (`poc/events.py` & `poc/backend/events/router.py`) provides the reactive backbone of the platform. It captures lifecycle events from agents, tasks, schedules, approvals, and chats, broadcasting them instantaneously to connected UI dashboards and external listeners.
 

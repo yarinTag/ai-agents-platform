@@ -1,5 +1,12 @@
 # Test source organization
 
+test_memory_quarantine.py uses real SQLite/FastAPI and existing memory-source fixtures.
+Security CI covers context/runtime/event exclusion, scoped admin review, strict CAS,
+concurrent review claims, idempotent audit, source-aware restore, content-free blind
+isolation, role/tenant/payload rejection, real SQL-trigger rollback, caller-owned audit
+transactions and additive legacy schema initialization. No service mocks or live
+provider/agent execution. Local runtime verification remains restricted.
+
 AI-56 `test_runner_journal.py` defines real temporary SQLite contract cases for
 immutable plan idempotency, tenant-denied cancellation, concurrent single-winner
 claims, cancellation with late UID receipts, ambiguous-operation fencing and

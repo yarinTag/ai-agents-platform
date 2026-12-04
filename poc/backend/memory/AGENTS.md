@@ -1,5 +1,28 @@
 # AGENTS.md - Project Shared Memory & Knowledge Base Service
 
+## AI-65 project-memory quarantine
+
+POST /api/v1/projects/{project_id}/memories/{memory_id}/quarantine takes strict
+expected_revision>=1 and reason=SUSPICIOUS_CONTENT|INVALID_PROVENANCE|POLICY_REVIEW.
+POST .../{memory_id}/restore takes only strict expected_revision and records
+REVIEW_COMPLETED. Both require a personal active organization administrator and
+return metadata only: id, project_id, quarantined:boolean, revision. Stale revision
+returns409. Wrong project/tenant or unavailable restore lineage returns404.
+
+Quarantine can isolate an exact project-owned memory without exposing source text.
+Restore repeats current source visibility, including selected department, under
+the SQLite write transaction. State/revision and content-free audit commit together.
+An already-matching state with current revision is an idempotent no-op. Existing
+content, source metadata and historical events are retained.
+
+Default list/context/runtime reads and live/replayed creation events omit quarantined
+items. GET /memories?include_quarantined=true requires admin and still filters current
+source access. The context endpoint always excludes quarantined items. Admin deletion
+retains source checks while permitting deletion of a readable quarantined item.
+Legacy records initialize quarantined=0/revision=1. This slice isolates single memory
+records; transitive descendant quarantine, snapshot restoration and executable-state
+policy remain later AI-65 work.
+
 ## 1. Service Identity & Mission
 The **Project Shared Memory & Knowledge Base Service** (`poc/backend/memory/`) is the persistent institutional brain of the platform. It prevents redundant discovery by enabling agents to persist architectural decision records (ADRs), coding conventions, operational insights, and post-mortem lessons that are immediately shared across all agents in the workspace.
 
