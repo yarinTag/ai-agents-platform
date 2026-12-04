@@ -188,8 +188,9 @@ def execution_context(db, execution_id):
 def prepare_execution_context(db, execution, workflow, definition, user_context=None):
     binding = definition.metadata.get('channel_binding') if definition.metadata else None
     workspaces = any((s.params or {}).get('workspace') is not None for s in definition.steps)
+    shared = definition.shared_workspace is not None
     interactive = any(((s.params or {}).get('dag_approval') or {}).get('channel_binding_id') for s in definition.steps)
-    if not (binding or workspaces or interactive or definition.mcp_servers or any(s.mcp_servers for s in definition.steps)):
+    if not (binding or workspaces or shared or interactive or definition.mcp_servers or any(s.mcp_servers for s in definition.steps)):
         return
     if execution.trigger_type == 'PLAYGROUND':
         raise ToolAccessError('Playground cannot receive live connector context.')
@@ -208,6 +209,16 @@ def prepare_execution_context(db, execution, workflow, definition, user_context=
     with db._get_connection() as conn:
         conn.execute('INSERT INTO workflow_execution_tool_contexts(execution_id,context_json) VALUES (?,?)',
                      (execution.id, json.dumps(context)))
+    if shared:
+        from .repo_workspace import RepositoryWorkspace, authorize_workspace
+        target = definition.shared_workspace.model_dump(exclude={'version'})
+        for step in definition.steps:
+            role = (step.params.get('shared_workspace') or {}).get('role')
+            if role:
+                config = RepositoryWorkspace(**target, mode='write' if role == 'publish' else 'read')
+                authorize_workspace(db, execution.id, step, config, approval_preflight=(
+                    role == 'publish' and bool(step.params['shared_workspace'].get('approval_step'))
+                ))
     if binding and binding.get('notify_mode', 'ON_COMPLETE') != 'NONE':
         from .notification_guard import notification_target
         try:
@@ -222,6 +233,8 @@ def prepare_execution_context(db, execution, workflow, definition, user_context=
     steps = {step.key: step for step in definition.steps}
     for step in definition.steps:
         action_configuration(step)  # Reject malformed later delivery steps before any side effects.
+        if step.params.get('shared_workspace'):
+            continue  # The run controller independently authorizes each exact role and bound revision.
         gate = approval_configuration(step)
         if gate and gate.kind == 'pull_requests' and steps[gate.source_step].params.get('open_pr_source'):
             continue

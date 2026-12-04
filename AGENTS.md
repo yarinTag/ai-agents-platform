@@ -441,6 +441,8 @@ No existing pending policy or active workflow/grant was changed.
 ## AI-47 component locale boundary
 I18nProvider now wraps LocalizedApp so the shared Ant Design ConfigProvider receives the selected EN/HE locale and direction, including table pagination, empty states and confirmation controls. AuthProvider remains inside the same UI boundary; no authentication or permission contract changes.
 
+AI-81–89 adds opt-in GitHub shared workspaces with a run-owned checkout, frozen verification, revision-bound publication and per-step Claude Code or Direct API. See the [pilot and recovery guide](docs/architecture/ai-86-shared-workspace-pilot.md). Default mode is off. Implementation review was source only.
+
 Manual workflow creation opens a step-first editor in the Workflows hub. New definitions request inactive creation explicitly. See the dashboard and REST API guides.
 
 AI workflow creation opens at `/workflows/create-with-ai` from the top bar and Workflows hub. Legacy recovery links redirect with the job ID. The responsive conversation uses the full width until the preview opens. Runtime configuration is accessed through Settings. See [dashboard](poc/dashboard/AGENTS.md).

@@ -35,7 +35,7 @@ ROUTE_PERMISSIONS = {
     'fs': rules(admin='browse_directory pick_folder_native'),
     'workflows': rules(read='get_workflow_reliability list_workflows get_workflow list_workflow_revisions list_executions get_execution_status get_workflow_settings get_workflow_approval get_channel_trigger list_dag_approvals decide_dag_approval context convert_format create_workflow generate_workflow_definition chat get_chat cancel_chat create_from_chat',
         operate='execute_workflow execute_playground trigger_webhook',
-        manage='decide_workflow_approval save_channel_trigger preview_channel_trigger update_workflow delete_workflow bind_workflow_channel unbind_workflow_channel evaluate_execution update_workflow_settings put_workflow_secret delete_workflow_secret'),
+        manage='decide_workflow_approval save_channel_trigger preview_channel_trigger update_workflow delete_workflow bind_workflow_channel unbind_workflow_channel evaluate_execution update_workflow_settings put_workflow_secret delete_workflow_secret reconcile_shared_workflow_publication recover_shared_workflow_workspace'),
     'mcp': rules(read='get_catalog list_installed_connectors get_connector list_connector_tools list_agent_permissions',
         admin='install_connector update_connector uninstall_connector test_connector test_channel_message discover_resources grant_permission revoke_permission'),
     'organizations': rules(read='list_organizations get_organization', admin='create_organization update_organization list_organization_users'),

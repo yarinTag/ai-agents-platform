@@ -119,8 +119,8 @@ def _prune(tenant, locks, current, ttl, limit):
             continue  # In-use entries can temporarily exceed the retention limit.
 
 
-def materialize_checkout(bare, worktree, gitdir, commit, branch, *, run, env):
-    """Copy objects, not cache config/refs, into a wholly independent checkout."""
+def initialize_private_checkout(bare, worktree, gitdir, *, run, env):
+    """Initialize Git metadata and copy only the scoped object store."""
     run(['git', 'init', '--template=', f'--separate-git-dir={gitdir}', str(worktree)], env)
     if (bare / 'objects/info/alternates').exists():
         raise ToolAccessError('Repository cache must not depend on external object stores.')
@@ -128,6 +128,12 @@ def materialize_checkout(bare, worktree, gitdir, commit, branch, *, run, env):
     shutil.copytree(bare / 'objects', gitdir / 'objects', dirs_exist_ok=True)
     if (bare / 'shallow').exists():
         shutil.copyfile(bare / 'shallow', gitdir / 'shallow')
+    return size
+
+
+def materialize_checkout(bare, worktree, gitdir, commit, branch, *, run, env):
+    """Copy objects, not cache config/refs, into a wholly independent checkout."""
+    size = initialize_private_checkout(bare, worktree, gitdir, run=run, env=env)
     base = ['git', f'--git-dir={gitdir}', f'--work-tree={worktree}']
     if branch:
         run([*base, 'symbolic-ref', 'HEAD', f'refs/heads/{branch}'], env)
@@ -139,7 +145,7 @@ def materialize_checkout(bare, worktree, gitdir, commit, branch, *, run, env):
 
 
 def checkout_repository(cache_root, organization_id, connector_id, repository, ref,
-                        worktree, gitdir, *, run, git_env, token, authorize):
+                        worktree, gitdir, *, run, git_env, token, authorize, materialize=materialize_checkout):
     """Refresh a scoped bare object cache, then materialize a private shallow checkout."""
     ttl = _positive_setting('PLATFORM_REPO_CACHE_TTL_SECONDS', _TTL)
     limit = _positive_setting('PLATFORM_REPO_CACHE_MAX_ENTRIES', _MAX_ENTRIES)
@@ -186,7 +192,7 @@ def checkout_repository(cache_root, organization_id, connector_id, repository, r
             authorize()
             # A normal copy prevents cache eviction, concurrent runs, commits or gc
             # from changing another execution's objects. Never copy config/remotes.
-            size = materialize_checkout(bare, worktree, gitdir, commit, branch, run=run, env=local_env)
+            size = materialize(bare, worktree, gitdir, commit, branch, run=run, env=local_env)
             authorize()
             os.utime(entry, None)
             if size > max_bytes:

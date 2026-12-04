@@ -11,11 +11,19 @@ from workflows.engine import (
     WorkflowEngine, BudgetExceededError, MCPGovernanceViolationError,
     UnauthorizedUserDepartmentError, compute_execution_hash,
 )
+from workflows.shared_run_admission import declares_shared_workspace
 from .workflows_models import WorkflowExecutionResponse
 from .workflows_mapping import _check_workflow_scope, _execution_to_response
 from .workflows_local_dispatch import dispatch_local
 
 router = APIRouter()
+
+
+def _require_new_shared_dispatch(engine, workflow):
+    if declares_shared_workspace(workflow):
+        controller = engine.shared_workspace_controller
+        if controller is None or not controller.admit_new:
+            raise HTTPException(409, 'This server is not admitting new shared workspace runs.')
 
 
 async def _queue_execution(database, workflow, payload, trigger_type, payload_hash, user_context=None):
@@ -62,6 +70,7 @@ async def execute_workflow(
             return _execution_to_response(match, is_deduplicated=True,
                 message="Identical saved workflow execution reused.")
     user_context = getattr(request.state, "user", None)
+    _require_new_shared_dispatch(engine, workflow)
     if use_queue:
         return await _queue_execution(engine.db, workflow, payload, "MANUAL", payload_hash, user_context)
     if background:
@@ -97,4 +106,5 @@ async def trigger_webhook(
     if match and match.status in {"QUEUED", "RUNNING", "WAITING_APPROVAL", "COMPLETED"}:
         return _execution_to_response(match, is_deduplicated=True,
             message="Duplicate webhook trigger reused an active/completed execution.")
+    _require_new_shared_dispatch(engine, workflow)
     return await _queue_execution(db, workflow, payload, "WEBHOOK", payload_hash)

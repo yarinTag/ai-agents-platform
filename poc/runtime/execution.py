@@ -52,12 +52,14 @@ class TaskExecutor:
             )
 
     def execute(self, run_id, agent_config, project_config, prompt, session_id,
-                fork_session, dangerously_skip_permissions=False, playground_workspace=None):
+                fork_session, dangerously_skip_permissions=False, playground_workspace=None, *,
+                hosted_attempt=None, direct_attempt=None):
         # A resumed attempt cannot race the previous attempt's cleanup.
         lock = self.adapter._run_locks.setdefault(run_id, threading.RLock())
         with lock:
             return self._execute_locked(run_id, agent_config, project_config, prompt,
-                                        session_id, fork_session, dangerously_skip_permissions, playground_workspace)
+                                        session_id, fork_session, dangerously_skip_permissions, playground_workspace,
+                                        hosted_attempt=hosted_attempt, direct_attempt=direct_attempt)
 
     def _execute_locked(
         self,
@@ -68,7 +70,8 @@ class TaskExecutor:
         session_id: Optional[str],
         fork_session: bool,
         dangerously_skip_permissions: bool = False,
-        playground_workspace: Optional[str] = None
+        playground_workspace: Optional[str] = None,
+        *, hosted_attempt=None, direct_attempt=None,
     ):
         """
         Execute a task in a Claude Code subprocess.
@@ -107,6 +110,10 @@ class TaskExecutor:
             from workflows.backend_policy import backend_for_task
             from .execution_backends import require_backend
             backend = require_backend(backend_for_task(db, run_id), playground=playground_workspace is not None)
+            if hosted_attempt is not None and backend.id.value != 'claude_code':
+                raise ValueError('A hosted workspace attempt requires the persisted Claude Code backend.')
+            if direct_attempt is not None and backend.id.value != 'direct_api':
+                raise ValueError('A Direct API workspace attempt requires the persisted Direct API backend.')
             run.events.append({'type': 'execution_backend', 'backend': backend.id.value,
                                'transport': backend.transport, '_timestamp': time.time(), '_run_id': run_id})
             # Update status to running
@@ -127,7 +134,8 @@ class TaskExecutor:
             if backend.id.value == 'claude_code':
                 from .claude_hosted.execution import execute_hosted, finalize_usage
                 try:
-                    execute_hosted(adapter, run, agent_config, prompt, session_id, fork_session)
+                    execute_hosted(adapter, run, agent_config, prompt, session_id, fork_session,
+                                   hosted_attempt=hosted_attempt)
                 finally:
                     finalize_usage(adapter, run)
                 return
@@ -178,7 +186,11 @@ class TaskExecutor:
 
             from .workspace_context import attach_workspace
             sandbox_dir = attach_workspace(adapter, run, chosen_prov_id, cmd,
-                playground=playground_workspace is not None)
+                playground=playground_workspace is not None,
+                shared_workspace=direct_attempt.workspace if direct_attempt is not None else None)
+
+            if direct_attempt is not None:
+                direct_attempt.authorize()
 
             # Determine working directory
             work_dir = playground_workspace or sandbox_dir or adapter._resolve_working_directory(project_config, agent_config)
@@ -219,7 +231,11 @@ class TaskExecutor:
 
             # Process events
             last_checkpoint = time.monotonic()
+            next_workspace_check = last_checkpoint + 1
             while True:
+                if direct_attempt is not None and time.monotonic() >= next_workspace_check:
+                    direct_attempt.authorize()
+                    next_workspace_check = time.monotonic() + 1
                 try:
                     # Get event with timeout to allow checking for cancellation
                     event = event_queue.get(timeout=0.1)
@@ -256,7 +272,7 @@ class TaskExecutor:
 
                     # Check for explicit tool call for supervisor clarification or permission
                     # External tool data cannot become an orchestration/permission command.
-                    tool_q = None if connector_guard else extract_supervisor_question(event)
+                    tool_q = None if connector_guard or direct_attempt is not None else extract_supervisor_question(event)
                     if tool_q and playground_workspace and event.get("type") != "result":
                         run.status = TaskStatus.FAILED
                         run.error = tool_q["question"]
@@ -298,7 +314,8 @@ class TaskExecutor:
                                 run.error = str(denied)
                                 break
 
-                        q_data = None if connector_guard else (extract_supervisor_question(event) or extract_supervisor_question(res_val))
+                        q_data = None if connector_guard or direct_attempt is not None else (
+                            extract_supervisor_question(event) or extract_supervisor_question(res_val))
                         if q_data and playground_workspace:
                             run.status = TaskStatus.FAILED
                             run.error = q_data["question"]
@@ -313,6 +330,12 @@ class TaskExecutor:
                                 run.status = TaskStatus.FAILED
                             else:
                                 run.status = TaskStatus.COMPLETED
+                            if direct_attempt is not None:
+                                run.exit_code = process.wait(timeout=5)
+                                if run.exit_code != 0:
+                                    run.status, run.error = TaskStatus.FAILED, 'Shared Direct API worker failed.'
+                                elif run.status == TaskStatus.COMPLETED:
+                                    direct_attempt.authorize()
                             break
                     elif event.get("type") == "error":
                         # Task failed

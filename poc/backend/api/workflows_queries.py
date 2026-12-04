@@ -5,19 +5,21 @@ from typing import List, Optional
 import uuid
 
 import logging
+from subprocess import TimeoutExpired
 
-from ..dependencies import get_db_manager, DatabaseManager
+from ..dependencies import get_db_manager, get_workflow_engine, DatabaseManager
 
 from ..security import get_authorized_scope
 
 from workflows.parser import validate_workflow_definition
 
-from .workflows_models import WorkflowExecutionResponse, EvaluationRequest
+from .workflows_models import WorkflowExecutionResponse, EvaluationRequest, SharedPublicationReconciliation
 from .workflows_mapping import _check_workflow_scope, _execution_to_response
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 _validated_definition = validate_workflow_definition
+_RECONCILABLE_STATUSES = {'FAILED', 'CANCELLED'}
 
 
 def _with_notification_status(db, record, **overrides):
@@ -81,7 +83,15 @@ def list_executions(
         except HTTPException:
             continue
         visible.append(record)
-    return [_with_notification_status(db, record) for record in visible]
+    from storage.shared_workflow_runs import shared_execution_ids
+    shared_ids = shared_execution_ids(db, [record.id for record in visible])
+    responses = []
+    for record in visible:
+        response = _with_notification_status(db, record)
+        if record.id in shared_ids:
+            response.sandbox_path = None
+        responses.append(response)
+    return responses
 
 @router.get("/executions/{execution_id}", response_model=WorkflowExecutionResponse)
 def get_execution_status(
@@ -116,10 +126,118 @@ def get_execution_status(
     resources.require("execution", execution_id)
     from integrations.tool_scopes import execution_context
     from .workflow_run_audit import execution_audit
+    from .workflow_shared_workspace_evidence import shared_workspace_evidence
+    from storage.shared_workflow_runs import shared_run_recovery_status
     response = _with_notification_status(db, exec_record, step_runs=step_runs)
     response.run_audit = execution_audit(db, exec_record, actor.organization_id,
                                          execution_context(db, execution_id) or {})
+    response.shared_workspace = shared_workspace_evidence(db, exec_record, actor.organization_id)
+    manager = bool(actor.user_id and exec_record.department_id and wf.department_id == exec_record.department_id
+                   and actor.allows(exec_record.department_id, 3))
+    recovery = shared_run_recovery_status(db, exec_record, actor.organization_id)
+    response.can_recover_shared_workspace = manager and recovery is True
+    if recovery is not None or response.shared_workspace is not None:
+        response.sandbox_path = None
+    if response.shared_workspace is not None:
+        publication = response.shared_workspace.publication
+        response.can_reconcile_shared_publication = bool(
+            manager and exec_record.status in _RECONCILABLE_STATUSES and publication
+            and publication.state in ('PUSH_IN_FLIGHT', 'PR_IN_FLIGHT')
+        )
     return response
+
+
+@router.post('/executions/{execution_id}/shared-publication/reconcile',
+             response_model=SharedPublicationReconciliation)
+def reconcile_shared_workflow_publication(execution_id: str, request: Request,
+                                          db: DatabaseManager = Depends(get_db_manager)):
+    """Read remote GitHub evidence for an ended execution under a personal manager."""
+    from ..security.identity import load_actor
+    from ..security.resource_access import Resources
+    from integrations.shared_workspace_publish import reconcile_shared_publication
+
+    execution = _get_scoped_execution(execution_id, request, db)
+    actor = load_actor(request, db)
+
+    def authorize_operator():
+        current = load_actor(request, db)
+        run = Resources(current).require('execution', execution_id, 3)
+        if current.user_id != actor.user_id or not current.user_id or current.organization_id != actor.organization_id:
+            raise HTTPException(403, 'Shared publication reconciliation requires a personal manager.')
+        if not run.department_id or run.department_id != execution.department_id:
+            raise HTTPException(403, 'The shared execution has no current department scope.')
+        current.require(run.department_id, 3)
+        if run.status not in _RECONCILABLE_STATUSES:
+            raise HTTPException(409, 'Reconcile only after the execution has stopped.')
+
+    authorize_operator()
+    controller = get_workflow_engine().shared_workspace_controller
+    if controller is None or controller.db is not db:
+        raise HTTPException(503, 'Shared publication reconciliation is unavailable on this server.')
+    ip_address = request.client.host if request.client else None
+
+    def audit(outcome):
+        db.log_audit(action='workflow.shared-publication.reconcile', actor=actor.user_id,
+                     entity_type='workflow_execution', entity_id=execution_id,
+                     details={'outcome': outcome}, ip_address=ip_address)
+
+    audit('STARTED')
+    try:
+        state = reconcile_shared_publication(controller, execution_id, actor.organization_id,
+                                             authorize_operator=authorize_operator)
+    except HTTPException:
+        audit('DENIED')
+        raise
+    except (ValueError, OSError) as exc:
+        audit('UNRESOLVED')
+        raise HTTPException(409, 'GitHub did not confirm the saved publication outcome.') from exc
+    audit(state)
+    return SharedPublicationReconciliation(state=state)
+
+
+@router.post('/executions/{execution_id}/shared-workspace/recover')
+def recover_shared_workflow_workspace(execution_id: str, request: Request,
+                                      db: DatabaseManager = Depends(get_db_manager)):
+    """Recover an interrupted execution only after acquiring the owning run lock."""
+    from ..security.identity import load_actor
+    from ..security.resource_access import Resources
+    from integrations.shared_workspace_recovery import recover_stopped_workspace
+
+    execution = _get_scoped_execution(execution_id, request, db)
+    actor = load_actor(request, db)
+
+    def authorize_operator():
+        current = load_actor(request, db)
+        run = Resources(current).require('execution', execution_id, 3)
+        if not current.user_id or current.user_id != actor.user_id or current.organization_id != actor.organization_id:
+            raise HTTPException(403, 'Shared workspace recovery requires a personal manager.')
+        if not run.department_id or run.department_id != execution.department_id:
+            raise HTTPException(403, 'Shared workspace recovery requires its original department scope.')
+        current.require(run.department_id, 3)
+
+    authorize_operator()
+    controller = get_workflow_engine().shared_workspace_controller
+    if controller is None or controller.db is not db:
+        raise HTTPException(503, 'Shared workspace recovery is unavailable on this server.')
+    ip_address = request.client.host if request.client else None
+
+    def audit(outcome):
+        db.log_audit(action='workflow.shared-workspace.recover', actor=actor.user_id,
+                     entity_type='workflow_execution', entity_id=execution_id,
+                     details={'outcome': outcome}, ip_address=ip_address)
+
+    audit('STARTED')
+    try:
+        recover_stopped_workspace(controller, execution_id, actor.organization_id,
+                                  authorize_operator=authorize_operator)
+    except HTTPException:
+        audit('DENIED')
+        raise
+    except (ValueError, OSError, TimeoutExpired) as exc:
+        audit('UNRESOLVED')
+        raise HTTPException(409, 'The shared workspace is active or its cleanup remains unconfirmed.') from exc
+    audit('RELEASED')
+    return {'state': 'RELEASED'}
 
 @router.post("/executions/{execution_id}/evaluate", status_code=status.HTTP_201_CREATED)
 def evaluate_execution(

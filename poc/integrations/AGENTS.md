@@ -147,6 +147,7 @@ the same card content. Delivery/callback signatures and identity checks are unch
 The shared storage eligibility applies mode to callbacks and quorum/resume, and
 protected exact PR writes retain mandatory INDEPENDENT authorization.
 
+The shared workspace controller owns Git checkout, writer lease, canonical capture, independent verifier copies, and host-owned GitHub publication. The publication journal fences uncertain push and Draft PR effects and supports read-only reconciliation. Telegram approvals include the exact revision summary. See ../../docs/architecture/ai-86-shared-workspace-pilot.md.
 Dependabot workflow merge review policy: provider PR user login exactly
 `dependabot[bot]` with type `Bot` satisfies the platform review-count requirement
 without a GitHub APPROVED review. Evidence keeps `review_approved` factual and adds

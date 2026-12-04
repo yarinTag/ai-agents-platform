@@ -303,3 +303,5 @@ Workflow Chat's checkpoint schema now includes mode CONTINUATION|INDEPENDENT. Mo
 instructions default to INDEPENDENT and allow proposing CONTINUATION only for an
 explicitly requested personal confirmation/pause. The model cannot waive protected
 PR-write independence, current permissions or frozen decision authority.
+
+execute_shared_workspace_task uses the persisted Claude Code or Direct API backend with an explicit host-owned role binding. Shared Direct API receives scoped filesystem tools and rechecks lease authority. Generic shared-role starts without a bound sandbox fail before inference.

@@ -10,7 +10,7 @@ _CONTRACT = ('\n[REPOSITORY SANDBOX]\nYou are working in an isolated container w
     'leave your changes in the working tree and the platform will {publish}.')
 
 
-def attach_workspace(adapter, run, provider, command, playground=False):
+def attach_workspace(adapter, run, provider, command, playground=False, *, shared_workspace=None):
     """Return an empty host cwd for the worker, or None for tasks without a workspace.
 
     The checkout itself is never the cwd: `python -m` imports from the cwd first.
@@ -18,7 +18,7 @@ def attach_workspace(adapter, run, provider, command, playground=False):
     if playground or not run.run_id.startswith('wf_task_'):
         return None
     db = adapter.services.database()
-    workspace = load_workspace(db, run.run_id)
+    workspace = shared_workspace if shared_workspace is not None else load_workspace(db, run.run_id)
     if workspace is None:
         if step_requires_workspace(db, run.run_id):
             raise ToolAccessError('Workflow step requires a prepared repository sandbox before inference.')
@@ -30,6 +30,12 @@ def attach_workspace(adapter, run, provider, command, playground=False):
             'the Claude Code CLI would run its tools on the host. No CLI fallback is enabled.')
     if '--connector-only' in command:
         raise ToolAccessError('A repository sandbox cannot be combined with connector tools.')
+    if shared_workspace is not None:
+        allowed = ','.join(workspace['tools'])
+        if '--allowedTools' in command:
+            command[command.index('--allowedTools') + 1] = allowed
+        else:
+            command.extend(['--allowedTools', allowed])
     previous = None
     if '--add-dir' in command:
         index = command.index('--add-dir') + 1
@@ -39,9 +45,11 @@ def attach_workspace(adapter, run, provider, command, playground=False):
     command.extend(['--sandbox-container', workspace['container']])
     if workspace.get('redactions'):
         command.extend(['--sandbox-redactions', workspace['redactions']])
-    contract = _CONTRACT.format(repository=workspace['repository'], publish=(
-        'commit them to a new branch and open a draft pull request for human review'
-        if workspace['mode'] == 'write' else 'discard them; this is a read-only workspace'))
+    action = 'discard them; this is a read-only workspace'
+    if workspace['mode'] == 'write':
+        action = ('capture the edited tree for independent verification' if shared_workspace is not None
+                  else 'commit them to a new branch and open a draft pull request for human review')
+    contract = _CONTRACT.format(repository=workspace['repository'], publish=action)
     egress = workspace.get('egress')
     if egress:
         contract += (' Outbound HTTPS is allowed only to: ' + ', '.join(egress['hosts']) +
