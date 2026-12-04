@@ -168,6 +168,11 @@ PostgreSQL persistence contracts is a required CI job, using an isolated postgre
 ## PostgreSQL operation-intent journal
 The required PostgreSQL job also selects test_runner_postgres_operations.py; no skip or privileged-role acceptance is allowed.
 
+The core backend suite runs AI-81 shared workspace definition tests and HTTP authoring regressions using the real FastAPI router and SQLite revision history.
+
+Backend core CI runs the shared-workspace real Git, SQLite, POSIX run lock, revision-bound approval and reconciliation admission suites alongside authoring. It requires no live provider or Docker socket.
+
+The required Hosted Claude SDK and CLI job builds the existing hosted Dockerfile from a digest-pinned Python image and runs the production bundled CLI version check with networking disabled. It uses no deployment or provider credentials and publishes no image.
 
 The required PostgreSQL job selects test_artifact_postgres.py for real local blob/manifest/promotion contracts, including controlled child-process crashes and concurrent CAS. Service remains postgres:17 with the restricted disposable role, --noconftest and no-skips gate. No live provider credentials or production migration.
 

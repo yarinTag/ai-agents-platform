@@ -1,5 +1,9 @@
 # Optional external adapters
 
+Source-copy cleanup traverses the freshly verified root descriptor itself;
+an unrelated stored handle is never used for deletion. GitLab snapshot paths are
+limited to 64 components as well as 1024 UTF-8 bytes, bounding cleanup FD/stack use.
+
 Inactive source_copy.PreparedSourceCopy(snapshot,parent,current) prepares a fresh
 private fd-anchored GitLab source copy, new files only (0400) and dirs0500, without
 Git metadata, executable grants, symlinks/hardlinks or credentials. Mandatory
@@ -174,38 +178,4 @@ the same card content. Delivery/callback signatures and identity checks are unch
 The shared storage eligibility applies mode to callbacks and quorum/resume, and
 protected exact PR writes retain mandatory INDEPENDENT authorization.
 
-AI-81 reuses repo_workspace.validate_repository_target for the shared workflow declaration. The function checks existing exact GitHub owner/repo and plain ref syntax and performs no I/O.
-
-AI-82 shared_run_workspace.SharedRunWorkspace prepares a pinned private checkout on the owning host using the scoped Git cache and current editor authority. The host lock serializes preparation, writer launch/settlement, and release. The trusted stop proof must match the writer attempt and generation. Source-only, absent from the active runner.
-
-AI-83 shared_workspace_tree captures a stopped writer's regular file tree by fd-relative no-follow traversal. The SHA-256 binds the exact base commit, UTF-8 file paths, Git modes, byte lengths and file digests. Limits are 40,000 entries, depth 64, 128 MiB total and 32 MiB per file. Empty directories have no Git representation. Verification copies are fresh trees checked against the expected descriptor. SharedRunWorkspace.freeze_writer stages and promotes by generation under the host lock, then records the digest and clears the matching writer lease. No verifier execution is connected.
-
-AI-83 shared_workspace_verification creates a verified independent file copy for a declared verifier, confines synchronous dispatch to the host ownership lock, and waits outside the lock. Trusted stop proof and current authorization precede receipt settlement. Ambiguous dispatch retains the pending claim/copy for reconciliation. No runtime adapter registered.
-
-AI-84 shared_workspace_commit builds a host-only Git candidate using raw blob hashing and an isolated index, verifies the tree inventory and pinned parent, and applies publication path/size/secret limits. repo_workspace._run supports optional trusted stdin for Git plumbing.
-
-AI-84 shared_workspace_publish checks declared publisher and verifier evidence, current/frozen capability and pinned base before dispatch. shared_workspace_github uses an exact create-only Git push and fixed GitHub REST endpoints, validating open-draft/head/base/repository/marker evidence. Reconciliation is read-only and PR evidence additionally needs list_pull_requests. Pending effects are never automatically redispatched. No runtime wiring or GitHub calls executed.
-
-Shared workspace preflight captures the scope and checks each role's current repository authority under frozen policy before dispatch and start notifications. The controller repeats authorization per actual operation.
-
-Generic task startup treats params.shared_workspace as requiring an explicit prepared sandbox, preventing accidental host inference or tools from a shared role with no owning dispatch.
-
-Shared publish uses the live declared approval barrier and exact manifest on each write check. Workspace admission alone can evaluate an approval-required publisher policy without granting dispatch. Telegram approval cards show the safe shared revision summary.
-
-SharedRunWorkspace.admit_new distinguishes pilot dispatch from approved-host drain. Default app mode is off.
-
-reconcile_shared_publication requires a current operator-authorization callback before provider observation and receipt settlement. It performs exact positive GitHub reconciliation and never dispatches push or PR creation.
-
-Shared Docker cleanup uses exact recorded IDs and positive absence. The internal stopped-workspace recovery fences a failed/cancelled execution and can adopt only a uniquely observed exact name/label after uncertain creation. Unverified absence retains the fence.
-
-Shared recovery requires the free run-wide owner lock and exact durable host before marking an orphan RUNNING execution and active task/step rows failed. It then fences and retires journaled resources, retaining unresolved holds.
-
-Stopped shared recovery records recovered_at after exact resource settlement or confirmation that no checkout was created. Repeating an already completed recovery is safe.
-
-Shared checkout uses materialize_shared_checkout to reconstruct exact pinned blobs and Git modes without worktree filters. The cache's default materializer remains the legacy path.
-
-Shared publication retains confirmed Draft PR evidence even if the subsequent current-authority check prevents the workflow from reporting success.
-
-Shared publication takes the exact durable publisher task ID from workflow dispatch and refuses substitution on an existing intent.
-
-SharedRunWorkspace binds the declared editor agent to immutable checkout ownership as well as the editor step key.
+The shared workspace controller owns Git checkout, writer lease, canonical capture, independent verifier copies, and host-owned GitHub publication. The publication journal fences uncertain push and Draft PR effects and supports read-only reconciliation. Telegram approvals include the exact revision summary. See ../../docs/architecture/ai-86-shared-workspace-pilot.md.

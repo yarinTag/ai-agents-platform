@@ -15,6 +15,27 @@ SOURCE = dict(resource_id='repo:private', version='commit-a',
               classification='confidential', intended_use='analysis')
 
 
+@pytest.mark.parametrize('state,operation_state', [
+    ('Stopping', 'IDLE'), ('Released', 'IDLE'), ('CleanupFailed', 'IDLE'), ('Requested', 'UNKNOWN')])
+def test_terminal_or_unknown_attempt_cannot_bind_inputs(secured, journal, state, operation_state):
+    owner = owned(journal)
+    with journal.transaction('org-a') as cursor:
+        cursor.execute('UPDATE sandbox_runner_attempts SET state=%s,operation_state=%s '
+                       'WHERE organization_id=%s AND attempt_id=%s',
+                       (state, operation_state, 'org-a', owner['attempt_id']))
+    with pytest.raises(RunnerConflict):
+        bind(secured, owner)
+
+
+def test_idempotent_commit_cannot_bypass_snapshot_quarantine(secured, journal):
+    owner = owned(journal)
+    until = int(time.time()) + 600
+    snapshot = secured.commit(*args(owner), b'approved data', provenance={}, retention_until=until)
+    secured.access.quarantine('org-a', 'install-a', snapshot, 'user-a', reason='SUSPECT_INPUT')
+    with pytest.raises(PermissionError):
+        secured.commit(*args(owner), b'approved data', provenance={}, retention_until=until)
+
+
 @pytest.fixture
 def secured(artifacts, journal):
     with journal.transaction('org-a') as cursor:

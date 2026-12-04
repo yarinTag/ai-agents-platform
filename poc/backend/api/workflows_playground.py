@@ -47,6 +47,8 @@ def execute_playground(
             definition = WorkflowParser.from_json(wf.definition_json)
         except Exception:
             definition = WorkflowParser.from_yaml(wf.definition_json)
+        from workflows.shared_workspace import preflight_shared_workspace
+        preflight_shared_workspace(definition, playground=True)
         for step in definition.steps:
             agent = engine.db.get_agent(step.agent_id)
             if not agent:

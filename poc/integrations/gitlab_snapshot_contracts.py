@@ -22,6 +22,7 @@ OBJECT_PATTERN = r'^(?:[0-9a-f]{40}|[0-9a-f]{64})$'
 
 def path_identity(path):
     if (not isinstance(path, str) or not path or len(path.encode('utf-8')) > 1024
+            or len(path.split('/')) > 64
             or '\\' in path or any(ord(c) < 32 or ord(c) == 127 for c in path)
             or PurePosixPath(path).is_absolute() or str(PurePosixPath(path)) != path
             or any(part in {'.', '..'} or part.casefold() == '.git' or len(part.encode()) > 255

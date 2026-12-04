@@ -86,6 +86,12 @@ class KubernetesTransport:
         if not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9._~+/-]+={0,2}', token) or len(token) > 16384:
             raise ClusterTransportError('CLUSTER_CREDENTIAL_UNAVAILABLE', 'NOT_DISPATCHED')
         if mutation:
+            if method == 'POST':
+                now = int(time.time())
+                if not self.plan.requested_at <= now < self.plan.deadline_at:
+                    raise ClusterTransportError('ATTEMPT_LIFETIME_EXPIRED', 'NOT_DISPATCHED')
+                if kind == 'Job' and payload['spec']['activeDeadlineSeconds'] > self.plan.deadline_at - now:
+                    raise ClusterTransportError('JOB_LIFETIME_REQUIRES_REPLAN', 'NOT_DISPATCHED')
             action = 'create' if method == 'POST' else 'delete'
             try:
                 permitted = self.authorize(self.plan.fingerprint(), action, kind,
@@ -98,8 +104,6 @@ class KubernetesTransport:
                 now = int(time.time())
                 if not self.plan.requested_at <= now < self.plan.deadline_at:
                     raise ClusterTransportError('ATTEMPT_LIFETIME_EXPIRED', 'NOT_DISPATCHED')
-                if kind == 'Job' and payload['spec']['activeDeadlineSeconds'] > self.plan.deadline_at - now:
-                    raise ClusterTransportError('JOB_LIFETIME_REQUIRES_REPLAN', 'NOT_DISPATCHED')
         deadline = time.monotonic() + self.connection.response_budget_seconds
         try:
             with self.client.stream(method, path, content=body, headers={

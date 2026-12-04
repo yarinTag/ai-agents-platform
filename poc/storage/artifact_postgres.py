@@ -87,7 +87,7 @@ class PostgresArtifacts:
                 provenance=provenance, retention_until=retention_until,
                 state_type='opaque-data', trust_level='untrusted',
                 access=self._commit_access(cursor, row, plan))
-            self._check_access(cursor, row, plan, manifest)
+            self._check_access(cursor, row, plan, manifest, snapshot)
             body = canonical(manifest)
             snapshot = hashlib.sha256(body.encode()).hexdigest()
             self.blobs.read(org, digest, len(content))

@@ -1,5 +1,22 @@
 # SQLite storage components
 
+## Review repair contracts
+Native-schema PostgresRunnerJournal transactions lock the current organization
+FOR UPDATE before installation/attempt/effect locks, serializing policy writes
+and callbacks in the same order. Standalone journal schemas have no organization
+table or policy authority; they retain isolated source-test behavior. Callbacks
+must use this transaction and must not lock another organization or commit.
+bind_inputs rejects Stopping/Released/CleanupFailed and UNKNOWN operations.
+Idempotent artifact commits recheck the snapshot itself for quarantine.
+Create failure receipts preserve Released as well as Stopping. Local blob staging
+cleanup runs only after successful creation, preserving the original open error.
+Cutover control DDL uses the configuration-schema advisory lock. freeze_source,
+inspect_frozen, stage and record_abort accept keyword max_rows (default100000),
+which must match the approved migration extraction limit. Freeze checks prior org.
+Opt-in shared_workflow_* / shared_workspace_* state remains an explicit migration
+gate: operational_source_ownership rejects unmapped tables rather than dropping
+them. Master shared execution redaction contracts are retained during integration.
+
 ## AI-52/55 single-organization source freeze and staged decisions
 cutover_contracts.py defines strict FrozenSource v1 identity/snapshot/guard/excluded-setting hashes and actor/time. sqlite_cutover_guards.py/sqlite_cutover_fence.py implement explicit whole-file single-tenant-admin freeze, final same-transaction snapshot verification and durable DML guards for 61 v4 tables plus platform_settings. New platform_authority_fence singleton stores FROZEN|THAWED, immutable proof, actor/time and guard hash; normal connections cannot mutate it. configuration_snapshot.extract_rows_on_connection and operational_snapshot_on_connection reuse the existing extractor inside the caller snapshot without transaction changes. postgres_cutover_decisions.py explicitly adds FORCE-RLS installation_cutover_decisions (tenant/cutover PK, immutable proof/hash, STAGED|ABORTED, revision, actor/times; one STAGED/org), verifies real source/target rows and all holds, and permits thaw only under matching durable target ABORTED/current-admin locks. No activation/backend switch, default DB, automatic source fallback or hold release. Exact APIs/schema/limits: ../../docs/architecture/ai-52-source-freeze-cutover.md. No freeze/database/CLI/tests/imports/build/runtime operation was run; source-only verification remains in force.
 
@@ -420,36 +437,6 @@ that kind contradicts definite rejection. NOT_DISPATCHED cannot reset an already
 committed intent: actual unsent reconciliation remains separate future work.
 This path never authorizes replay or readiness/termination. No runtime executed.
 
-AI-82 shared_workspace.SharedWorkspaceStore and install_shared_workspace_schema define the opt-in shared_run_workspaces table. It binds execution, tenant/department, workflow revision, exact connector/repository/ref, editor, host/root, pinned commit/branch and generation/writer attempt. States are PROVISIONING, READY, FENCED and RELEASED. Mutations compare ownership and generation, with running execution/editor guards on admission. Released ownership is retained. No startup installation or migration. See docs/architecture/ai-82-shared-workspace-ownership.md.
+The opt-in SQLite schema tracks exact run ownership, writer attempts, frozen generations, verifier receipts, publication intents and Docker resource identities. Shared checkpoints require INDEPENDENT mode and select approved continuations for the owning host. See ../../docs/architecture/ai-82-shared-workspace-ownership.md and ../../docs/architecture/ai-84-shared-workspace-publication.md.
 
-AI-83 extends the uninstalled shared_run_workspaces schema with frozen_digest, frozen_files and frozen_bytes. freeze_writer compares the owning execution, generation, writer attempt and base commit while recording the descriptor and clearing the lease in one update. A subsequent generation clears the current descriptor.
-
-AI-83 shared_workspace_verifications stores receipt id, execution_id, generation, base_commit, frozen_digest, step_key, unique per-run attempt, state PENDING/PASSED/FAILED/ABORTED, exit_code and bounded sanitized log_excerpt. The latest required receipt for the live exact revision must pass. Pending claims fence writer replacement and host cleanup.
-
-AI-84 shared_workspace_publications binds one exact revision/commit/tree and remote branch per execution with PREPARED, PUSH_IN_FLIGHT, PUSH_CONFIRMED, PR_IN_FLIGHT and PR_CONFIRMED transitions. Dispatch stages require live ownership. The journal excludes new writer/verifier claims and retains evidence across workspace release. The schema remains opt-in and uninstalled.
-
-AI-84 shared_workspace_publications additionally retains publisher_agent_id for current read authorization after checkout cleanup. The journal remains uninstalled.
-
-AI-85 adds idx_shared_verification_step_generation to the opt-in workspace installer for scoped latest-receipt evidence. No schema installation was run.
-
-DAG approvals accept approved_shared_workspace checkpoint evidence with INDEPENDENT mode only. next_approved selects shared approval only on the host stored with its worktree. Scoped inbox exposes a safe exact-revision publication summary.
-
-AI-86 require_shared_workspace_schema checks the exact opt-in table layout. poc/install_shared_workspace.py accepts an existing initialized SQLite file, reads by default, and applies the optional schema only with --apply in one transaction. No schema operation was run.
-
-AI-86 shared_workspace_docker journals execution, generation, exact attempt, kind, name, owner label, CREATING/CREATED/REMOVED and Docker ID. The optional SQLite installer adds this table and the layout check requires it.
-
-shared_workflow_runs stores one immutable execution admission with organization/department/workflow revision and host/root. The opt-in installer adds it. Duplicate first dispatch cannot replace ownership.
-
-shared_workflow_runs.recovered_at records confirmed completion of operator recovery. Scoped evidence can distinguish a recoverable admission even without a checkout row.
-
-Fresh shared execution admission atomically matches the current organization, department and workflow revision. If the queued execution has a payload hash, it must match the caller's authoritative hash for that revision and input.
-
-Shared publication intent stores publisher_task_id. Reservation, push start and PR start require that exact running task, declared step and agent. Positive remote receipts can settle after the task stops.
-
-Shared publication task completion is compare-and-set against the exact running publishing task, live owner and confirmed Draft PR journal. A concurrent terminal task state cannot be overwritten with success.
-
-finish_shared_task uses a status-guarded scoped task update for shared command results and dispatch failures. Cancellation remains terminal even if cleanup returns a later error.
-
-Shared workspace ownership stores editor_agent_id alongside editor_step. Writer reservation compares the persisted editor agent to both the step and task identities.
-
-shared_workspace_writer_attempts records each successful writer lease claim with its generation. Lease update and unique attempt insert commit together; replay cannot advance the generation or clear a revision.
+shared_execution_ids returns membership for execution IDs after route scope checks. It accepts an uninstalled optional shared layout and identifies admitted or materialized shared runs for response path redaction.

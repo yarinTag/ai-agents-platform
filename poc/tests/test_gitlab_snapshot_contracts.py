@@ -23,6 +23,12 @@ def scope():
         origin='https://gitlab.internal', ca_sha256='d' * 64)
 
 
+def test_snapshot_path_depth_is_bounded_before_source_copy():
+    assert node('/'.join(['a'] * 64)).path.count('/') == 63
+    with pytest.raises(ValidationError):
+        node('/'.join(['a'] * 65))
+
+
 @pytest.mark.parametrize('path', ['../escape', '/absolute', 'a/../b', 'a//b', './a',
     '.git/config', 'dir/.GIT/config', 'a\\b', 'a\x00b', 'a\nb'])
 def test_tree_paths_cannot_be_restored_as_metadata_or_escape(path):

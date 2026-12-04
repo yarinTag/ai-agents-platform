@@ -194,7 +194,7 @@ class PreparedSourceCopy:
                 with directory_at(self._parent, (self.name,)) as fd:
                     if identity(os.fstat(fd)) != self._root_identity:
                         raise SourceCopyError('SOURCE_CLEANUP_IDENTITY_CHANGED')
-                remove_contents(self._root)
+                    remove_contents(fd)
                 os.rmdir(self.name, dir_fd=self._parent)
                 os.fsync(self._parent)
         except Exception:

@@ -1,5 +1,11 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Foundation review repairs retain inactive opt-in behavior: native organization
+locks precede Runner locks, duration checks precede dispatch admission, artifact
+input lifecycle/quarantine gates remain current, and source-copy cleanup is FD-bound.
+Cutover max_rows is explicit; unmapped shared workspace tables block migration.
+No local runtime verification or production activation was performed.
+
 Inactive PostgreSQL policy capture uses a native same-cursor port in shared
 governance.store.capture. No runtime admission/grant or GitLab capability is
 enabled; organization→policy locks must precede Runner locks. Source cases only.
@@ -394,6 +400,7 @@ declarations, PostgreSQL target and AI-52/55 ownership. These models neither
 activate a deployment nor verify real endpoints, isolation or Air-Gap. No runtime
 verification, migrations or startup were performed for this source slice.
 
+The opt-in shared workspace pilot, SQLite installer and Linux Docker prerequisites are documented in docs/architecture/ai-86-shared-workspace-pilot.md. Default mode is off.
 
 AI-52/55 artifact persistence is opt-in and inactive: local immutable blobs → manifest commit → fenced environment-head CAS. No default database/startup/workflow changes. See docs/architecture/ai-52-artifact-promotion.md and storage/AGENTS.md for transactional policy, retention and crash boundaries; full production cutover and cluster acceptance remain open.
 

@@ -1,5 +1,11 @@
 # Isolated Runner foundation (AI-56)
 
+Review repair: create lifetime/duration checks run before durable authorization.
+The absolute lifetime is rechecked after authorization; a post-commit abort is
+settled UNKNOWN by the existing receipt path, never retried. Job duration is a
+pre-admission bound; server-side absolute-deadline fencing remains mandatory.
+Create failure settlement preserves both Stopping and Released lifecycle states.
+
 `input_payload.py` defines inactive canonical opaque input envelope v1, exact scope,
 bounded unique source byte parts and optional exact base, with no paths/system
 roles/config restore. Input checksum excludes its own field; final plan binds it.

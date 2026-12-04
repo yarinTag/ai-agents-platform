@@ -91,7 +91,7 @@ def require_single_tenant_admin(connection, org, actor_id):
         raise PermissionError('Current personal source administrator required.')
 
 
-def freeze_source(source_path, org, actor_id, cutover_id, *, expected_sha256):
+def freeze_source(source_path, org, actor_id, cutover_id, *, expected_sha256, max_rows=100000):
     """Caller authenticates actor ID; source current role and final hash are checked.
 
     Writer lock is acquired before preview extraction. No importing facade, DDL
@@ -103,13 +103,15 @@ def freeze_source(source_path, org, actor_id, cutover_id, *, expected_sha256):
         require_single_tenant_admin(connection, org, actor_id)
         previous = control_row(connection)
         if previous:
+            if previous['organization_id'] != org:
+                raise MigrationConflict('Source freeze belongs to another organization.')
             proof = validate_control(connection, identity, previous)
             if previous['state'] == 'FROZEN':
                 if proof.cutover_id != cutover_id or proof.snapshot_sha256 != expected_sha256:
                     raise MigrationConflict('Another frozen source decision already exists.')
             elif proof.cutover_id == cutover_id:
                 raise MigrationConflict('An aborted cutover identity cannot be reused.')
-        snapshot = operational_snapshot_on_connection(connection, org)
+        snapshot = operational_snapshot_on_connection(connection, org, max_rows=max_rows)
         if snapshot.sha256 != expected_sha256:
             raise MigrationConflict('Source changed after the approved preview.')
         if previous and previous['state'] == 'FROZEN':
@@ -132,13 +134,13 @@ def freeze_source(source_path, org, actor_id, cutover_id, *, expected_sha256):
         return proof
 
 
-def inspect_frozen(source_path, org):
+def inspect_frozen(source_path, org, *, max_rows=100000):
     with source_connection(source_path) as (connection, _, identity):
         row = control_row(connection)
         if row is None or row['state'] != 'FROZEN' or row['organization_id'] != org:
             raise MigrationConflict('Source is not frozen for this organization.')
         proof = validate_control(connection, identity, row)
-        if (operational_snapshot_on_connection(connection, org).sha256 != proof.snapshot_sha256 or
+        if (operational_snapshot_on_connection(connection, org, max_rows=max_rows).sha256 != proof.snapshot_sha256 or
                 excluded_digest(connection) != proof.excluded_sha256):
             raise MigrationConflict('Frozen source content changed.')
         return proof

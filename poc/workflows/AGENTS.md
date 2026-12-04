@@ -301,3 +301,5 @@ waits are not rewritten. Exact GitHub pr_write_approval requires an INDEPENDENT
 checkpoint at definition validation, suspend and actual write authorization. The
 terminal human_approval/merge contract is separate and has no new mode opt-out.
 See ../../docs/explicit-approval-policy.md.
+
+Root shared_workspace version 1 declares the repository target. params.shared_workspace defines edit, verify and publish, with required verifier dependencies and an optional independent approval barrier. The owning controller serializes shared runs and requires confirmed Draft PR evidence for completion. Verifiers use Claude Code, Direct API or saved argv on a frozen copy.

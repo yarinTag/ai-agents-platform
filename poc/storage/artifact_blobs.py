@@ -57,9 +57,11 @@ class LocalArtifactBlobs:
         digest = hashlib.sha256(content).hexdigest()
         with self._directory(org, create=True) as directory:
             temporary = '.staging-' + secrets.token_hex(16)
+            created = False
             try:
                 fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
                              os.O_NOFOLLOW, 0o600, dir_fd=directory)
+                created = True
                 with os.fdopen(fd, 'wb') as stream:
                     stream.write(content)
                     stream.flush()
@@ -71,8 +73,9 @@ class LocalArtifactBlobs:
                     pass
                 os.fsync(directory)
             finally:
-                os.unlink(temporary, dir_fd=directory)
-                os.fsync(directory)
+                if created:
+                    os.unlink(temporary, dir_fd=directory)
+                    os.fsync(directory)
         self.read(org, digest, len(content))
         return digest
 

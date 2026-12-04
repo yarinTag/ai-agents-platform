@@ -9,7 +9,10 @@ import json
 import re
 import yaml
 from dataclasses import dataclass, field, asdict
-from typing import Dict, List, Optional, Any, Union
+from typing import Dict, List, Optional, Any, Union, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .shared_workspace import SharedWorkspace
 
 
 def _slugify(text: str) -> str:
@@ -72,6 +75,7 @@ class WorkflowDefinition:
     skills: List[Dict[str, Any]] = field(default_factory=list)
     mcp_servers: List[str] = field(default_factory=list)
     settings: Dict[str, Any] = field(default_factory=dict)
+    shared_workspace: Optional["SharedWorkspace"] = None
 
     def to_dict(self) -> Dict[str, Any]:
         res: Dict[str, Any] = {
@@ -92,6 +96,8 @@ class WorkflowDefinition:
             res["skills"] = self.skills
         if self.settings:
             res["settings"] = self.settings
+        if self.shared_workspace is not None:
+            res["shared_workspace"] = self.shared_workspace.model_dump(exclude_unset=True)
         res["steps"] = [s.to_dict() for s in self.steps]
         if self.flow:
             res["flow"] = self.flow
@@ -191,6 +197,10 @@ class WorkflowParser:
         timeout_ms = int(data.get("timeoutMs") or data.get("timeout_ms") or 0)
         priority = int(data.get("priority", 0))
         triggers = data.get("triggers", [])
+        shared_workspace = None
+        if "shared_workspace" in data:
+            from .shared_workspace import parse_shared_workspace
+            shared_workspace = parse_shared_workspace(data["shared_workspace"])
 
         return WorkflowDefinition(
             id=wf_id,
@@ -207,7 +217,8 @@ class WorkflowParser:
             metadata=data.get("metadata", {}),
             skills=data.get("skills", []),
             mcp_servers=data.get("mcp_servers", []),
-            settings=data.get("settings") or {}
+            settings=data.get("settings") or {},
+            shared_workspace=shared_workspace,
         )
 
     @classmethod
@@ -282,4 +293,6 @@ def validate_workflow_definition(data: Any) -> Dict[str, Any]:
         if not ready:
             raise ValueError("Workflow dependencies contain a cycle")
         pending = {key: parents - ready for key, parents in pending.items() if key not in ready}
+    from .shared_workspace import validate_shared_workspace
+    validate_shared_workspace(parsed)
     return data

@@ -1,5 +1,6 @@
 import { collectWorkflowSkills } from './workflowSkillSelection';
 import { useWorkflowResources } from './useWorkflowResources';
+import { removeSharedWorkspaceRole } from './sharedWorkspaceDefinition';
 import { useState, useEffect, useRef } from 'react';
 import { Form, message } from 'antd';
 
@@ -7,7 +8,7 @@ import { createWorkflow, updateWorkflow, generateWorkflowDefinition, convertWork
 
 import { useAuth } from '../../context/AuthContext';
 
-import type { WorkflowStep, AttachedSkill, CreateWorkflowModalProps } from './workflowBuilderTypes';
+import type { WorkflowStep, AttachedSkill, CreateWorkflowModalProps, SharedRepositoryWorkspace } from './workflowBuilderTypes';
 
 function clearUnavailableSummary(step: WorkflowStep): WorkflowStep {
   const policy = step.params?.dag_approval;
@@ -38,6 +39,8 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
   const draftId = useRef(`wf_${Math.random().toString(36).substring(2, 10)}`);
   const [formatting, setFormatting] = useState(false);
   const [definitionError, setDefinitionError] = useState(false);
+  const [sharedWorkspace, setSharedWorkspace] = useState<SharedRepositoryWorkspace | null>(null);
+  const [sharedValidation, setSharedValidation] = useState<string | null>(null);
   const [changeSummary, setChangeSummary] = useState('');
 
   const [activeTab, setActiveTab] = useState<string>('');
@@ -122,11 +125,17 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
         setYamlContent(res.data.yaml_content);
         setYamlDirty(false);
         setDefinitionError(false);
+        setSharedValidation(null);
       }
     } catch (err: any) {
       if (sequence === conversionSequence.current) {
         setDefinitionError(true);
-        message.error('Could not update YAML. Check step dependencies before saving.');
+        const detail = err?.response?.data?.detail;
+        if (baseDefinition.current.shared_workspace) {
+          setSharedValidation(typeof detail === 'string' ? detail : null);
+        } else {
+          message.error('Could not update YAML. Check step dependencies before saving.');
+        }
       }
     } finally { if (sequence === conversionSequence.current) setFormatting(false); }
   };
@@ -139,6 +148,8 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
     try {
       const data = JSON.parse(workflow.definition_json);
       baseDefinition.current = data;
+      setSharedWorkspace(data.shared_workspace || null);
+      setSharedValidation(null);
       setWorkflowName(workflow.name);
       setDescription(workflow.description || '');
       setCronExpression(workflow.cron_expression || '');
@@ -197,6 +208,8 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
       try {
         const parsed = JSON.parse(data.definition_json);
         baseDefinition.current = parsed;
+        setSharedWorkspace(parsed.shared_workspace || null);
+        setSharedValidation(null);
         if (parsed.steps) {
           setSteps(parsed.steps);
         }
@@ -249,6 +262,20 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
   const handleUpdateStep = (index: number, patch: Partial<WorkflowStep>) => {
     const updated = [...steps];
     updated[index] = clearUnavailableSummary({ ...updated[index], ...patch });
+    setSteps(updated);
+    syncToYaml(workflowName, description, updated);
+  };
+
+  const handleSharedWorkspaceChange = (value: SharedRepositoryWorkspace | null) => {
+    setSharedWorkspace(value);
+    setSharedValidation(null);
+    if (value) {
+      baseDefinition.current.shared_workspace = value;
+      syncToYaml();
+      return;
+    }
+    delete baseDefinition.current.shared_workspace;
+    const updated = steps.map(removeSharedWorkspaceRole);
     setSteps(updated);
     syncToYaml(workflowName, description, updated);
   };
@@ -371,6 +398,8 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
       const res = await convertWorkflowFormat({ yaml_content: yamlContent });
       const parsed = JSON.parse(res.data.json_content);
       baseDefinition.current = parsed;
+      setSharedWorkspace(parsed.shared_workspace || null);
+      setSharedValidation(null);
       setWorkflowName(parsed.name || '');
       setDescription(parsed.description || '');
       setSteps(readBuilderSteps(parsed));
@@ -427,6 +456,7 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
 
   return {
     workspaceCatalog: resources.workspaceCatalog, workspaceCatalogError: resources.workspaceCatalogError,
+    sharedWorkspace, sharedValidation, handleSharedWorkspaceChange,
     workflow, formatting, definitionError, changeSummary, setChangeSummary, handleDeleteStepByKey,
     resourcesLoading, connectorError, skillsError, repositoryError, reloadResources, resourcesUnavailable,
     open, onClose, onSuccess, defaultChannelProvider, defaultChannelId,

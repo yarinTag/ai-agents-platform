@@ -131,6 +131,8 @@ class PostgresArtifactAccess:
         with j.transaction(org) as cursor:
             row, installation = j.locked_attempt(cursor, org, attempt)
             j.check_owner(cursor, row, installation, token, epoch)
+            if row['state'] in {'Stopping', 'Released', 'CleanupFailed'} or row['operation_state'] == 'UNKNOWN':
+                raise RunnerConflict('Attempt cannot bind artifact inputs.')
             plan = RunnerPlan.model_validate_json(row['plan_json'])
             allowed = self._identities([plan.initiator_id] if audience is None else audience)
             if plan.initiator_id not in allowed:

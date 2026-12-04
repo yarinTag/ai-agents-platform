@@ -130,7 +130,7 @@ class PostgresClusterCreateReceipts:
             cursor.execute("UPDATE sandbox_runner_attempts SET revoked=TRUE,operation_state='UNKNOWN',"
                 "state=%s,reason=%s,revision=revision+1,updated_at=%s "
                 'WHERE organization_id=%s AND attempt_id=%s RETURNING *',
-                ('Stopping' if row['state'] == 'Stopping' else 'CleanupFailed',
+                (row['state'] if row['state'] in {'Stopping', 'Released'} else 'CleanupFailed',
                  'CLUSTER_CREATE_' + state, j.now(cursor), org, attempt))
             j.history(cursor, dict(cursor.fetchone()), 'CLUSTER_CREATE_' + state, effect_id)
             return result

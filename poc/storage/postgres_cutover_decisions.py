@@ -20,6 +20,7 @@ class PostgresCutoverDecisions(PostgresOperationalHistory):
     def initialize(self, org, actor_id):
         """Explicit control-schema addition inside a signature-validated v4 namespace."""
         with self.transaction(org) as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('configuration-schema:' || current_schema(),0))")
             cursor.execute('SELECT id FROM organizations WHERE organization_id=%s AND id=%s FOR UPDATE', (org, org))
             self.administrator(cursor, org, actor_id)
             cursor.execute('''CREATE TABLE IF NOT EXISTS installation_cutover_decisions (
@@ -66,12 +67,12 @@ class PostgresCutoverDecisions(PostgresOperationalHistory):
         return {'cutover_id': row['cutover_id'], 'state': row['state'], 'revision': row['revision'],
                 'snapshot_sha256': proof.snapshot_sha256, 'activation_allowed': False}
 
-    def stage(self, org, source_path, actor_id):
+    def stage(self, org, source_path, actor_id, *, max_rows=100000):
         """Read actual frozen source and reverify target rows/holds, not caller flags."""
         with self.transaction(org) as cursor:
             cursor.execute('SELECT id FROM organizations WHERE organization_id=%s AND id=%s FOR UPDATE', (org, org))
             self.administrator(cursor, org, actor_id)
-            proof = inspect_frozen(source_path, org)
+            proof = inspect_frozen(source_path, org, max_rows=max_rows)
             cursor.execute('SELECT source_sha256,format_version FROM configuration_migration_runs '
                            'WHERE organization_id=%s FOR SHARE', (org,))
             imported = cursor.fetchone()
@@ -97,7 +98,7 @@ class PostgresCutoverDecisions(PostgresOperationalHistory):
                 (org, proof.cutover_id, canonical(proof.model_dump()), digest(proof.model_dump()), actor_id, actor_id))
             return self._report(cursor.fetchone())
 
-    def record_abort(self, org, source_path, actor_id):
+    def record_abort(self, org, source_path, actor_id, *, max_rows=100000):
         """Abort a frozen attempt even when target row/hold verification failed.
 
         Current target identity/schema must remain available. The immutable abort
@@ -106,7 +107,7 @@ class PostgresCutoverDecisions(PostgresOperationalHistory):
         with self.transaction(org) as cursor:
             cursor.execute('SELECT id FROM organizations WHERE organization_id=%s AND id=%s FOR UPDATE', (org, org))
             self.administrator(cursor, org, actor_id)
-            proof = inspect_frozen(source_path, org)
+            proof = inspect_frozen(source_path, org, max_rows=max_rows)
             previous = self._row(cursor, org, proof.cutover_id)
             if previous:
                 if previous['source_proof_json'] != canonical(proof.model_dump()):

@@ -1,5 +1,6 @@
 """Real local HTTPS rejection contracts; no mocked client or cluster success."""
 import os
+import time
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -13,6 +14,20 @@ from poc.tests.test_runner_postgres import plan
 
 def deny_mutation(*_):
     raise AssertionError('TLS read tests must not issue mutations.')
+
+
+def test_job_lifetime_does_not_replan_after_authorization_crosses_second(tls_error_server):
+    server, ca_pem = tls_error_server
+    def authorize(*_):
+        time.sleep(1.1)
+        return True
+    with KubernetesTransport(plan(), ClusterConnection(server=server.endpoint, ca_pem=ca_pem),
+                             lambda: 'isolated-test-token', authorize) as transport:
+        manifest = transport.manifests['Job']
+        manifest['spec']['activeDeadlineSeconds'] = transport.plan.deadline_at - int(time.time()) - 1
+        status, _ = transport._request('POST', transport.collections['Job'], payload=manifest, kind='Job')
+        assert status == 403
+    assert server.mutations == ['POST']
 
 
 def test_redirect_is_not_followed_and_provider_body_is_not_exposed(tls_error_server):

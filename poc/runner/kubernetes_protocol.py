@@ -110,6 +110,8 @@ def resource_receipt(body, manifest):
         raise ClusterTransportError('CREATE_IDENTITY_MISMATCH', 'UNKNOWN') from None
     for field in ('labels', 'annotations'):
         actual = metadata.get(field, {})
+        if actual is None and not expected.get(field):
+            actual = {}
         if not isinstance(actual, dict) or any(actual.get(key) != value for key, value in expected.get(field, {}).items()):
             raise ClusterTransportError('CREATE_METADATA_MISMATCH', 'UNKNOWN', resource=resource)
     return resource

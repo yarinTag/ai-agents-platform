@@ -1,5 +1,6 @@
 """Unexecuted actual private files and PostgreSQL authority, no runtime mount claims."""
 import hashlib
+import os
 import shutil
 import stat
 
@@ -10,6 +11,19 @@ from integrations.source_copy import PreparedSourceCopy, SourceCopyError
 from poc.tests.test_gitlab_snapshot_contracts import scope
 from poc.tests.test_runner_postgres import journal
 from poc.tests.test_artifact_postgres import artifacts
+
+
+def test_cleanup_uses_the_verified_directory_not_an_unverified_handle(preparation, tmp_path):
+    snapshot, parent, current = preparation
+    copy = PreparedSourceCopy(snapshot, parent, current)
+    foreign = tmp_path / 'unrelated'
+    foreign.mkdir()
+    (foreign / 'keep').write_text('unrelated')
+    os.close(copy._root)
+    copy._root = os.open(foreign, os.O_RDONLY | os.O_DIRECTORY)
+    copy.close()
+    assert (foreign / 'keep').read_text() == 'unrelated'
+    assert not copy.path.exists()
 
 
 @pytest.fixture
