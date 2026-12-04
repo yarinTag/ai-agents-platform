@@ -409,6 +409,12 @@ I18nProvider now wraps LocalizedApp so the shared Ant Design ConfigProvider rece
 
 Shared workspace visual/YAML configuration and Workflow Logs evidence use English and Hebrew sharedWorkspace strings.
 
+AI-85 shared role changes preserve saved role-specific configuration on reselection.
+Removing a role or disabling shared mode preserves explicit execution backends.
+Changing to publish clears the backend because publication is server-owned.
+Regression cases are selected by the existing Dashboard CI glob. Local runtime
+verification remains restricted.
+
 Keep the manual editor step-first. Treat the diagram as a projection and require applying YAML changes before saving. New manual saves request initially_active=false. Preserve existing edit revision checks and activation.
 
 Keep YAML authoring content available before a visual draft has a name or steps. Apply validates the full definition and hydrates the visual editor using the same step normalization as saved workflow editing.
