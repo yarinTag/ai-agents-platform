@@ -1,5 +1,15 @@
 # Capability governance
 
+store.capture recognizes an explicit capture_capability_policies(org,department)
+port. Inactive storage.PostgresPolicyView supplies same-cursor PostgreSQL capture;
+SQLite keeps its existing path and temporal/default policy semantics. PostgreSQL
+capture checks transaction tenant, locks organization→department→policy rows and
+uses DB UTC clock/strict JSON. It is metadata capture, not a decision, dispatch
+grant, new capability or startup wiring. GitLab remains absent from implemented
+capability registry; callbacks must not bypass that gate. Source cases not run.
+
+The opt-in storage PostgresPolicyView now reuses governance.validation.validate_document unchanged for concrete same-cursor current-personal configuration edits. Organization-admin/department-manager restriction-only semantics, exact capability/resource selectors and branch constraints are shared with SQLite. This does not wire governance.policy.decide to an active PostgreSQL runtime or authorize artifacts/effects. Contract: ../../docs/architecture/ai-52-current-postgres-authority.md. Source review only; no tests/imports/runtime verification.
+
 ## AI-53 offline sandbox policy foundation
 
 `sandbox_profile.py` owns strict frozen SandboxProfile/SandboxAttempt v1 contracts.

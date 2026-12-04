@@ -1,5 +1,15 @@
 # AI-52: configuration snapshot migration and PostgreSQL operations
 
+Source-only current authority adapters are now available in the separate
+[current PostgreSQL authority guide](ai-52-current-postgres-authority.md): concrete
+personal workflow/policy validation over this v1 store, without active runtime
+wiring. Workflow writes now lock organization before workflow to match policy
+writer ordering. Low-level mandatory-callback APIs remain available internally.
+
+2026-11-27 source-only extension: [agent/task migration](ai-52-agent-task-migration.md)
+adds a separate v3 agent-history profile; configuration v1 remains the default with
+its original inventory/signature/digest. No existing namespace is auto-upgraded.
+
 Status: source implementation, 2026-11-20. No source database was read, PostgreSQL
 connection opened, migration applied, tests/imports/builds/server executed.
 Only source inspection, whitespace and file-size checks were performed.
