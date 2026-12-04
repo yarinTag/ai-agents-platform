@@ -1,5 +1,7 @@
 # GitHub automation
 
+Runtime CI includes test_hosted_usage_evidence.py: strict terminal accounting and
+real SQLite preservation of UNKNOWN hosted budget reservations, without provider calls.
 Security CI additionally selects test_memory_quarantine.py for AI-65 real SQLite/
 FastAPI quarantine, restoration, CAS/audit rollback, legacy schema and context/event
 exclusion contracts. It uses the same disposable job and existing CI required gate.

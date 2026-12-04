@@ -1,5 +1,12 @@
 # Test source organization
 
+Hosted accounting regressions include equivalent compact data:JSON and spaced
+data: JSON SSE fields, without relaxing terminal evidence checks.
+
+test_hosted_usage_evidence.py covers malformed JSON/UTF-8, stream ordering,
+duplicate terminal evidence, counter regression and valid cumulative/cache usage.
+It explicitly imports hosted and setup fixture dependencies. A real SQLite reservation
+case proves unknown evidence retains reserved budget. No provider/network calls.
 Combined quarantine/migration regressions round-trip quarantined content and its
 revision through real SQLite/PostgreSQL. Corrupt flag/revision values are rejected
 before import rather than normalized or omitted. No local execution performed.

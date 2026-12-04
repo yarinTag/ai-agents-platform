@@ -1,5 +1,8 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+AI-59 hosted broker accounting rejects malformed or contradictory streaming usage;
+unknown dispatched charges retain durable reservations. See hosted runtime guide.
+No general attempt-capability broker, Vault integration or live inference is added.
 Workflow AI authoring opens at `/workflows/create-with-ai` from the top menu or
 the Workflows hub. The page preserves URL-based job recovery and explicit
 inactive creation. See [the dashboard guide](poc/dashboard/AGENTS.md).

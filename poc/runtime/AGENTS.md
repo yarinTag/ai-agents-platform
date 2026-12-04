@@ -1,5 +1,8 @@
 # AGENTS.md - Runtime & Execution Service
 
+Hosted AI-59 usage evidence rejects malformed or contradictory terminal accounting.
+Unknown dispatched usage retains budget reservations; see claude_hosted/AGENTS.md.
+
 ## 1. Service Identity & Mission
 The **Runtime & Execution Service** (`poc/runtime/`, `poc/runtime_adapter.py`, and `poc/runtime_providers.py`) manages the lifecycle of autonomous agent execution behind a clean, provider-agnostic abstraction. It decouples high-level orchestration from concrete LLM execution runtimes, resolves logical model capability tiers, bridges prompts into sandboxed subprocesses, parses streaming JSON events, intercepts clarification questions, and manages stateful session resumption.
 

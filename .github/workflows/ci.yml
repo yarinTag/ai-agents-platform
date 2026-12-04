@@ -94,6 +94,7 @@ jobs:
               poc/tests/test_gitlab_read_https.py
               poc/tests/test_execution_backends.py
               poc/tests/test_claude_hosted.py
+              poc/tests/test_hosted_usage_evidence.py
               poc/tests/test_completion_validation.py
               poc/tests/test_sandbox_diagnostics.py
               poc/tests/test_direct_runtime.py

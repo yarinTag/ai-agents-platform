@@ -1,5 +1,8 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Hosted usage evidence requires ordered start/delta/stop accounting and nondecreasing
+nonnegative integer counts. Invalid evidence remains UNKNOWN with its budget hold.
+See poc/runtime/claude_hosted/AGENTS.md. Local runtime verification remains restricted.
 The combined operational migration inventory retains AI-65 memory quarantine and
 revision, with source/target validation. Existing old-signature v4 staging schemas
 remain blocked pending an explicit upgrade/fresh target; nothing is auto-migrated.
