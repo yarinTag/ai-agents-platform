@@ -1,5 +1,14 @@
 # SQLite storage components
 
+## Combined AI-65 operational migration contract
+The source-only v4 collaboration inventory preserves project_memories.quarantined
+and revision as required INTEGER columns. Snapshot validation and generated target
+CHECK constraints require quarantined IN(0,1) and revision>0. Quarantine is never
+dropped/reset during archive import; content remains archived with its state.
+The schema signature changes accordingly: previously initialized v4 target schemas
+with the old inventory fail signature validation and require a separately reviewed
+upgrade/fresh staging target. No existing schema or database was changed locally.
+
 ConnectionStore configures busy_timeout before attempting journal_mode=WAL.
 Memory quarantine validates its callback before opening a transaction and requires
 exactly one CAS-updated row before audit. Nested readers rely on established WAL;

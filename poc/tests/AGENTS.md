@@ -1,5 +1,9 @@
 # Test source organization
 
+Combined quarantine/migration regressions round-trip quarantined content and its
+revision through real SQLite/PostgreSQL. Corrupt flag/revision values are rejected
+before import rather than normalized or omitted. No local execution performed.
+
 Admin review-list coverage asserts a JSON boolean quarantine state.
 
 Quarantine review coverage includes scoped deletion, disabled/demoted personal

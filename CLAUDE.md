@@ -1,5 +1,9 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+The combined operational migration inventory retains AI-65 memory quarantine and
+revision, with source/target validation. Existing old-signature v4 staging schemas
+remain blocked pending an explicit upgrade/fresh target; nothing is auto-migrated.
+
 Foundation review repairs retain inactive opt-in behavior: native organization
 locks precede Runner locks, duration checks precede dispatch admission, artifact
 input lifecycle/quarantine gates remain current, and source-copy cleanup is FD-bound.
