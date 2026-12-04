@@ -1,5 +1,8 @@
 # Dashboard React hooks
 
+useRequestGeneration establishes and clears mount authority in useLayoutEffect,
+including StrictMode replay, before consumer layout effects start new requests.
+
 This directory owns reusable React state/lifecycle hooks. Feature-specific hooks remain beside their owning pages or components; avoid importing page implementations into reusable hooks. Keep source files at most 500 physical lines.
 
 ## Obsolete request containment

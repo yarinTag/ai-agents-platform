@@ -36,6 +36,17 @@ cannot create the missing grant. Unknown operation/schema lookup fails closed.
 
 ## Review evidence and conservative merge readiness
 
+Workflow merges exempt the exact GitHub-provided author `dependabot[bot]` with
+user type `Bot` from the platform's approved-review count. This does not create a
+GitHub approval: `review_approved` remains the observed count result, while
+`review_requirement_satisfied` includes the exemption and `review_exemption` is
+`dependabot` (otherwise null). Old evidence without the effective field requires
+`review_approved:true`. Fresh evidence rechecks the identity before merging.
+The persisted human workflow approval, requested-change blockers, base freshness,
+CI, required checks and strict branch protection remain mandatory. GitHub retains
+final authority, including any repository-enforced approved-review requirement.
+The approved-review count rule below applies to other authors.
+
 The adapter uses fixed api.github.com REST paths with repeated current authorization,
 verified TLS, bounded JSON responses, no redirects/proxy inheritance and no retries.
 Each PR client also compares its captured credential with the currently authorized

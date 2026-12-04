@@ -12,7 +12,8 @@ class PostgresRunnerOperations:
 
     Provision/Start intent claims require current ownership and exact revision.
     UNKNOWN is permanently fenced; late UID evidence cannot authorize execution.
-    Cleanup claims and verified Ready/Running/Released transitions remain absent.
+    Cleanup claims belong to runner_postgres_cleanup. Verified cluster lifecycle
+    transitions require separate adapter evidence.
     """
     def __init__(self, journal):
         self.journal = journal
@@ -47,36 +48,41 @@ class PostgresRunnerOperations:
 
     def record_resource(self, org, attempt, operation_token, resource):
         """Retain exact acknowledged UIDs, even after expiry/revoke/recovery."""
+        j = self.journal
+        with j.transaction(org) as cursor:
+            row, _ = j.locked_attempt(cursor, org, attempt)
+            return self._record_resource(cursor, row, operation_token, resource)
+
+    def _record_resource(self, cursor, row, operation_token, resource):
+        """Caller already holds installation/attempt locks in this transaction."""
         if not isinstance(resource, OwnedResource):
             raise RunnerConflict('A validated resource receipt is required.')
         resource = OwnedResource.model_validate(resource.model_dump())
         j = self.journal
-        with j.transaction(org) as cursor:
-            row, _ = j.locked_attempt(cursor, org, attempt)
-            self._matches(row, operation_token, late=True)
-            plan = RunnerPlan.model_validate_json(row['plan_json'])
-            expected = {(item['kind'], item['metadata']['name']) for item in
-                        build_sandbox_bundle(plan.profile, plan.attempt)}
-            if ((resource.kind, resource.name) not in expected
-                    or row['operation'] not in {'Provision', 'Start'}
-                    or (resource.kind == 'Job') != (row['operation'] == 'Start')):
-                raise RunnerConflict('Resource is outside the exact operation plan.')
-            resources = json.loads(row['resources_json'])
-            for previous in resources:
-                if (previous['kind'], previous['name']) == (resource.kind, resource.name):
-                    if previous['uid'] != resource.uid:
-                        raise RunnerConflict('Resource name has another UID.')
-                    return dict(row)
-            if len(resources) >= 5:
-                raise RunnerConflict('Unexpected runner resource count.')
-            resources.append(resource.model_dump())
-            cursor.execute('UPDATE sandbox_runner_attempts SET resources_json=%s,'
-                'revision=revision+1,updated_at=%s WHERE organization_id=%s '
-                'AND attempt_id=%s RETURNING *',
-                (json.dumps(resources, sort_keys=True), j.now(cursor), org, attempt))
-            updated = dict(cursor.fetchone())
-            j.history(cursor, updated, 'RESOURCE_ACKNOWLEDGED')
-            return updated
+        self._matches(row, operation_token, late=True)
+        plan = RunnerPlan.model_validate_json(row['plan_json'])
+        expected = {(item['kind'], item['metadata']['name']) for item in
+                    build_sandbox_bundle(plan.profile, plan.attempt)}
+        if ((resource.kind, resource.name) not in expected
+                or row['operation'] not in {'Provision', 'Start'}
+                or (resource.kind == 'Job') != (row['operation'] == 'Start')):
+            raise RunnerConflict('Resource is outside the exact operation plan.')
+        resources = json.loads(row['resources_json'])
+        for previous in resources:
+            if (previous['kind'], previous['name']) == (resource.kind, resource.name):
+                if previous['uid'] != resource.uid:
+                    raise RunnerConflict('Resource name has another UID.')
+                return dict(row)
+        if len(resources) >= 5:
+            raise RunnerConflict('Unexpected runner resource count.')
+        resources.append(resource.model_dump())
+        cursor.execute('UPDATE sandbox_runner_attempts SET resources_json=%s,'
+            'revision=revision+1,updated_at=%s WHERE organization_id=%s '
+            'AND attempt_id=%s RETURNING *',
+            (json.dumps(resources, sort_keys=True), j.now(cursor), row['organization_id'], row['attempt_id']))
+        updated = dict(cursor.fetchone())
+        j.history(cursor, updated, 'RESOURCE_ACKNOWLEDGED')
+        return updated
 
     def finish(self, org, attempt, operation_token, *, outcome):
         """No boolean can assert that a cluster is Ready, Running or Released."""

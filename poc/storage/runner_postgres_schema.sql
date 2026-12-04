@@ -58,6 +58,31 @@ CREATE TABLE IF NOT EXISTS sandbox_runner_history (
     owner_epoch BIGINT NOT NULL,
     recorded_at BIGINT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sandbox_runner_cleanup (
+    organization_id TEXT NOT NULL,
+    attempt_id TEXT NOT NULL,
+    cleanup_id TEXT NOT NULL,
+    operation TEXT NOT NULL CHECK (operation IN ('Stop','Delete')),
+    resource_kind TEXT NOT NULL,
+    resource_name TEXT NOT NULL,
+    resource_uid TEXT NOT NULL,
+    plan_sha256 TEXT NOT NULL,
+    recovery_epoch BIGINT NOT NULL,
+    operation_token TEXT NOT NULL,
+    state TEXT NOT NULL CHECK
+      (state IN ('STARTED','NOT_DISPATCHED','UNKNOWN','REQUEST_ACCEPTED')),
+    acknowledged_uid TEXT,
+    revision BIGINT NOT NULL DEFAULT 1 CHECK (revision > 0),
+    updated_at BIGINT NOT NULL,
+    PRIMARY KEY (organization_id, attempt_id, cleanup_id),
+    FOREIGN KEY (organization_id, attempt_id) REFERENCES
+      sandbox_runner_attempts (organization_id, attempt_id),
+    CHECK ((state = 'REQUEST_ACCEPTED' AND acknowledged_uid IS NOT NULL AND acknowledged_uid = resource_uid)
+           OR (state <> 'REQUEST_ACCEPTED' AND acknowledged_uid IS NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS sandbox_runner_cleanup_pending
+    ON sandbox_runner_cleanup (organization_id, attempt_id)
+    WHERE state IN ('STARTED','UNKNOWN');
 CREATE INDEX IF NOT EXISTS sandbox_runner_effect_attempt
     ON sandbox_runner_effects (organization_id, attempt_id, state);
 -- Explicit initialization also upgrades an existing inactive journal additively.
@@ -69,7 +94,7 @@ DECLARE table_name TEXT;
 BEGIN
   FOREACH table_name IN ARRAY ARRAY[
     'sandbox_runner_installations', 'sandbox_runner_attempts',
-    'sandbox_runner_effects', 'sandbox_runner_history'
+    'sandbox_runner_effects', 'sandbox_runner_history', 'sandbox_runner_cleanup'
   ] LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', table_name);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', table_name);

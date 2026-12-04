@@ -1,6 +1,6 @@
 import { Alert, Card, Form, Input, Select, Space, Switch, Typography } from 'antd';
 import { useSharedWorkspaceText } from '../../i18n/sharedWorkspace';
-import { removeSharedWorkspaceRole } from './sharedWorkspaceDefinition';
+import { removeSharedWorkspaceRole, setSharedWorkspaceRole } from './sharedWorkspaceDefinition';
 import { SharedVerifierCommand } from './SharedVerifierCommand';
 import type { useWorkflowBuilder } from './useWorkflowBuilder';
 import type { SharedWorkspaceRole, WorkflowStep } from './workflowBuilderTypes';
@@ -26,14 +26,8 @@ export function SharedWorkspaceFields({ model }: { model: ReturnType<typeof useW
   ];
 
   function changeRole(step: WorkflowStep, index: number, role: RoleChoice) {
-    if (role === 'none') {
-      handleUpdateStep(index, { params: removeSharedWorkspaceRole(step).params });
-      return;
-    }
-    const params: NonNullable<WorkflowStep['params']> = { ...step.params, shared_workspace: { role } };
-    if (role === 'publish') delete params.execution_backend;
-    else params.execution_backend ??= 'claude_code';
-    handleUpdateStep(index, { params });
+    const updated = role === 'none' ? removeSharedWorkspaceRole(step) : setSharedWorkspaceRole(step, role);
+    if (updated !== step) handleUpdateStep(index, { params: updated.params });
   }
 
   return <Card title={text.title} size="small" style={{ marginBottom: 16 }}>

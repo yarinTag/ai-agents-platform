@@ -1,10 +1,93 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+Workflow AI authoring opens at `/workflows/create-with-ai` from the top menu or
+the Workflows hub. The page preserves URL-based job recovery and explicit
+inactive creation. See [the dashboard guide](poc/dashboard/AGENTS.md).
+
+Inactive PostgreSQL policy capture now plugs into governance.store.capture on
+the same cursor with tenant, strict JSON and parent-row insertion fencing. This
+does not activate the runtime evaluator or register GitLab capabilities; the
+existing SQLite path and policy algebra are preserved. Source review only.
+
+Inactive AI-62 [private source copy](docs/architecture/ai-62-source-copy.md)
+prepares independent fd-anchored files and verifies contents/inodes/current
+authority. No Job mount, engine launch, read-only isolation or lifecycle success
+is implied by host file modes. Source contracts only, not executed.
+
+Inactive AI-62 [opaque snapshots](docs/architecture/ai-62-gitlab-snapshot.md)
+read pinned GitLab trees/raw blobs with integrity/size/pagination checks and no
+links/submodules/LFS or unsafe paths. No checkout, cache, mount or activation.
+
+Inactive AI-62 [GitLab metadata/ref reader](docs/architecture/ai-62-gitlab-read.md)
+binds exact numeric project/plan/connector and explicit HTTPS CA, with repeated
+authority checks and pinned commit projection. No checkout/cache/write, tool
+registration or runtime activation. Existing GitHub paths remain separate.
+
+Inactive AI-57/58/65 [input assembly](docs/architecture/ai-57-input-assembly.md)
+now verifies canonical opaque bytes against plan.input_sha256 and exact bound
+base/source inventory with current access/quarantine checks. No restore/upload,
+Job profile expansion, Ready transition or runtime activation is supplied.
+
+AI-57/58 inactive artifact read_base now supplies only an immutable plan's exact
+promoted base after bound-parent/current-source/lineage/quarantine checks.
+read_current is head inspection, not execution input. No home/config restore,
+input-staging/Ready assertion or runtime activation. See storage guide.
+
+Inactive runner.provisioning now composes one prerequisite create with durable
+authority and atomic success/failure receipts. It validates acknowledged-prefix
+effect provenance, never creates Job or advances Ready, and has no startup/
+workflow registration or retry loop. Real infrastructure gates remain open.
+
+Inactive cluster receipt failure settlement now atomically records effect
+FAILED/UNKNOWN, retains ambiguous late UIDs and revokes/fences the attempt.
+Committed NOT_DISPATCHED cannot reset an intent. No cleanup/lifecycle success,
+active controller or runtime verification is implied.
+
+Inactive storage.runner_cluster_receipts adds atomic host-validated create UID
+and effect acknowledgement after original dispatch identity checks. Late results
+retain attempt revocation/UNKNOWN fences. No lifecycle success or active wiring.
+
+Inactive create-dispatch authority now reuses the PostgreSQL effect journal:
+storage.runner_cluster_dispatch commits IN_FLIGHT before HTTP permission after
+current ownership/operation/policy and ordered resource checks. No runtime wiring,
+automatic result handling or lifecycle success; cluster-side fencing is required.
+
+AI-52/55 adds opt-in source-freeze and staged/aborted cutover code for a single-organization installation, with SQLite DML guards, exact source/target receipt verification and durable target abort before thaw. [Source freeze/cutover](docs/architecture/ai-52-source-freeze-cutover.md) documents contracts and the still-open live-backend/backup/recovery gates; [storage](poc/storage/AGENTS.md) owns implementation. No source database was frozen, startup changed, test run or activation authorized.
+
+AI-52/55 now includes opt-in same-cursor current PostgreSQL personal identity/resource validators, shared policy-edit validation and authorized configuration operations. [Current PostgreSQL authority](docs/architecture/ai-52-current-postgres-authority.md) documents APIs/locks and remaining live execution/artifact/cutover gates. [Storage](poc/storage/AGENTS.md) owns the adapters; no active backend or schema is switched, and source-only verification remains in force.
+
+AI-52/55's separate opt-in `operational-history` v4 profile includes 61 source tables, preserving channel/identity/budget/session/schedule/memory/collaboration and scoped event/audit evidence with three replay-hold layers. [Operational migration](docs/architecture/ai-52-operational-migration.md) defines exact contracts, exclusions and remaining live-policy/cutover/restore gates; [storage](poc/storage/AGENTS.md) owns the implementation. CLI preview/import and all runtime verification remain unexecuted under the source-review-only instruction.
+
+AI-52/55's opt-in `agent-history` migration profile now includes explicit agent/project/skill/connector-permission/task/tool-call/catalog-ownership evidence in one 37-table source snapshot, with task and workflow replay holds. Source contracts: [agent/task migration](docs/architecture/ai-52-agent-task-migration.md), owned by [storage](poc/storage/AGENTS.md). No active database cutover, runtime wiring or verification; v1/v2 profiles remain separate and unchanged. CLI changes are documented in the same guide.
+
+AI-58/65 adds inactive artifact input lineage, creator-private defaults, intersected audiences, per-consumption current-source authorization and sticky transitive quarantine. Contracts and remaining policy/input-broker/operational gates: [artifact access](docs/architecture/ai-58-artifact-access.md), owned by [storage](poc/storage/AGENTS.md). No API/runtime/startup wiring or executable restore. Tests/build/typecheck/runtime verification were explicitly declined on 2026-11-27; configured CI selection is not execution evidence.
+AI-50's active delivery goal, local infrastructure inventory and remaining gates are recorded in [delivery status](docs/architecture/ai-50-delivery-status.md).
+
 AI-56 inactive Runner source foundation: [module guide](poc/runner/AGENTS.md),
 [lifecycle contract](docs/architecture/ai-56-runner-lifecycle.md). Strict immutable
 plans, opt-in SQLite claims and read-only Kubernetes ownership inspection are not
-registered with startup/workflow execution. No mutation transport or verified
-Ready/Running/Released transitions are implemented; prerequisite gates remain open.
+registered with startup/workflow execution. An explicit opt-in cleanup transport
+is documented below. Verified Ready/Running/Released transitions remain open.
+registered with startup/workflow execution. An inactive explicit-CA HTTPS mutation
+transport now has [source contracts](docs/architecture/ai-56-kubernetes-transport.md).
+No journal controller or verified Ready/Running/Released transitions are wired;
+cluster admission/fencing and prerequisite gates remain open.
+Transport failure classification retains UNKNOWN for timeout/throttling and
+unrecognized/malformed 4xx reasons; definite REJECTED requires an exact reviewed
+status/reason pair. No automatic retry, operation replay or runtime evidence.
+
+AI-55/56 now includes opt-in PostgreSQL UID-bound cleanup intents in
+storage/runner_postgres_cleanup.py. Stop/Delete reservation atomically revokes
+execution, preserves creation receipts and fences unknown cleanup dispatches.
+The [operation-intent contract](docs/architecture/ai-55-postgres-operation-intents.md)
+defines transport acknowledgements and the remaining cluster-termination gates.
+
+AI-56 Kubernetes Stop/Delete cleanup now has explicit TLS/UID-bound transport in
+runner/kubernetes_api.py and runner/kubernetes_cleanup.py. Current authorization,
+namespace/target identity and recovery fencing precede mutation; protection-resource
+removal after a possible Start requires independent termination evidence. Real
+disposable Kubernetes API/PostgreSQL CI is separate from production isolation and
+activation. See the [Runner guide](poc/runner/AGENTS.md).
 
 AI-53 sandbox security planning and initial offline profile/manifest contracts are
 documented in [sandbox isolation](docs/architecture/ai-53-sandbox-isolation.md) and
@@ -457,4 +540,47 @@ AI-81–89 adds opt-in GitHub shared workspaces with a run-owned checkout, froze
 
 Manual workflow creation opens a step-first editor in the Workflows hub. New definitions request inactive creation explicitly. See the dashboard and REST API guides.
 
-AI workflow creation opens at `/workflows/create-with-ai` from the top bar and Workflows hub. Legacy recovery links redirect with the job ID. The responsive conversation uses the full width until the preview opens. Runtime configuration is accessed through Settings. See [dashboard](poc/dashboard/AGENTS.md).
+## AI-52/55 artifact promotion foundation
+Backend-only immutable local blobs, tenant-scoped manifests and fenced environment-head CAS reuse the PostgreSQL Runner ownership journal. Current-policy callback is mandatory; no active workflow/runner wiring or restoration. Contract and remaining gates: [artifact promotion](docs/architecture/ai-52-artifact-promotion.md).
+
+AI-81 adds the shared GitHub workspace authoring contract and an execution admission guard. See [AI-81 workspace contract](docs/architecture/ai-81-shared-workspace.md).
+
+AI-82 adds an inactive execution-owned GitHub checkout and writer lease. See [workspace ownership](docs/architecture/ai-82-shared-workspace-ownership.md). Runtime admission remains blocked.
+
+AI-83 adds inactive shared-workspace file capture with exact base-bound canonical digest and independent integrity-checked copies. No verifier dispatch or publication authority is enabled.
+
+AI-83 adds inactive shared workspace verification attempt receipts bound to the current frozen generation and exact required verifier tasks.
+
+AI-84 adds inactive exact-file Git commit construction and an opt-in durable push/PR intent journal. See [AI-84 publication contract](docs/architecture/ai-84-shared-workspace-publication.md).
+
+AI-84 adds inactive server-owned GitHub publication and read-only reconciliation from exact verification and journal evidence. No workflow runtime registration.
+
+AI-87 adds source-level Claude Agent SDK 0.2.177 and bundled Claude Code CLI 2.1.317 identity checks inside the read-only hosted worker. See [hosted Claude](docs/claude-hosted.md).
+
+AI-88 adds inactive Claude Code editing and read-only verification bindings for the exact shared workspace generation. See [hosted Claude](docs/claude-hosted.md).
+
+AI-88 adds a source-only hosted edit/verify/publish dispatcher using exact lease-bound Docker exit and cleanup evidence. Shared workflow preflight remains disabled.
+
+The shared workspace engine now supports explicit controller injection for the same database. The default application supplies no controller and shared execution stays disabled.
+
+AI-85 adds English/Hebrew shared GitHub workspace fields to the Workflow builder, preserving the versioned repository target and per-step roles through YAML and saved revisions.
+
+AI-85 adds scoped execution-detail evidence for the shared workspace base, frozen digest, current checks and durable Draft PR state, plus a localized Workflow Logs panel.
+
+Shared workspace verification now supports saved argv on a private frozen copy in a digest-pinned no-network sandbox. No deployment or process was executed.
+
+Shared workspace source dispatch now supports both per-step Claude Code Agent SDK and Direct API, with Direct API tools confined to the leased checkout container or exact verifier copy.
+
+Shared publication supports an independent human approval of the exact pinned revision and check receipts. The default application still keeps shared execution disabled.
+
+AI-86/89 adds explicit pilot/drain/off assembly and a standalone SQLite installer. Default off, no installation or live execution performed. See [pilot and recovery](docs/architecture/ai-86-shared-workspace-pilot.md).
+
+AI-86 adds an authenticated, audited read-only GitHub reconciliation action for terminal shared-workspace executions.
+
+AI-86 adds durable Docker ownership records before shared resource creation and a host-only stopped-workspace recovery primitive.
+
+AI-86 adds run-wide lock and durable shared dispatch admission, and scoped stopped-workspace recovery for interrupted runs.
+
+AI-86 adds an audited dashboard recovery action for interrupted shared runs, including crashes before checkout creation. Source-only verification remains in force.
+
+Manual workflow creation opens a step-first editor in the Workflows hub. New definitions request inactive creation explicitly. See the dashboard and REST API guides.
