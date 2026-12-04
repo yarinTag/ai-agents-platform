@@ -11,7 +11,8 @@ def main():
     parser.add_argument('--source', required=True, help='Explicit SQLite snapshot path')
     parser.add_argument('--organization', required=True)
     parser.add_argument('--max-rows', type=int, default=100000)
-    parser.add_argument('--profile', choices=('configuration', 'execution-history'),
+    parser.add_argument('--profile', choices=('configuration', 'execution-history', 'agent-history',
+                                             'operational-history'),
                         default='configuration')
     parser.add_argument('--apply', action='store_true')
     parser.add_argument('--schema')
@@ -26,6 +27,12 @@ def main():
         if args.profile == 'execution-history':
             from storage.execution_snapshot import extract_execution_history
             extractor = extract_execution_history
+        elif args.profile == 'agent-history':
+            from storage.agent_snapshot import extract_agent_history
+            extractor = extract_agent_history
+        elif args.profile == 'operational-history':
+            from storage.operational_snapshot import extract_operational_history
+            extractor = extract_operational_history
         snapshot = extractor(args.source, args.organization, max_rows=args.max_rows)
         if args.apply:
             from storage.configuration_postgres import ConfigurationMigration
@@ -37,6 +44,12 @@ def main():
             if args.profile == 'execution-history':
                 from storage.execution_postgres import ExecutionHistoryMigration
                 migration_class = ExecutionHistoryMigration
+            elif args.profile == 'agent-history':
+                from storage.agent_postgres import AgentHistoryMigration
+                migration_class = AgentHistoryMigration
+            elif args.profile == 'operational-history':
+                from storage.operational_postgres import OperationalHistoryMigration
+                migration_class = OperationalHistoryMigration
             result = migration_class(connection_factory(dsn), args.schema).apply(
                 snapshot, expected_sha256=args.expected_sha256)
         else:

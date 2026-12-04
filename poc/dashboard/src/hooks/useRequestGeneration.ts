@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 
 /** Ignore obsolete completions after a refresh, context change or unmount. */
 export function useRequestGeneration() {
@@ -10,7 +10,7 @@ export function useRequestGeneration() {
     return () => mounted.current && sequence.current === current;
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; sequence.current += 1; };
   }, []);

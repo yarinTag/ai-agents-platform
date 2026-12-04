@@ -160,28 +160,41 @@ def extract_rows(source_path, organization_id, *, tables=TABLES, max_rows=100000
     try:
         connection.execute('PRAGMA query_only=ON')
         connection.execute('BEGIN')
-        rows, total = {}, 0
-        for table in tables:
-            # Identifiers and SELECT statements are fixed application inventory.
-            columns = {r['name'] for r in connection.execute(
-                f'PRAGMA table_info({table.name})')}
-            if columns != {name for name, _ in table.columns}:
-                raise MigrationConflict(f'Source schema drift in {table.name}.')
-            cursor = connection.execute(table.query,
-                (organization_id,) * table.query.count('?'))
-            batch = cursor.fetchmany(max_rows - total + 1)
-            total += len(batch)
-            if total > max_rows:
-                raise MigrationConflict('Snapshot exceeds configured row limit.')
-            rows[table.name] = sorted((dict(row) for row in batch), key=canonical)
-        if source_validator:
-            source_validator(connection, organization_id, rows)
-        return rows
+        return extract_rows_on_connection(connection, organization_id, tables=tables,
+            max_rows=max_rows, source_validator=source_validator)
     except sqlite3.Error:
         raise MigrationConflict('Source SQLite snapshot could not be read.') from None
     finally:
         connection.rollback()
         connection.close()
+
+
+def extract_rows_on_connection(connection, organization_id, *, tables=TABLES, max_rows=100000,
+                               source_validator=None):
+    """Read only inside the caller's existing SQLite snapshot/writer lock.
+
+    Never starts/commits a transaction. Source freeze uses the same snapshot for
+    content and guard validation, rather than opening a second read connection.
+    """
+    if not connection.in_transaction or connection.row_factory is not sqlite3.Row:
+        raise MigrationConflict('Existing SQLite snapshot with Row mapping required.')
+    if (not isinstance(organization_id, str) or not organization_id or
+            organization_id != organization_id.strip() or type(max_rows) is not int or max_rows < 1):
+        raise MigrationConflict('Exact organization and positive row bound required.')
+    rows, total = {}, 0
+    for table in tables:
+        columns = {r['name'] for r in connection.execute(f'PRAGMA table_info({table.name})')}
+        if columns != {name for name, _ in table.columns}:
+            raise MigrationConflict(f'Source schema drift in {table.name}.')
+        cursor = connection.execute(table.query, (organization_id,) * table.query.count('?'))
+        batch = cursor.fetchmany(max_rows - total + 1)
+        total += len(batch)
+        if total > max_rows:
+            raise MigrationConflict('Snapshot exceeds configured row limit.')
+        rows[table.name] = sorted((dict(row) for row in batch), key=canonical)
+    if source_validator:
+        source_validator(connection, organization_id, rows)
+    return rows
 
 
 def extract_configuration(source_path, organization_id, *, max_rows=100000):

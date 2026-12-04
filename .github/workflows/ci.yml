@@ -83,8 +83,14 @@ jobs:
               poc/tests/test_connector_execution_security.py
               poc/tests/test_workflow_chat.py
               poc/tests/test_workflow_pr_authoring.py
+              poc/tests/test_dependabot_review_policy.py
           - suite: runtime
             files: >-
+              poc/tests/test_kubernetes_protocol.py
+              poc/tests/test_kubernetes_transport_https.py
+              poc/tests/test_gitlab_read_contracts.py
+              poc/tests/test_gitlab_snapshot_contracts.py
+              poc/tests/test_gitlab_read_https.py
               poc/tests/test_execution_backends.py
               poc/tests/test_claude_hosted.py
               poc/tests/test_completion_validation.py
@@ -134,7 +140,7 @@ jobs:
   postgres:
     name: PostgreSQL persistence contracts
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:17
@@ -151,6 +157,8 @@ jobs:
       PLATFORM_DEV_MODE: '1'
       RUNNER_TEST_POSTGRES_DSN: postgresql://runner_ci:disposable-ci-runner@127.0.0.1:5432/runner_acceptance
       RUNNER_TEST_REQUIRE_RLS: '1'
+      RUNNER_TEST_REQUIRE_KUBERNETES: '1'
+      RUNNER_TEST_DISPOSABLE_CLUSTER: ai56-cleanup
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -163,6 +171,18 @@ jobs:
           enable-cache: true
       - name: Install locked PostgreSQL test dependencies
         run: uv sync --frozen --extra dev --extra postgres --no-install-project
+      - name: Prepare a pinned disposable Kubernetes API
+        run: |
+          curl --fail --location --silent --show-error \
+            https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64 \
+            --output "$RUNNER_TEMP/kind"
+          echo 'eb244cbafcc157dff60cf68693c14c9a75c4e6e6fedaf9cd71c58117cb93e3fa  '"$RUNNER_TEMP/kind" | sha256sum --check
+          chmod 700 "$RUNNER_TEMP/kind"
+          "$RUNNER_TEMP/kind" create cluster --name ai56-cleanup --wait 120s \
+            --image kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f \
+            --kubeconfig "$RUNNER_TEMP/ai56-kubeconfig"
+          chmod 600 "$RUNNER_TEMP/ai56-kubeconfig"
+          echo "RUNNER_TEST_KUBECONFIG=$RUNNER_TEMP/ai56-kubeconfig" >> "$GITHUB_ENV"
       - name: Create restricted disposable test role
         env:
           TEST_ADMIN_DSN: postgresql://postgres:disposable-ci-admin@127.0.0.1:5432/runner_acceptance
@@ -180,8 +200,27 @@ jobs:
           uv run --no-sync python -m pytest --noconftest -q
           poc/tests/test_runner_postgres.py
           poc/tests/test_runner_postgres_operations.py
+          poc/tests/test_runner_postgres_cleanup.py
+          poc/tests/test_runner_kubernetes_cleanup.py
+          poc/tests/test_runner_cluster_dispatch.py
+          poc/tests/test_runner_cluster_receipts.py
+          poc/tests/test_runner_cluster_failures.py
+          poc/tests/test_runner_provisioning.py
+          poc/tests/test_artifact_postgres.py
+          poc/tests/test_artifact_access.py
+          poc/tests/test_artifact_base.py
+          poc/tests/test_runner_input_payload.py
+          poc/tests/test_artifact_input_assembly.py
+          poc/tests/test_source_copy.py
           poc/tests/test_configuration_migration.py
           poc/tests/test_execution_migration.py
+          poc/tests/test_agent_migration.py
+          poc/tests/test_operational_migration.py
+          poc/tests/test_postgres_current_authority.py
+          poc/tests/test_postgres_policy_capture.py
+          poc/tests/test_postgres_capability_inspection.py
+          poc/tests/test_sqlite_cutover_fence.py
+          poc/tests/test_postgres_cutover_decisions.py
           --junitxml=reports/postgres.xml
       - name: Reject skipped PostgreSQL evidence
         if: always()
@@ -200,6 +239,12 @@ jobs:
           path: reports/postgres.xml
           if-no-files-found: ignore
           retention-days: 14
+      - name: Remove the disposable Kubernetes cluster
+        if: always()
+        run: |
+          if [ -x "$RUNNER_TEMP/kind" ]; then
+            "$RUNNER_TEMP/kind" delete cluster --name ai56-cleanup
+          fi
   frontend:
     name: Dashboard checks
     runs-on: ubuntu-latest

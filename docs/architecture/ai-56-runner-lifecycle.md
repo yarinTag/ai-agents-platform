@@ -12,12 +12,15 @@ Job and writable copy; persistent state is promoted through the separately
 authorized version service. No shared writable checkout, Docker/host fallback or
 inferred permission from a profile fingerprint.
 
-AI-51 has not selected an approved runtime/cluster product profile. AI-52 and
-AI-55 have not delivered the production durable state/fencing substrate. This
+AI-51 has an approved pilot product baseline; installation and cluster acceptance
+remain outstanding. AI-52 and AI-55 have not delivered the accepted production
+durable state/fencing substrate. This
 change does not substitute a local journal for their HA/production acceptance.
 It implements immutable plans, an opt-in SQLite claim journal and read-only
-Kubernetes reconciliation contract. No live create/delete transport, readiness
-receipt validator or backend wiring is included. Consequently this slice cannot
+Kubernetes reconciliation contract. The later inactive
+[HTTPS transport extension](ai-56-kubernetes-transport.md) supplies concrete
+request/receipt source, without journal/controller wiring or cluster calls.
+No readiness receipt validator or backend wiring is included. This slice cannot
 advance a run to Ready, Running or Released. Those reserved states are defined
 for the later verified adapter, not simulated today.
 
@@ -96,7 +99,8 @@ This journal is not a complete audit history, distributed lease system or HA DB.
 manifest names, not user URLs. ClusterReader.get must use a fixed trusted cluster,
 authenticated TLS, no redirects/environment auth, deadlines/response bounds, and
 map only authenticated HTTP404 to None. Errors and malformed data yield UNKNOWN
-without provider bodies. No concrete transport is implemented in this slice.
+without provider bodies. The inactive concrete transport extension now supplies
+this read interface; it does not establish verified lifecycle transitions.
 
 The inspector first verifies the recorded namespace UID, then exact Job UID and
 profile annotation. A replaced namespace/Job is UNKNOWN. API-defaulted or mutated
@@ -110,7 +114,8 @@ terminal Job conditions may advance Released or clear UNKNOWN effects.
 
 1. Complete approved AI-51/53 cluster profile, VM RuntimeClass/overhead/node proof,
    CNI and fail-closed admission. AI-52/55 supply production state and fencing.
-2. Implement trusted transport and durable per-effect ledger. Provision namespace,
+2. Connect reviewed transport only after cluster admission/fencing and durable
+   per-effect ledger integration. Provision namespace,
    token-free SA, quota and deny-all network in order. Record each UID, reject
    collisions; reconcile ambiguous creates without adopting names alone.
 3. Stage the authorized input manifest and independently verify its digest and
@@ -147,3 +152,39 @@ The reviewer confirmed the fixes and found no further blocking defect in this
 inactive slice. A duplicated validation block identified during re-review was
 removed. This is independent AI source feedback, not human security certification,
 executed tests or cluster acceptance evidence.
+
+## Explicit Kubernetes Stop/Delete transport
+
+`runner.kubernetes_api.KubernetesCleanupApi` takes an HTTPS origin, explicit CA file,
+installation ID and fresh token provider. TLS hostname verification, proxy/environment
+credential independence, redirect denial and bounded JSON/timeouts are enforced.
+Only the canonical sandbox namespace and known resource paths are supported. Provider
+bodies, credentials and arbitrary exceptions stay outside the categorical result.
+
+`runner.kubernetes_cleanup.dispatch_cleanup(cleanup, api, org, attempt, revision,
+operation, resource, authorize=...)` reads the immutable plan and exact resource
+receipts from PostgreSQL. It requires a matching installation and recorded namespace
+UID. The trusted authorization callback checks current cleanup policy before journal
+reservation and again before the mutation. The journal revokes execution atomically
+and rechecks its current recovery epoch/token immediately before sending DELETE.
+
+Stop/Delete of a Job use [DeleteOptions](https://kubernetes.io/docs/reference/kubernetes-api/definitions/delete-options-v1-meta/)
+with exact UID preconditions and Foreground propagation. A replacement before the
+read is rejected locally; a replacement after the read is rejected by Kubernetes.
+The response must acknowledge the same UID. Preparation failures or authenticated
+absence settle NOT_DISPATCHED; failures after the dispatch boundary settle UNKNOWN.
+A journal-settlement failure preserves uncertainty and requires operator inspection.
+An already accepted or unresolved intent cannot dispatch again through this entry.
+
+Namespace/network-policy/quota/service-account removal is restricted to the pre-Start
+path with no recorded Job and no possible Start operation. Removing these protections
+after work may have started requires independent process/VM termination evidence.
+REQUEST_ACCEPTED records only the API acknowledgement. Absence and foreground delete
+acceptance do not establish Released, termination, isolation or staging readiness.
+
+Required CI uses real PostgreSQL and a disposable loopback kind API, pinned to the
+[kind v0.31.0 binary and node-image release](https://github.com/kubernetes-sigs/kind/releases/tag/v0.31.0).
+Only suspended fixture Jobs are created. RBAC, UID races, TLS rejection, policy/recovery
+changes and receipt persistence are verified through real APIs. The test credentials,
+cluster and namespaces are disposable. Production startup, Provision/Start transport,
+Kata/Cilium verification and agent/workflow integration remain separate gates.

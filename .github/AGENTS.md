@@ -1,5 +1,50 @@
 # GitHub automation
 
+Required PostgreSQL selection includes test_postgres_policy_capture.py for
+same-cursor current ceiling capture and actual lock ordering. Configured only;
+no local tests/imports/build/CI execution in this source-only task.
+
+Required PostgreSQL selection adds test_source_copy.py, using real private files
+and transactional authority for inactive source preparation. Configured only;
+not run and not evidence for a runtime mount, VM or cleanup acceptance.
+
+Runtime selection adds test_gitlab_snapshot_contracts.py; existing GitLab TLS
+negative cases include pinned tree/raw blob routes. No local/CI execution.
+The separately opted-in manual real-project snapshot test remains excluded.
+
+Backend runtime selection includes test_gitlab_read_contracts.py and
+test_gitlab_read_https.py (pure contracts and actual TLS error-only cases).
+test_gitlab_read_live.py remains manual/excluded, with explicit isolated-project
+authorization/settings. No CI push/run, local tests or GitLab calls performed.
+
+Required PostgreSQL selection includes test_runner_input_payload.py and
+test_artifact_input_assembly.py for canonical envelope and real input-authority
+contracts. Configured only; no tests, builds or CI runs were performed here.
+
+Required disposable PostgreSQL selection additionally includes test_artifact_base.py
+for exact planned-base input reads. Configuration only; no CI/local test execution.
+
+Required PostgreSQL CI selects test_runner_provisioning.py for real database/TLS
+negative coordinator contracts, without successful cluster simulation. Configured
+only; no CI/local execution, deployment or cluster activity in this task.
+
+Required PostgreSQL selection adds test_runner_cluster_failures.py for atomic
+failure fencing and late UID source contracts. No CI push/run or local execution.
+
+Required PostgreSQL selection adds test_runner_cluster_receipts.py for atomic
+create UID/effect settlement and real SQL-trigger rollback cases. Configured only;
+not executed or pushed under current source-only authorization.
+
+The required disposable PostgreSQL selection additionally includes
+test_runner_cluster_dispatch.py for inactive create-dispatch fencing. Configured
+only; no CI/local tests or database operations ran in this source-only task.
+
+AI-56 runtime selection additionally includes test_kubernetes_protocol.py and
+test_kubernetes_transport_https.py: pure wire contracts and real loopback TLS
+negative cases. Manual test_kubernetes_transport_live.py is deliberately excluded;
+it needs separately authorized isolated-cluster mutation settings. No CI push/run,
+local tests/imports/build or cluster calls occurred in this source-only task.
+
 ## Gemini PR reviews
 .gemini/config.yaml enables automatic summaries and reviews for non-draft PRs.
 There is no Claude review workflow or Claude credential requirement.
@@ -123,6 +168,20 @@ PostgreSQL persistence contracts is a required CI job, using an isolated postgre
 ## PostgreSQL operation-intent journal
 The required PostgreSQL job also selects test_runner_postgres_operations.py; no skip or privileged-role acceptance is allowed.
 
+AI-55/56 additionally selects test_runner_postgres_cleanup.py in the same required
+PostgreSQL job. It uses the existing real disposable server and restricted role for
+cleanup intent/revocation atomicity, tenant RLS, concurrency and uncertainty contracts.
+Existing skip rejection and CI required aggregation apply to the new file.
+
+AI-56 PostgreSQL CI also runs test_runner_kubernetes_cleanup.py against a real
+disposable kind cluster named ai56-cleanup. kind v0.31.0 is verified by its pinned
+SHA-256; the Kubernetes 1.35 node image uses the release-published immutable digest.
+RUNNER_TEST_REQUIRE_KUBERNETES=1, explicit temporary kubeconfig and disposable
+cluster acknowledgement fail closed. Test Jobs are suspended and run no agent
+image. Existing no-skip/JUnit aggregation covers these cases. Always-run teardown
+deletes only the named CI cluster. No production kubeconfig or provider credentials
+are used, and this API acceptance does not certify Kata/Cilium isolation.
+
 The core backend suite runs AI-81 shared workspace definition tests and HTTP authoring regressions using the real FastAPI router and SQLite revision history.
 
 Backend core CI runs the shared-workspace real Git, SQLite, POSIX run lock, revision-bound approval and reconciliation admission suites alongside authoring. It requires no live provider or Docker socket.
@@ -133,3 +192,16 @@ Security CI selects test_memory_source_access.py for AI-58 declared task-source
 memory access using real isolated SQLite/FastAPI, EventBus and EventScope. Membership
 revocation, source boundaries, historical event visibility and unscoped runtime
 omission are covered without live models, workers or provider actions.
+The security suite includes test_dependabot_review_policy.py for exact provider identity and retained review and CI blockers.
+
+The required PostgreSQL job selects test_artifact_postgres.py for real local blob/manifest/promotion contracts, including controlled child-process crashes and concurrent CAS. Service remains postgres:17 with the restricted disposable role, --noconftest and no-skips gate. No live provider credentials or production migration.
+
+The same job selects test_artifact_access.py for source/audience/lineage/quarantine cases against real temporary PostgreSQL schemas/files. Selection is source configuration only; this change was not executed under the user's source-review-only instruction.
+
+The job also selects test_agent_migration.py for v3 source-preserving agent/task import and both replay-hold types using real temporary PostgreSQL/SQLite. No execution evidence is claimed for this source-only change.
+
+The same required PostgreSQL job selects test_operational_migration.py for v4 scoped operational history, budget preservation and three replay-hold layers. Source selection only: no CI/local execution, new credentials or live services are authorized by this change.
+
+The job selects test_postgres_current_authority.py for concrete personal current-role/resource/policy adapters on real temporary PostgreSQL/SQLite, including actual lock-wait source cases. Configured only; no local/CI execution is claimed.
+
+The same PostgreSQL selection includes test_sqlite_cutover_fence.py and test_postgres_cutover_decisions.py, using real single-tenant SQLite and disposable target schemas for freeze/abort/thaw contracts. No source DB freeze, target initialization or test execution was performed for this change.
