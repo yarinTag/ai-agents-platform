@@ -178,6 +178,8 @@ The **AI Agents Platform** is an enterprise multi-tenant autonomous agent orches
 
 ## 3. Master Index of Directory Documentation
 
+* [**Pilot preparation**](poc/pilot_preparation/AGENTS.md): Offline AI-86/89 fixture, inactive workflow packet and NOT_RUN evidence worksheet; no execution or activation.
+
 * [Gemini review configuration](.gemini/AGENTS.md): automatic non-draft PR summaries/reviews; separate Google Cloud activation required.
 
 ### Backend & Service Guides

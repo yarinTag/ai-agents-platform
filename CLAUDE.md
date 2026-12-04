@@ -1,5 +1,12 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+AI-86/89 preparation is an offline explicit file generator in poc/pilot_preparation/.
+It emits an inactive normal-API workflow, a fixed disposable-repository fixture,
+tamper-checking verifier argv and NOT_RUN evidence worksheet. It does not install
+schema, activate execution, change grants or call a provider/GitHub. See the module
+guide and docs/architecture/ai-86-shared-workspace-pilot.md. Local runtime checks
+remain restricted; CI verifies preparation contracts only.
+
 Hosted usage evidence requires ordered start/delta/stop accounting and nondecreasing
 nonnegative integer counts. Invalid evidence remains UNKNOWN with its budget hold.
 See poc/runtime/claude_hosted/AGENTS.md. Local runtime verification remains restricted.
