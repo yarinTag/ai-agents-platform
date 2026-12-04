@@ -42,6 +42,28 @@ def test_preview_covers_operational_inventory_without_exposing_content(operation
     assert 'private-invite-token' not in json.dumps(report)
 
 
+def test_memory_quarantine_and_revision_survive_operational_import(operational_source, operational_migration):
+    with sqlite3.connect(operational_source) as connection:
+        connection.execute('UPDATE project_memories SET quarantined=1,revision=9')
+    snapshot = extract_operational_history(operational_source, 'org-a')
+    operational_migration.apply(snapshot, expected_sha256=snapshot.sha256)
+    with operational_migration.transaction('org-a') as cursor:
+        cursor.execute('SELECT quarantined,revision,content FROM project_memories')
+        row = cursor.fetchone()
+        assert (row['quarantined'], row['revision']) == (1, 9)
+        assert row['content'] == 'private-memory-content'
+        assert operational_migration.read_rows(cursor, 'org-a') == snapshot.rows
+
+
+@pytest.mark.parametrize('quarantined,revision', [(2, 9), (-1, 1), (0, 0), (1, -5)])
+def test_invalid_memory_review_state_cannot_enter_snapshot(operational_source, quarantined, revision):
+    with sqlite3.connect(operational_source) as connection:
+        connection.execute('PRAGMA ignore_check_constraints=ON')
+        connection.execute('UPDATE project_memories SET quarantined=?,revision=?', (quarantined, revision))
+    with pytest.raises(MigrationConflict, match='memory quarantine or revision'):
+        extract_operational_history(operational_source, 'org-a')
+
+
 def test_atomic_import_preserves_raw_states_budget_and_three_hold_layers(
         operational_source, operational_migration):
     snapshot = extract_operational_history(operational_source, 'org-a')
