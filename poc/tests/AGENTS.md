@@ -3,6 +3,7 @@
 Dependabot policy cases exercise collect through an isolated real FastAPI/SQLite
 evidence replay, including changes requested and author mutation. These are offline
 collector contracts, not live GitHub acceptance. Real persisted review receipts test
+the actual tool-call writer's structured arguments contract (no double encoding),
 pinned_subjects and the safe API projection for exemption and legacy approval.
 
 AI-56 `test_runner_journal.py` defines real temporary SQLite contract cases for

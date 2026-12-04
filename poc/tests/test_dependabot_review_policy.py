@@ -129,7 +129,7 @@ def test_persisted_review_policy_and_api_projection(state, fields, eligible):
             'url': 'https://github.com/owner/repo/pull/7', 'author': 'dependabot[bot]'}}
     db.save_mcp_tool_call({'id': 'call_exec_receipt', 'connector_id': 'github', 'tool_id': 'reviewtool',
         'agent_id': 'agent', 'task_id': 'reviewtask', 'run_id': 'reviewtask', 'status': 'COMPLETED',
-        'arguments': json.dumps({'repository': 'owner/repo'}), 'result': json.dumps(facts)})
+        'arguments': {'repository': 'owner/repo'}, 'result': json.dumps(facts)})
     assert bool(pinned_subjects(db, 'exec', 'review')) is eligible
     projected = step_pr_evidence(db, {'task_run_id': 'reviewtask', 'agent_id': 'agent'}, 'own')[0]
     for key, value in fields.items():
