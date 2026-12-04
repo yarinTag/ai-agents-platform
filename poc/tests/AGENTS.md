@@ -389,3 +389,10 @@ AI-82–86 shared-workspace regression coverage is selected in backend core CI. 
 AI-85 HTTP coverage checks path redaction in execution list and detail, scoped manager reconciliation and isolation from cross-tenant requests.
 
 AI-88 hosted regression uses persisted SQLite step and task identities, captured policy, exact lease/receipt generations and private directory fixtures. It covers write vs read role binding and connector revocation without provider calls.
+
+test_memory_source_access.py uses real SQLite/FastAPI, current users/memberships,
+AgentRun records, a real isolated EventBus and EventScope. Security CI covers declared
+source list/context/count filtering, multi-source membership revocation, selected
+department/admin limits, foreign/missing/wrong-project sources, denied create/delete,
+source-free compatibility, metadata-only source events, historical event gating and
+unscoped runtime omission. No model/provider calls, mocks or active platform data.

@@ -57,11 +57,15 @@ class MemoryRepository:
     def list_project_memories(
         self,
         project_id: str,
-        category: Optional[str] = None
+        category: Optional[str] = None,
+        *,
+        include_sourced: bool = False
     ) -> List[Dict[str, Any]]:
-        """List shared memories for a project."""
+        """Task-sourced content requires an explicit initiator-aware reader."""
         query = "SELECT * FROM project_memories WHERE project_id = ?"
         params: List[Any] = [project_id]
+        if include_sourced is not True:
+            query += " AND source_task_id IS NULL AND source_run_id IS NULL"
         if category:
             query += " AND category = ?"
             params.append(category)

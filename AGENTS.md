@@ -131,6 +131,12 @@ The **AI Agents Platform** is an enterprise multi-tenant autonomous agent orches
 
 ## 4. Platform Invariant Rules & Guardrails
 
+AI-58 declared task-source project memory is governed through current request
+Actor/Resources on list/context/create/delete and live/replayed memory events.
+Unscoped runtime memory reads omit task-sourced rows. Existing source-free sharing
+is retained. See [memory contracts](poc/backend/memory/AGENTS.md) for supported source
+identities and remaining automatic-lineage/runtime gates.
+
 1. **Zero Mocks Invariant**: All automated integration tests run against real SQLite databases and real FastAPI instances.
 2. **Provider-Agnostic Intelligence**: Orchestration and APIs depend on the `RuntimeAdapter` protocol and `ModelPolicyResolver` tiers rather than vendor-specific model strings.
 3. **Resumable Execution**: Every agent run captures `session_id` allowing seamless continuation via `resume_task` without loss of execution history.

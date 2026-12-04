@@ -46,3 +46,27 @@ The **Project Shared Memory & Knowledge Base Service** (`poc/backend/memory/`) i
 
 > [!IMPORTANT]
 > Whenever any shared memory categorization, endpoint, prompt injection format, or storage logic in `poc/backend/memory/` is modified, the developer or agent **MUST** update this `AGENTS.md` file within the **SAME commit**.
+
+## AI-58 declared task-source access
+
+access.py reuses request.state.access_resources and current Actor/Resources policy.
+Both source_task_id and source_run_id resolve to task_runs.run_id. Every declared
+source must exist, belong to the memory's project and remain readable by the
+requester. Missing, foreign, wrong-project, empty and revoked source IDs fail closed.
+A workflow execution ID without a task-run identity is unsupported.
+
+GET /{project_id}/memories and GET /{project_id}/context-prompt explicitly include
+task-sourced rows before per-record authorization. Hidden rows contribute neither
+content nor memories_count. POST validates sources and author_agent_id before
+insertion/event publication. DELETE repeats source visibility as well as the
+existing project-management admission. Denials use HTTP404 with "Memory not found
+in the authorized project." Source-free legacy memories retain project sharing.
+Source-backed memory.created events omit free-text titles. EventScope checks current
+memory/source access for live/replayed events, including historical event titles.
+
+Storage listing excludes task-sourced rows by default so orchestration callers
+without an initiator cannot inject them. Initiator-aware HTTP readers use
+include_sourced=True. No schema or history is rewritten. This slice governs declared
+task sources only; automatic provenance, general artifact classification and
+initiator-aware runtime restoration remain later AI-58 work. Source omission does
+not establish that content has no protected lineage.

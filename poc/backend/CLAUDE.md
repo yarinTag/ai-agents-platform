@@ -248,3 +248,10 @@ Shared workspace authoring, admission, execution evidence and terminal recovery 
 Preserve separate workflow authoring and activation permissions. The initially_active create field can opt out of startup activation and the existing role check still forces inactive creation when required.
 
 Keep AI-81 shared target checks on definition, department and explicit activation updates. A revoked grant must not prevent deactivation.
+
+AI-58 project-memory HTTP list/context/create/delete checks all declared task-source
+IDs through current Actor/Resources and exact project binding. EventScope repeats
+these checks for memory.created replay/live events. Unscoped runtime memory listing
+omits task-sourced items. Source-free legacy project sharing remains available.
+Source metadata and historical events are preserved; unsupported identities fail
+closed. Automatic lineage and initiator-aware runtime injection remain separate work.

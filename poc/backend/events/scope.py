@@ -7,6 +7,10 @@ are never streamed (fail closed).
 from typing import Any, Dict, Optional, Tuple
 import time
 
+from ..memory.access import visible_memory
+from ..security.identity import Actor, LEVELS
+from ..security.resource_access import Resources
+
 _CACHE_LIMIT = 5000
 
 
@@ -26,11 +30,26 @@ class EventScope:
             return False
         if self.user_id:
             user = self.db.get_user(self.user_id)
-            if not user or user.status != "ACTIVE" or user.organization_id != self.org_id:
+            if (not user or user.status != "ACTIVE" or user.organization_id != self.org_id
+                    or user.role not in LEVELS):
                 return False
             self.is_org_admin = user.role == "ORG_ADMIN"
             self.department_ids = {m["department_id"] for m in self.db.get_user_departments(self.user_id)
                                    if m.get("organization_id") == self.org_id and m.get("department_role") in ("MEMBER", "OPERATOR", "MANAGER", "ORG_ADMIN")}
+        if event.event_type == 'memory.created':
+            identifier = event.payload.get('id') if isinstance(event.payload, dict) else None
+            if not isinstance(identifier, str) or not identifier:
+                return False
+            memory = self.db.get_project_memory(identifier)
+            if not memory:
+                return False
+            departments = ({item.id: 4 for item in self.db.list_departments(organization_id=self.org_id) if item}
+                           if self.is_org_admin else {identifier: 1 for identifier in self.department_ids})
+            actor = Actor(self.db, self.org_id, self.user_id,
+                          'ORG_ADMIN' if self.is_org_admin else 'MEMBER', departments,
+                          selected_department=self.selected_department)
+            if not visible_memory(Resources(actor), event.project_id, memory):
+                return False
         key = (event.task_id, event.agent_id, event.project_id)
         # Ownership/membership can move or be revoked while a stream remains open.
         owner = self.db.get_event_owner(*key)
