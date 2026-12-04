@@ -1,5 +1,8 @@
 # AGENTS.md - REST API Routers Architecture & Contracts
 
+PR evidence projection retains review_requirement_satisfied and review_exemption.
+Observed review_approved remains separate from the platform policy decision.
+
 ## 1. Module Identity & Mission
 The **REST API Layer** (`poc/backend/api/`) exposes the public and authenticated HTTP surface of the AI Agents Platform. Operating under FastAPI with Pydantic v2 schemas, it enforces enterprise multi-tenancy, department budget guardrails, Model Context Protocol (MCP) integrations, zero-clone plugin scanning, and DAG workflow execution.
 

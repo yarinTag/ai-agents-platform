@@ -112,5 +112,5 @@ def fresh_review(db, approval, subject, merge, extra_authorize=None):
         raise ToolAccessError('Current PR evidence is incomplete or observed CI is not passing.')
     if merge and (result.get('candidate_ready') is not True or not review_satisfied(result)
                   or result.get('base_up_to_date') is not True or result.get('required_checks_satisfied') is not True):
-        raise ToolAccessError('PR merge requires current GitHub approval, an up-to-date base and passing protected-branch checks.')
+        raise ToolAccessError('PR merge requires current review-policy satisfaction, an up-to-date base and passing protected-branch checks.')
     return client

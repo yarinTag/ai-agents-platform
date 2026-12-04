@@ -1,5 +1,8 @@
 # CLAUDE.md - Frontend Guidelines (Dashboard)
 
+PR readiness renders the explicit review policy result, falling back to observed
+approval only for legacy evidence. Review and policy facts remain distinct.
+
 This document provides developer instructions, architectural invariants, and component standards for Claude Code working on the `poc/dashboard` React application.
 
 ---

@@ -10,7 +10,7 @@ SHA = re.compile(r'(?:[0-9a-f]{40}|[0-9a-f]{64})\Z')
 
 def review_requirement(row, reviews, policy):
     """Exempt only GitHub's Dependabot identity from the platform review count."""
-    user = row.get('user') or {}
+    user = row.get('user') if isinstance(row.get('user'), dict) else {}
     exempt = user.get('login') == 'dependabot[bot]' and user.get('type') == 'Bot'
     approved = sum(review['trusted_approval'] for review in reviews) >= policy['required_approvals']
     return approved, approved or exempt, 'dependabot' if exempt else None
