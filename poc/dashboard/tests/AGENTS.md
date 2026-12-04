@@ -1,5 +1,11 @@
 # Dashboard logic tests
 
+sharedWorkspaceDefinition.test.mjs covers saved-role reselection, verifier and
+approval field retention, role transitions, explicit backend preservation when
+removing a role or disabling shared mode, input immutability and legacy no-ops.
+The existing Dashboard CI test glob selects these cases. No local runtime checks
+were executed for this AI-85 change.
+
 ## Runner and boundaries
 Run with Node22 and locked npm dependencies: npm test from poc/dashboard.
 The script uses Node's built-in test runner and native TypeScript stripping; tests import

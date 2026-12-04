@@ -442,3 +442,11 @@ WorkflowYamlPanel directly edits the complete YAML buffer. Apply validates the t
 OfficeTopBar displays the localized AI creation link for canRead users. useWorkflowChat supplies the dedicated page with recovery, job polling, explicit cancellation and inactive creation.
 
 SharedWorkspaceFields types its role selector as RoleChoice, matching the supported role options and change handler.
+
+AI-85 role editing uses sharedWorkspaceDefinition.setSharedWorkspaceRole. Reselecting
+the current role preserves its source_step, command and approval_step. A different
+role drops the previous role fields, preserves unrelated params and existing AI
+backend, defaults an absent AI backend to claude_code, and removes the backend for
+server-owned publish. Removing a role or disabling shared mode removes only
+params.shared_workspace and preserves explicit execution_backend configuration.
+Backend validation still decides whether the resulting definition can be saved.
