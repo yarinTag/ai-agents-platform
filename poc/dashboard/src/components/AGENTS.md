@@ -1,5 +1,17 @@
 # AGENTS.md - UI Component Library & Design System
 
+Builder context changes preserve unapplied Create YAML. Skill creation shares
+conversion generation fencing: stale responses cannot attach skills, convert YAML,
+close the new modal or reset its form. Context changes reset creatingSkill; library
+writes already dispatched can still complete. A newer edit also invalidates attachment.
+A separate skill-generation settlement guard clears its spinner after a newer edit
+without clearing a newer skill request; both generations invalidate on context change.
+Role regression coverage includes undefined legacy params and verify-to-edit
+transition, preserving explicit engine/unrelated settings and original inputs.
+PrEvidence readiness uses review_requirement_satisfied with a nullish legacy
+review_approved fallback. Exemption does not imply an observed human approval;
+all existing revision, CI, branch-policy and blocker gates remain required.
+
 AI-47 Chrome role acceptance: DagApprovalsInbox shows localized read-only guidance
 for a current pending approval when server can_decide is false, distinguishing a
 recorded personal vote from missing authority/separation of duties. This adds no
@@ -442,3 +454,19 @@ WorkflowYamlPanel directly edits the complete YAML buffer. Apply validates the t
 OfficeTopBar displays the localized AI creation link for canRead users. useWorkflowChat supplies the dedicated page with recovery, job polling, explicit cancellation and inactive creation.
 
 SharedWorkspaceFields types its role selector as RoleChoice, matching the supported role options and change handler.
+
+AI-85 useWorkflowBuilder reuses useRequestGeneration for conversion/generation and
+an independent save request channel. Opening/closing the editor, switching workflow
+or effective department, and unmounting invalidate pending completions. YAML apply
+checks freshness before hydrating any visual state. Superseded conversion/load/
+generation failures and finalizers cannot replace current errors or busy state.
+Save checks freshness before dispatch and after its response. An already-dispatched
+server save may complete after navigation; its stale response cannot close or
+replace the newly opened editor. Local runtime verification remains restricted.
+AI-85 role editing uses sharedWorkspaceDefinition.setSharedWorkspaceRole. Reselecting
+the current role preserves its source_step, command and approval_step. A different
+role drops the previous role fields, preserves unrelated params and existing AI
+backend, defaults an absent AI backend to claude_code, and removes the backend for
+server-owned publish. Removing a role or disabling shared mode removes only
+params.shared_workspace and preserves explicit execution_backend configuration.
+Backend validation still decides whether the resulting definition can be saved.

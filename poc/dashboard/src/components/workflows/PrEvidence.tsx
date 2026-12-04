@@ -32,7 +32,7 @@ export function PrEvidence({ value }: { value: unknown }) {
   const operation = str(row.operation);
   const status = str(row.status);
   const blockers = Array.isArray(row.blockers) ? row.blockers.filter((v): v is string => typeof v === 'string') : [];
-  const ready = row.candidate_ready === true && row.review_approved === true && row.base_up_to_date === true &&
+  const ready = row.candidate_ready === true && (row.review_requirement_satisfied ?? row.review_approved) === true && row.base_up_to_date === true &&
     row.required_checks_satisfied === true && row.partial === false && Boolean(head && base) && blockers.length === 0;
   const recovery = (code: string) => {
     if (code === 'REVIEW_APPROVAL_MISSING' || code.includes('reviewer requested')) return text.reviewRecovery;
