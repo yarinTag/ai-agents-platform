@@ -1,5 +1,9 @@
 # GitHub automation
 
+Core CI selects test_shared_workspace_pilot_preparation.py: offline packet safety,
+real Python verifier processes and real SQLite/FastAPI inactive authoring/revoked
+target checks. It does not enable or execute the live AI-86/89 pilot.
+
 Runtime CI includes test_hosted_usage_evidence.py: strict terminal accounting and
 real SQLite preservation of UNKNOWN hosted budget reservations, without provider calls.
 Security CI additionally selects test_memory_quarantine.py for AI-65 real SQLite/

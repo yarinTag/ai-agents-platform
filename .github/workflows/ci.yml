@@ -54,6 +54,7 @@ jobs:
               poc/tests/test_workflow_revisions.py
               poc/tests/test_shared_workspace_contract.py
               poc/tests/test_shared_workspace_authoring_api.py
+              poc/tests/test_shared_workspace_pilot_preparation.py
               poc/tests/test_shared_run_admission.py
               poc/tests/test_shared_workspace_tree.py
               poc/tests/test_shared_workspace_verifications.py

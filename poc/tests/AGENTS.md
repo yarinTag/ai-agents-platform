@@ -1,5 +1,11 @@
 # Test source organization
 
+test_shared_workspace_pilot_preparation.py covers strict/constructed configs,
+no-overwrite evidence packets, sanitized CLI errors, trusted verifier failure/
+success/tamper rejection through real Python subprocesses, and normal inactive
+creation/YAML reopen/target revocation with real SQLite/FastAPI. Explicitly imports
+both authoring and its state fixture dependency. No Docker/model/GitHub calls.
+
 Hosted accounting regressions include equivalent compact data:JSON and spaced
 data: JSON SSE fields, without relaxing terminal evidence checks.
 
