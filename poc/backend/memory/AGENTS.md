@@ -55,6 +55,11 @@ source must exist, belong to the memory's project and remain readable by the
 requester. Missing, foreign, wrong-project, empty and revoked source IDs fail closed.
 A workflow execution ID without a task-run identity is unsupported.
 
+Existing route policy keeps create/delete at organization-admin level. Source
+checks add read constraints under the selected department and do not grant writes
+to project members/managers. Regression fixtures use scoped admins for source
+denials and separately assert manager writes remain HTTP403.
+
 GET /{project_id}/memories and GET /{project_id}/context-prompt explicitly include
 task-sourced rows before per-record authorization. Hidden rows contribute neither
 content nor memories_count. POST validates sources and author_agent_id before

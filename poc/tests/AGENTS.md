@@ -396,3 +396,7 @@ source list/context/count filtering, multi-source membership revocation, selecte
 department/admin limits, foreign/missing/wrong-project sources, denied create/delete,
 source-free compatibility, metadata-only source events, historical event gating and
 unscoped runtime omission. No model/provider calls, mocks or active platform data.
+
+Memory source mutation fixtures use organization admins selected into Engineering
+to exercise source denials beyond the existing admin-only route gate. Manager
+create/delete remain HTTP403, verified as a separate compatibility regression.

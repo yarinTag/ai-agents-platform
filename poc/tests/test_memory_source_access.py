@@ -92,7 +92,7 @@ def test_creation_rejects_bad_source_before_memory_or_event_mutation(memories, s
     case = memories
     before = case.db.list_project_memories('shared', include_sourced=True)
     response = case.client.post('/api/v1/projects/shared/memories',
-        headers=headers(case.actors['atlas', 'MANAGER']),
+        headers=headers(case.actors['atlas', 'ORG_ADMIN'], department='atlas_engineering'),
         json={'title': 'New insight', 'content': 'Untrusted candidate', **sources})
     assert response.status_code == 404
     assert response.json()['detail'] == 'Memory not found in the authorized project.'
@@ -103,7 +103,7 @@ def test_creation_rejects_bad_source_before_memory_or_event_mutation(memories, s
 def test_source_free_legacy_memories_remain_shared_and_keep_their_event_title(memories):
     case = memories
     response = case.client.post('/api/v1/projects/shared/memories',
-        headers=headers(case.actors['atlas', 'MANAGER']),
+        headers=headers(case.actors['atlas', 'ORG_ADMIN'], department='atlas_engineering'),
         json={'title': 'Shared convention', 'content': 'Explicit shared knowledge'})
     assert response.status_code == 201
     assert response.json()['id'] in {item['id'] for item in case.db.list_project_memories('shared')}
@@ -113,7 +113,7 @@ def test_source_free_legacy_memories_remain_shared_and_keep_their_event_title(me
 def test_sourced_memory_is_visible_to_authorized_http_reader_but_not_unscoped_runtime(memories):
     case = memories
     response = case.client.post('/api/v1/projects/shared/memories',
-        headers=headers(case.actors['atlas', 'MANAGER']),
+        headers=headers(case.actors['atlas', 'ORG_ADMIN'], department='atlas_engineering'),
         json={'title': 'Derived private title', 'content': 'Derived private content',
               'source_task_id': 'visible-source', 'source_run_id': 'visible-source'})
     assert response.status_code == 201
@@ -136,7 +136,7 @@ def test_deleting_a_source_hides_the_derived_memory_without_rewriting_it(memorie
 def test_delete_requires_source_access_as_well_as_project_management(memories):
     case = memories
     denied = case.client.delete('/api/v1/projects/shared/memories/restricted',
-                                 headers=headers(case.actors['atlas', 'MANAGER']))
+                                 headers=headers(case.actors['atlas', 'ORG_ADMIN'], department='atlas_engineering'))
     assert denied.status_code == 404
     assert case.db.get_project_memory('restricted') is not None
     allowed = case.client.delete('/api/v1/projects/shared/memories/restricted',
@@ -148,7 +148,7 @@ def test_delete_requires_source_access_as_well_as_project_management(memories):
 def test_author_agent_cannot_be_forged_outside_current_scope(memories):
     case = memories
     response = case.client.post('/api/v1/projects/shared/memories',
-        headers=headers(case.actors['atlas', 'MANAGER']),
+        headers=headers(case.actors['atlas', 'ORG_ADMIN'], department='atlas_engineering'),
         json={'title': 'Candidate', 'content': 'Candidate', 'author_agent_id': 'boreal_engineering_agent'})
     assert response.status_code == 404
     assert case.queue.empty()
@@ -160,6 +160,15 @@ def test_category_filter_preserves_source_visibility(memories):
                                headers=headers(case.actors['atlas', 'MEMBER']))
     assert {item['id'] for item in response.json()} == {'public', 'visible'}
     assert {item['id'] for item in case.db.list_project_memories('shared', 'INSIGHT')} == {'public'}
+
+
+def test_existing_admin_only_memory_write_policy_is_preserved(memories):
+    case = memories
+    manager = headers(case.actors['atlas', 'MANAGER'])
+    assert case.client.post('/api/v1/projects/shared/memories', headers=manager,
+        json={'title': 'Candidate', 'content': 'Candidate'}).status_code == 403
+    assert case.client.delete('/api/v1/projects/shared/memories/public', headers=manager).status_code == 403
+    assert case.db.get_project_memory('public') is not None
 
 
 def test_historical_event_titles_cannot_bypass_current_source_access(memories):
