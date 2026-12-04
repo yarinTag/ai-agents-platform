@@ -87,13 +87,13 @@ class PostgresArtifacts:
                 provenance=provenance, retention_until=retention_until,
                 state_type='opaque-data', trust_level='untrusted',
                 access=self._commit_access(cursor, row, plan))
-            self._check_access(cursor, row, plan, manifest, snapshot)
+            self._check_access(cursor, row, plan, manifest)
             body = canonical(manifest)
             snapshot = hashlib.sha256(body.encode()).hexdigest()
             self.blobs.read(org, digest, len(content))
             self.journal.check_owner(cursor, row,
                 self.journal.installation(cursor, org, row['installation_id']), token, epoch)
-            self._check_access(cursor, row, plan, manifest)
+            self._check_access(cursor, row, plan, manifest, snapshot)
             cursor.execute('INSERT INTO agent_artifact_manifests '
                 '(organization_id,snapshot_id,attempt_id,environment_id,domain_id,'
                 'manifest_json,manifest_sha256,created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s) '

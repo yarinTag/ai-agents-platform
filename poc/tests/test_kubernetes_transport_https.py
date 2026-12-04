@@ -26,7 +26,7 @@ def test_job_lifetime_does_not_replan_after_authorization_crosses_second(tls_err
         manifest = transport.manifests['Job']
         manifest['spec']['activeDeadlineSeconds'] = transport.plan.deadline_at - int(time.time()) - 1
         status, _ = transport._request('POST', transport.collections['Job'], payload=manifest, kind='Job')
-        assert status == 403
+        assert status == server.response_status
     assert server.mutations == ['POST']
 
 

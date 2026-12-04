@@ -1,6 +1,7 @@
 # Test source organization
 
 Review regressions cover real TLS authorization crossing a second boundary,
+using the rejection service's configured status rather than assuming a fixed code,
 snapshot path depth64/65, cleanup with a replaced stored descriptor, terminal/
 UNKNOWN input binding and quarantined idempotent artifact commits. CI only;
 no local runtime verification. Existing NOT_DISPATCHED receipt cases stay selected.

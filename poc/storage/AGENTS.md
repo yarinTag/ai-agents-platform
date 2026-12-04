@@ -7,7 +7,8 @@ and callbacks in the same order. Standalone journal schemas have no organization
 table or policy authority; they retain isolated source-test behavior. Callbacks
 must use this transaction and must not lock another organization or commit.
 bind_inputs rejects Stopping/Released/CleanupFailed and UNKNOWN operations.
-Idempotent artifact commits recheck the snapshot itself for quarantine.
+Idempotent artifact commits recheck the computed snapshot itself for quarantine
+after canonical hashing and blob I/O, before inserting or reusing metadata.
 Create failure receipts preserve Released as well as Stopping. Local blob staging
 cleanup runs only after successful creation, preserving the original open error.
 Cutover control DDL uses the configuration-schema advisory lock. freeze_source,
