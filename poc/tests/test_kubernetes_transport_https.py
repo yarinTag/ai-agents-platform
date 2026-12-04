@@ -24,7 +24,8 @@ def test_job_lifetime_does_not_replan_after_authorization_crosses_second(tls_err
     with KubernetesTransport(plan(), ClusterConnection(server=server.endpoint, ca_pem=ca_pem),
                              lambda: 'isolated-test-token', authorize) as transport:
         manifest = transport.manifests['Job']
-        manifest['spec']['activeDeadlineSeconds'] = transport.plan.deadline_at - int(time.time()) - 1
+        time.sleep(1 - time.time() % 1 + 0.05)
+        manifest['spec']['activeDeadlineSeconds'] = transport.plan.deadline_at - int(time.time())
         status, _ = transport._request('POST', transport.collections['Job'], payload=manifest, kind='Job')
         assert status == server.response_status
     assert server.mutations == ['POST']
