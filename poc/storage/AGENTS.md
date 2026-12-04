@@ -336,6 +336,12 @@ Acknowledgement is transport evidence only; termination/Released requires separa
 verification. Tokens stay private. Explicit initialization owns the additive table;
 startup, transport, workflows and active databases are outside this source slice.
 
+PostgresRunnerCleanup.require_dispatch(org,attempt,cleanup_id,token) repeats locked
+STARTED-token, revoked-attempt, immutable plan and installation recovery-epoch checks
+immediately before the injected Kubernetes cleanup transport can send DELETE.
+Recovery rotation invalidates further dispatch while finish can retain a late UID
+acknowledgement. The adapter contract is owned by poc/runner/AGENTS.md.
+
 The opt-in SQLite schema tracks exact run ownership, writer attempts, frozen generations, verifier receipts, publication intents and Docker resource identities. Shared checkpoints require INDEPENDENT mode and select approved continuations for the owning host. See ../../docs/architecture/ai-82-shared-workspace-ownership.md and ../../docs/architecture/ai-84-shared-workspace-publication.md.
 
 shared_execution_ids returns membership for execution IDs after route scope checks. It accepts an uninstalled optional shared layout and identifies admitted or materialized shared runs for response path redaction.

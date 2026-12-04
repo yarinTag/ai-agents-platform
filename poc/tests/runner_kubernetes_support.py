@@ -1,0 +1,172 @@
+"""Real disposable kind API fixtures. Explicit configuration only; no platform DB."""
+import base64
+import json
+import os
+import ssl
+import time
+import uuid
+from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import urlsplit
+
+import httpx
+import pytest
+import yaml
+
+from governance.sandbox_manifests import build_sandbox_bundle
+from runner.kubernetes_api import KubernetesCleanupApi
+from runner.kubernetes_cleanup import resource_path
+from runner.models import OwnedResource
+from storage.runner_postgres_cleanup import PostgresRunnerCleanup
+from poc.tests.test_runner_postgres import plan
+
+
+@pytest.fixture(scope='session')
+def cluster(tmp_path_factory):
+    required = os.environ.get('RUNNER_TEST_REQUIRE_KUBERNETES') == '1'
+    configured = os.environ.get('RUNNER_TEST_KUBECONFIG')
+    if not configured:
+        if required:
+            pytest.fail('Required disposable Kubernetes configuration missing.')
+        pytest.skip('Explicit disposable Kubernetes configuration required.')
+    if os.environ.get('RUNNER_TEST_DISPOSABLE_CLUSTER') != 'ai56-cleanup':
+        pytest.fail('Explicit disposable cluster acknowledgement required.')
+    path = Path(configured)
+    assert path.is_absolute() and path.is_file()
+    config = yaml.safe_load(path.read_text())
+    assert config['current-context'] == 'kind-ai56-cleanup'
+    context = next(item['context'] for item in config['contexts'] if item['name'] == 'kind-ai56-cleanup')
+    definition = next(item['cluster'] for item in config['clusters'] if item['name'] == context['cluster'])
+    user = next(item['user'] for item in config['users'] if item['name'] == context['user'])
+    server = definition['server']
+    assert urlsplit(server).hostname in {'127.0.0.1', '::1', 'localhost'}
+    assert not definition.get('insecure-skip-tls-verify') and not user.get('exec')
+    root = tmp_path_factory.mktemp('private-kind-api')
+    for filename, encoded in [('ca.pem', definition['certificate-authority-data']),
+                              ('client.pem', user['client-certificate-data']),
+                              ('client.key', user['client-key-data'])]:
+        target = root / filename
+        target.write_bytes(base64.b64decode(encoded, validate=True))
+        target.chmod(0o600)
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    tls.load_verify_locations(cafile=root / 'ca.pem')
+    tls.load_cert_chain(root / 'client.pem', root / 'client.key')
+    with httpx.Client(base_url=server, verify=tls, trust_env=False, follow_redirects=False,
+                      timeout=10) as admin:
+        yield SimpleNamespace(admin=admin, server=server, ca_file=str(root / 'ca.pem'))
+
+
+def create(admin, path, document):
+    response = admin.post(path, json=document)
+    response.raise_for_status()
+    return response.json()
+
+
+def delete(admin, path, uid):
+    response = admin.request('DELETE', path, json={
+        'apiVersion': 'v1', 'kind': 'DeleteOptions', 'preconditions': {'uid': uid},
+        'propagationPolicy': 'Foreground',
+    })
+    assert response.status_code in {200, 202, 404}
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        observed = admin.get(path)
+        if observed.status_code == 404:
+            return
+        observed.raise_for_status()
+        time.sleep(0.1)
+    pytest.fail('Disposable resource deletion did not settle in time.')
+
+
+def wait_job_delete_denied(admin, namespace):
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        review = create(admin, '/apis/authorization.k8s.io/v1/subjectaccessreviews', {
+            'apiVersion': 'authorization.k8s.io/v1', 'kind': 'SubjectAccessReview',
+            'spec': {'user': f'system:serviceaccount:{namespace}:cleanup',
+                     'groups': ['system:serviceaccounts', f'system:serviceaccounts:{namespace}',
+                                'system:authenticated'],
+                     'resourceAttributes': {'namespace': namespace, 'verb': 'delete',
+                                            'group': 'batch', 'resource': 'jobs', 'name': 'agent'}}})
+        if not review['status']['allowed']:
+            return
+        time.sleep(0.1)
+    pytest.fail('Disposable RBAC revocation did not become effective.')
+
+
+@pytest.fixture
+def kube_case(cluster, journal):
+    configured = plan(attempt=uuid.uuid4().hex)
+    manifests = build_sandbox_bundle(configured.profile, configured.attempt)
+    namespace = manifests[0]['metadata']['name']
+    admin = cluster.admin
+    receipts = []
+    role_name = 'cleanup-' + uuid.uuid4().hex
+    cluster_binding = None
+    client = None
+    created_namespace = None
+    try:
+        created_namespace = create(admin, '/api/v1/namespaces', manifests[0])
+        for manifest in manifests:
+            if manifest['kind'] == 'Namespace':
+                result = created_namespace
+            else:
+                resource = OwnedResource(kind=manifest['kind'], name=manifest['metadata']['name'], uid='fixture')
+                endpoint = resource_path(namespace, resource).rsplit('/', 1)[0]
+                if manifest['kind'] == 'Job':
+                    manifest['spec']['suspend'] = True
+                result = create(admin, endpoint, manifest)
+            receipts.append(OwnedResource(kind=result['kind'], name=result['metadata']['name'],
+                                          uid=result['metadata']['uid']))
+        create(admin, f'/api/v1/namespaces/{namespace}/serviceaccounts', {
+            'apiVersion': 'v1', 'kind': 'ServiceAccount', 'metadata': {'name': 'cleanup'}})
+        create(admin, '/apis/rbac.authorization.k8s.io/v1/clusterroles', {
+            'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'ClusterRole',
+            'metadata': {'name': role_name},
+            'rules': [{'apiGroups': [''], 'resources': ['namespaces'],
+                       'resourceNames': [namespace], 'verbs': ['get', 'delete']}]})
+        cluster_binding = create(admin, '/apis/rbac.authorization.k8s.io/v1/clusterrolebindings', {
+            'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'ClusterRoleBinding',
+            'metadata': {'name': role_name},
+            'roleRef': {'apiGroup': 'rbac.authorization.k8s.io', 'kind': 'ClusterRole', 'name': role_name},
+            'subjects': [{'kind': 'ServiceAccount', 'name': 'cleanup', 'namespace': namespace}]})
+        create(admin, f'/apis/rbac.authorization.k8s.io/v1/namespaces/{namespace}/roles', {
+            'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'Role', 'metadata': {'name': 'cleanup'},
+            'rules': [{'apiGroups': ['batch'], 'resources': ['jobs'], 'resourceNames': ['agent'],
+                       'verbs': ['get', 'delete']},
+                      {'apiGroups': [''], 'resources': ['serviceaccounts'], 'resourceNames': ['sandbox'],
+                       'verbs': ['get', 'delete']}]})
+        binding = create(admin, f'/apis/rbac.authorization.k8s.io/v1/namespaces/{namespace}/rolebindings', {
+            'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'RoleBinding',
+            'metadata': {'name': 'cleanup'},
+            'roleRef': {'apiGroup': 'rbac.authorization.k8s.io', 'kind': 'Role', 'name': 'cleanup'},
+            'subjects': [{'kind': 'ServiceAccount', 'name': 'cleanup', 'namespace': namespace}]})
+        credentials = create(admin, f'/api/v1/namespaces/{namespace}/serviceaccounts/cleanup/token', {
+            'apiVersion': 'authentication.k8s.io/v1', 'kind': 'TokenRequest',
+            'spec': {'expirationSeconds': 600}})
+        token = credentials['status']['token']
+        client = KubernetesCleanupApi(server=cluster.server, ca_file=cluster.ca_file,
+                                     installation_id='install-a', token_provider=lambda: token)
+        journal.register_installation('org-a', 'install-a')
+        row = journal.create(configured, 'install-a', 'execution-' + configured.attempt.attempt_id)
+        # Seed real cluster-returned identities without asserting Ready or Running.
+        with journal.transaction('org-a') as cursor:
+            cursor.execute('UPDATE sandbox_runner_attempts SET resources_json=%s,revision=revision+1 '
+                'WHERE organization_id=%s AND attempt_id=%s',
+                (json.dumps([item.model_dump() for item in receipts]), 'org-a', row['attempt_id']))
+        yield SimpleNamespace(api=client, admin=admin, journal=journal, cleanup=PostgresRunnerCleanup(journal),
+            plan=configured, namespace=namespace, receipts=receipts, job=receipts[-1], binding=binding,
+            job_manifest=manifests[-1], ca_file=cluster.ca_file, server=cluster.server)
+    finally:
+        if client:
+            client.close()
+        if cluster_binding:
+            delete(admin, '/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/' + role_name,
+                   cluster_binding['metadata']['uid'])
+        # A role may have been created before its binding failed.
+        observed = admin.get('/apis/rbac.authorization.k8s.io/v1/clusterroles/' + role_name)
+        if observed.status_code == 200:
+            delete(admin, '/apis/rbac.authorization.k8s.io/v1/clusterroles/' + role_name,
+                   observed.json()['metadata']['uid'])
+        if created_namespace:
+            delete(admin, '/api/v1/namespaces/' + namespace, created_namespace['metadata']['uid'])

@@ -3,14 +3,21 @@
 AI-56 inactive Runner source foundation: [module guide](poc/runner/AGENTS.md),
 [lifecycle contract](docs/architecture/ai-56-runner-lifecycle.md). Strict immutable
 plans, opt-in SQLite claims and read-only Kubernetes ownership inspection are not
-registered with startup/workflow execution. No mutation transport or verified
-Ready/Running/Released transitions are implemented; prerequisite gates remain open.
+registered with startup/workflow execution. An explicit opt-in cleanup transport
+is documented below. Verified Ready/Running/Released transitions remain open.
 
 AI-55/56 now includes opt-in PostgreSQL UID-bound cleanup intents in
 storage/runner_postgres_cleanup.py. Stop/Delete reservation atomically revokes
 execution, preserves creation receipts and fences unknown cleanup dispatches.
 The [operation-intent contract](docs/architecture/ai-55-postgres-operation-intents.md)
 defines transport acknowledgements and the remaining cluster-termination gates.
+
+AI-56 Kubernetes Stop/Delete cleanup now has explicit TLS/UID-bound transport in
+runner/kubernetes_api.py and runner/kubernetes_cleanup.py. Current authorization,
+namespace/target identity and recovery fencing precede mutation; protection-resource
+removal after a possible Start requires independent termination evidence. Real
+disposable Kubernetes API/PostgreSQL CI is separate from production isolation and
+activation. See the [Runner guide](poc/runner/AGENTS.md).
 
 AI-53 sandbox security planning and initial offline profile/manifest contracts are
 documented in [sandbox isolation](docs/architecture/ai-53-sandbox-isolation.md) and

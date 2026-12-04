@@ -1,0 +1,178 @@
+"""Real TLS Kubernetes API and PostgreSQL cleanup dispatch integration."""
+import json
+import ssl
+
+import pytest
+
+from runner.kubernetes_api import KubernetesApiError, KubernetesCleanupApi
+from runner.kubernetes_cleanup import dispatch_cleanup, resource_path
+from storage.runner_postgres import RunnerConflict
+from poc.tests.test_runner_postgres import journal
+from poc.tests.runner_kubernetes_support import cluster, kube_case, create, delete, wait_job_delete_denied
+
+
+def allow(plan, operation, resource):
+    assert plan.attempt.organization_id == 'org-a'
+    assert operation in {'Stop', 'Delete'}
+    assert resource.kind == 'Job'
+
+
+def dispatch(case, operation='Stop', authorize=allow):
+    row = case.journal.get('org-a', case.plan.attempt.attempt_id)
+    return dispatch_cleanup(case.cleanup, case.api, 'org-a', row['attempt_id'], row['revision'],
+                            operation, case.job, authorize=authorize)
+
+
+@pytest.mark.parametrize('operation', ['Stop', 'Delete'])
+def test_real_uid_delete_is_acknowledged_without_claiming_release(kube_case, operation):
+    case = kube_case
+    result = dispatch(case, operation)
+    assert result.state == 'REQUEST_ACCEPTED'
+    row = case.journal.get('org-a', case.plan.attempt.attempt_id)
+    assert row['revoked'] and row['state'] == 'Stopping'
+    with case.journal.transaction('org-a') as cursor:
+        cursor.execute('SELECT * FROM sandbox_runner_cleanup')
+        receipt = cursor.fetchone()
+        assert receipt['acknowledged_uid'] == case.job.uid
+        assert receipt['state'] == 'REQUEST_ACCEPTED'
+    with pytest.raises(RunnerConflict, match='again'):
+        dispatch(case, operation)
+
+
+def test_replaced_job_is_preserved_by_read_identity_guard(kube_case):
+    case = kube_case
+    path = resource_path(case.namespace, case.job)
+    delete(case.admin, path, case.job.uid)
+    replacement = create(case.admin, path.rsplit('/', 1)[0], case.job_manifest)
+    assert replacement['metadata']['uid'] != case.job.uid
+    assert dispatch(case).state == 'NOT_DISPATCHED'
+    assert case.admin.get(path).json()['metadata']['uid'] == replacement['metadata']['uid']
+
+
+def test_uid_precondition_blocks_replacement_after_read(kube_case):
+    case = kube_case
+    calls = []
+    path = resource_path(case.namespace, case.job)
+
+    def replace_before_delete(plan, operation, resource):
+        allow(plan, operation, resource)
+        calls.append(True)
+        if len(calls) == 2:
+            delete(case.admin, path, case.job.uid)
+            create(case.admin, path.rsplit('/', 1)[0], case.job_manifest)
+
+    assert dispatch(case, authorize=replace_before_delete).state == 'UNKNOWN'
+    assert case.admin.get(path).json()['metadata']['uid'] != case.job.uid
+    with pytest.raises(RunnerConflict, match='Unresolved'):
+        dispatch(case)
+
+
+def test_absence_is_not_termination_evidence(kube_case):
+    case = kube_case
+    delete(case.admin, resource_path(case.namespace, case.job), case.job.uid)
+    result = dispatch(case)
+    assert result.state == 'NOT_DISPATCHED'
+    assert result.reason == 'RESOURCE_ABSENT_NOT_TERMINATION_PROOF'
+    assert case.journal.get('org-a', case.plan.attempt.attempt_id)['state'] == 'Stopping'
+
+
+def test_policy_revocation_before_mutation_preserves_job(kube_case):
+    case = kube_case
+    calls = []
+
+    def current_policy(plan, operation, resource):
+        allow(plan, operation, resource)
+        calls.append(True)
+        if len(calls) == 2:
+            raise PermissionError('private policy detail must not escape')
+
+    result = dispatch(case, authorize=current_policy)
+    assert result.state == 'NOT_DISPATCHED'
+    assert 'private' not in str(result)
+    assert case.admin.get(resource_path(case.namespace, case.job)).status_code == 200
+
+
+def test_recovery_epoch_change_before_dispatch_preserves_job(kube_case):
+    case = kube_case
+    calls = []
+
+    def recover(plan, operation, resource):
+        allow(plan, operation, resource)
+        calls.append(True)
+        if len(calls) == 2:
+            case.journal.rotate_recovery_epoch('org-a', 'install-a')
+
+    assert dispatch(case, authorize=recover).state == 'NOT_DISPATCHED'
+    assert case.admin.get(resource_path(case.namespace, case.job)).status_code == 200
+
+
+def test_guard_resources_remain_until_independent_termination_proof(kube_case):
+    case = kube_case
+    row = case.journal.get('org-a', case.plan.attempt.attempt_id)
+    for resource in case.receipts[:-1]:
+        with pytest.raises(RunnerConflict, match='termination'):
+            dispatch_cleanup(case.cleanup, case.api, 'org-a', row['attempt_id'], row['revision'],
+                             'Delete', resource, authorize=allow)
+    assert not case.journal.get('org-a', row['attempt_id'])['revoked']
+
+
+def test_real_rbac_denial_after_preflight_remains_uncertain(kube_case):
+    case = kube_case
+    calls = []
+
+    def revoke_rbac(plan, operation, resource):
+        allow(plan, operation, resource)
+        calls.append(True)
+        if len(calls) == 2:
+            path = f'/apis/rbac.authorization.k8s.io/v1/namespaces/{case.namespace}/rolebindings/cleanup'
+            delete(case.admin, path, case.binding['metadata']['uid'])
+            wait_job_delete_denied(case.admin, case.namespace)
+
+    assert dispatch(case, authorize=revoke_rbac).state == 'UNKNOWN'
+    assert case.admin.get(resource_path(case.namespace, case.job)).status_code == 200
+
+
+def test_cluster_binding_cannot_select_another_installation(kube_case):
+    case = kube_case
+    case.api.installation_id = 'another-installation'
+    with pytest.raises(RunnerConflict, match='cluster'):
+        dispatch(case)
+    assert not case.journal.get('org-a', case.plan.attempt.attempt_id)['revoked']
+
+
+def test_prestart_guard_cleanup_uses_real_api_uid(kube_case):
+    case = kube_case
+    delete(case.admin, resource_path(case.namespace, case.job), case.job.uid)
+    with case.journal.transaction('org-a') as cursor:
+        cursor.execute('UPDATE sandbox_runner_attempts SET resources_json=%s,revision=revision+1',
+                       (json.dumps([item.model_dump() for item in case.receipts[:-1]]),))
+    row = case.journal.get('org-a', case.plan.attempt.attempt_id)
+    account = next(item for item in case.receipts if item.kind == 'ServiceAccount')
+
+    def authorize(plan, operation, resource):
+        assert plan == case.plan and operation == 'Delete' and resource == account
+
+    result = dispatch_cleanup(case.cleanup, case.api, 'org-a', row['attempt_id'], row['revision'],
+                              'Delete', account, authorize=authorize)
+    assert result.state == 'REQUEST_ACCEPTED'
+
+
+def test_transport_rejects_plain_http_and_unapproved_endpoints(kube_case):
+    case = kube_case
+    with pytest.raises(KubernetesApiError, match='CONFIGURATION'):
+        KubernetesCleanupApi(server='http://127.0.0.1', ca_file=case.ca_file,
+                             installation_id='install-a', token_provider=lambda: 'unused')
+    with pytest.raises(KubernetesApiError, match='ENDPOINT'):
+        case.api.get('/api/v1/secrets')
+
+
+def test_actual_tls_rejection_has_secret_free_diagnostics(kube_case):
+    case = kube_case
+    client = KubernetesCleanupApi(server=case.server, ca_file=ssl.get_default_verify_paths().cafile,
+                                 installation_id='install-a', token_provider=lambda: 'private-test-token')
+    try:
+        with pytest.raises(KubernetesApiError, match='CLUSTER_REQUEST_FAILED') as error:
+            client.get(resource_path(case.namespace, case.receipts[0]))
+        assert 'private' not in str(error.value)
+    finally:
+        client.close()

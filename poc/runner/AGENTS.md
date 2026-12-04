@@ -1,7 +1,8 @@
 # Isolated Runner foundation (AI-56)
 
 This package is inactive: no startup registration, execution backend, Kubernetes
-credentials, HTTP endpoint, mutation transport, workflow dispatch or host fallback.
+credentials, HTTP endpoint, workflow dispatch or host fallback. The explicit
+Kubernetes cleanup transport below is available only to an injected trusted caller.
 AI-52/53/55 remain prerequisite gates, not implicitly completed dependencies.
 
 - `models.py`: strict frozen RunnerPlan v1 binds SandboxAttempt, full profile,
@@ -37,6 +38,32 @@ PostgresRunnerCleanup adds independently journaled Stop/Delete intents for exact
 acknowledged resource UIDs. Execution revocation and cleanup reservation are atomic;
 uncertain cleanup blocks redispatch while creation claims retain late evidence.
 REQUEST_ACCEPTED records the API acknowledgement of the target UID. Process/VM
-termination, Released, mutation transport and workflow activation require later
-implementation and real-cluster acceptance. See storage/AGENTS.md and the AI-55
+termination, Released and workflow activation require later implementation and
+real-cluster acceptance. See storage/AGENTS.md and the AI-55
 operation-intent contract for exact state, schema and internal caller authority.
+
+## AI-56 Kubernetes cleanup adapter
+
+kubernetes_api.KubernetesCleanupApi receives explicit HTTPS server, CA file,
+installation_id and token_provider. It uses TLS hostname verification, a closed
+sandbox resource path inventory, bounded JSON responses/timeouts, trust_env=False,
+redirect denial and fresh bearer credentials per request. Errors expose fixed
+categorical reasons. DELETE sends DeleteOptions with exact UID precondition and
+Foreground propagation. Acknowledgements must identify the exact resource UID.
+
+kubernetes_cleanup.dispatch_cleanup loads the immutable plan and recorded UIDs
+from the injected PostgreSQL journal. It binds the configured installation,
+canonical target and exact parent Namespace UID/labels. The mandatory current
+authorize callback runs before reservation and before mutation. begin durably
+revokes execution; require_dispatch rechecks the STARTED token and current
+installation recovery epoch immediately before HTTP deletion. Stop and Delete
+request Job deletion. Guard resources can be deleted only on the pre-Start path
+with no recorded Job; post-Start guard removal requires future termination proof.
+
+Preflight failure/absence settles NOT_DISPATCHED. Any failure after the mutation
+boundary settles UNKNOWN and blocks redispatch. Failed journal settlement returns
+UNKNOWN/CLEANUP_JOURNAL_UNCONFIRMED with the durable claim preserved. Success is
+REQUEST_ACCEPTED/DELETE_ACCEPTED_NOT_TERMINATION_PROOF. No successful response
+changes the attempt to Released. This slice has no Provision/Start transport or
+production wiring. CI verifies actual Kubernetes API behavior on disposable kind
+with suspended Jobs, separately from Kata/Cilium isolation and process acceptance.

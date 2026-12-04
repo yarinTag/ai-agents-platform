@@ -388,6 +388,19 @@ rollback and new external-effect denial. Fixtures seed acknowledged identities o
 no cluster transport or process termination is simulated or claimed. Local runtime
 verification remains restricted.
 
+test_runner_kubernetes_cleanup.py and runner_kubernetes_support.py exercise the
+actual TLS Kubernetes API and real PostgreSQL under explicit disposable kind
+configuration. Required CI fails on missing kubeconfig/cluster acknowledgement;
+fixtures accept only kind-ai56-cleanup on a loopback endpoint and create uniquely
+named namespaces plus suspended Jobs. Namespace-scoped RBAC and a namespace-name
+limited ClusterRole supply short-lived service-account tokens. Credentials remain
+in temporary files outside artifacts. Tests cover acknowledged Stop/Delete, UID
+replacement before/after reads, genuine 409/403 responses, policy/recovery changes,
+absence, retained protection resources, pre-Start cleanup, installation mismatch,
+untrusted CA and endpoint rejection. Teardown uses exact fixture UIDs. These are
+API transport contracts; they do not verify Kata/Cilium, running agent termination
+or Released. Local cluster/runtime execution remains restricted.
+
 Shared workspace cases cover authoring, run admission, revision capture, verifier receipts, commit construction, Draft PR evidence, independent approvals, reconciliation admission and hosted session identity. Cases were reviewed as source.
 
 AI-81 test_shared_workspace_authoring_api.py uses real FastAPI and SQLite to exercise create, YAML edit, revision history, invalid graphs, target grants, department changes and activation after revocation.
