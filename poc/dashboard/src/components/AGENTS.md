@@ -4,6 +4,8 @@ Builder context changes preserve unapplied Create YAML. Skill creation shares
 conversion generation fencing: stale responses cannot attach skills, convert YAML,
 close the new modal or reset its form. Context changes reset creatingSkill; library
 writes already dispatched can still complete. A newer edit also invalidates attachment.
+A separate skill-generation settlement guard clears its spinner after a newer edit
+without clearing a newer skill request; both generations invalidate on context change.
 
 AI-47 Chrome role acceptance: DagApprovalsInbox shows localized read-only guidance
 for a current pending approval when server can_decide is false, distinguishing a

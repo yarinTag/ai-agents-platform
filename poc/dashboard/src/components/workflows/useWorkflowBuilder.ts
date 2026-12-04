@@ -38,6 +38,7 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
   const baseDefinition = useRef<Record<string, any>>({});
   const { begin: beginConversion, invalidate: invalidateConversion } = useRequestGeneration();
   const { begin: beginSave, invalidate: invalidateSave } = useRequestGeneration();
+  const { begin: beginSkill, invalidate: invalidateSkill } = useRequestGeneration();
   const draftId = useRef(`wf_${Math.random().toString(36).substring(2, 10)}`);
   const [formatting, setFormatting] = useState(false);
   const [definitionError, setDefinitionError] = useState(false);
@@ -144,12 +145,12 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
   };
 
   useLayoutEffect(() => {
-    invalidateConversion(); invalidateSave();
+    invalidateConversion(); invalidateSave(); invalidateSkill();
     setFormatting(false); setGenerating(false); setSaving(false); setCreatingSkill(false);
     if (!open) return;
     if (!workflow) {
       if (!yamlDirty) syncToYaml();
-      return () => { invalidateConversion(); invalidateSave(); };
+      return () => { invalidateConversion(); invalidateSave(); invalidateSkill(); };
     }
     const isCurrent = beginConversion();
     try {
@@ -174,7 +175,7 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
       }).catch(() => { if (isCurrent()) { setDefinitionError(true); message.error('Unable to load workflow definition'); } })
         .finally(() => { if (isCurrent()) setFormatting(false); });
     } catch { message.error('Invalid saved workflow definition'); }
-    return () => { invalidateConversion(); invalidateSave(); };
+    return () => { invalidateConversion(); invalidateSave(); invalidateSkill(); };
   }, [open, workflow?.id, effectiveDepartmentId]);
 
   useEffect(() => {
@@ -344,7 +345,7 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
   };
 
   const handleCreateNewSkill = async (values: any) => {
-    const isCurrent = beginConversion();
+    const isCurrent = beginConversion(), skillCurrent = beginSkill();
     setFormatting(false); setGenerating(false);
     setCreatingSkill(true);
     try {
@@ -377,7 +378,7 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
     } catch (err) {
       if (isCurrent()) message.error('Failed to create skill');
     } finally {
-      if (isCurrent()) setCreatingSkill(false);
+      if (skillCurrent()) setCreatingSkill(false);
     }
   };
 
