@@ -1,5 +1,9 @@
 # AGENTS.md - UI Component Library & Design System
 
+PrEvidence readiness uses review_requirement_satisfied with a nullish legacy
+review_approved fallback. Exemption does not imply an observed human approval;
+all existing revision, CI, branch-policy and blocker gates remain required.
+
 AI-47 Chrome role acceptance: DagApprovalsInbox shows localized read-only guidance
 for a current pending approval when server can_decide is false, distinguishing a
 recorded personal vote from missing authority/separation of duties. This adds no

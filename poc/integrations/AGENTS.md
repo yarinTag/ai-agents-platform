@@ -1,5 +1,7 @@
 # Optional external adapters
 
+Dependabot review identity parsing treats non-dict user payloads as untrusted,
+without exemption. Fresh merge diagnostics refer to review-policy satisfaction.
 Source-copy cleanup traverses the freshly verified root descriptor itself;
 an unrelated stored handle is never used for deletion. GitLab snapshot paths are
 limited to 64 components as well as 1024 UTF-8 bytes, bounding cleanup FD/stack use.
@@ -179,3 +181,12 @@ The shared storage eligibility applies mode to callbacks and quorum/resume, and
 protected exact PR writes retain mandatory INDEPENDENT authorization.
 
 The shared workspace controller owns Git checkout, writer lease, canonical capture, independent verifier copies, and host-owned GitHub publication. The publication journal fences uncertain push and Draft PR effects and supports read-only reconciliation. Telegram approvals include the exact revision summary. See ../../docs/architecture/ai-86-shared-workspace-pilot.md.
+Dependabot workflow merge review policy: provider PR user login exactly
+`dependabot[bot]` with type `Bot` satisfies the platform review-count requirement
+without a GitHub APPROVED review. Evidence keeps `review_approved` factual and adds
+`review_requirement_satisfied` and `review_exemption` (`dependabot` or null).
+Candidate selection and fresh merge checks use the effective requirement; legacy
+receipts fall back to actual `review_approved`. Fresh provider evidence is always
+required. Human workflow approval, changes-requested blockers, CI, protected-branch
+checks, base freshness, SHA pins and authorization remain enforced. GitHub can
+still reject a merge under its own review rules. No runtime verification performed.

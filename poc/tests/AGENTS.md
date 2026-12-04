@@ -1,5 +1,10 @@
 # Test source organization
 
+Dependabot policy cases exercise collect through an isolated real FastAPI/SQLite
+evidence replay, including changes requested and author mutation. These are offline
+collector contracts, not live GitHub acceptance. Real persisted review receipts test
+the actual tool-call writer's structured arguments contract (no double encoding),
+pinned_subjects and the safe API projection for exemption and legacy approval.
 Review regressions cover real TLS authorization crossing a second boundary,
 using the rejection service's configured status rather than assuming a fixed code,
 and an exact pre-admission duration to deterministically detect post-admission replan,
@@ -484,6 +489,9 @@ AI-82–86 shared-workspace regression coverage is selected in backend core CI. 
 AI-85 HTTP coverage checks path redaction in execution list and detail, scoped manager reconciliation and isolation from cross-tenant requests.
 
 AI-88 hosted regression uses persisted SQLite step and task identities, captured policy, exact lease/receipt generations and private directory fixtures. It covers write vs read role binding and connector revocation without provider calls.
+`test_dependabot_review_policy.py` covers exact provider Bot identity exemption,
+ordinary review counts, legacy receipt compatibility, and retained CI/change-request
+blockers through pure policy functions. Tests were not executed.
 
 ## AI-52/55 artifact acceptance
 test_artifact_postgres.py uses the real disposable PostgreSQL fixture and local files to check manifest visibility, idempotent CAS, concurrent writers, current-policy denial, stale owners/recovery/revocation, corrupted/missing/symlink blobs, tenant RLS, sequential versions, transactional rollback and lease expiration while a head lock is held. Abrupt child exits after blob and metadata commits verify crash boundaries. No mocks, application startup, models, live connectors or customer database. It is selected in required PostgreSQL CI; explicit DSN/restricted-role requirements remain unchanged.
