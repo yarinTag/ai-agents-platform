@@ -1,5 +1,10 @@
 # Test source organization
 
+test_memory_migration_lineage.py adds 12 real SQLite/PostgreSQL cases covering both
+memory source fields: foreign ownership, wrong project, empty IDs, supplied-snapshot
+validation, preserved deleted-source IDs, quarantine/content round-trip and legacy
+source-free archival. Required PostgreSQL CI owns execution; no local tests run.
+
 Hosted accounting regressions include equivalent compact data:JSON and spaced
 data: JSON SSE fields, without relaxing terminal evidence checks.
 

@@ -1,5 +1,14 @@
 # SQLite storage components
 
+## Archived project-memory source boundaries
+Operational history extraction checks both source_task_id and source_run_id against
+task_runs.run_id within the source snapshot transaction. Existing foreign/unowned
+sources fail closed. Both extraction and supplied-snapshot import require every
+included source task to have exactly the memory project_id; empty/non-string source
+IDs are invalid. Genuinely missing historical IDs and source-free legacy memories
+remain archiveable without clearing provenance or granting replay/cutover authority.
+No schema/signature change or active database migration is introduced.
+
 ## Combined AI-65 operational migration contract
 The source-only v4 collaboration inventory preserves project_memories.quarantined
 and revision as required INTEGER columns. Snapshot validation and generated target
