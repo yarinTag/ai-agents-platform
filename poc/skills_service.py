@@ -1,5 +1,5 @@
 """
-Skills Service: Resolves skill definitions from database, p-skills marketplace,
+Skills Service: Resolves skill definitions from database, configured marketplace,
 and filesystem, providing unified content resolution and prompt generation for agent runtimes.
 """
 
@@ -18,7 +18,7 @@ _SKILL_CACHE: Dict[str, Dict[str, str]] = {}
 def get_skills_search_roots() -> List[Path]:
     """
     Get all potential root directories where skills and plugin marketplaces may reside.
-    Discovers p-skills marketplace, env variable overrides, and workspace paths.
+    Discovers configured marketplace, env variable overrides, and workspace paths.
     """
     roots: List[Path] = []
 
@@ -55,43 +55,11 @@ def get_skills_search_roots() -> List[Path]:
     except Exception:
         pass
 
-    # 3. Dynamic discovery in user home directory (Desktop/Projects, Projects, etc.)
-    home = Path.home()
-    for cand in [
-        home / "Desktop" / "Projects" / "t-skills" / "skills-marketplace",
-        home / "Desktop" / "Projects" / "t-skills",
-        home / "Desktop" / "Projects" / "p-skills" / "skills-marketplace",
-        home / "Desktop" / "Projects" / "p-skills",
-        home / "Projects" / "t-skills" / "skills-marketplace",
-        home / "Projects" / "t-skills",
-        home / "Projects" / "p-skills" / "skills-marketplace",
-        home / "Projects" / "p-skills",
-        home / "t-skills" / "skills-marketplace",
-        home / "p-skills" / "skills-marketplace",
-    ]:
-        if cand.exists() and cand.resolve() not in roots:
-            roots.append(cand.resolve())
-
-    # Dynamically discover any skills-marketplace in Desktop/Projects or Projects
-    for parent_dir in [home / "Desktop" / "Projects", home / "Projects"]:
-        if parent_dir.exists() and parent_dir.is_dir():
-            try:
-                for child in parent_dir.iterdir():
-                    if child.is_dir():
-                        for sub_name in ["skills-marketplace", "plugins", "skills"]:
-                            sub = child / sub_name
-                            if sub.exists() and sub.resolve() not in roots:
-                                roots.append(sub.resolve())
-            except Exception:
-                pass
-
-    # 4. Workspace and relative locations
+    # 3. Repository-local locations; external marketplaces require explicit configuration
     poc_dir = Path(__file__).resolve().parent
     workspace_dir = poc_dir.parent
 
     for candidate in [
-        workspace_dir.parent / "t-skills" / "skills-marketplace",
-        workspace_dir.parent / "p-skills" / "skills-marketplace",
         poc_dir / "plugins",
         poc_dir / "config" / "skills",
         poc_dir / "skills",
@@ -161,7 +129,7 @@ def _is_skill_file_in_roots(path: Path, roots: List[Path]) -> bool:
 
 def resolve_skill(skill_id_or_path: str, use_cache: bool = True) -> Optional[Dict[str, str]]:
     """
-    Resolve a skill by ID or file path from DB, p-skills marketplace, or filesystem.
+    Resolve a skill by ID or file path from DB, configured marketplace, or filesystem.
 
     Returns:
         Dict with keys: id, name, description, content, source

@@ -155,7 +155,7 @@ to evade a deny; a new execution still requires current authorized intent and ad
 | --- | --- | --- |
 | AI-16 final API audit:63 real FastAPI/SQLite cases | Core policy/roles/CAS/frozen and current checks, catalog and exact destination regressions | No model/workflow/provider execution |
 | AI-17 API audit:65 cases, including secret-free editor options | Same boundary plus denied-resource choices and org/dept option scoping | No UI interaction or provider calls |
-| [AI-17 CI on4aa4728](https://github.com/yarinTag/ai-agents-platform/actions/runs/42288511153) | API/core/security/runtime groups, Dashboard lint/type/logic/build, three image builds and CI required passed | Not a deployment, browser test or live action |
+| AI-17 CI on4aa4728 (CI run 42288511153) | API/core/security/runtime groups, Dashboard lint/type/logic/build, three image builds and CI required passed | Not a deployment, browser test or live action |
 | AI-18 source/document review | Algebra, API field/route inventory, role matrix and guide match the reviewed implementation | Documentation adds no new executable enforcement |
 
 The [isolated audit runner](../poc/tests/run_api_audit.py) copies tracked source to a

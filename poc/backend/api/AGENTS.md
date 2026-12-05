@@ -1,5 +1,15 @@
 # AGENTS.md - REST API Routers Architecture & Contracts
 
+## Portable discovery and template inputs
+POST /api/v1/mcp/discover-resources for local_git or git with mode=local enumerates
+only direct repository children of server environment PLATFORM_LOCAL_GIT_ROOT.
+Unset/blank/non-directory roots return provider=local_git,repositories=[] without
+falling back to a developer home or current directory. Remote discovery is unchanged.
+POST /api/v1/workflows/generate requires nonblank target_repo for the Telegram/GitHub
+repository-report template (including prompt-selected reports), returning HTTP400
+when absent; supplied targets are trimmed and preserved without a personal/example
+execution default. MCP filesystem placeholders use /path/to/workspace.
+
 PR evidence projection retains review_requirement_satisfied and review_exemption.
 Observed review_approved remains separate from the platform policy decision.
 
@@ -454,3 +464,6 @@ POST /api/v1/workflows/ accepts initially_active (boolean, default true) in Work
 AI-81 rechecks the saved shared workspace target when a workflow update explicitly requests is_active=true, even without a definition or department change. Target denial returns HTTP 422 and leaves the saved revision unchanged. Deactivation remains available after grant loss.
 
 AI-85 GET /workflows/executions redacts sandbox_path for scoped runs with a durable shared admission or workspace row. Legacy runs retain the existing response. Detail exposes only the scoped shared evidence projection.
+
+
+All legacy generated templates use only explicit channel_id and omit channel_binding when missing; no test channel is inferred.

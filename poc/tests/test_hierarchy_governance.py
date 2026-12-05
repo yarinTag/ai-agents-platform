@@ -1,5 +1,6 @@
 """Test hierarchy governance. Existing cases moved without execution."""
 import os
+import re
 import sys
 import uuid
 import json
@@ -175,7 +176,7 @@ def test_custom_department_arbitrary_hierarchy(db, engine):
 
 def test_scenario_i_windows_compatibility_and_zero_hardcoded_paths():
     """
-    Scenario I: Verify zero hardcoded macOS paths (/Users/yarintag) exist in configuration,
+    Scenario I: Verify zero hardcoded user-home paths exist in configuration,
     and delegation commands do not use invalid python3 on Windows.
     """
     poc_root = Path(__file__).resolve().parent.parent
@@ -185,7 +186,7 @@ def test_scenario_i_windows_compatibility_and_zero_hardcoded_paths():
         if cfg_path.exists():
             with open(cfg_path, "r", encoding="utf-8") as f:
                 content = f.read()
-                assert "/Users/yarintag" not in content, f"Hardcoded macOS path found in {cfg_path}"
+                assert not re.search(r'(?:/Users/[^/]+|[A-Za-z]:[\\/]+Users[\\/]+[^\\/]+)', content), f"Hardcoded user-home path found in {cfg_path}"
                 assert "python3 -m orchestration.delegate" not in content, f"Hardcoded python3 found in {cfg_path}"
 
     # Check projects.json
@@ -193,7 +194,7 @@ def test_scenario_i_windows_compatibility_and_zero_hardcoded_paths():
     if proj_cfg.exists():
         with open(proj_cfg, "r", encoding="utf-8") as f:
             content = f.read()
-            assert "/Users/yarintag" not in content, "Hardcoded macOS path found in projects.json"
+            assert not re.search(r'(?:/Users/[^/]+|[A-Za-z]:[\\/]+Users[\\/]+[^\\/]+)', content), "Hardcoded user-home path found in projects.json"
 
     # Check delegate.py shebang
     delegate_file = poc_root / "orchestration" / "delegate.py"

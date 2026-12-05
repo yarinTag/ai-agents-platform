@@ -12,8 +12,7 @@ def resolve_telegram_target(configuration, requested):
     allowed = configuration.get("allowed_channels", [])
     first = allowed[0] if isinstance(allowed, list) and allowed else None
     configured = configuration.get("chat_id") or first
-    aliases = {"@agents_office_alerts", "@hermesganbot", "hermesganbot", "Hermes_test"}
-    if configured and (requested in aliases or requested.lower().endswith("bot")):
+    if configured and requested.lower().endswith("bot"):
         return configured
     return requested
 

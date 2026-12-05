@@ -25,13 +25,13 @@ Clean up technical debt, establish proper Python packaging, resolve dual-storage
 
 ### Files/Modules to Change
 - `poc/` → restructure as Python package
-- [`runtime_adapter.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py) — remove mock fallback
-- [`persistence.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/persistence.py) — add WAL mode
-- [`backend/dependencies.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/dependencies.py) — remove sys.path hacks
+- [`runtime_adapter.py`](../../poc/runtime_adapter.py) — remove mock fallback
+- [`persistence.py`](../../poc/persistence.py) — add WAL mode
+- [`backend/dependencies.py`](../../poc/backend/dependencies.py) — remove sys.path hacks
 - All `backend/api/*.py` files — fix imports
-- [`backend/api/skills.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/skills.py) — remove hardcoded paths
-- [`backend/api/tasks.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/tasks.py) — fix SSE content type
-- [`backend/api/agents.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/agents.py) — fix timestamps
+- [`backend/api/skills.py`](../../poc/backend/api/skills.py) — remove hardcoded paths
+- [`backend/api/tasks.py`](../../poc/backend/api/tasks.py) — fix SSE content type
+- [`backend/api/agents.py`](../../poc/backend/api/agents.py) — fix timestamps
 
 ### Dependencies
 - None (first phase)
@@ -81,10 +81,10 @@ Extract the `RuntimeAdapter` protocol, add the in-process event bus, create the 
 - **NEW**: `poc/runtime/claude_adapter.py` — wraps existing adapter
 - **NEW**: `poc/events/bus.py` — EventBus
 - **NEW**: `poc/events/models.py` — event types and structures
-- [`persistence.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/persistence.py) — add `event_log` table
-- [`backend/api/tasks.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/tasks.py) — refactor SSE
-- [`backend/api/events.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/events.py) — add global SSE stream
-- [`backend/dependencies.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/dependencies.py) — register EventBus
+- [`persistence.py`](../../poc/persistence.py) — add `event_log` table
+- [`backend/api/tasks.py`](../../poc/backend/api/tasks.py) — refactor SSE
+- [`backend/api/events.py`](../../poc/backend/api/events.py) — add global SSE stream
+- [`backend/dependencies.py`](../../poc/backend/dependencies.py) — register EventBus
 
 ### Dependencies
 - Phase 0 (clean imports, proper packaging)
@@ -129,13 +129,13 @@ Add parent-child relationships to the agent data model, extend the database sche
 - Update agent creation form to include parent selection and role type
 
 ### Files/Modules to Change
-- [`config.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/config.py) — extend `AgentConfig`
-- [`persistence.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/persistence.py) — ALTER TABLE, new templates table
-- [`backend/api/agents.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/agents.py) — hierarchy endpoints
+- [`config.py`](../../poc/config.py) — extend `AgentConfig`
+- [`persistence.py`](../../poc/persistence.py) — ALTER TABLE, new templates table
+- [`backend/api/agents.py`](../../poc/backend/api/agents.py) — hierarchy endpoints
 - **NEW**: `backend/api/templates.py` — agent template CRUD
-- [`dashboard/src/types/agent.ts`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/dashboard/src/types/agent.ts) — add hierarchy types
-- [`dashboard/src/pages/Agents.tsx`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/dashboard/src/pages/Agents.tsx) — add hierarchy UI
-- [`dashboard/src/services/api.ts`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/dashboard/src/services/api.ts) — add hierarchy API calls
+- [`dashboard/src/types/agent.ts`](../../poc/dashboard/src/types/agent.ts) — add hierarchy types
+- [`dashboard/src/pages/Agents.tsx`](../../poc/dashboard/src/pages/Agents.tsx) — add hierarchy UI
+- [`dashboard/src/services/api.ts`](../../poc/dashboard/src/services/api.ts) — add hierarchy API calls
 
 ### Dependencies
 - Phase 0 (schema migration patterns)
@@ -186,8 +186,8 @@ Build the orchestration layer that enables a manager agent to delegate tasks to 
 - **NEW**: `poc/orchestration/collector.py` — result collection
 - **NEW**: `poc/orchestration/policies.py` — retry, timeout, concurrency policies
 - **NEW**: `poc/backend/api/orchestration.py` — orchestration API
-- [`persistence.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/persistence.py) — add `approvals` table
-- [`backend/main.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/main.py) — register orchestration router
+- [`persistence.py`](../../poc/persistence.py) — add `approvals` table
+- [`backend/main.py`](../../poc/backend/main.py) — register orchestration router
 
 ### Dependencies
 - Phase 1 (RuntimeAdapter protocol, EventBus)
@@ -244,8 +244,8 @@ Replace the current CSS pseudo-3D office with a real pixel art Canvas-based visu
 - **NEW**: `dashboard/src/engine/AgentStateMachine.ts` — visual state machine
 - **NEW**: `dashboard/src/services/eventStream.ts` — SSE client
 - **NEW**: `dashboard/src/assets/sprites/` — pixel art assets
-- [`dashboard/src/pages/OfficeView.tsx`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/dashboard/src/pages/OfficeView.tsx) — integrate new canvas
-- [`dashboard/src/constants/models.ts`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/dashboard/src/constants/models.ts) — dynamic model list from API
+- [`dashboard/src/pages/OfficeView.tsx`](../../poc/dashboard/src/pages/OfficeView.tsx) — integrate new canvas
+- [`dashboard/src/constants/models.ts`](../../poc/dashboard/src/constants/models.ts) — dynamic model list from API
 
 ### Dependencies
 - Phase 1 (EventBus, global SSE)

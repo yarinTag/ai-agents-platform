@@ -2,7 +2,7 @@
 
 ## Scope and evidence
 
-The configured organization selects Git mode and `yarinTag/t-skills`, not the adjacent
+The configured organization selects Git mode and `example-org/skills`, not the adjacent
 local checkout. Read-only GitHub source retrieval resolved HEAD to
 `683b503edd0cfb5dcf309e9307b25af6d06838c9`. A source-only audit of that immutable snapshot
 covered all 58 discoverable skill definitions in the manifest: core 28, shared 6,

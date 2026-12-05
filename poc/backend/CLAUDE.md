@@ -1,5 +1,9 @@
 # CLAUDE.md - Backend Guidelines (FastAPI & Services)
 
+Local Git discovery uses only explicit server PLATFORM_LOCAL_GIT_ROOT. Repository
+report generation rejects missing/blank target_repo with HTTP400. Example identities
+and paths stay generic; the API guide owns precise contracts.
+
 Quarantine list and mutation APIs use a consistent boolean state representation.
 
 Memory writes validate explicit empty author IDs before persistence; event streams

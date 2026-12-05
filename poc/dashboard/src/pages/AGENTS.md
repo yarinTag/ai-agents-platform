@@ -1,7 +1,10 @@
 # AGENTS.md - Pages & Application Routes
 
+PluginSourceConfiguration uses /path/to/my-plugins as its generic local-path
+placeholder; it supplies no developer-specific path. Guide links are relative.
+
 ## 1. Overview & Directory Mission
-The `src/pages/` directory contains top-level page components mounted by React Router in [`src/App.tsx`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/App.tsx). Each page coordinates state, calls typed endpoints from [`src/services/api.ts`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/services/api.ts), subscribes to real-time events via [`useOfficeEvents`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/hooks/useOfficeEvents.ts), and renders modular components from [`src/components/`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/).
+The `src/pages/` directory contains top-level page components mounted by React Router in [`src/App.tsx`](../App.tsx). Each page coordinates state, calls typed endpoints from [`src/services/api.ts`](../services/api.ts), subscribes to real-time events via [`useOfficeEvents`](../hooks/useOfficeEvents.ts), and renders modular components from [`src/components/`](../components/).
 
 ---
 
@@ -10,12 +13,12 @@ The `src/pages/` directory contains top-level page components mounted by React R
 ### 2.1 `OfficeView.tsx` (`/office`)
 * **Purpose**: Primary mission-control command floor rendering the physical simulation of the AI office.
 * **Key Components**:
-  * [`AgentsOfficeV3Canvas`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/office/AgentsOfficeV3Canvas.tsx): High-fidelity 2.5D/isometric office floor with zoom, pan, department clusters, and agent avatars.
-  * [`PixelOfficeCanvas`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/office/PixelOfficeCanvas.tsx): Retro HTML5 canvas pixel-art view.
-  * [`OfficeRightSidebar`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/office/OfficeRightSidebar.tsx): Department quick filter, active agents list, live platform activity stream, and quick task dispatch. Note: Legacy Shared Memory panel has been removed from this sidebar.
-  * [`AgentDeskDrawer`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/office/AgentDeskDrawer.tsx): Agent workstation drawer displaying status, assigned tasks, and dispatch actions.
-  * [`AgentMiniChatDrawer`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/chat/AgentMiniChatDrawer.tsx): Direct live conversation drawer with selected agent.
-  * [`WarRoomModal`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/warroom/WarRoomModal.tsx): Multi-agent deliberation session modal.
+  * [`AgentsOfficeV3Canvas`](../components/office/AgentsOfficeV3Canvas.tsx): High-fidelity 2.5D/isometric office floor with zoom, pan, department clusters, and agent avatars.
+  * [`PixelOfficeCanvas`](../components/office/PixelOfficeCanvas.tsx): Retro HTML5 canvas pixel-art view.
+  * [`OfficeRightSidebar`](../components/office/OfficeRightSidebar.tsx): Department quick filter, active agents list, live platform activity stream, and quick task dispatch. Note: Legacy Shared Memory panel has been removed from this sidebar.
+  * [`AgentDeskDrawer`](../components/office/AgentDeskDrawer.tsx): Agent workstation drawer displaying status, assigned tasks, and dispatch actions.
+  * [`AgentMiniChatDrawer`](../components/chat/AgentMiniChatDrawer.tsx): Direct live conversation drawer with selected agent.
+  * [`WarRoomModal`](../components/warroom/WarRoomModal.tsx): Multi-agent deliberation session modal.
 * **State & Features**:
   * View mode switcher (`Segmented`): Pixel Art vs Isometric 3D.
   * Filters out `WORKFLOW_AUTOMATION` agents so only physical office agents occupy workstation desks.
@@ -24,8 +27,8 @@ The `src/pages/` directory contains top-level page components mounted by React R
 ### 2.2 `AgentFlow.tsx` (`/flow`)
 * **Purpose**: Visual hierarchy and real-time task delegation pipeline.
 * **Key Components**:
-  * [`AgentFlowDiagram`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/flow/AgentFlowDiagram.tsx): SVG DAG visualization of agent reporting relationships and active task delegations.
-  * [`AgentDeskDrawer`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/office/AgentDeskDrawer.tsx): Workstation details when an agent node is clicked.
+  * [`AgentFlowDiagram`](../components/flow/AgentFlowDiagram.tsx): SVG DAG visualization of agent reporting relationships and active task delegations.
+  * [`AgentDeskDrawer`](../components/office/AgentDeskDrawer.tsx): Workstation details when an agent node is clicked.
 * **State & Features**:
   * Consumes `useOfficeEvents` for live state sync.
   * Live SSE activity feed: Ingests `lastEvent` directly into the activity log without polling.
@@ -34,12 +37,12 @@ The `src/pages/` directory contains top-level page components mounted by React R
 ### 2.3 `Agents.tsx` (`/agents`)
 * **Purpose**: Full autonomous agent fleet roster, lifecycle management, and prompt configuration.
 * **Key Components**:
-  * [`ModelSelector`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/robotic/ModelSelector.tsx): Curated and discovered model selector with provider grouping and tier badges.
-  * [`CharacterSelector`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/agents/CharacterSelector.tsx): Visual sprite avatar picker.
-  * [`TemplateGallery`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/agents/TemplateGallery.tsx): One-click template instantiation for standard roles (Software Architect, Frontend Dev, Security Engineer).
-  * [`HierarchyEditor`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/agents/HierarchyEditor.tsx): Drag-and-drop or selectable manager-subordinate tree structure.
-  * [`FolderPickerModal`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/common/FolderPickerModal.tsx): Local computer filesystem directory selector for agent working directory.
-  * [`AgentMiniChatDrawer`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/chat/AgentMiniChatDrawer.tsx): Quick chat with any agent from the table.
+  * [`ModelSelector`](../components/robotic/ModelSelector.tsx): Curated and discovered model selector with provider grouping and tier badges.
+  * [`CharacterSelector`](../components/agents/CharacterSelector.tsx): Visual sprite avatar picker.
+  * [`TemplateGallery`](../components/agents/TemplateGallery.tsx): One-click template instantiation for standard roles (Software Architect, Frontend Dev, Security Engineer).
+  * [`HierarchyEditor`](../components/agents/HierarchyEditor.tsx): Drag-and-drop or selectable manager-subordinate tree structure.
+  * [`FolderPickerModal`](../components/common/FolderPickerModal.tsx): Local computer filesystem directory selector for agent working directory.
+  * [`AgentMiniChatDrawer`](../components/chat/AgentMiniChatDrawer.tsx): Quick chat with any agent from the table.
 * **State & Features**:
   * Agent CRUD operations with department assignments.
   * Model tier assignment (`executive`, `architect`, `developer`, `worker`).
@@ -48,8 +51,8 @@ The `src/pages/` directory contains top-level page components mounted by React R
 ### 2.4 `Skills.tsx` (`/skills`)
 * **Purpose**: Plugins Hub for scanning, discovering, and configuring agent skills and capability packages.
 * **Key Components**:
-  * [`CollapsiblePluginCard`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/robotic/CollapsiblePluginCard.tsx): Robotic card component showing plugin metadata, source path, git repository, and list of included skills.
-  * [`FolderPickerModal`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/common/FolderPickerModal.tsx): Native directory picker for local plugins directory.
+  * [`CollapsiblePluginCard`](../components/robotic/CollapsiblePluginCard.tsx): Robotic card component showing plugin metadata, source path, git repository, and list of included skills.
+  * [`FolderPickerModal`](../components/common/FolderPickerModal.tsx): Native directory picker for local plugins directory.
 * **State & Features**:
   * Strict `Segmented` toggle between **Local Directory** and **Git Repository** source modes.
   * **Git Repository Selector**: Discovers accessible GitHub/GitLab repositories using configured MCP credentials or manual personal access token.
@@ -73,9 +76,9 @@ The `src/pages/` directory contains top-level page components mounted by React R
 * **Key Components**:
   * Top Hero Banner: Organization identity, slug, and hierarchical structure overview.
   * 4 KPI Metric Cards: Total Departments, Team Members, Active Users, and Organization ID.
-  * [`DepartmentsBudgetTab`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/org/DepartmentsBudgetTab.tsx): Department cards with allocated monthly budgets, lead assignments, and department creation modal.
-  * [`TeamInvitationsTab`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/org/TeamInvitationsTab.tsx): Department member roster and bulk email invitation modal with role selection.
-  * [`OrgUsersTab`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/org/OrgUsersTab.tsx): Organization-wide directory of users, roles (`admin`, `lead`, `member`), and department memberships.
+  * [`DepartmentsBudgetTab`](../components/org/DepartmentsBudgetTab.tsx): Department cards with allocated monthly budgets, lead assignments, and department creation modal.
+  * [`TeamInvitationsTab`](../components/org/TeamInvitationsTab.tsx): Department member roster and bulk email invitation modal with role selection.
+  * [`OrgUsersTab`](../components/org/OrgUsersTab.tsx): Organization-wide directory of users, roles (`admin`, `lead`, `member`), and department memberships.
 * **State & Features**:
   * Scoped to the authenticated user's organization (`AuthContext`).
   * Real-time refresh of organization profile and departments.
@@ -83,9 +86,9 @@ The `src/pages/` directory contains top-level page components mounted by React R
 ### 2.7 `AuthPage.tsx` (`/auth` or unauthenticated root)
 * **Purpose**: Multi-tenant authentication and user onboarding portal.
 * **Key Components**:
-  * [`SignInForm`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/auth/SignInForm.tsx): Email and password sign-in.
-  * [`RegisterOrgForm`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/auth/RegisterOrgForm.tsx): New organization registration with admin credentials, organization name, and subdomain slug.
-  * [`AcceptInviteForm`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/auth/AcceptInviteForm.tsx): Invitation token redemption and account password activation.
+  * [`SignInForm`](../components/auth/SignInForm.tsx): Email and password sign-in.
+  * [`RegisterOrgForm`](../components/auth/RegisterOrgForm.tsx): New organization registration with admin credentials, organization name, and subdomain slug.
+  * [`AcceptInviteForm`](../components/auth/AcceptInviteForm.tsx): Invitation token redemption and account password activation.
 * **State & Features**:
   * Auto-detects `?token=...` or `?invite=...` in URL query parameters to default to the Accept Invitation tab.
   * Clear error alerts for invalid credentials or expired invitation tokens.
@@ -105,7 +108,7 @@ The `src/pages/` directory contains top-level page components mounted by React R
 * **Purpose**: Enterprise workspace and repository project definitions.
 * **Key Components**:
   * Project List Table: Path, Git repository, description, and created timestamp.
-  * [`FolderPickerModal`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/common/FolderPickerModal.tsx): Native directory browser for selecting local codebase repositories.
+  * [`FolderPickerModal`](../components/common/FolderPickerModal.tsx): Native directory browser for selecting local codebase repositories.
 * **State & Features**:
   * Links physical disk directories to autonomous agents.
   * Project creation and update modals with path validation.
@@ -115,8 +118,8 @@ The `src/pages/` directory contains top-level page components mounted by React R
 * **Key Components**:
   * Ant Design `Calendar` view with event indicators on scheduled days.
   * Scheduled Jobs Table with toggle switch, last run status, and trigger now button.
-  * [`CronBuilderModal`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/scheduler/CronBuilderModal.tsx): Interactive cron expression generator and validator.
-  * [`ApprovalModal`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/approval/ApprovalModal.tsx): Human-in-the-loop pending approval resolver.
+  * [`CronBuilderModal`](../components/scheduler/CronBuilderModal.tsx): Interactive cron expression generator and validator.
+  * [`ApprovalModal`](../components/approval/ApprovalModal.tsx): Human-in-the-loop pending approval resolver.
 * **State & Features**:
   * One-click trigger of scheduled routines (`triggerScheduleNow`).
   * Pending approvals badge showing actionable decisions requiring human intervention.
@@ -157,7 +160,7 @@ Capability readiness and backend service fault isolation are not established by 
 > 1. Document new route paths or query parameters.
 > 2. Detail any new modals, drawers, or subcomponents mounted by the page.
 > 3. Document state flow changes (new React Context consumption, SSE listeners, or Axios calls).
-> 4. Ensure master index in [`poc/dashboard/AGENTS.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/AGENTS.md) is updated if page routes or responsibilities are altered.
+> 4. Ensure master index in [`poc/dashboard/AGENTS.md`](../../AGENTS.md) is updated if page routes or responsibilities are altered.
 
 ## Final review shared ownership
 MCP channel/repository projections reuse services/mcpResources rather than duplicate provider-specific loops. Scoped ResourceSection errors/retry preserve independent tabs when optional backends are unavailable. Existing routes and component exports remain compatible.
@@ -356,3 +359,6 @@ Workflow Logs shows current shared workspace base, frozen digest, checks and Dra
 Workflows renders the shared manual editor inline for creation and management-authorized editing, including the existing edit deep link. Saving reloads the list. Cancel returns to the list.
 
 WorkflowChatPage replaces the chat modal. Selecting a starter prompt fills and focuses the composer. The preview appears after the first message is accepted or a conversation is recovered. Workflows uses a fixed table layout with a 900px scroll floor and single-line name ellipsis with a full hover title.
+
+
+McpWorkflowBuilder defaults channel selection only from connector configuration, otherwise empty; no personal/test display label is injected.

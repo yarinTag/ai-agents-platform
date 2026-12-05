@@ -2,7 +2,7 @@
 
 Status: ACCEPTED PRODUCT BASELINE, 2026-11-20. Targets below are
 acceptance requirements, not measured capability or a customer SLA.
-Yarin explicitly approved the pilot baseline and targets in this chat. This is
+The product owner explicitly approved the pilot baseline and targets in this chat. This is
 a product/architecture decision; it does not approve a deployment.
 
 ## Selected product boundary
@@ -95,7 +95,7 @@ by acceptance of the connected pilot.
 
 ## Responsibility and operating model
 
-Product owner: Yarin, or a named delegate recorded before sign-off. The product
+Product approval: the designated product owner or a delegate recorded before sign-off. The product
 owner accepts target/scope tradeoffs. Infrastructure owner signs the installation
 lock; security owner signs isolation/egress/threat assumptions; backend owner signs
 authority/migration/fencing; AI owner and customer inference owner sign model
@@ -174,7 +174,7 @@ registry is unavailable during upgrade; support asks for raw logs. For each case
 the contracts above require bounded access, fail-closed admission and explicit
 reconciliation without automatic data export or authority expansion.
 
-Approval record, 2026-11-20: Yarin answered “מאשר את בסיס הפיילוט והיעדים” to the
+Approval record, 2026-11-20: the product owner answered “מאשר את בסיס הפיילוט והיעדים” to the
 concrete packet and numerical targets. Independent architecture Advisor reviewed
 the packet against the deployment/sandbox models and failure scenarios. Its three
 required clarifications (supersession, encryption-key custody/recovery and bounded

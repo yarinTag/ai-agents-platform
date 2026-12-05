@@ -174,7 +174,7 @@ export const he: TranslationDictionary = {
     mcpScopeSubtitle: 'מחולל הפרומפטים ומנוע ה-DAG יוגבלו לעבודה אך ורק עם ה-MCPs הפעילים שנבחרו:',
     presetsTitle: 'READY-TO-USE PRESETS (תבניות מוכנות בלחיצה אחת):',
     customWorkflowTitle: 'OR DESCRIBE YOUR CUSTOM WORKFLOW (שפה חופשית בעברית או באנגלית):',
-    customWorkflowPlaceholder: 'לדוגמה: בהינתן הודעה בערוץ טלגרם כלשהו הרץ וורקפלו שבודק שינויים אחרונים בגיטאהב בריפו yarinTag/ai-agents-platform ושלח דוח יומי מסוכם בחזרה לערוץ...',
+    customWorkflowPlaceholder: 'לדוגמה: בהינתן הודעה בערוץ טלגרם כלשהו הרץ וורקפלו שבודק שינויים אחרונים בגיטאהב בריפו example-org/example-repo ושלח דוח יומי מסוכם בחזרה לערוץ...',
     targetChannel: 'ערוץ יעד:',
     channelId: 'מזהה ערוץ / צ\'אט:',
     canvasTitle: '2. Workflow Canvas (תרשים קאנבס)',
