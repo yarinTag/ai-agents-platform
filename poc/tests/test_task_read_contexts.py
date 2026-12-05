@@ -2,6 +2,7 @@
 import json
 import sqlite3
 from datetime import datetime
+from types import SimpleNamespace
 
 import pytest
 
@@ -21,7 +22,7 @@ from poc.tests.runtime_context_support import context_case, step_record
 @pytest.fixture
 def task_case(memories, monkeypatch):
     monkeypatch.setenv('PLATFORM_QUEUE_MODE', 'memory')
-    case = memories
+    case = SimpleNamespace(**vars(memories))
     case.broker = MessageBroker()
     publisher = TaskQueuePublisher(case.broker)
     case.client.app.dependency_overrides[get_task_queue_publisher] = lambda: publisher
@@ -58,6 +59,13 @@ def test_normal_http_queue_capture_filters_sources_without_personal_queue_claims
     payload = case.broker._fallback_queues[QUEUE_STANDARD].get_nowait()[2]
     assert payload['task_id'] == run.run_id
     assert 'initiator_id' not in payload and not payload['metadata']
+    assert reads(case, run).personal
+    assert {row['id'] for row in memory_rows(case.db, 'shared', reads(case, run))} == {'public', 'visible'}
+
+
+def test_admin_keeps_selected_department_ceiling(task_case):
+    case = task_case
+    run = running(case, submit(case, role='ORG_ADMIN'))
     assert reads(case, run).personal
     assert {row['id'] for row in memory_rows(case.db, 'shared', reads(case, run))} == {'public', 'visible'}
 
@@ -228,19 +236,14 @@ def test_direct_runtime_failure_occurs_after_durable_capture_without_starting_wo
     assert not adapter._execution_threads
 
 
-def test_service_binding_stays_legacy_only(task_case):
+def test_service_binding_stays_legacy_only(task_case, monkeypatch):
     case = task_case
-    run = AgentRun(run_id='service-reader', agent_id=case.agent_id, project_id='shared',
-        prompt='Service', status=TaskStatus.QUEUED, created_at=datetime.now(), organization_id='atlas')
-    case.db.save_task_run(run)
-    from starlette.requests import Request
-    from backend.security.task_context import bind_task_context
-    request = Request({'type': 'http', 'method': 'POST', 'path': '/api/v1/tasks',
-        'headers': [], 'query_string': b''})
-    request.state.user = {'service': 'api_key', 'org_id': 'atlas'}
-    bind_task_context(case.db, request, run)
-    run.status = TaskStatus.RUNNING
-    case.db.save_task_run(run)
+    monkeypatch.setenv('PLATFORM_API_KEY', 'isolated-task-context-service-key')
+    monkeypatch.setenv('PLATFORM_API_KEY_ORG_ID', 'atlas')
+    response = case.client.post('/api/v1/tasks/', headers={'X-API-Key': 'isolated-task-context-service-key'},
+        json={'agent_id': case.agent_id, 'project_id': 'shared', 'prompt': 'Service', 'use_queue': True})
+    run = running(case, response)
+    assert case.db.get_task_read_contexts(run.run_id)[0]['initiator_id'] is None
     assert not reads(case, run).personal
     assert {row['id'] for row in memory_rows(case.db, 'shared', reads(case, run))} == {'public'}
 

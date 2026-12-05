@@ -7,7 +7,8 @@ identity. Queue publisher is dependency-injected; direct start_task receives tas
 Runtime capability failure before admission creates no task; later dispatch failure
 returns sanitized503 and persists FAILED/error/ended_at. Current admission denial
 returns its authorization status (or403), persists failed state, and does not dispatch.
-No RUNNING state is fabricated if the runtime has not reported it.
+No RUNNING state is fabricated if the runtime has not reported it. Prepared IDs use
+the full UUID hex entropy with the task_ prefix.
 
 ## Portable discovery and template inputs
 POST /api/v1/mcp/discover-resources for local_git or git with mode=local enumerates

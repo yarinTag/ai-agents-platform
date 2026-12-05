@@ -9,6 +9,9 @@ Security CI selects it. test_task_context_migration.py uses actual SQLite/Postgr
 to preserve personal/deleted/service identities with archive-only holds and reject
 source/supplied-snapshot scope corruption; PostgreSQL CI selects it. Inventory now62.
 No local tests/imports/builds/runtime or operator database modification was performed.
+Standalone task fixtures copy the memories namespace so composed workflow fixtures
+retain independent fields. Service coverage authenticates through the real API-key
+HTTP path; an admin case retains the selected-department ceiling.
 
 test_runtime_context_access.py selects 38 real SQLite/FastAPI-fixture/files/EventBus/
 supervisor cases in security CI, including normal server context capture, no new

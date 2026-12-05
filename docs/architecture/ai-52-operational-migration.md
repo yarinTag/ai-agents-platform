@@ -26,7 +26,7 @@ were executed. The user's implementation/source-review-only instruction remains.
 
 `--profile operational-history` is a separate v4 staging/archive profile. It
 composes v3's 37 tables with 24 operational tables in one SQLite read snapshot and
-one atomic PostgreSQL import (61 source tables total). It reuses the existing
+one atomic PostgreSQL import (62 source tables total). It reuses the existing
 schema/digest-bound import engine; v1/v2/v3 remain unchanged and no existing
 namespace is auto-upgraded. It does not switch DatabaseManager or activate an
 archive as current policy, a scheduler, a broker or a runtime session.

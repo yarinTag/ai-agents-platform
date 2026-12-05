@@ -71,7 +71,7 @@ async def create_task(
     # unavailable runtime capability first so it does not create a stranded run.
     if not task_data.use_queue and runtime_adapter is None:
         runtime_adapter = get_runtime_adapter()
-    task_id = f"task_{uuid.uuid4().hex[:12]}"
+    task_id = f"task_{uuid.uuid4().hex}"
     run = AgentRun(run_id=task_id, agent_id=agent.id, project_id=task_data.project_id,
         prompt=prompt, status=TaskStatus.QUEUED, created_at=datetime.now(), organization_id=org_id)
     db_manager.save_task_run(run)

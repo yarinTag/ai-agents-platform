@@ -1,7 +1,7 @@
 # AI-52 / AI-55 agent authority and task history migration
 
 Source-only continuation: [operational migration](ai-52-operational-migration.md)
-adds a separate 61-table v4 profile containing v3 plus scoped operational state and
+adds a separate 62-table v4 profile containing v3 plus scoped operational state and
 another replay-hold layer. v3 remains unchanged; no implicit namespace upgrade.
 
 Status: source implementation, 2026-11-27. No extraction, database connection,
