@@ -39,7 +39,7 @@ def resolve_from_memory(db: SupervisorStore, project_id: Optional[str], question
         score = 0
         mem_title_words = set(re.sub(r'[^a-zA-Z0-9_\u0590-\u05fe\s]', ' ', mem['title'].lower()).split())
         mem_content_lower = mem['content'].lower()
-        tags = [t.lower() for t in mem.get('tags', [])]
+        tags = [t.lower() for t in (mem.get('tags') or [])]
 
         for word in q_words:
             if word in mem_title_words:

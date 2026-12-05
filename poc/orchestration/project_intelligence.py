@@ -81,7 +81,7 @@ class ProjectIntelligence:
                 score = 0
                 title_lower = mem['title'].lower()
                 content_lower = mem['content'].lower()
-                tags = [t.lower() for t in mem.get('tags', [])]
+                tags = [t.lower() for t in (mem.get('tags') or [])]
 
                 for tok in q_tokens:
                     matched_in_title = any(_words_match(tok, w) for w in title_lower.split())

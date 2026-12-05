@@ -10,6 +10,8 @@ before supervisor automatic resolution. No failed provider becomes an unscoped r
 SupervisorResolver receives context_provider only from trusted server composition.
 Its legacy memory fallback cannot override an intelligence human-approval decision.
 Explicit code_indexer=False disables optional indexing without a fake service.
+Both matchers treat the storage-valid tags=null as an empty optional tag list;
+real regression fixtures intentionally retain null tags instead of masking them.
 Current bindings/limits: ../../docs/runtime-project-context.md.
 
 ## 1. Service Identity & Mission

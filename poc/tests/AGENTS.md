@@ -6,6 +6,8 @@ connector scope, per-source visibility, principal revocation, content/source mut
 quarantine, ambiguous/cyclic lineage, service/unbound behavior and human-gate retention.
 runtime_context_support.py explicitly registers memories/access_lab dependencies.
 No service fakes, inference, worker execution or local tests are used.
+Runtime context fixtures keep omitted tags as SQLite/JSON null, covering the
+production optional-tag contract in both intelligence and legacy memory matching.
 
 test_shared_workspace_pilot_preparation.py covers strict/constructed configs,
 no-overwrite evidence packets, sanitized CLI errors, trusted verifier failure/
