@@ -12,6 +12,9 @@ Its legacy memory fallback cannot override an intelligence human-approval decisi
 Explicit code_indexer=False disables optional indexing without a fake service.
 Both matchers treat the storage-valid tags=null as an empty optional tag list;
 real regression fixtures intentionally retain null tags instead of masking them.
+store_answer repeats current reference checks under SQLite's auto-resolution
+write lock. Denial persists only a PENDING human question and returns PENDING_INPUT,
+without the candidate answer/envelope, approval event or runtime resume.
 Current bindings/limits: ../../docs/runtime-project-context.md.
 
 ## 1. Service Identity & Mission

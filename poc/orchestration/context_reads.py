@@ -63,3 +63,24 @@ class SourceAnswer(str):
         answer = super().__new__(cls, value)
         answer.read_sources = sources
         return answer
+
+
+def store_answer(db, data, access, project_id, answer):
+    """Check after SQLite lock acquisition; a denial stores only a pending question."""
+    if access is None:
+        return db.create_interaction(data)
+    try:
+        return db.create_interaction(data, authorize=lambda: answer_current(access, project_id, answer))
+    except PermissionError:
+        return db.create_interaction({
+            'task_id': data['task_id'], 'requester_agent_id': data['requester_agent_id'],
+            'target_approver_id': 'HUMAN_OPERATOR', 'interaction_type': 'QUESTION',
+            'title': 'Project context requires current authorization', 'content': data['content'],
+            'context_data': {'reason': 'CURRENT_READ_DENIED'}, 'status': 'PENDING'})
+
+
+def pending_result(interaction):
+    if interaction['status'] != 'APPROVED':
+        return {'status': 'PENDING_INPUT', 'interaction_id': interaction['id'],
+                'target_approver': 'HUMAN_OPERATOR'}
+    return None

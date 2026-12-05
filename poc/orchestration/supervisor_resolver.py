@@ -17,7 +17,7 @@ from .ports import SupervisorStore
 from .decision_envelopes import DecisionQuestionEnvelope, DecisionAnswerEnvelope
 from .supervisor_decision import _run_supervisor_agent_decision
 from .memory_resolution import resolve_from_memory
-from .context_reads import answer_current, trusted_access
+from .context_reads import answer_current, pending_result, store_answer, trusted_access
 
 logger = logging.getLogger(__name__)
 
@@ -128,7 +128,7 @@ class SupervisorResolver:
                     unblock=True
                 )
 
-                interaction = self.db.create_interaction({
+                interaction = store_answer(self.db, {
                     "task_id": task_id,
                     "requester_agent_id": requester_agent_id,
                     "target_approver_id": source_desc,
@@ -143,7 +143,9 @@ class SupervisorResolver:
                     "status": "APPROVED",
                     "resolution_response": answer,
                     "resolved_by": resolved_by
-                })
+                }, read_access, project_id, intel)
+                if pending := pending_result(interaction):
+                    return pending
 
                 # Record scoped AgentMessage
                 try:
@@ -232,7 +234,7 @@ class SupervisorResolver:
                     unblock=True
                 )
 
-                interaction = self.db.create_interaction({
+                interaction = store_answer(self.db, {
                     "task_id": task_id,
                     "requester_agent_id": requester_agent_id,
                     "target_approver_id": "PROJECT_SHARED_MEMORY",
@@ -243,7 +245,9 @@ class SupervisorResolver:
                     "status": "APPROVED",
                     "resolution_response": legacy_answer,
                     "resolved_by": "SUPERVISOR_AUTO_RESOLVE"
-                })
+                }, read_access, project_id, legacy_answer)
+                if pending := pending_result(interaction):
+                    return pending
 
                 if self.event_bus:
                     try:

@@ -49,8 +49,11 @@ service/unbound task can use that same legacy sharing, without private sources.
 
 Source references hash the selected memory/task content and scope, or project
 identity/root metadata, without placing raw content or host paths in receipts.
-They are revalidated during selection, answer assembly and immediately before
-automatic resolution. Deleted/changed sources, quarantine, revocation and rebound
+They are revalidated during selection, answer assembly and after acquiring the
+SQLite BEGIN IMMEDIATE lock for automatic-resolution admission. A concurrent
+revocation committed while the write was waiting is observed before APPROVED
+insertion. Denial stores only a fresh PENDING human question, without the candidate
+answer/envelope, automatic event or resume. Deleted/changed sources, quarantine, revocation and rebound
 identities invalidate pending answers and their supporting titles. References are
 server-local read evidence, not tool grants, durable replay authority or approval.
 Already admitted disclosures cannot be recalled; no atomic cross-operation
@@ -62,10 +65,12 @@ path rather than resuming with protected content.
 
 ## Verification and remaining scope
 
-Required security CI selects test_runtime_context_access.py: 36 real SQLite,
+Required security CI selects test_runtime_context_access.py: 38 real SQLite,
 FastAPI fixture, filesystem, EventBus and supervisor cases. No models, provider
 requests, workers, local tests/builds or live installation are required. The
 existing HTTP source/quarantine suites remain selected as regression coverage.
+A real two-connection writer-lock case commits revocation while admission waits
+and verifies that no APPROVED record or candidate answer is stored.
 
 Standalone tasks without persisted personal identity remain legacy-only. Full
 artifact audience/classification, automatic provenance, indexed-blob provenance,

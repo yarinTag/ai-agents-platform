@@ -7,7 +7,7 @@ import pytest
 from backend.security.runtime_context import RuntimeProjectReads, runtime_project_reads
 from events import EventBus
 from integrations.tool_scopes import execution_context, load_scope, prepare_scope
-from orchestration.context_reads import answer_current, memory_rows
+from orchestration.context_reads import answer_current, memory_rows, store_answer
 from orchestration.memory_resolution import resolve_from_memory
 from orchestration.project_intelligence import ProjectIntelligence
 from orchestration.supervisor_resolver import SupervisorResolver
@@ -106,6 +106,46 @@ def test_authorized_answer_is_rejected_after_principal_revocation(context_case):
     assert answer_current(reads, 'shared', answer)
     case.db.remove_user_from_department('atlas_engineering', case.actors['atlas', 'OPERATOR'].id)
     assert not answer_current(reads, 'shared', answer)
+
+
+def test_auto_resolution_rechecks_revocation_after_waiting_for_sqlite_writer(context_case):
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    case = context_case
+    reads = access(case)
+    answer = resolve_from_memory(case.db, 'shared', 'visible private title', read_access=reads)
+    assert answer_current(reads, 'shared', answer)
+    started = threading.Event()
+
+    def persist():
+        started.set()
+        return store_answer(case.db, {'task_id': 'reader', 'requester_agent_id': case.agent_id,
+            'target_approver_id': 'PROJECT_SHARED_MEMORY', 'title': 'Resolution', 'content': 'Question',
+            'status': 'APPROVED', 'resolution_response': answer, 'resolved_by': 'SUPERVISOR_AUTO_RESOLVE'},
+            reads, 'shared', answer)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with case.db._get_connection() as blocker:
+            blocker.execute('BEGIN IMMEDIATE')
+            blocker.execute("UPDATE users SET status='DISABLED' WHERE id=?",
+                            (case.actors['atlas', 'OPERATOR'].id,))
+            pending = pool.submit(persist)
+            assert started.wait(2)
+            time.sleep(0.1)
+            assert not pending.done(), 'The actual SQLite writer lock must prevent admission.'
+            blocker.commit()
+        result = pending.result(timeout=5)
+    assert result['status'] == 'PENDING' and result['resolution_response'] is None
+    assert result['target_approver_id'] == 'HUMAN_OPERATOR'
+    assert result['context_data'] == {'reason': 'CURRENT_READ_DENIED'}
+    assert all(row['status'] != 'APPROVED' for row in case.db.list_interactions(task_id='reader'))
+
+
+def test_noncallable_interaction_authorizer_rejects_before_writing(context_case):
+    with pytest.raises(TypeError):
+        context_case.db.create_interaction({}, authorize=True)
+    assert context_case.db.list_interactions(task_id='reader') == []
 
 
 def test_frozen_principal_cannot_silently_change_mid_read(context_case):

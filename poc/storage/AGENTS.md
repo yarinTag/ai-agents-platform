@@ -1,5 +1,11 @@
 # SQLite storage components
 
+InteractionsRepository.create_interaction(data, *, authorize=None) preserves the
+existing default path. A supplied callback must be callable; after BEGIN IMMEDIATE
+it must return literal True before insertion/commit, otherwise PermissionError
+rolls back. Runtime auto-resolution uses this gate so lock-wait revocation precedes
+admission. No schema fields or stored credentials are added.
+
 TasksRepository.get_task_workflow_contexts(run_id) returns all distinct surviving
 execution/workflow origins across parent/root lineage, ordered by execution ID.
 UNION deduplicates cycles. The legacy single-context method is unchanged; authority

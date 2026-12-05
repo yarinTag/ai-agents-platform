@@ -1,5 +1,9 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Automatic context resolution repeats current source authorization after acquiring
+the SQLite writer lock. Denial stores only a PENDING human question, without an
+approved candidate, automatic event or runtime continuation.
+
 Runtime project context now reuses declared-source memory policy with current
 personal workflow authority, source fingerprints and a final pre-resolution check.
 Connector-free personal workflows capture a read_context_only binding without
