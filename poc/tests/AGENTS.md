@@ -12,6 +12,8 @@ No local tests/imports/builds/runtime or operator database modification was perf
 Standalone task fixtures copy the memories namespace so composed workflow fixtures
 retain independent fields. Service coverage authenticates through the real API-key
 HTTP path; an admin case retains the selected-department ceiling.
+Archival context coverage rejects existing foreign principal and department references
+while retaining genuinely deleted historical principal IDs.
 
 test_runtime_context_access.py selects 38 real SQLite/FastAPI-fixture/files/EventBus/
 supervisor cases in security CI, including normal server context capture, no new

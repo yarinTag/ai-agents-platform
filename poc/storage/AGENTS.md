@@ -14,6 +14,8 @@ No user/department FK erases evidence when a principal disappears.
 The operational v4 inventory now has 62 tables; task_read_contexts is scoped through
 task_runs, validates exact task identity/org and receives a non-releasable archive-only
 hold. Deleted personal IDs and null service IDs survive import without replay grants.
+Source ownership also checks every surviving context principal/selected department:
+existing foreign/unowned identities fail, while deleted historical IDs are preserved.
 The schema signature changes: old initialized target schemas require separately
 reviewed upgrade/fresh staging, never silent compatibility. No operator DB was opened
 or migrated; the additive schema is source code for the next normal initialization.

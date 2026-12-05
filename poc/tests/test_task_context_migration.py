@@ -45,7 +45,8 @@ def test_task_context_round_trip_is_preserved_under_nonreleasable_hold(
 
 
 @pytest.mark.parametrize('changes', [{'version': True}, {'organization_id': 'org-b'},
-    {'agent_id': 'foreign-agent'}, {'task_id': 'another-task'}, {'initiator_id': ''}])
+    {'agent_id': 'foreign-agent'}, {'task_id': 'another-task'}, {'initiator_id': ''},
+    {'initiator_id': 'user-org-b'}, {'department_id': 'dept-org-b'}])
 def test_source_context_scope_and_format_must_match_owned_task(operational_source, changes):
     insert_context(operational_source, **changes)
     with pytest.raises(MigrationConflict):
