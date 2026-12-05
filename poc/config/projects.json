@@ -3,7 +3,7 @@
     "id": "demo-project",
     "name": "Demo Project",
     "description": "A test project for demonstrating the AI Agents Platform",
-    "working_directory": "C:\\Users\\taguo\\Desktop\\ai-agents-platform\\poc",
+    "working_directory": ".",
     "instructions": "This is a test project. Focus on reading files and providing summaries.",
     "skills": [
       "basic-reading"
@@ -14,11 +14,11 @@
       "glob"
     ]
   },
-  "t-skills": {
-    "id": "t-skills",
-    "name": "t-skills",
-    "description": "Local project at /Users/yarintag/Desktop/Projects/t-skills",
-    "working_directory": "/Users/yarintag/Desktop/Projects/t-skills",
+  "skills-project": {
+    "id": "skills-project",
+    "name": "Skills Project",
+    "description": "Example skills project; configure its working directory before use",
+    "working_directory": "./skills",
     "instructions": null,
     "skills": [],
     "allowed_tools": [

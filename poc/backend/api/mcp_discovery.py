@@ -168,9 +168,9 @@ def discover_resources(
     # 4. Local Git: provider == "local_git" or provider == "git" with mode == "local"
     if provider == "local_git" or (provider == "git" and (req.configuration or {}).get("mode") == "local"):
         repos = []
-        projects_dir = "/Users/yarintag/Desktop/Projects"
         import os
-        if os.path.exists(projects_dir):
+        projects_dir = os.environ.get("PLATFORM_LOCAL_GIT_ROOT", "").strip()
+        if projects_dir and os.path.isdir(projects_dir):
             try:
                 for entry in os.listdir(projects_dir):
                     full_p = os.path.join(projects_dir, entry)

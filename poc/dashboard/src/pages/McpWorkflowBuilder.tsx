@@ -29,7 +29,7 @@ export const McpWorkflowBuilder = (model: Pick<
         defaultChannelId={
           telegramConnector?.configuration?.allowed_channels?.[0] ||
           telegramConnector?.configuration?.chat_id ||
-          'Hermes_test'
+          ''
         }
         departmentId={activeDepartmentId || departments[0]?.id}
       />

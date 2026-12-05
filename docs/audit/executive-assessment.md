@@ -18,13 +18,13 @@ The system is in **POC stage** — it works end-to-end for single-agent task exe
 
 | Component | Reuse Potential | Evidence |
 |-----------|----------------|----------|
-| `ClaudeCodeRuntimeAdapter` | **HIGH** — core subprocess management, stream-json parsing, event queuing, and process lifecycle are solid | [`runtime_adapter.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py) |
-| `ConfigManager` + `AgentConfig` | **HIGH** — clean dataclass-based config with JSON persistence | [`config.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/config.py) |
-| `DatabaseManager` + SQLite schema | **MEDIUM** — good foundation but needs hierarchy columns and event tables | [`persistence.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/persistence.py) |
-| FastAPI backend structure | **HIGH** — well-organized API routers with proper dependency injection | [`backend/main.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/main.py) |
-| SSE event streaming | **MEDIUM** — implemented but needs refactoring for multi-agent event aggregation | [`backend/api/tasks.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/tasks.py#L263-L391) |
-| Dashboard page structure | **HIGH** — 7 routes with CRUD forms, table views, and modals all functional | [`App.tsx`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/dashboard/src/App.tsx) |
-| Office visualization concept | **MEDIUM** — DOM-based pseudo-3D rendering works but needs real pixel art and state-driven animation | [`AgentsOfficeV3Canvas.tsx`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/dashboard/src/components/office/AgentsOfficeV3Canvas.tsx) |
+| `ClaudeCodeRuntimeAdapter` | **HIGH** — core subprocess management, stream-json parsing, event queuing, and process lifecycle are solid | [`runtime_adapter.py`](../../poc/runtime_adapter.py) |
+| `ConfigManager` + `AgentConfig` | **HIGH** — clean dataclass-based config with JSON persistence | [`config.py`](../../poc/config.py) |
+| `DatabaseManager` + SQLite schema | **MEDIUM** — good foundation but needs hierarchy columns and event tables | [`persistence.py`](../../poc/persistence.py) |
+| FastAPI backend structure | **HIGH** — well-organized API routers with proper dependency injection | [`backend/main.py`](../../poc/backend/main.py) |
+| SSE event streaming | **MEDIUM** — implemented but needs refactoring for multi-agent event aggregation | [`backend/api/tasks.py`](../../poc/backend/api/tasks.py#L263-L391) |
+| Dashboard page structure | **HIGH** — 7 routes with CRUD forms, table views, and modals all functional | [`App.tsx`](../../poc/dashboard/src/App.tsx) |
+| Office visualization concept | **MEDIUM** — DOM-based pseudo-3D rendering works but needs real pixel art and state-driven animation | [`AgentsOfficeV3Canvas.tsx`](../../poc/dashboard/src/components/office/AgentsOfficeV3Canvas.tsx) |
 | TypeScript types | **HIGH** — clean type definitions that map to backend entities | `types/*.ts` |
 
 ---
@@ -64,11 +64,11 @@ The system is in **POC stage** — it works end-to-end for single-agent task exe
 ### 1. Mock Fallback in Runtime Adapter
 
 > [!CAUTION]
-> Lines 409–434 of [`runtime_adapter.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py#L409-L434) contain a **silent mock fallback**. If the Claude Code CLI fails to start, the adapter fabricates fake "thought" and "tool_use" events and returns a fake success result. This can mask real failures and produce misleading office visualization.
+> Lines 409–434 of [`runtime_adapter.py`](../../poc/runtime_adapter.py#L409-L434) contain a **silent mock fallback**. If the Claude Code CLI fails to start, the adapter fabricates fake "thought" and "tool_use" events and returns a fake success result. This can mask real failures and produce misleading office visualization.
 
 ### 2. `--dangerously-skip-permissions` Always Enabled
 
-The runtime always passes `--dangerously-skip-permissions` ([line 141](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py#L141)), bypassing Claude Code's permission system. For a multi-agent platform with sub-agents, this is a significant security risk.
+The runtime always passes `--dangerously-skip-permissions` ([line 141](../../poc/runtime_adapter.py#L141)), bypassing Claude Code's permission system. For a multi-agent platform with sub-agents, this is a significant security risk.
 
 ### 3. No Agent Hierarchy in Data Model
 
@@ -118,7 +118,7 @@ Agent data is written to both JSON files (`config_manager`) and SQLite (`db_mana
 | Model selection via FCC proxy | **WORKS** | `--model` flag passed to CLI, proxy handles routing |
 | NVIDIA model support | **VERIFIED POSSIBLE** — depends on FCC proxy capability | Config allows arbitrary model strings; actual proxy availability not tested |
 | Concurrent execution | **WORKS** — per-thread isolation | Each run gets its own thread, process, and event queue |
-| Session resume | **IMPLEMENTED** — `--resume` and `--fork-session` flags supported | [`runtime_adapter.py` L133-136](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py#L133-L136) |
+| Session resume | **IMPLEMENTED** — `--resume` and `--fork-session` flags supported | [`runtime_adapter.py` L133-136](../../poc/runtime_adapter.py#L133-L136) |
 | Sub-agent orchestration | **NOT IMPLEMENTED** — must be built from scratch | No hierarchy in data model or runtime |
 | Pixel art office | **MUST BE BUILT** — current office is CSS pseudo-3D, not pixel art | No sprite assets exist |
 | Real-time visualization | **PARTIALLY READY** — SSE infrastructure exists, needs global event aggregation | |

@@ -1,7 +1,7 @@
 # P01 policy algebra and authority limits (AI-18)
 
-This describes the source implemented in [AI-16 / PR31](https://github.com/yarinTag/ai-agents-platform/pull/31)
-and [AI-17 / PR32](https://github.com/yarinTag/ai-agents-platform/pull/32), not a deployment claim.
+This describes the source implemented in AI-16 / PR31 (PR #31)
+and AI-17 / PR32 (PR #32), not a deployment claim.
 [API/schema reference](p01-governance-api.md) · [configuration and rollout guide](../governance-policy-guide.md) ·
 [AI-15 target architecture](adr-ai-15-generic-connector-governance.md).
 

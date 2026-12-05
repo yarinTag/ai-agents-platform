@@ -101,10 +101,10 @@ export const CreateWorkflowModal: React.FC<CreateWorkflowModalProps> = (props) =
           <Form.Item
             name="location"
             label={<span style={{ color: '#f0f6fc' }}>Repository / Path Location (Repo or Local Path)</span>}
-            tooltip="URL of Git repo (e.g. https://github.com/my-org/skills.git) or local path (e.g. /Users/.../skills/my-skill)"
+            tooltip="URL of Git repo (e.g. https://github.com/example-org/skills.git) or local path (e.g. /path/to/skills/my-skill)"
           >
             <Input
-              placeholder="e.g. https://github.com/yarinTag/ai-agents-platform.git or /path/to/skill"
+              placeholder="e.g. https://github.com/example-org/example-repo.git or /path/to/skill"
               style={{ background: '#161b22', borderColor: '#30363d', color: '#f0f6fc' }}
             />
           </Form.Item>
