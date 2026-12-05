@@ -15,6 +15,8 @@ real regression fixtures intentionally retain null tags instead of masking them.
 store_answer repeats current reference checks under SQLite's auto-resolution
 write lock. Denial persists only a PENDING human question and returns PENDING_INPUT,
 without the candidate answer/envelope, approval event or runtime resume.
+SupervisorStore.create_interaction exposes the optional keyword-only callable
+authorize port; default callers retain their existing single-record behavior.
 Current bindings/limits: ../../docs/runtime-project-context.md.
 
 ## 1. Service Identity & Mission
