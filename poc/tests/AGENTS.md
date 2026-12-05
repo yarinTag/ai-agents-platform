@@ -1,5 +1,11 @@
 # Test source organization
 
+test_shared_workspace_pilot_preparation.py covers strict/constructed configs,
+no-overwrite evidence packets, sanitized CLI errors, trusted verifier failure/
+success/tamper rejection through real Python subprocesses, and normal inactive
+creation/YAML reopen/target revocation with real SQLite/FastAPI. Explicitly imports
+both authoring and its state fixture dependency. No Docker/model/GitHub calls.
+
 test_memory_migration_lineage.py adds 12 real SQLite/PostgreSQL cases covering both
 memory source fields: foreign ownership, wrong project, empty IDs, supplied-snapshot
 validation, preserved deleted-source IDs, quarantine/content round-trip and legacy

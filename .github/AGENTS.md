@@ -1,5 +1,9 @@
 # GitHub automation
 
+Core CI selects test_shared_workspace_pilot_preparation.py: offline packet safety,
+real Python verifier processes and real SQLite/FastAPI inactive authoring/revoked
+target checks. It does not enable or execute the live AI-86/89 pilot.
+
 Required PostgreSQL persistence contracts select test_memory_migration_lineage.py
 for project-memory task/run provenance and archive-only preservation. It uses the
 existing disposable PostgreSQL namespace fixtures; local execution remains restricted.

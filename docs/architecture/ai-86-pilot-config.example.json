@@ -1,0 +1,9 @@
+{
+  "pilot_id": "workspace-acceptance-001",
+  "department_id": "replace-with-department-id",
+  "connector_id": "replace-with-github-connector-id",
+  "repository": "example/disposable-pilot",
+  "ref": "main",
+  "editor_agent_id": "replace-with-editor-agent-id",
+  "publisher_agent_id": "replace-with-publisher-agent-id"
+}
