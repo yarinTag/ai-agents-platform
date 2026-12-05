@@ -77,6 +77,15 @@ def validate_rows(org, rows):
         optional_json(row, 'metadata', dict)
     for row in rows['project_memories']:
         string_list(row, 'tags')
+        for column in ('source_task_id', 'source_run_id'):
+            identifier = row[column]
+            if identifier is None:
+                continue
+            if not isinstance(identifier, str) or not identifier:
+                raise MigrationConflict('Invalid archived project memory source identity.')
+            source = tasks.get(identifier)
+            if source is not None and source['project_id'] != row['project_id']:
+                raise MigrationConflict('Project memory source belongs to another project.')
         if (type(row['quarantined']) is not int or row['quarantined'] not in (0, 1)
                 or type(row['revision']) is not int or row['revision'] < 1):
             raise MigrationConflict('Invalid archived memory quarantine or revision.')

@@ -1,5 +1,9 @@
 # CLAUDE.md - Frontend Guidelines (Dashboard)
 
+Use generic repository/path examples and relative guide links. Workstation fields
+preserve saved paths and otherwise start empty; quick paths use only saved data
+and '.'. Do not insert a developer checkout into initial values or hook hydration.
+
 Editor review repairs preserve dirty YAML across department changes and fence
 skill-creation continuations. Request-generation mount state uses layout effects,
 so StrictMode remount setup precedes consumer layout requests.
@@ -135,13 +139,13 @@ poc/dashboard/
 
 ## 📚 Complete Index of UI AGENTS.md Files
 
-* [**`poc/dashboard/AGENTS.md`**](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/AGENTS.md): Master Frontend architecture and coordination guide.
-* [**`src/pages/AGENTS.md`**](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/pages/AGENTS.md): Full documentation of all 11 application pages and route views.
-* [**`src/components/AGENTS.md`**](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/AGENTS.md): Component library catalog across layout, robotic, org, auth, workflows, office, and modals.
-* [**`src/context/AGENTS.md`**](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/context/AGENTS.md): AuthContext, multi-tenant session isolation, and department switching.
-* [**`src/i18n/AGENTS.md`**](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/i18n/AGENTS.md): Translation engine, English-default UI rules, and locale dictionary contracts.
-* [**`src/services/AGENTS.md`**](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/services/AGENTS.md): Axios client methods, request/response interceptors, and real-time SSE stream.
-* [**`src/engine/AGENTS.md`**](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/engine/AGENTS.md): Spatial canvas engines (`PixelRenderer.ts` and `AgentsOfficeV3Canvas.tsx`).
+* [**`poc/dashboard/AGENTS.md`**](AGENTS.md): Master Frontend architecture and coordination guide.
+* [**`src/pages/AGENTS.md`**](src/pages/AGENTS.md): Full documentation of all 11 application pages and route views.
+* [**`src/components/AGENTS.md`**](src/components/AGENTS.md): Component library catalog across layout, robotic, org, auth, workflows, office, and modals.
+* [**`src/context/AGENTS.md`**](src/context/AGENTS.md): AuthContext, multi-tenant session isolation, and department switching.
+* [**`src/i18n/AGENTS.md`**](src/i18n/AGENTS.md): Translation engine, English-default UI rules, and locale dictionary contracts.
+* [**`src/services/AGENTS.md`**](src/services/AGENTS.md): Axios client methods, request/response interceptors, and real-time SSE stream.
+* [**`src/engine/AGENTS.md`**](src/engine/AGENTS.md): Spatial canvas engines (`PixelRenderer.ts` and `AgentsOfficeV3Canvas.tsx`).
 
 ---
 
@@ -150,13 +154,13 @@ poc/dashboard/
 > [!IMPORTANT]
 > **Every time any UI page, component, modal, hook, context state, API client method, or i18n dictionary is added, modified, or refactored, the developer/agent MUST update the corresponding `AGENTS.md` file in `poc/dashboard/` as part of the same task.**
 >
-> 1. When modifying a page in `src/pages/`, update [`src/pages/AGENTS.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/pages/AGENTS.md).
-> 2. When creating or altering a component in `src/components/`, update [`src/components/AGENTS.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/AGENTS.md).
-> 3. When altering authentication, tenancy, or context state in `src/context/`, update [`src/context/AGENTS.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/context/AGENTS.md).
-> 4. When adding translation strings or modifying i18n mechanics in `src/i18n/`, update [`src/i18n/AGENTS.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/i18n/AGENTS.md).
-> 5. When adding or updating API endpoints or SSE streaming in `src/services/`, update [`src/services/AGENTS.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/services/AGENTS.md).
-> 6. When modifying canvas rendering or simulation logic in `src/engine/` or office canvas components, update [`src/engine/AGENTS.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/engine/AGENTS.md).
-> 7. If routing, top-level layout, or high-level architecture changes, update [`poc/dashboard/AGENTS.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/AGENTS.md) and [`poc/dashboard/CLAUDE.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/CLAUDE.md).
+> 1. When modifying a page in `src/pages/`, update [`src/pages/AGENTS.md`](src/pages/AGENTS.md).
+> 2. When creating or altering a component in `src/components/`, update [`src/components/AGENTS.md`](src/components/AGENTS.md).
+> 3. When altering authentication, tenancy, or context state in `src/context/`, update [`src/context/AGENTS.md`](src/context/AGENTS.md).
+> 4. When adding translation strings or modifying i18n mechanics in `src/i18n/`, update [`src/i18n/AGENTS.md`](src/i18n/AGENTS.md).
+> 5. When adding or updating API endpoints or SSE streaming in `src/services/`, update [`src/services/AGENTS.md`](src/services/AGENTS.md).
+> 6. When modifying canvas rendering or simulation logic in `src/engine/` or office canvas components, update [`src/engine/AGENTS.md`](src/engine/AGENTS.md).
+> 7. If routing, top-level layout, or high-level architecture changes, update [`poc/dashboard/AGENTS.md`](AGENTS.md) and [`poc/dashboard/CLAUDE.md`](CLAUDE.md).
 
 ---
 

@@ -172,7 +172,7 @@ export const en = {
     mcpScopeSubtitle: 'The workflow prompt generator and DAG executor will be restricted to work ONLY with the selected active MCPs:',
     presetsTitle: 'READY-TO-USE PRESETS (One-Click Templates):',
     customWorkflowTitle: 'OR DESCRIBE YOUR CUSTOM WORKFLOW (Natural language description):',
-    customWorkflowPlaceholder: 'e.g. Upon receiving a message in a Telegram channel, run a workflow that inspects recent changes in the GitHub repo yarinTag/ai-agents-platform and posts an executive summary back to the channel...',
+    customWorkflowPlaceholder: 'e.g. Upon receiving a message in a Telegram channel, run a workflow that inspects recent changes in the GitHub repo example-org/example-repo and posts an executive summary back to the channel...',
     targetChannel: 'Target Channel:',
     channelId: 'Channel ID / Chat:',
     canvasTitle: '2. Workflow Canvas (Visual Flow)',

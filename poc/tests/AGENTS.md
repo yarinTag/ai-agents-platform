@@ -6,6 +6,16 @@ success/tamper rejection through real Python subprocesses, and normal inactive
 creation/YAML reopen/target revocation with real SQLite/FastAPI. Explicitly imports
 both authoring and its state fixture dependency. No Docker/model/GitHub calls.
 
+test_memory_migration_lineage.py adds 12 real SQLite/PostgreSQL cases covering both
+memory source fields: foreign ownership, wrong project, empty IDs, supplied-snapshot
+validation, preserved deleted-source IDs, quarantine/content round-trip and legacy
+source-free archival. Required PostgreSQL CI owns execution; no local tests run.
+
+test_portable_configuration.py adds 13 real SQLite/temporary Git and pure-contract cases for explicit
+local-discovery roots and mandatory repository-report targets. Core CI selects it.
+The hierarchy configuration guard detects arbitrary Windows/macOS home paths rather
+than embedding one developer identity. No local tests/imports/builds were executed.
+
 Hosted accounting regressions include equivalent compact data:JSON and spaced
 data: JSON SSE fields, without relaxing terminal evidence checks.
 
@@ -616,3 +626,6 @@ Shared-workspace SQLite source fixtures include the immutable editor-agent ident
 Shared run source coverage rejects a replay of a settled editor task and checks that the rejected transaction leaves no writer and no generation advance. Unexecuted.
 
 Artifact crash-boundary tests launch the interpreter from poc so child processes import the same storage packages under root-level CI. The intentional exits and PostgreSQL/filesystem assertions still run against the real test services.
+
+
+Portable cases also cover configured skill roots without home scanning, absent channel binding without explicit destination, and no fixed display-label alias substitution. Existing connector rejection fixtures use a generic invalid display label.

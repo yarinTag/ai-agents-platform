@@ -1,7 +1,7 @@
 # AGENTS.md - Networking & Real-Time Event Services
 
 ## 1. Overview & Directory Mission
-The `src/services/` directory is the single source of truth for all network communication between the React frontend and the FastAPI backend. It contains the central Axios HTTP client with multi-tenant interceptors ([`api.ts`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/services/api.ts)) and the real-time Server-Sent Events client ([`eventStream.ts`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/services/eventStream.ts)).
+The `src/services/` directory is the single source of truth for all network communication between the React frontend and the FastAPI backend. It contains the central Axios HTTP client with multi-tenant interceptors ([`api.ts`](api.ts)) and the real-time Server-Sent Events client ([`eventStream.ts`](eventStream.ts)).
 
 ---
 
@@ -188,7 +188,7 @@ eventStream.subscribe('*', (payload) => { ... });
 > 1. Document new exported API functions and their corresponding HTTP route & method.
 > 2. Detail any alterations to request or response interceptors.
 > 3. Document any new SSE events or changes to `PlatformEventPayload`.
-> 4. Ensure [`poc/dashboard/AGENTS.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/AGENTS.md) is updated if external integration capabilities change.
+> 4. Ensure [`poc/dashboard/AGENTS.md`](../../AGENTS.md) is updated if external integration capabilities change.
 
 ## Shared resource projections
 mcpResources.configuredResourceValues is the single configured-channel/repository projection used by MCP and workflow resource loading. It never invents fallback destinations. resourceLoading.readResource returns an explicit failure separately from an empty success. Existing HTTP wrappers remain the sole endpoint implementations; no tests/build/lint or live request was run.

@@ -1,5 +1,11 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+## Portable repository content
+Committed source, examples and documentation use generic identities and relative
+links. Never embed a developer name, home directory or personal repository as an
+execution default. Historical evidence retains roles, dates, PR/run IDs and outcomes.
+Local Git discovery requires explicit server PLATFORM_LOCAL_GIT_ROOT.
+
 AI-59 hosted broker accounting rejects malformed or contradictory streaming usage;
 unknown dispatched charges retain durable reservations. See hosted runtime guide.
 No general attempt-capability broker, Vault integration or live inference is added.
@@ -117,7 +123,7 @@ No runtime verification was performed.
 ## 1. Platform Identity & Architectural Mission
 AI-51's [pilot decision packet](docs/architecture/ai-51-pilot-decision.md) records
 the accepted reference profile, information routes, operating responsibilities and
-numeric acceptance targets. Yarin approved them and independent architecture
+numeric acceptance targets. the product owner approved them and independent architecture
 source review was recorded on 2026-11-20;
 no runtime/deployment acceptance or active defaults are implied.
 The **AI Agents Platform** is an enterprise multi-tenant autonomous agent orchestration and governance platform. It blends agent hierarchy management, visual DAG workflow execution, real-time collaboration war rooms, scheduled background cron execution, and a virtual pixel office with enterprise multi-tenancy, per-department monthly spending limits, and tool-level Model Context Protocol (MCP) governance.
@@ -351,7 +357,7 @@ The local `uv run python poc/start_api.py` launcher passes the absolute reposito
 claude_code now has an opt-in source integration for read-only repository analysis. SDK/CLI runs inside a restricted container; a relay and private Unix socket reach the host credential/policy/budget broker. Native Linux/local Docker, pinned SDK image and explicit flag are required. Only Read/Glob/Grep; no shell/writes/PRs/connectors/secrets/resume. Separate durable hosted request reservations are included in budget checks, without claiming atomic reservations for existing Direct API calls. Disabled by default; no runtime verification or environment changes. See [hosting module](poc/runtime/claude_hosted/AGENTS.md) and [deployment/limitations](docs/claude-hosted.md).
 
 ## Saved workflow configuration repairs (2026-11-03)
-Two inactive saved workflows were repaired by explicit user request with atomic revision/audit entries: t-skills activity uses its existing workflow-owned runner (revision7); PR-review Telegram resource declares its already-authorized send_message tool (revision4). No permissions expanded, histories rewritten, workflows activated/retried, PRs or messages sent. Docker startup cause remains unresolved pending permitted diagnostics. See docs/workflow-repairs.md.
+Two inactive saved workflows were repaired by explicit user request with atomic revision/audit entries: skills activity uses its existing workflow-owned runner (revision7); PR-review Telegram resource declares its already-authorized send_message tool (revision4). No permissions expanded, histories rewritten, workflows activated/retried, PRs or messages sent. Docker startup cause remains unresolved pending permitted diagnostics. See docs/workflow-repairs.md.
 
 By later explicit exception, read-only Docker inspection and one disposable cached-image sleep-0 diagnostic container were authorized. The minimal sandbox startup probe passed (exit0); no workflow/model/test/message execution occurred. This does not authorize subsequent runtime verification or establish the old failure cause. See docs/workflow-repairs.md.
 

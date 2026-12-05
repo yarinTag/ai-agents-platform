@@ -110,7 +110,7 @@ export function useAgentDesk({ agent, tasks, visible, onClose, onTaskCreated, ag
         (d) => d.id === agent.department_id || d.name === agent.department
       );
       repoForm.setFieldsValue({
-        repo_path: agent.repo_path || 'C:\\Users\\taguo\\Desktop\\ai-agents-platform',
+        repo_path: agent.repo_path || '',
         github_url: agent.github_url || '',
         model: agent.model || 'default',
         department_id: agent.department_id || matchedDept?.id || activeDepartmentId || null,

@@ -4,6 +4,13 @@ Core CI selects test_shared_workspace_pilot_preparation.py: offline packet safet
 real Python verifier processes and real SQLite/FastAPI inactive authoring/revoked
 target checks. It does not enable or execute the live AI-86/89 pilot.
 
+Required PostgreSQL persistence contracts select test_memory_migration_lineage.py
+for project-memory task/run provenance and archive-only preservation. It uses the
+existing disposable PostgreSQL namespace fixtures; local execution remains restricted.
+
+Core CI selects test_portable_configuration.py for explicit server local-Git roots
+and required repository-report targets, using real SQLite and temporary Git repos.
+
 Runtime CI includes test_hosted_usage_evidence.py: strict terminal accounting and
 real SQLite preservation of UNKNOWN hosted budget reservations, without provider calls.
 Security CI additionally selects test_memory_quarantine.py for AI-65 real SQLite/

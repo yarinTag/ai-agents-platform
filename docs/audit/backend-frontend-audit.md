@@ -6,34 +6,34 @@
 
 | Component | File | Status | Notes |
 |-----------|------|--------|-------|
-| FastAPI app | [`backend/main.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/main.py) | **VERIFIED FUNCTIONAL** | CORS, lifespan, 5 routers |
-| Service init | [`backend/dependencies.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/dependencies.py) | **VERIFIED FUNCTIONAL** | Singleton access to config/db/runtime |
-| Agent CRUD | [`backend/api/agents.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/agents.py) | **VERIFIED FUNCTIONAL** | Full CRUD with Pydantic validation |
-| Task CRUD + execution | [`backend/api/tasks.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/tasks.py) | **VERIFIED FUNCTIONAL** | Create, list, cancel, SSE, logs |
-| System events | [`backend/api/events.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/events.py) | **PARTIALLY FUNCTIONAL** | Stats/health work; WebSocket is mock |
-| Project CRUD | [`backend/api/projects.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/projects.py) | **VERIFIED FUNCTIONAL** | Full CRUD |
-| Skill CRUD | [`backend/api/skills.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/skills.py) | **VERIFIED FUNCTIONAL** | Full CRUD + plugin scanner |
-| Config mgr | [`config.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/config.py) | **VERIFIED FUNCTIONAL** | JSON file persistence |
-| DB mgr | [`persistence.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/persistence.py) | **VERIFIED FUNCTIONAL** | SQLite with 4 tables |
-| Runtime adapter | [`runtime_adapter.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py) | **VERIFIED FUNCTIONAL** | With mock fallback caveat |
-| API launcher | [`start_api.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/start_api.py) | **VERIFIED FUNCTIONAL** | uvicorn on port 8000 |
+| FastAPI app | [`backend/main.py`](../../poc/backend/main.py) | **VERIFIED FUNCTIONAL** | CORS, lifespan, 5 routers |
+| Service init | [`backend/dependencies.py`](../../poc/backend/dependencies.py) | **VERIFIED FUNCTIONAL** | Singleton access to config/db/runtime |
+| Agent CRUD | [`backend/api/agents.py`](../../poc/backend/api/agents.py) | **VERIFIED FUNCTIONAL** | Full CRUD with Pydantic validation |
+| Task CRUD + execution | [`backend/api/tasks.py`](../../poc/backend/api/tasks.py) | **VERIFIED FUNCTIONAL** | Create, list, cancel, SSE, logs |
+| System events | [`backend/api/events.py`](../../poc/backend/api/events.py) | **PARTIALLY FUNCTIONAL** | Stats/health work; WebSocket is mock |
+| Project CRUD | [`backend/api/projects.py`](../../poc/backend/api/projects.py) | **VERIFIED FUNCTIONAL** | Full CRUD |
+| Skill CRUD | [`backend/api/skills.py`](../../poc/backend/api/skills.py) | **VERIFIED FUNCTIONAL** | Full CRUD + plugin scanner |
+| Config mgr | [`config.py`](../../poc/config.py) | **VERIFIED FUNCTIONAL** | JSON file persistence |
+| DB mgr | [`persistence.py`](../../poc/persistence.py) | **VERIFIED FUNCTIONAL** | SQLite with 4 tables |
+| Runtime adapter | [`runtime_adapter.py`](../../poc/runtime_adapter.py) | **VERIFIED FUNCTIONAL** | With mock fallback caveat |
+| API launcher | [`start_api.py`](../../poc/start_api.py) | **VERIFIED FUNCTIONAL** | uvicorn on port 8000 |
 
 ### 1.2 Agent CRUD and Lifecycle
 
-**Create** ([`agents.py` L101-126](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/agents.py#L101-L126)):
+**Create** ([`agents.py` L101-126](../../poc/backend/api/agents.py#L101-L126)):
 - ID generated from name: `name.lower().replace(" ", "-")`
 - Duplicate check against both config_manager and db_manager
 - Saved to both JSON and SQLite
 
-**Read** ([`agents.py` L86-98](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/agents.py#L86-L98)):
+**Read** ([`agents.py` L86-98](../../poc/backend/api/agents.py#L86-L98)):
 - Merges agents from db_manager and config_manager
 - config_manager entries override db entries (last-write-wins)
 
-**Update** ([`agents.py` L146-169](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/agents.py#L146-L169)):
+**Update** ([`agents.py` L146-169](../../poc/backend/api/agents.py#L146-L169)):
 - Partial update via `model_dump(exclude_unset=True)`
 - Saves to both stores
 
-**Delete** ([`agents.py` L172-206](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/agents.py#L172-L206)):
+**Delete** ([`agents.py` L172-206](../../poc/backend/api/agents.py#L172-L206)):
 - Case-insensitive fallback search
 - Deletes from both stores
 - Cascading delete: removes associated task_runs from DB
@@ -42,7 +42,7 @@
 
 ### 1.3 Task Creation and Execution
 
-**Create Task** ([`tasks.py` L93-153](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/tasks.py#L93-L153)):
+**Create Task** ([`tasks.py` L93-153](../../poc/backend/api/tasks.py#L93-L153)):
 1. Validates agent exists (with case-insensitive fallback)
 2. Extracts prompt from `prompt`, `input_data.task`, `input_data.prompt`, or defaults to "Execute agent mission"
 3. Calls `runtime_adapter.start_task()`
@@ -50,12 +50,12 @@
 5. Saves initial run to DB
 6. Returns TaskResponse
 
-**List Tasks** ([`tasks.py` L156-198](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/tasks.py#L156-L198)):
+**List Tasks** ([`tasks.py` L156-198](../../poc/backend/api/tasks.py#L156-L198)):
 - Merges DB task_runs with live runtime_adapter runs
 - Sorts by created_at descending
 - Supports agent_id, project_id, status filters
 
-**Cancel Task** ([`tasks.py` L230-260](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/tasks.py#L230-L260)):
+**Cancel Task** ([`tasks.py` L230-260](../../poc/backend/api/tasks.py#L230-L260)):
 - Verifies task exists in DB
 - Calls `runtime_adapter.cancel_run()`
 - Returns updated status
@@ -90,13 +90,13 @@ No hierarchical relationships exist between agents or tasks. The only grouping i
 
 ### 1.8 Event Creation and Delivery
 
-**SSE Streaming** ([`tasks.py` L263-391](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/tasks.py#L263-L391)):
+**SSE Streaming** ([`tasks.py` L263-391](../../poc/backend/api/tasks.py#L263-L391)):
 - Per-task SSE endpoint at `GET /api/v1/tasks/{run_id}/events`
 - Bridges sync `queue.Queue` to async `asyncio.Queue`
 - Event types: connected, event, heartbeat, update, close
 - 30-second heartbeat timeout
 
-**System Events** ([`events.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/events.py)):
+**System Events** ([`events.py`](../../poc/backend/api/events.py)):
 - Stats endpoint aggregates agent/project/skill/task counts
 - Health endpoint checks config_manager, db_manager, runtime_adapter
 - Recent activity endpoint returns recent task_runs as activity items
@@ -202,7 +202,7 @@ Agent-to-desk matching uses `findAgentForDesk()` which matches by `agent.departm
 
 ### 2.4 Flow Diagram — VERIFIED
 
-[`AgentFlowDiagram.tsx`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/dashboard/src/components/flow/AgentFlowDiagram.tsx): Visual pipeline node graph showing agents as nodes with connections. Uses SVG for edges. Supports active/idle/waiting/error states per node.
+[`AgentFlowDiagram.tsx`](../../poc/dashboard/src/components/flow/AgentFlowDiagram.tsx): Visual pipeline node graph showing agents as nodes with connections. Uses SVG for edges. Supports active/idle/waiting/error states per node.
 
 ### 2.5 Real-Time Communication — VERIFIED
 

@@ -7,7 +7,7 @@ It cannot create arbitrary integrations from a prompt.
 
 ## Example prompt
 
-> Monitor open PRs authored by dependabot[bot] in yarinTag/ai-agents-platform. Read each
+> Monitor open PRs authored by dependabot[bot] in example-org/example-repo. Read each
 > candidate's actual patches, current CI results and review/mergeability state. Explain
 > risks and unknowns. For candidates with complete clean evidence, send the review to
 > platform_summary_test and wait for my human approval. After approval, recheck current

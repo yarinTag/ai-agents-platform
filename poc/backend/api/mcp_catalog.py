@@ -136,7 +136,7 @@ CATALOG_MCP_SERVERS = [
         "description": "Safe sandboxed filesystem access for reading project files, writing artifacts, and directory indexing.",
         "package": "@modelcontextprotocol/server-filesystem",
         "config_schema": {
-            "allowed_paths": {"type": "text", "label": "Allowed Directories (Comma Separated)", "required": True, "placeholder": "/Users/.../workspace"}
+            "allowed_paths": {"type": "text", "label": "Allowed Directories (Comma Separated)", "required": True, "placeholder": "/path/to/workspace"}
         },
         "default_tools": [
             {"name": "read_file", "description": "Read file contents at target relative path"},

@@ -51,6 +51,7 @@ jobs:
             files: poc/tests/test_generic_governance_api.py
           - suite: core
             files: >-
+              poc/tests/test_portable_configuration.py
               poc/tests/test_workflow_revisions.py
               poc/tests/test_shared_workspace_contract.py
               poc/tests/test_shared_workspace_authoring_api.py
@@ -219,6 +220,7 @@ jobs:
           poc/tests/test_execution_migration.py
           poc/tests/test_agent_migration.py
           poc/tests/test_operational_migration.py
+          poc/tests/test_memory_migration_lineage.py
           poc/tests/test_postgres_current_authority.py
           poc/tests/test_postgres_policy_capture.py
           poc/tests/test_postgres_capability_inspection.py

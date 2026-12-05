@@ -127,7 +127,7 @@ export const PluginSourceConfiguration = (props: Pick<
                         <div style={{ flex: 1, minWidth: '280px' }}>
                           <Input
                             allowClear
-                            placeholder="Local plugins path, e.g. /Users/.../my-plugins (leave empty for none)"
+                            placeholder="Local plugins path, e.g. /path/to/my-plugins (leave empty for none)"
                             value={localPath}
                             onChange={(e) => setLocalPath(e.target.value)}
                             style={{ background: '#0d1117', borderColor: '#30363d', color: '#f0f6fc' }}

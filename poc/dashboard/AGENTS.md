@@ -1,5 +1,10 @@
 # AGENTS.md - Frontend Architecture & UI Agents Guide
 
+Workstation repository fields start empty when no path is saved; quick choices use
+only the selected agent path and '.'. They never inject a developer home. Workflow,
+skill and plugin examples use generic repositories and /path/to paths. Documentation
+links are relative to each guide, independent of a developer checkout location.
+
 ## 1. System Identity & Mission
 The **AI Agents Platform Dashboard** (`poc/dashboard/`) is an enterprise-grade, multi-tenant web application providing an interactive mission-control interface for orchestrating autonomous AI agent fleets. It combines real-time spatial simulation (isometric and pixel-art office workstations), directed acyclic graph (DAG) execution tracking, multi-channel workflow automation (Slack, Telegram, GitHub, GitLab), plugin/skill management, and multi-tenant organizational governance.
 
@@ -26,21 +31,21 @@ The **AI Agents Platform Dashboard** (`poc/dashboard/`) is an enterprise-grade, 
 ## 3. Core Architecture Pillars
 
 ### 3.1 Multi-Tenant Authentication & Department Context
-* **Location**: [`src/context/AuthContext.tsx`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/context/AuthContext.tsx)
+* **Location**: [`src/context/AuthContext.tsx`](src/context/AuthContext.tsx)
 * **Tenancy Isolation**: Isolates all users, departments, agents, skills, and tasks by organization.
 * **Session Storage**: Synchronizes JWT tokens in `localStorage` under `agents_platform_auth_token` and session profile under `agents_platform_auth_session`.
 * **Dynamic Department Selection**: Maintains `activeDepartmentId` globally to allow seamless switching between company units (e.g., Engineering, Marketing, Operations, Executive).
 * **Interceptor Binding**: Bearer tokens are automatically attached to all outgoing requests; 401 errors trigger session invalidation and broadcast `auth:unauthorized`.
 
 ### 3.2 Internationalization Engine (i18n)
-* **Location**: [`src/i18n/I18nContext.tsx`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/i18n/I18nContext.tsx)
-* **Dictionaries**: [`src/i18n/locales/en.ts`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/i18n/locales/en.ts) and [`src/i18n/locales/he.ts`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/i18n/locales/he.ts)
+* **Location**: [`src/i18n/I18nContext.tsx`](src/i18n/I18nContext.tsx)
+* **Dictionaries**: [`src/i18n/locales/en.ts`](src/i18n/locales/en.ts) and [`src/i18n/locales/he.ts`](src/i18n/locales/he.ts)
 * **English Default**: UI is strictly rendered in English by default (`locale: 'en'`).
 * **Zero Hardcoded Hebrew**: Hardcoding Hebrew text in JSX is prohibited. All keys are defined in the typed `TranslationDictionary` across both locales, ensuring instant Hebrew RTL toggle capability.
 * **Safe Translation Hook**: `useTranslation()` provides `t(key, paramsOrFallback?, fallback?)` with safe dot-notated path resolution and parameter interpolation (e.g., `{count}`).
 
 ### 3.3 Navigation Architecture (4 Structured Sections)
-* **Location**: [`src/components/layout/AppSidebar.tsx`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/layout/AppSidebar.tsx)
+* **Location**: [`src/components/layout/AppSidebar.tsx`](src/components/layout/AppSidebar.tsx)
 * The collapsible navigation sidebar partitions application features into 4 functional domains:
   1. **`OPERATIONS`**:
      * Workflows (`/workflows`): Authenticated landing page and dedicated Workflows & Automations Hub for multi-agent DAG pipelines, manual execution, RabbitMQ distributed queue dispatching, and automated run deduplication.
@@ -58,7 +63,7 @@ The **AI Agents Platform Dashboard** (`poc/dashboard/`) is an enterprise-grade, 
      * Org & Teams (`/organization`): Enterprise departments, budgets, invitations, and user access.
 
 ### 3.4 Top Bar Command Center
-* **Location**: [`src/components/layout/OfficeTopBar.tsx`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/layout/OfficeTopBar.tsx)
+* **Location**: [`src/components/layout/OfficeTopBar.tsx`](src/components/layout/OfficeTopBar.tsx)
 * **Interactive Elements**:
   * Sidebar collapse/expand toggle button.
   * Active route indicator with icon, title, and subtitle.
@@ -85,7 +90,7 @@ The **AI Agents Platform Dashboard** (`poc/dashboard/`) is an enterprise-grade, 
   * `WorkflowCanvasGraph.tsx`: Interactive SVG canvas showing workflow execution graph.
 
 ### 3.6 Curated LLM Model Catalog
-* **Location**: [`src/constants/models.ts`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/constants/models.ts)
+* **Location**: [`src/constants/models.ts`](src/constants/models.ts)
 * **Tiers**:
   * `executive` (Gold `#eab308`): Claude 3.7 Sonnet, Nemotron 3 Super 120B
   * `architect` (Purple `#a855f7`): Claude 3 Opus
@@ -100,13 +105,13 @@ The **AI Agents Platform Dashboard** (`poc/dashboard/`) is an enterprise-grade, 
 
 | Path | Documentation File | Description |
 |---|---|---|
-| `poc/dashboard/` | [**`AGENTS.md`**](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/AGENTS.md) | Master frontend architecture and coordination rules |
-| `poc/dashboard/src/pages/` | [**`src/pages/AGENTS.md`**](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/pages/AGENTS.md) | Documentation of all 11 application pages and view state flows |
-| `poc/dashboard/src/components/` | [**`src/components/AGENTS.md`**](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/AGENTS.md) | Component library across layout, robotic, org, auth, workflows, office, and modals |
-| `poc/dashboard/src/context/` | [**`src/context/AGENTS.md`**](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/context/AGENTS.md) | Authentication context, JWT tokens, tenant isolation, and department switching |
-| `poc/dashboard/src/i18n/` | [**`src/i18n/AGENTS.md`**](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/i18n/AGENTS.md) | Internationalization system, translation dictionary contract, and English default rule |
-| `poc/dashboard/src/services/` | [**`src/services/AGENTS.md`**](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/services/AGENTS.md) | Central Axios client, interceptors, typed API methods, and SSE event streaming |
-| `poc/dashboard/src/engine/` | [**`src/engine/AGENTS.md`**](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/engine/AGENTS.md) | Spatial canvas simulation engines (PixelRenderer and AgentsOfficeV3Canvas) |
+| `poc/dashboard/` | [**`AGENTS.md`**](AGENTS.md) | Master frontend architecture and coordination rules |
+| `poc/dashboard/src/pages/` | [**`src/pages/AGENTS.md`**](src/pages/AGENTS.md) | Documentation of all 11 application pages and view state flows |
+| `poc/dashboard/src/components/` | [**`src/components/AGENTS.md`**](src/components/AGENTS.md) | Component library across layout, robotic, org, auth, workflows, office, and modals |
+| `poc/dashboard/src/context/` | [**`src/context/AGENTS.md`**](src/context/AGENTS.md) | Authentication context, JWT tokens, tenant isolation, and department switching |
+| `poc/dashboard/src/i18n/` | [**`src/i18n/AGENTS.md`**](src/i18n/AGENTS.md) | Internationalization system, translation dictionary contract, and English default rule |
+| `poc/dashboard/src/services/` | [**`src/services/AGENTS.md`**](src/services/AGENTS.md) | Central Axios client, interceptors, typed API methods, and SSE event streaming |
+| `poc/dashboard/src/engine/` | [**`src/engine/AGENTS.md`**](src/engine/AGENTS.md) | Spatial canvas simulation engines (PixelRenderer and AgentsOfficeV3Canvas) |
 
 ---
 
@@ -115,13 +120,13 @@ The **AI Agents Platform Dashboard** (`poc/dashboard/`) is an enterprise-grade, 
 > [!IMPORTANT]
 > **Every time any UI page, component, modal, hook, context state, API client method, or i18n dictionary is added, modified, or refactored, the developer/agent MUST update the corresponding `AGENTS.md` file in `poc/dashboard/` as part of the same task.**
 >
-> * **Adding or editing a Page**: Update [`src/pages/AGENTS.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/pages/AGENTS.md) with new routes, state parameters, or interactions.
-> * **Adding or editing a Component or Modal**: Update [`src/components/AGENTS.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/components/AGENTS.md) with props, subcomponents, and styling rules.
-> * **Modifying Auth, Session, or Context**: Update [`src/context/AGENTS.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/context/AGENTS.md) with new context properties or storage behaviors.
-> * **Adding Translation Keys or Changing Locales**: Update [`src/i18n/AGENTS.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/i18n/AGENTS.md) to reflect dictionary additions.
-> * **Adding or Modifying API Endpoints or SSE Handlers**: Update [`src/services/AGENTS.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/services/AGENTS.md) with new API signatures and stream behavior.
-> * **Modifying Canvas Engine or Rendering Logic**: Update [`src/engine/AGENTS.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/engine/AGENTS.md) with new sprites, department layouts, or tick calculations.
-> * **High-Level Layout, Architecture, or Navigation Changes**: Update [`poc/dashboard/AGENTS.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/AGENTS.md) and [`poc/dashboard/CLAUDE.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/CLAUDE.md).
+> * **Adding or editing a Page**: Update [`src/pages/AGENTS.md`](src/pages/AGENTS.md) with new routes, state parameters, or interactions.
+> * **Adding or editing a Component or Modal**: Update [`src/components/AGENTS.md`](src/components/AGENTS.md) with props, subcomponents, and styling rules.
+> * **Modifying Auth, Session, or Context**: Update [`src/context/AGENTS.md`](src/context/AGENTS.md) with new context properties or storage behaviors.
+> * **Adding Translation Keys or Changing Locales**: Update [`src/i18n/AGENTS.md`](src/i18n/AGENTS.md) to reflect dictionary additions.
+> * **Adding or Modifying API Endpoints or SSE Handlers**: Update [`src/services/AGENTS.md`](src/services/AGENTS.md) with new API signatures and stream behavior.
+> * **Modifying Canvas Engine or Rendering Logic**: Update [`src/engine/AGENTS.md`](src/engine/AGENTS.md) with new sprites, department layouts, or tick calculations.
+> * **High-Level Layout, Architecture, or Navigation Changes**: Update [`poc/dashboard/AGENTS.md`](AGENTS.md) and [`poc/dashboard/CLAUDE.md`](CLAUDE.md).
 
 ## Feature composition and failure containment
 App loads optional route views lazily through LazyFeatureRoute/FeatureErrorBoundary. AppLayout sidebar/topbar remain outside feature boundaries. Exact-router capability gates read authenticated /api/v1/capabilities; composite MCP/Calendar/Agents views use scoped resource states so unrelated sections remain usable. A failed report is a warning, not a global app outage. Runtime setup is separately lazy and deferrable.
