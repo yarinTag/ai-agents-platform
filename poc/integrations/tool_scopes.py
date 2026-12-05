@@ -52,6 +52,8 @@ def prepare_scope(db, task_id, execution_id, step, initiator_id=None, persist=Tr
             raise ToolAccessError('Exact PR write scope requires the server approval check.')
         approval_check()
     context = execution_context(db, execution_id)
+    if context and context.get('read_context_only') is True and not step.mcp_servers:
+        return  # Personal context binding does not enable connector/model-only mode.
     if not context and not step.mcp_servers:
         return
     execution = db.get_workflow_execution(execution_id)
@@ -190,7 +192,9 @@ def prepare_execution_context(db, execution, workflow, definition, user_context=
     workspaces = any((s.params or {}).get('workspace') is not None for s in definition.steps)
     shared = definition.shared_workspace is not None
     interactive = any(((s.params or {}).get('dag_approval') or {}).get('channel_binding_id') for s in definition.steps)
-    if not (binding or workspaces or shared or interactive or definition.mcp_servers or any(s.mcp_servers for s in definition.steps)):
+    live = bool(binding or workspaces or shared or interactive or definition.mcp_servers or any(s.mcp_servers for s in definition.steps))
+    personal_read = bool((user_context or {}).get('sub') and workflow.organization_id and workflow.department_id)
+    if not live and not personal_read:
         return
     if execution.trigger_type == 'PLAYGROUND':
         raise ToolAccessError('Playground cannot receive live connector context.')
@@ -205,10 +209,13 @@ def prepare_execution_context(db, execution, workflow, definition, user_context=
     context = {'governance': capture(db, workflow.organization_id, workflow.department_id),
                'workflow_revision': workflow.revision, 'organization_id': workflow.organization_id, 'department_id': workflow.department_id,
                'initiator_id': identity, 'binding': binding,
+               'read_context_only': not live,
                'notification_agent_id': definition.steps[0].agent_id if definition.steps else None}
     with db._get_connection() as conn:
         conn.execute('INSERT INTO workflow_execution_tool_contexts(execution_id,context_json) VALUES (?,?)',
                      (execution.id, json.dumps(context)))
+    if not live:
+        return
     if shared:
         from .repo_workspace import RepositoryWorkspace, authorize_workspace
         target = definition.shared_workspace.model_dump(exclude={'version'})

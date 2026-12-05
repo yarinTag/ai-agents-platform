@@ -16,8 +16,10 @@ class InteractionsRepository:
             conn.execute("UPDATE agent_interactions SET target_approver_id = ? WHERE id = ?",
                          (target_approver_id, interaction_id))
 
-    def create_interaction(self, interaction_data: Dict[str, Any]) -> Dict[str, Any]:
+    def create_interaction(self, interaction_data: Dict[str, Any], *, authorize=None) -> Dict[str, Any]:
         """Save a new question or approval request from an agent."""
+        if authorize is not None and not callable(authorize):
+            raise TypeError('Interaction authorization must be callable.')
         interaction_id = interaction_data.get('id') or f"inter_{uuid.uuid4().hex[:12]}"
         now = datetime.now().isoformat()
         ctx_data = interaction_data.get('context_data')
@@ -28,6 +30,10 @@ class InteractionsRepository:
         res_by = interaction_data.get('resolved_by')
 
         with self._get_connection() as conn:
+            if authorize is not None:
+                conn.execute('BEGIN IMMEDIATE')
+                if authorize() is not True:
+                    raise PermissionError('Current context no longer permits automatic resolution.')
             conn.execute("""
                 INSERT INTO agent_interactions (
                     id, task_id, requester_agent_id, target_approver_id,

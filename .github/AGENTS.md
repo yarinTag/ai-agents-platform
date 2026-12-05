@@ -1,5 +1,9 @@
 # GitHub automation
 
+Security CI additionally selects test_runtime_context_access.py for real SQLite,
+filesystem, EventBus and supervisor current-initiator/source checks. Existing HTTP
+memory source/quarantine suites remain selected; no model/provider calls or workers.
+
 ## Metadata-only labeling events
 Public-repository default policy blocks pull_request_target; labeling instead uses
 pull_request for same-repository branches and workflow_run after PR CI completion

@@ -375,4 +375,18 @@ class TasksRepository:
             """, (run_id,)).fetchone()
         return {"workflow_execution_id": row["id"], "workflow_id": row["workflow_id"]} if row else {}
 
+    def get_task_workflow_contexts(self, run_id: str) -> List[Dict[str, str]]:
+        """All surviving lineage origins; authority readers reject ambiguous bindings."""
+        with self._get_connection() as conn:
+            rows = conn.execute('''WITH RECURSIVE lineage(run_id) AS (
+                VALUES (?)
+                UNION SELECT t.parent_task_id FROM task_runs t JOIN lineage l ON t.run_id=l.run_id
+                    WHERE t.parent_task_id IS NOT NULL
+                UNION SELECT t.root_task_id FROM task_runs t JOIN lineage l ON t.run_id=l.run_id
+                    WHERE t.root_task_id IS NOT NULL)
+                SELECT DISTINCT e.id,e.workflow_id FROM lineage l
+                JOIN workflow_step_runs s ON s.task_run_id=l.run_id
+                JOIN workflow_executions e ON e.id=s.execution_id ORDER BY e.id''', (run_id,)).fetchall()
+        return [{'workflow_execution_id': row['id'], 'workflow_id': row['workflow_id']} for row in rows]
+
 

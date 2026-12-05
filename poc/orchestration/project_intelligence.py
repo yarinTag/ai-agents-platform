@@ -13,6 +13,7 @@ import json
 import logging
 from typing import TYPE_CHECKING, Dict, Any, Optional, List
 from pathlib import Path
+from .context_reads import answer_current, memory_rows, reference
 
 try:
     from .code_indexer import CodeIndexer, code_indexer as default_code_indexer
@@ -37,13 +38,14 @@ class ProjectIntelligence:
 
     def __init__(self, db_manager: IntelligenceStore, code_indexer: Optional[Any] = None):
         self.db = db_manager
-        self.code_indexer = code_indexer or default_code_indexer
+        self.code_indexer = default_code_indexer if code_indexer is None else code_indexer
 
     def retrieve_context(
         self,
         project_id: str,
         query: str,
-        max_items: int = 5
+        max_items: int = 5,
+        *, read_access=None
     ) -> Dict[str, Any]:
         """
         Targeted retrieval across:
@@ -61,6 +63,9 @@ class ProjectIntelligence:
         q_tokens = set(w for w in clean_q.split() if len(w) >= 4 and w not in STOP_WORDS)
 
         context_items: List[Dict[str, Any]] = []
+        private_access = bool(read_access and read_access.personal and read_access.allows_project(project_id))
+        project = self.db.get_project(project_id) if private_access else None
+        project_source = reference('project', project) if project else None
 
         def _words_match(w1: str, w2: str) -> bool:
             if w1 == w2 or w1 in w2 or w2 in w1:
@@ -71,12 +76,12 @@ class ProjectIntelligence:
 
         # 1. Search Project Shared Memories
         try:
-            memories = self.db.list_project_memories(project_id=project_id)
+            memories = memory_rows(self.db, project_id, read_access)
             for mem in memories:
                 score = 0
                 title_lower = mem['title'].lower()
                 content_lower = mem['content'].lower()
-                tags = [t.lower() for t in mem.get('tags', [])]
+                tags = [t.lower() for t in (mem.get('tags') or [])]
 
                 for tok in q_tokens:
                     matched_in_title = any(_words_match(tok, w) for w in title_lower.split())
@@ -97,14 +102,15 @@ class ProjectIntelligence:
                         "title": mem["title"],
                         "content": mem["content"],
                         "score": score,
-                        "source": f"memory:{mem['id']}"
+                        "source": f"memory:{mem['id']}",
+                        "read_sources": [reference('memory', mem)]
                     })
         except Exception as e:
             logger.warning(f"Error querying project memories for intelligence: {e}")
 
         # 2. Search Code & Documentation via Qdrant Hybrid Search (Dense + BM25 Sparse)
         qdrant_found = False
-        if self.code_indexer and hasattr(self.code_indexer, "is_available") and self.code_indexer.is_available():
+        if private_access and project_source and self.code_indexer and hasattr(self.code_indexer, "is_available") and self.code_indexer.is_available():
             try:
                 q_items = self.code_indexer.search_code(project_id, query, limit=max_items)
                 if q_items:
@@ -120,15 +126,16 @@ class ProjectIntelligence:
                             "file_path": it.get("file_path"),
                             "symbol_name": it.get("symbol_name"),
                             "start_line": it.get("start_line"),
-                            "end_line": it.get("end_line")
+                            "end_line": it.get("end_line"),
+                            "read_sources": [project_source]
                         })
             except Exception as e:
                 logger.warning(f"Error querying Qdrant for code intelligence: {e}")
 
         # 3. Fallback: Search Project Workspace Files & Docs if Qdrant didn't match
-        if not qdrant_found:
+        if private_access and project_source and not qdrant_found:
             try:
-                proj = self.db.get_project(project_id)
+                proj = project
                 if proj and proj.working_directory and proj.working_directory not in (".", "", "./"):
                     wdir = Path(proj.working_directory)
                     if wdir.exists():
@@ -136,17 +143,19 @@ class ProjectIntelligence:
                         for cand in doc_candidates:
                             cand_path = wdir / cand
                             if cand_path.is_file():
-                                self._scan_file_for_context(cand_path, q_tokens, context_items)
+                                self._scan_file_for_context(cand_path, q_tokens, context_items, project_source)
                             elif cand_path.is_dir():
                                 for sub_f in list(cand_path.glob("*.md"))[:5]:
-                                    self._scan_file_for_context(sub_f, q_tokens, context_items)
+                                    self._scan_file_for_context(sub_f, q_tokens, context_items, project_source)
             except Exception as e:
                 logger.warning(f"Error scanning workspace docs for intelligence: {e}")
 
         # 4. Search Recent Tasks / Previous Agent Results
         try:
-            recent_tasks = self.db.list_task_runs(project_id=project_id, limit=10)
+            recent_tasks = self.db.list_task_runs(project_id=project_id, limit=10) if private_access else []
             for t in recent_tasks:
+                if not read_access.allows_task(project_id, t.run_id):
+                    continue
                 if t.result and t.status.value in ("completed", "waiting_input"):
                     score = 0
                     p_lower = t.prompt.lower()
@@ -163,12 +172,14 @@ class ProjectIntelligence:
                             "title": f"Task {t.run_id}: {t.prompt[:60]}",
                             "content": str(t.result)[:400],
                             "score": score,
-                            "source": f"task:{t.run_id}"
+                            "source": f"task:{t.run_id}",
+                            "read_sources": [reference('task', t)]
                         })
         except Exception as e:
             logger.warning(f"Error searching recent tasks: {e}")
 
         # Sort by relevance score
+        context_items = [item for item in context_items if answer_current(read_access, project_id, item)]
         context_items.sort(key=lambda x: x["score"], reverse=True)
         top_items = context_items[:max_items]
 
@@ -177,10 +188,11 @@ class ProjectIntelligence:
             "query": query,
             "tokens": list(q_tokens),
             "total_matches": len(context_items),
-            "items": top_items
+            "items": [{key: value for key, value in item.items() if key != 'read_sources'} for item in top_items],
+            "read_sources": [source for item in top_items for source in item['read_sources']]
         }
 
-    def _scan_file_for_context(self, path: Path, q_tokens: set, context_items: List[Dict[str, Any]]):
+    def _scan_file_for_context(self, path: Path, q_tokens: set, context_items: List[Dict[str, Any]], project_source=None):
         """Scan a markdown or text documentation file for relevant sections."""
         try:
             content = path.read_text(encoding="utf-8", errors="ignore")
@@ -198,7 +210,8 @@ class ProjectIntelligence:
                         "title": f"{path.name} - {title[:50]}",
                         "content": body[:500],
                         "score": matches * 2,
-                        "source": str(path.name)
+                        "source": str(path.name),
+                        "read_sources": [project_source] if project_source else []
                     })
         except Exception:
             pass
@@ -208,15 +221,16 @@ class ProjectIntelligence:
         project_id: str,
         question: str,
         requester_agent_id: str,
-        context: Optional[str] = None
+        context: Optional[str] = None,
+        *, read_access=None
     ) -> Optional[Dict[str, Any]]:
         """
         Synthesize a confident answer if targeted knowledge exists.
         Returns dictionary with answer, confidence, source, and approval flags.
         """
-        retrieved = self.retrieve_context(project_id, question, max_items=3)
+        retrieved = self.retrieve_context(project_id, question, max_items=3, read_access=read_access)
         items = retrieved["items"]
-        if not items:
+        if not items or not answer_current(read_access, project_id, retrieved):
             return None
 
         best = items[0]
@@ -245,5 +259,6 @@ class ProjectIntelligence:
             "source": best["source"],
             "category": best["category"],
             "requires_human_approval": requires_human,
-            "supporting_items": [it["title"] for it in items]
+            "supporting_items": [it["title"] for it in items],
+            "read_sources": retrieved['read_sources']
         }

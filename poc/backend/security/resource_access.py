@@ -86,7 +86,10 @@ class Resources:
             if org and org != self.actor.organization_id:
                 return False
             if kind == "task":
-                origin = self.db.get_task_workflow_context(identifier)
+                origins = self.db.get_task_workflow_contexts(identifier)
+                if len(origins) > 1:
+                    return False
+                origin = origins[0] if origins else {}
                 execution_id = origin.get("workflow_execution_id")
                 if execution_id and not check("execution", execution_id):
                     return False

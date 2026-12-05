@@ -1,5 +1,11 @@
 # AGENTS.md - Runtime & Execution Service
 
+Legacy supervisor composition now injects the same runtime_project_reads provider
+as backend runtime wiring. Runtime-owned task/agent/project IDs select the persisted
+initiator; model question text cannot select or replace it. Unknown personal
+identity remains legacy/source-free, not access to task results or filesystem docs.
+No provider transport or runtime tool inventory is expanded.
+
 Hosted AI-59 usage evidence rejects malformed or contradictory terminal accounting.
 Unknown dispatched usage retains budget reservations; see claude_hosted/AGENTS.md.
 

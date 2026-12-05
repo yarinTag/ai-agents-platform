@@ -1,5 +1,19 @@
 # SQLite storage components
 
+InteractionsRepository.create_interaction(data, *, authorize=None) preserves the
+existing default path. A supplied callback must be callable; after BEGIN IMMEDIATE
+it must return literal True before insertion/commit, otherwise PermissionError
+rolls back. Runtime auto-resolution uses this gate so lock-wait revocation precedes
+admission. No schema fields or stored credentials are added.
+
+TasksRepository.get_task_workflow_contexts(run_id) returns all distinct surviving
+execution/workflow origins across parent/root lineage, ordered by execution ID.
+UNION deduplicates cycles. The legacy single-context method is unchanged; authority
+readers use the new complete result and reject ambiguity. The legacy facade exports
+both. No schema/signature changes. Nonconnector personal read contexts reuse the
+existing workflow_execution_tool_contexts JSON column with read_context_only=true;
+archive import remains held and never gains replay authority from this field.
+
 ## Archived project-memory source boundaries
 Operational history extraction checks both source_task_id and source_run_id against
 task_runs.run_id within the source snapshot transaction. Existing foreign/unowned

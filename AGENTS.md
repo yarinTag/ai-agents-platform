@@ -1,5 +1,10 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+Runtime project context binds personal workflow reads to server-persisted initiators,
+current department/source access and content references before auto-resolution.
+Unbound reads retain only source-free memory sharing; they do not retrieve private
+task results or local docs. See [runtime context contracts](docs/runtime-project-context.md).
+
 ## Portable repository content
 Committed source, examples and documentation use generic identities and relative
 links. Never embed a developer name, home directory or personal repository as an
