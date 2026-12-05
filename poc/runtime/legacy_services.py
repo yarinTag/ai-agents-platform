@@ -77,7 +77,10 @@ def complete(run):
 def create_legacy_services(adapter):
     def supervisor(**kwargs):
         from orchestration.supervisor_resolver import SupervisorResolver
-        resolver = SupervisorResolver(get_database(), runtime_adapter=adapter)
+        from backend.security.runtime_context import runtime_project_reads
+        database = get_database()
+        resolver = SupervisorResolver(database, runtime_adapter=adapter,
+                                      context_provider=runtime_project_reads(database))
         return resolver.resolve_or_escalate_question(**kwargs)
 
     return RuntimeServices(

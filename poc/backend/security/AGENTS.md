@@ -1,5 +1,15 @@
 # AGENTS.md - Security & Production Hardening Service
 
+runtime_context.RuntimeProjectReads derives its identity only from persisted task
+lineage and workflow_execution_tool_contexts. It rejects ambiguous origins, scope/
+principal changes, terminal/suspended runs and current personal-role/membership
+revocation. Fresh Actor/Resources uses the workflow department as selected scope.
+Memory/task/project references are checked again before supervisor auto-resolution.
+No personal fallback for service/unbound execution; only validated legacy sharing.
+Exact contracts and limitations: ../../../docs/runtime-project-context.md.
+Resources task authorization also rejects multiple surviving workflow origins,
+so HTTP source reads and runtime reads cannot choose a favorable first binding.
+
 ## AI-65 memory review admission
 
 route_permissions registers quarantine_memory and restore_memory as projects-domain

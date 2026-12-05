@@ -1,5 +1,10 @@
 # CLAUDE.md - Backend Guidelines (FastAPI & Services)
 
+Runtime clarification uses server-bound current project reads. Reuse personal
+Actor/Resources policy under the frozen workflow department; never infer a user
+from agent/task prose or a cached role. Shared HTTP/runtime memory predicates live
+in governance.memory_access. See ../../docs/runtime-project-context.md.
+
 Local Git discovery uses only explicit server PLATFORM_LOCAL_GIT_ROOT. Repository
 report generation rejects missing/blank target_repo with HTTP400. Example identities
 and paths stay generic; the API guide owns precise contracts.

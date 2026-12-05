@@ -1,5 +1,17 @@
 # AGENTS.md - Orchestration & Hierarchy Service
 
+context_reads.py owns source references, SourceAnswer string compatibility and
+fail-closed current-read ports, without backend imports. ProjectIntelligence and
+legacy memory matching use the same memory_rows policy. With no personal access,
+only source-free shared memory is retrieved; recent runs, indexed code and local
+docs require personal project authority. Matching items and supporting titles are
+filtered by current source/content fingerprints before answer assembly and again
+before supervisor automatic resolution. No failed provider becomes an unscoped read.
+SupervisorResolver receives context_provider only from trusted server composition.
+Its legacy memory fallback cannot override an intelligence human-approval decision.
+Explicit code_indexer=False disables optional indexing without a fake service.
+Current bindings/limits: ../../docs/runtime-project-context.md.
+
 ## 1. Service Identity & Mission
 The **Orchestration & Hierarchy Service** (`poc/orchestration/`) is the platform's organizational nervous system. It governs how autonomous agents relate to one another, delegate subtasks, enforce supervisor chains, coordinate multi-tenant scoping across organizations and departments, and enforce department-level MCP governance checks.
 

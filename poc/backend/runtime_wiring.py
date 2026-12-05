@@ -50,8 +50,10 @@ def configure_runtime(adapter, database, configuration, event_service, event_bus
                 intelligence = intelligence_provider()
             except Exception:
                 pass
+        from .security.runtime_context import runtime_project_reads
         resolver = SupervisorResolver(database, event_bus=event_bus, runtime_adapter=adapter,
-                                      project_intelligence=intelligence, load_default_intelligence=False)
+                                      project_intelligence=intelligence, load_default_intelligence=False,
+                                      context_provider=runtime_project_reads(database))
         return resolver.resolve_or_escalate_question(**kwargs)
 
     adapter.configure_services(replace(

@@ -79,6 +79,11 @@ The **Project Shared Memory & Knowledge Base Service** (`poc/backend/memory/`) i
 
 ## AI-58 declared task-source access
 
+The shared predicates now live in governance.memory_access and remain re-exported
+by access.py, preserving HTTP/EventScope imports and responses. Personal runtime
+workflow context reuses these exact source/quarantine/project checks. Unknown
+runtime identities remain source-free only; see ../../../docs/runtime-project-context.md.
+
 access.py reuses request.state.access_resources and current Actor/Resources policy.
 Both source_task_id and source_run_id resolve to task_runs.run_id. Every declared
 source must exist, belong to the memory's project and remain readable by the
@@ -99,9 +104,9 @@ in the authorized project." Source-free legacy memories retain project sharing.
 Source-backed memory.created events omit free-text titles. EventScope checks current
 memory/source access for live/replayed events, including historical event titles.
 
-Storage listing excludes task-sourced rows by default so orchestration callers
-without an initiator cannot inject them. Initiator-aware HTTP readers use
-include_sourced=True. No schema or history is rewritten. This slice governs declared
-task sources only; automatic provenance, general artifact classification and
-initiator-aware runtime restoration remain later AI-58 work. Source omission does
-not establish that content has no protected lineage.
+Storage listing excludes task-sourced rows by default so callers without an initiator
+cannot inject them. HTTP readers and personal workflow runtime readers explicitly
+include sourced rows before current per-record authorization. No schema or history
+is rewritten. Automatic provenance, general artifact classification and standalone
+personal task restoration remain later AI-58 work. Source omission does not
+establish that content has no protected lineage.

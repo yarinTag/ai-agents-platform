@@ -1,5 +1,11 @@
 # Capability governance
 
+memory_access.py owns HTTP-independent declared task-source memory read policy.
+visible_memory checks exact project, quarantine and every non-null source_task_id/
+source_run_id through the supplied current resource-policy port. Backend memory
+access re-exports the same helpers; runtime context uses them without inference or
+HTTP identity input. See ../../docs/runtime-project-context.md for current bindings.
+
 store.capture recognizes an explicit capture_capability_policies(org,department)
 port. Inactive storage.PostgresPolicyView supplies same-cursor PostgreSQL capture;
 SQLite keeps its existing path and temporal/default policy semantics. PostgreSQL

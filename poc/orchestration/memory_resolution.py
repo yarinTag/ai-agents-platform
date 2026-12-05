@@ -1,6 +1,7 @@
 """Project memory scoring for supervisor clarification."""
 import logging
 import re
+from .context_reads import SourceAnswer, answer_current, memory_rows, reference
 from typing import Optional
 
 from .ports import SupervisorStore
@@ -8,7 +9,7 @@ from .ports import SupervisorStore
 logger = logging.getLogger(__name__)
 
 
-def resolve_from_memory(db: SupervisorStore, project_id: Optional[str], question: str) -> Optional[str]:
+def resolve_from_memory(db: SupervisorStore, project_id: Optional[str], question: str, *, read_access=None) -> Optional[str]:
     """
     Inspect project memories to check if an active ADR, convention, or insight answers the question.
     Returns the resolution response text if a confident match is found, else None.
@@ -17,7 +18,7 @@ def resolve_from_memory(db: SupervisorStore, project_id: Optional[str], question
         return None
 
     try:
-        memories = db.list_project_memories(project_id=project_id)
+        memories = memory_rows(db, project_id, read_access)
     except Exception as e:
         logger.warning(f"Failed to fetch project memories: {e}")
         return None
@@ -53,10 +54,11 @@ def resolve_from_memory(db: SupervisorStore, project_id: Optional[str], question
             best_memory = mem
 
     if highest_score >= 3 and best_memory:
-        return (
+        answer = SourceAnswer((
             f"Auto-resolved from Project Standard [{best_memory['category']}: {best_memory['title']}]:\n"
             f"{best_memory['content']}"
-        )
+        ), [reference('memory', best_memory)])
+        return answer if answer_current(read_access, project_id, answer) else None
 
     return None
 

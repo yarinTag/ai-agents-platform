@@ -17,6 +17,7 @@ from .ports import SupervisorStore
 from .decision_envelopes import DecisionQuestionEnvelope, DecisionAnswerEnvelope
 from .supervisor_decision import _run_supervisor_agent_decision
 from .memory_resolution import resolve_from_memory
+from .context_reads import answer_current, trusted_access
 
 logger = logging.getLogger(__name__)
 
@@ -24,10 +25,11 @@ logger = logging.getLogger(__name__)
 class SupervisorResolver:
     """Multi-tier clarification and question resolution coordinator."""
 
-    def __init__(self, db_manager: SupervisorStore, event_bus: Optional[Any] = None, runtime_adapter: Optional[Any] = None, project_intelligence=None, load_default_intelligence=True):
+    def __init__(self, db_manager: SupervisorStore, event_bus: Optional[Any] = None, runtime_adapter: Optional[Any] = None, project_intelligence=None, load_default_intelligence=True, context_provider=None):
         self.db = db_manager
         self.event_bus = event_bus
         self.runtime_adapter = runtime_adapter
+        self.context_provider = context_provider
         if project_intelligence is None and load_default_intelligence:
             try:
                 from .project_intelligence import ProjectIntelligence
@@ -78,6 +80,9 @@ class SupervisorResolver:
 
         # Check if question requires human approval due to Super Agent authority limits
         requires_human_approval = False
+        read_access = trusted_access(self.context_provider, task_id, requester_agent_id, project_id)
+        if project_id and read_access is not None and not read_access.allows_project(project_id):
+            requires_human_approval = True
         if super_cfg and super_cfg.require_human_approval_for:
             q_lower = question.lower()
             for restricted in super_cfg.require_human_approval_for:
@@ -99,11 +104,13 @@ class SupervisorResolver:
             intel = None
             if project_id and self.project_intelligence:
                 try:
-                    intel = self.project_intelligence.synthesize_answer(project_id, question, requester_agent_id, context)
+                    intel = self.project_intelligence.synthesize_answer(project_id, question, requester_agent_id, context, read_access=read_access)
                 except Exception:
                     logger.warning("Project intelligence lookup unavailable; using remaining clarification tiers")
             if intel and intel.get("requires_human_approval"):
                 requires_human_approval = True
+            if intel and not answer_current(read_access, project_id, intel):
+                intel, requires_human_approval = None, True
 
             if intel and not requires_human_approval:
                 answer = intel["answer"]
@@ -212,8 +219,9 @@ class SupervisorResolver:
                 }
 
             # ── 3. Fallback Legacy Memory Keyword Match (Fast Path) ──────────────
-            legacy_answer = self._try_auto_resolve_from_memory(project_id, question)
-            if legacy_answer:
+            legacy_answer = (self._try_auto_resolve_from_memory(project_id, question, read_access=read_access)
+                             if not requires_human_approval else None)
+            if legacy_answer and answer_current(read_access, project_id, legacy_answer):
                 logger.info(f"[SupervisorResolver][FAST_PATH] Question AUTO-RESOLVED from legacy memory for task {task_id}")
                 ans_env = DecisionAnswerEnvelope(
                     task_id=task_id,
@@ -425,9 +433,9 @@ class SupervisorResolver:
             task_id, interaction_id, requester_agent_id, target_approver_id, question, suggested_options, project_id, channel_key, context
         )
 
-    def _try_auto_resolve_from_memory(self, project_id: Optional[str], question: str) -> Optional[str]:
+    def _try_auto_resolve_from_memory(self, project_id: Optional[str], question: str, *, read_access=None) -> Optional[str]:
         return resolve_from_memory(self.db,
-            project_id, question
+            project_id, question, read_access=read_access
         )
 
     def escalate_question(

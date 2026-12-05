@@ -1,5 +1,10 @@
 # AGENTS.md - Backend Architecture & Service Guide
 
+runtime_wiring injects a server-owned runtime_project_reads provider into supervisor
+resolution. It resolves persisted execution initiators and current policy, never
+model identity arguments. HTTP memory predicates are shared with runtime through
+governance.memory_access; routes and status contracts remain compatible.
+
 AI-65 memory quarantine/restore uses personal-admin scoped endpoints, transactional
 revision checks and audit. Optional-memory fallback routing now includes both review
 paths so unavailable capability returns its existing explicit failure response.

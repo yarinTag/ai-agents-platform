@@ -1,5 +1,12 @@
 # Optional external adapters
 
+prepare_execution_context now captures personal organization/department identity
+for connector-free production workflows as well. Server-owned read_context_only=true
+returns before live-integration preflight; prepare_scope creates no connector scope
+for such steps. Existing live contexts set false and retain their current/frozen
+tool checks. Services/legacy runs gain no guessed personal identity; Playground
+remains tool-free. See ../../docs/runtime-project-context.md.
+
 Dependabot review identity parsing treats non-dict user payloads as untrusted,
 without exemption. Fresh merge diagnostics refer to review-policy satisfaction.
 Source-copy cleanup traverses the freshly verified root descriptor itself;

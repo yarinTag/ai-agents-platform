@@ -1,5 +1,12 @@
 # Test source organization
 
+test_runtime_context_access.py selects 36 real SQLite/FastAPI-fixture/files/EventBus/
+supervisor cases in security CI, including normal server context capture, no new
+connector scope, per-source visibility, principal revocation, content/source mutation,
+quarantine, ambiguous/cyclic lineage, service/unbound behavior and human-gate retention.
+runtime_context_support.py explicitly registers memories/access_lab dependencies.
+No service fakes, inference, worker execution or local tests are used.
+
 test_shared_workspace_pilot_preparation.py covers strict/constructed configs,
 no-overwrite evidence packets, sanitized CLI errors, trusted verifier failure/
 success/tamper rejection through real Python subprocesses, and normal inactive

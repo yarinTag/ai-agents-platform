@@ -1,5 +1,12 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Runtime project context now reuses declared-source memory policy with current
+personal workflow authority, source fingerprints and a final pre-resolution check.
+Connector-free personal workflows capture a read_context_only binding without
+creating connector tools. Unknown identities remain source-free; private task/docs/
+index lookups require personal scope. No schema migration or local runtime checks.
+Exact contracts and remaining AI-58 scope: docs/runtime-project-context.md.
+
 PR labels use same-repository pull_request events plus metadata-only post-CI
 workflow_run for forks, avoiding the public default pull_request_target block.
 No PR code/artifacts are executed by the privileged labeler. Manual metadata
