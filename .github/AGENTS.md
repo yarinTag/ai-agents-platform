@@ -1,5 +1,17 @@
 # GitHub automation
 
+## Reviewed action refresh
+Immutable pins use checkout7.0.1 (3d3c42e), setup-uv10.4.0 (1db35dd),
+setup-buildx4.4.1 (f87e599), login4.8.0 (8aa5831) and metadata6.2.0 (dc80280).
+Their exact tag commit identities were checked against official repository refs.
+setup-uv resolves latest-known with require-checksums=true, so its pinned action
+must contain trusted checksum evidence for the selected uv binary. Existing frozen
+dependency installs, nonprivileged test databases and no-skips gates remain required.
+Each required PR container job actually runs metadata-action with a generic image
+name and rejects empty tag output, without registry credentials or publishing.
+login-action remains exclusively in the existing trusted post-CI publication job;
+master publication evidence is required before claiming registry compatibility.
+
 Core CI selects test_shared_workspace_pilot_preparation.py: offline packet safety,
 real Python verifier processes and real SQLite/FastAPI inactive authoring/revoked
 target checks. It does not enable or execute the live AI-86/89 pilot.
