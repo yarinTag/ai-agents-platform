@@ -1,5 +1,10 @@
 # Test source organization
 
+test_memory_migration_lineage.py adds 12 real SQLite/PostgreSQL cases covering both
+memory source fields: foreign ownership, wrong project, empty IDs, supplied-snapshot
+validation, preserved deleted-source IDs, quarantine/content round-trip and legacy
+source-free archival. Required PostgreSQL CI owns execution; no local tests run.
+
 test_portable_configuration.py adds 13 real SQLite/temporary Git and pure-contract cases for explicit
 local-discovery roots and mandatory repository-report targets. Core CI selects it.
 The hierarchy configuration guard detects arbitrary Windows/macOS home paths rather

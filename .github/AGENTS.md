@@ -1,5 +1,9 @@
 # GitHub automation
 
+Required PostgreSQL persistence contracts select test_memory_migration_lineage.py
+for project-memory task/run provenance and archive-only preservation. It uses the
+existing disposable PostgreSQL namespace fixtures; local execution remains restricted.
+
 Core CI selects test_portable_configuration.py for explicit server local-Git roots
 and required repository-report targets, using real SQLite and temporary Git repos.
 

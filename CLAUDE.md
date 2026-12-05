@@ -1,5 +1,10 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Operational memory migration validates both source_task_id and source_run_id ownership
+and exact project binding. Missing historical IDs remain archive-only evidence with
+no replay/cutover authority. See poc/storage/AGENTS.md; required PostgreSQL CI covers
+the boundaries. No local runtime verification or active migration is authorized.
+
 Repository examples use generic identities and relative documentation links.
 poc/config/projects.json contains relative demo/skills examples to configure before
 use. explore_fcc.py uses optional FCC_PYTHON_PATH and FCC_HOME (otherwise the current
