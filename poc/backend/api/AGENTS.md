@@ -1,5 +1,14 @@
 # AGENTS.md - REST API Routers Architecture & Contracts
 
+POST /api/v1/tasks[/] keeps TaskCreate/TaskResponse unchanged. Both queue and direct
+dispatch persist the server-generated queued task_id and immutable authenticated
+task_read_contexts before dispatch; request initiator fields/input prose cannot select
+identity. Queue publisher is dependency-injected; direct start_task receives task_id.
+Runtime capability failure before admission creates no task; later dispatch failure
+returns sanitized503 and persists FAILED/error/ended_at. Current admission denial
+returns its authorization status (or403), persists failed state, and does not dispatch.
+No RUNNING state is fabricated if the runtime has not reported it.
+
 ## Portable discovery and template inputs
 POST /api/v1/mcp/discover-resources for local_git or git with mode=local enumerates
 only direct repository children of server environment PLATFORM_LOCAL_GIT_ROOT.

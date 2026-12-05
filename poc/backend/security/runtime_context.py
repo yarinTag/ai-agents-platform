@@ -7,6 +7,7 @@ from integrations.tool_scopes import execution_context, require_initiator
 from orchestration.context_reads import reference
 from .identity import load_actor
 from .resource_access import Resources
+from .task_context import standalone_scope
 
 
 class RuntimeProjectReads:
@@ -34,13 +35,14 @@ class RuntimeProjectReads:
                 or str(getattr(task.status, 'value', task.status)) not in ('running', 'waiting_input')):
             return 'DENIED', None
         origins = db.get_task_workflow_contexts(task.run_id)
-        if len(origins) > 1:
+        standalone = db.get_task_read_contexts(task.run_id)
+        if len(origins) + len(standalone) > 1:
             return 'DENIED', None
         origin = origins[0] if origins else None
         context = execution_context(db, origin['workflow_execution_id']) if origin else None
         if context is not None and not isinstance(context, dict):
             return 'DENIED', None
-        binding = json.dumps({'origin': origin, 'context': {
+        binding = json.dumps({'standalone': standalone, 'origin': origin, 'context': {
             key: context.get(key) for key in ('initiator_id', 'organization_id', 'department_id',
                                              'workflow_revision', 'governance', 'read_context_only')
         } if context is not None else None}, sort_keys=True)
@@ -49,7 +51,7 @@ class RuntimeProjectReads:
         if not self._initialized:
             self._binding = binding
         if not origin:
-            return 'LEGACY', None
+            return standalone_scope(db, task, standalone[0]) if standalone else ('LEGACY', None)
         execution = db.get_workflow_execution(origin['workflow_execution_id'])
         workflow = db.get_workflow(origin['workflow_id'])
         if (not execution or not workflow or execution.status != 'RUNNING'

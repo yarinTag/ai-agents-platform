@@ -1,5 +1,15 @@
 # Test source organization
 
+test_task_read_contexts.py exercises normal authenticated Task HTTP creation through
+the real explicit memory transport, durable server capture, source filtering, spoofed
+principal input, checkpoint/reopen, revocation, immutable/idempotent capture, delegated/
+cyclic/mixed/ambiguous lineage, malformed bindings and real queue/runtime admission
+failure. The actual runtime is shut down before start; no execution thread/model runs.
+Security CI selects it. test_task_context_migration.py uses actual SQLite/PostgreSQL
+to preserve personal/deleted/service identities with archive-only holds and reject
+source/supplied-snapshot scope corruption; PostgreSQL CI selects it. Inventory now62.
+No local tests/imports/builds/runtime or operator database modification was performed.
+
 test_runtime_context_access.py selects 38 real SQLite/FastAPI-fixture/files/EventBus/
 supervisor cases in security CI, including normal server context capture, no new
 connector scope, per-source visibility, principal revocation, content/source mutation,

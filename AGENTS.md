@@ -1,5 +1,12 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+Standalone task HTTP admission captures immutable server-owned task_read_contexts
+before queue/runtime dispatch. Current personal project reads reuse that binding
+across checkpoints and delegated lineage; conflicting origins fail closed. The v4
+operational inventory preserves the metadata as archive-only held records (62 tables,
+new schema signature). See [runtime context](docs/runtime-project-context.md).
+No local database, runtime, test, build or provider execution was performed.
+
 Runtime project context binds personal workflow reads to server-persisted initiators,
 current department/source access and content references before auto-resolution.
 Unbound reads retain only source-free memory sharing; they do not retrieve private

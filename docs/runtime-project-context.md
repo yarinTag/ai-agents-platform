@@ -32,6 +32,36 @@ check reconstructs current authority; a disabled/demoted/revoked initiator canno
 fall back to legacy sharing. Missing or malformed scopes and ambiguous origins
 do not inherit a different principal.
 
+## Standalone task binding
+
+Normal POST /api/v1/tasks[/] captures the authenticated initiator and selected
+department before either queue publication or direct runtime dispatch. The server
+creates the queued task ID first and passes that exact ID to start_task. The new
+task_read_contexts table stores only strict version1 task/agent/project/org/principal/
+department metadata as JSON, keyed by task_id with task deletion cascade. An UPDATE
+trigger rejects rebinding; identical queued capture is idempotent. Checkpoint UPSERT
+and process/database reopen retain the binding. No secrets/content are stored.
+
+Capture rechecks current agent operate/project read authority after BEGIN IMMEDIATE.
+Dispatch failure retains the metadata, marks the task failed and returns sanitized503;
+authorization failure never dispatches. Missing runtime capability is checked before
+creating a row. Queue messages carry a task ID, not trusted personal claims. Prompt,
+input_data, caller initiator fields, task events/results and assigned_by never confer
+personal authority. The same server admission helper captures null service identity.
+
+Readers accept exactly one standalone OR workflow origin across parent/root lineage.
+Ambiguous/mixed origins, malformed metadata, changed root task identity, project/org
+changes and current disable/demotion/membership loss deny private context. A child
+retains the root project and selected-department ceiling and needs current operate
+rights for both agents. A finished root does not authorize a terminal child: the
+current task must still be running/waiting_input. Legacy/service behavior stays
+source-free only. Historical unbound tasks are not assigned guessed identities.
+
+Operational migration v4 preserves these metadata rows and deleted initiator IDs
+under non-releasable archive-only recovery holds. Its inventory grows to62 tables
+and changes target schema signature; old initialized targets fail closed pending
+reviewed upgrade/fresh staging. Imported bindings cannot dispatch/replay tasks.
+
 ## Read and consumption boundaries
 
 The HTTP and runtime paths share governance.memory_access.visible_memory. Both
@@ -72,7 +102,12 @@ existing HTTP source/quarantine suites remain selected as regression coverage.
 A real two-connection writer-lock case commits revocation while admission waits
 and verifies that no APPROVED record or candidate answer is stored.
 
-Standalone tasks without persisted personal identity remain legacy-only. Full
+Security CI also selects test_task_read_contexts.py for normal HTTP/real queue capture
+and current standalone authority. PostgreSQL CI selects test_task_context_migration.py
+for personal/service metadata round-trip, holds and scope-corruption rejection.
+
+Historical standalone tasks without persisted personal identity remain legacy-only. Full
 artifact audience/classification, automatic provenance, indexed-blob provenance,
 transitive quarantine and general production restoration remain AI-58/65 work.
-No schema columns/tables, active database migration or user grants are changed.
+Only source schema initialization/migration contracts change; no operator database,
+active migration, user grant or live runtime operation was changed during development.

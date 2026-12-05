@@ -138,6 +138,14 @@ def initialize(conn):
         except Exception:
             pass
 
+    conn.execute('''CREATE TABLE IF NOT EXISTS task_read_contexts (
+        task_id TEXT PRIMARY KEY REFERENCES task_runs(run_id) ON DELETE CASCADE,
+        context_json TEXT NOT NULL
+    )''')
+    conn.execute('''CREATE TRIGGER IF NOT EXISTS task_read_contexts_immutable
+        BEFORE UPDATE ON task_read_contexts BEGIN
+        SELECT RAISE(ABORT, 'Task read context is immutable'); END''')
+
     # Create indexes for better query performance
     conn.execute("CREATE INDEX IF NOT EXISTS idx_task_runs_agent ON task_runs(agent_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_task_runs_project ON task_runs(project_id)")

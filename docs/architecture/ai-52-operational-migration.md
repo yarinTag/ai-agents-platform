@@ -1,5 +1,13 @@
 # AI-52 / AI-55 operational persistence migration
 
+The current v4 inventory has 62 tables, including task_read_contexts(task_id,
+context_json) scoped through the owning task. Strict version1 metadata must match
+the root task's agent/project/org; deleted principal IDs are preserved as evidence.
+Each context receives an ARCHIVE_ONLY/current-authority-review recovery hold with
+replay_allowed=false. Import never reactivates a personal task binding. This changes
+the schema signature: an already initialized older v4 target requires a separately
+reviewed upgrade or fresh staging schema; no automatic target/source migration runs.
+
 Source-only preparation continuation: [source freeze and staged cutover](ai-52-source-freeze-cutover.md)
 adds exact same-connection extraction under a single-organization writer lock and
 separate source control metadata. platform_authority_fence is an explicitly known,

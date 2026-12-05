@@ -1,5 +1,23 @@
 # SQLite storage components
 
+## Standalone task read identity
+execution_schema adds task_read_contexts(task_id TEXT PRIMARY KEY FK task_runs.run_id
+ON DELETE CASCADE, context_json TEXT NOT NULL) and a BEFORE UPDATE rejection trigger.
+TaskReadContextsRepository.bind_task_read_context(context,*,authorize) validates exact
+version1 identity metadata, requires a queued root task and matching agent/project/org,
+then authorizes after BEGIN IMMEDIATE. Identical queued capture is idempotent; changed
+identity is denied. get_task_read_contexts(task_id) returns all bindings across UNION
+parent/root lineage, rejecting malformed JSON/shape/key mismatch. Both methods are
+composed/exported through the legacy facade. Task UPSERT checkpoints retain the FK.
+No user/department FK erases evidence when a principal disappears.
+
+The operational v4 inventory now has 62 tables; task_read_contexts is scoped through
+task_runs, validates exact task identity/org and receives a non-releasable archive-only
+hold. Deleted personal IDs and null service IDs survive import without replay grants.
+The schema signature changes: old initialized target schemas require separately
+reviewed upgrade/fresh staging, never silent compatibility. No operator DB was opened
+or migrated; the additive schema is source code for the next normal initialization.
+
 InteractionsRepository.create_interaction(data, *, authorize=None) preserves the
 existing default path. A supplied callback must be callable; after BEGIN IMMEDIATE
 it must return literal True before insertion/commit, otherwise PermissionError

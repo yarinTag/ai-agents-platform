@@ -87,7 +87,11 @@ class Resources:
                 return False
             if kind == "task":
                 origins = self.db.get_task_workflow_contexts(identifier)
-                if len(origins) > 1:
+                try:
+                    bindings = self.db.get_task_read_contexts(identifier)
+                except (ValueError, TypeError):
+                    return False
+                if len(origins) + len(bindings) > 1:
                     return False
                 origin = origins[0] if origins else {}
                 execution_id = origin.get("workflow_execution_id")

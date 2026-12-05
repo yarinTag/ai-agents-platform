@@ -1,5 +1,12 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Standalone task dispatch captures authenticated identity in task_read_contexts before
+queue/runtime calls. Model input and queue payloads cannot assign a personal principal.
+The binding survives checkpoint UPSERT/reopen and is reauthorized for every private
+context read. Operational migration preserves it under archive-only replay holds;
+the v4 schema signature changes. See docs/runtime-project-context.md. Local runtime
+verification and changes to operator SQLite databases remain outside this task.
+
 Automatic context resolution repeats current source authorization after acquiring
 the SQLite writer lock. Denial stores only a PENDING human question, without an
 approved candidate, automatic event or runtime continuation.

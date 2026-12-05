@@ -6,6 +6,7 @@ from .maintenance import MaintenanceRepository
 from .projects import ProjectsRepository
 from .skills import SkillsRepository
 from .tasks import TasksRepository
+from .task_read_contexts import TaskReadContextsRepository
 from .events import EventsRepository
 from .audit import AuditRepository
 from .schedules import SchedulesRepository
@@ -30,6 +31,7 @@ from .workflow_secrets import WorkflowSecretsRepository
 
 
 def configure_repositories(manager):
+    manager._task_read_contexts = TaskReadContextsRepository(manager._get_connection)
     manager._settings = SettingsRepository(
         manager._get_connection
     )
