@@ -1,5 +1,11 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+CI action updates retain immutable pins, frozen dependencies and required checks.
+The reviewed setup-uv pin selects latest-known with mandatory checksums; PR image
+jobs exercise metadata generation without registry credentials. Existing trusted
+master publishing is the evidence for registry login/publication compatibility.
+See .github/AGENTS.md. No local runtime verification is introduced.
+
 AI-86/89 preparation is an offline explicit file generator in poc/pilot_preparation/.
 It emits an inactive normal-API workflow, a fixed disposable-repository fixture,
 tamper-checking verifier argv and NOT_RUN evidence worksheet. It does not install
