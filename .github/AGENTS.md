@@ -148,17 +148,20 @@ New PR runs cancel older runs for the same PR; publishing runs are not cancelled
 No deployment or automatic merge is configured.
 
 ## PR labeling
-pr-labels.yml uses pull_request_target opened/reopened/synchronize/edited/ready_for_review.
+pr-labels.yml uses same-repository pull_request opened/reopened/synchronize/edited/
+ready_for_review, post-CI workflow_run for forks, and manual PR-number reconciliation.
 It reads current metadata/files through GitHub API, never checks out or executes PR content.
 Only it receives issues:write and pull-requests:write. Missing managed labels are created;
 managed area/type labels are synchronized while unrelated labels remain. Areas: backend,
 frontend, tests, docs, ci, infrastructure, dependencies. Types use conventional PR titles.
-Renames consider old/new paths. Labels can run during merge conflicts; pull_request CI cannot.
+Renames consider old/new paths. Same-repository metadata labels can run during merge
+conflicts; fork labels require an associated completed PR CI run. Labels are not CI evidence.
 
 ## Merge enforcement limitation
-The private repository's current plan returns HTTP403 for both branch protection and rulesets.
-CI required is a reporting/publishing gate, not an enforceable merge restriction on this plan.
-After upgrading, require CI required with an up-to-date branch and pull-request-only changes,
+The current public repository reports master protected=false. Earlier HTTP403 evidence
+concerned its former private-repository plan and does not establish a current plan limit.
+CI required remains a reporting/publishing gate until protection is actually configured.
+A separately configured protection policy should require CI required with an up-to-date branch and pull-request-only changes,
 apply restrictions to administrators, prohibit force pushes/deletion, and configure appropriate
 review requirements. Preserve existing rules when applying protection. Do not claim labels,
 CODEOWNERS or an Actions workflow can substitute for server-enforced branch protection.
