@@ -1,5 +1,9 @@
 # GitHub automation
 
+Required PostgreSQL persistence contracts select test_memory_migration_lineage.py
+for project-memory task/run provenance and archive-only preservation. It uses the
+existing disposable PostgreSQL namespace fixtures; local execution remains restricted.
+
 Runtime CI includes test_hosted_usage_evidence.py: strict terminal accounting and
 real SQLite preservation of UNKNOWN hosted budget reservations, without provider calls.
 Security CI additionally selects test_memory_quarantine.py for AI-65 real SQLite/

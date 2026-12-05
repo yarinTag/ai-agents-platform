@@ -1,5 +1,10 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Operational memory migration validates both source_task_id and source_run_id ownership
+and exact project binding. Missing historical IDs remain archive-only evidence with
+no replay/cutover authority. See poc/storage/AGENTS.md; required PostgreSQL CI covers
+the boundaries. No local runtime verification or active migration is authorized.
+
 Hosted usage evidence requires ordered start/delta/stop accounting and nondecreasing
 nonnegative integer counts. Invalid evidence remains UNKNOWN with its budget hold.
 See poc/runtime/claude_hosted/AGENTS.md. Local runtime verification remains restricted.
