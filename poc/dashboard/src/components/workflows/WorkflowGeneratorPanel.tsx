@@ -164,7 +164,7 @@ export function WorkflowGeneratorPanel({ model }: { model: ReturnType<typeof use
                   </div>
                   <Input.TextArea
                     rows={3}
-                    placeholder="e.g. Upon receiving a message in a Telegram channel, run a workflow that inspects recent changes in the GitHub repo yarinTag/ai-agents-platform and posts an executive summary back to the channel..."
+                    placeholder="e.g. Upon receiving a message in a Telegram channel, run a workflow that inspects recent changes in the GitHub repo example-org/example-repo and posts an executive summary back to the channel..."
                     value={promptText}
                     onChange={(e) => setPromptText(e.target.value)}
                     style={{ background: '#161b22', borderColor: '#30363d', color: '#f0f6fc', marginBottom: '12px' }}

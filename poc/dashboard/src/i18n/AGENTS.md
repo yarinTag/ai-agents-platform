@@ -1,5 +1,8 @@
 # AGENTS.md - Internationalization (i18n) Engine
 
+English/Hebrew customWorkflowPlaceholder examples use example-org/example-repo.
+No example embeds a developer identity or implies a configured execution target.
+
 AI-47: dagApprovals.readOnlyDecision and voteAlreadyRecorded explain current
 pending approval read-only states in English and Hebrew, using the server-owned
 can_decide and my_vote fields; no client-side role assumption grants a vote.
@@ -31,11 +34,11 @@ poc/dashboard/src/i18n/
 * **Zero Hardcoded Hebrew in Components**: Developers and agents must NEVER write raw Hebrew text strings directly in JSX elements. All copy must be defined in English in the JSX or referenced via `t('key')`.
 
 ### 3.2 Type-Safe Translation Dictionary Contract
-* The TypeScript type `TranslationDictionary` is derived directly from [`src/i18n/locales/en.ts`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/i18n/locales/en.ts):
+* The TypeScript type `TranslationDictionary` is derived directly from [`src/i18n/locales/en.ts`](locales/en.ts):
   ```typescript
   export type TranslationDictionary = typeof en;
   ```
-* [`src/i18n/locales/he.ts`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/i18n/locales/he.ts) implements `TranslationDictionary`, ensuring full 1:1 key parity at compile time.
+* [`src/i18n/locales/he.ts`](locales/he.ts) implements `TranslationDictionary`, ensuring full 1:1 key parity at compile time.
 
 ### 3.3 Safe Key Resolution & Interpolation
 * The `t()` function safely navigates nested objects using dot notation (e.g. `t('org.departments')` or `t('common.save')`).
@@ -87,7 +90,7 @@ Both dictionaries define `featureAvailability`: unavailable, renderFailure, navi
 > **Every time any file in `src/i18n/` is added, modified, or refactored, the developer/agent MUST update this file (`src/i18n/AGENTS.md`) as part of the same task.**
 >
 > Mandatory Rules:
-> 1. When adding a new string to [`locales/en.ts`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/i18n/locales/en.ts), you MUST simultaneously add the corresponding Hebrew translation to [`locales/he.ts`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/src/i18n/locales/he.ts).
+> 1. When adding a new string to [`locales/en.ts`](locales/en.ts), you MUST simultaneously add the corresponding Hebrew translation to [`locales/he.ts`](locales/he.ts).
 > 2. NEVER introduce hardcoded Hebrew strings into UI components or pages.
 > 3. Document any new translation domains or context helper utilities in this file.
 

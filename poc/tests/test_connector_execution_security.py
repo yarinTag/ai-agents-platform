@@ -226,8 +226,8 @@ def test_notification_uses_exact_connector_and_real_channel_id(database):
     workflow = database.get_workflow('secure-wf')
     assert notification_target(database, workflow, 'secure-exec')[2] == '-1001234567890'
     connector = database.get_mcp_connector('telegram-secure')
-    connector.configuration['allowed_channels'] = ['Hermes_test']
-    connector.configuration['chat_id'] = 'Hermes_test'
+    connector.configuration['allowed_channels'] = ['Example_display_label']
+    connector.configuration['chat_id'] = 'Example_display_label'
     database.save_mcp_connector(connector)
     with pytest.raises(ToolAccessError, match='channel ID'):
         notification_target(database, workflow, 'secure-exec')
@@ -248,7 +248,7 @@ def test_telegram_discovery_cannot_use_foreign_connector_or_stale_admin_claim(da
 
 
 def test_optional_delivery_failure_does_not_block_the_declared_github_read(database):
-    binding = {'provider': 'telegram', 'connector_id': 'telegram-secure', 'channel_id': 'Hermes_test', 'notify_mode': 'ON_COMPLETE'}
+    binding = {'provider': 'telegram', 'connector_id': 'telegram-secure', 'channel_id': 'Example_display_label', 'notify_mode': 'ON_COMPLETE'}
     tools, _ = scoped_run(database, binding=binding, extra_connector=True)
     assert len(tools.inventory()) == 1
     assert next(iter(tools.entries.values()))['provider'] == 'github'
@@ -265,7 +265,7 @@ def test_manual_channel_test_rejects_aliases_foreign_connectors_and_stale_admin(
     app.dependency_overrides[get_db_manager] = lambda: database
     identity = {'sub': 'operator', 'org_id': 'secure-org', 'role': 'ORG_ADMIN'}
     client = TestClient(app, headers={'Authorization': 'Bearer ' + create_access_token(identity)})
-    payload = {'provider': 'telegram', 'connector_id': 'telegram-secure', 'channel_id': 'Hermes_test'}
+    payload = {'provider': 'telegram', 'connector_id': 'telegram-secure', 'channel_id': 'Example_display_label'}
     assert client.post('/api/v1/mcp/test-channel-message', json=payload).status_code == 400
     payload['connector_id'] = 'github-foreign'
     assert client.post('/api/v1/mcp/test-channel-message', json=payload).status_code == 404

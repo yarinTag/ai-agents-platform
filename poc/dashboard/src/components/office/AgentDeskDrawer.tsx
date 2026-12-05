@@ -187,7 +187,7 @@ export const AgentDeskDrawer: React.FC<AgentDeskDrawerProps> = (props) => {
                   form={repoForm}
                   layout="vertical"
                   initialValues={{
-                    repo_path: agent.repo_path || 'C:\\Users\\taguo\\Desktop\\ai-agents-platform',
+                    repo_path: agent.repo_path || '',
                     github_url: agent.github_url || '',
                     model: agent.model || 'default',
                     department: agent.department || 'Engineering',
@@ -235,7 +235,7 @@ export const AgentDeskDrawer: React.FC<AgentDeskDrawerProps> = (props) => {
                   >
                     <Input
                       prefix={<FolderOpenOutlined style={{ color: '#e3b341' }} />}
-                      placeholder="e.g. C:\Users\taguo\Desktop\ai-agents-platform"
+                      placeholder="e.g. /path/to/repository or C:\workspace\repository"
                       style={{ background: '#161b22', color: '#fff', borderColor: '#30363d' }}
                     />
                   </Form.Item>
@@ -292,9 +292,9 @@ export const AgentDeskDrawer: React.FC<AgentDeskDrawerProps> = (props) => {
                   <span style={{ fontSize: '12px', color: '#8b949e' }}>Quick Select Available Projects:</span>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
                     {[
-                      'C:\\Users\\taguo\\Desktop\\ai-agents-platform',
+                      agent.repo_path,
                       '.',
-                    ].map((path) => (
+                    ].filter((path): path is string => Boolean(path)).map((path) => (
                       <div
                         key={path}
                         onClick={() => {

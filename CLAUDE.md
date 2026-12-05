@@ -5,6 +5,14 @@ and exact project binding. Missing historical IDs remain archive-only evidence w
 no replay/cutover authority. See poc/storage/AGENTS.md; required PostgreSQL CI covers
 the boundaries. No local runtime verification or active migration is authorized.
 
+Repository examples use generic identities and relative documentation links.
+poc/config/projects.json contains relative demo/skills examples to configure before
+use. explore_fcc.py uses optional FCC_PYTHON_PATH and FCC_HOME (otherwise the current
+Python environment and dynamically resolved home). Local Git discovery requires
+PLATFORM_LOCAL_GIT_ROOT; repository-report templates require explicit target_repo.
+Persisted databases/history are separate operator data, not rewritten by source
+cleanup. No local runtime verification is performed under current restrictions.
+
 Hosted usage evidence requires ordered start/delta/stop accounting and nondecreasing
 nonnegative integer counts. Invalid evidence remains UNKNOWN with its budget hold.
 See poc/runtime/claude_hosted/AGENTS.md. Local runtime verification remains restricted.
@@ -265,7 +273,7 @@ The platform default can use CLI backends or direct Anthropic/OpenAI/NVIDIA NIM 
 Workflows → Create with AI opens a friendly chat/preview dialog powered by the configured runtime model. It is a new implementation, independent of the removed assistant. It uses current DB permissions and credential-free allowlists, offers no model tools, and creates inactive workflows only after an explicit click. See docs/workflow-chat.md for lifecycle and verification limits. No tests, builds, type checking, application startup or live inference were run.
 
 ## Governed workflow connector tools
-Integration modules now implement fixed-origin GitHub activity reads and strict channel sends with current-policy checks and audited no-retry claims. All connector workflow steps run in connector-only/model-only mode, not through local shell/file tools. Supported-provider metadata is registered without creating grants; explicit tool whitelists remain authoritative. Telegram display labels such as Hermes_test are not accepted as executable chat IDs. The MCP Hub's admin-only Telegram fetch now reads real recent bot updates without sending or consuming messages. Read docs/connector-execution.md before extending tool implementations. Runtime verification remains prohibited for this task.
+Integration modules now implement fixed-origin GitHub activity reads and strict channel sends with current-policy checks and audited no-retry claims. All connector workflow steps run in connector-only/model-only mode, not through local shell/file tools. Supported-provider metadata is registered without creating grants; explicit tool whitelists remain authoritative. Telegram display labels such as Example_display_label are not accepted as executable chat IDs. The MCP Hub's admin-only Telegram fetch now reads real recent bot updates without sending or consuming messages. Read docs/connector-execution.md before extending tool implementations. Runtime verification remains prohibited for this task.
 
 ## Sandboxed repository workspaces
 Clone only for steps that run or change code: declare params.workspace on the step. The backend clones on the host (git metadata outside the mount, token only in git's env) and runs every model tool in a no-network Docker container. This requires a Direct API provider and a digest-pinned PLATFORM_SANDBOX_IMAGE, and fails closed without Docker. Write mode opens only a new-branch draft PR; it never pushes to existing branches and never merges. See docs/repo-workspaces.md. No tests, builds, startup, Docker runs or live GitHub calls were performed.
@@ -462,3 +470,6 @@ AI-86 reconciliation is explicit and restricted to scoped personal managers on t
 AI-86 shared Docker launch persists the exact resource identity before start. Recovery retains fences when creation or cleanup cannot be proven. Source only.
 
 AI-86 shared dispatch locks an owning run and stores one durable host/revision admission. Recovery requires a free run lock and exact owner before failing an orphaned RUNNING state. Source only.
+
+
+Skills discovery retains environment/configured organization paths and repository-local roots; it no longer scans home project folders or named sibling repositories. Generated workflows omit channel_binding without explicit channel_id. Existing operator data is not rewritten.

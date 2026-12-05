@@ -15,7 +15,7 @@ client = TestClient(app)
 
 
 def test_resolve_marketplace_skill():
-    """Test resolving a skill from p-skills marketplace."""
+    """Test resolving a skill from configured marketplace."""
     clear_skills_cache()
     skill = resolve_skill("database-architecture")
     assert skill is not None

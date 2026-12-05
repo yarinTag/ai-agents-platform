@@ -6,7 +6,7 @@ Production dashboard build and tsc --noEmit passed on 2026-11-20, including the
 isolated prepared publication checkout. Only the existing large-chunk build warning
 remains. Review fixes were committed/pushed to PR49/50/51/57 and propagated into
 PR58 without force-push. New AI-51/52/55 work is a separate draft PR59:
-https://github.com/yarinTag/ai-agents-platform/pull/59 . No merge or deployment;
+PR #59 . No merge or deployment;
 backend tests/database/cluster/provider checks were not run locally. Earlier
 unpublished/unverified statements below describe the preceding review task.
 

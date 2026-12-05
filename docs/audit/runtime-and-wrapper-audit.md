@@ -4,7 +4,7 @@
 
 ### 1.1 How Execution Starts
 
-The entry point is the HTTP endpoint `POST /api/v1/tasks/` defined in [`tasks.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/tasks.py#L93-L153).
+The entry point is the HTTP endpoint `POST /api/v1/tasks/` defined in [`tasks.py`](../../poc/backend/api/tasks.py#L93-L153).
 
 ```python
 # tasks.py L128
@@ -15,7 +15,7 @@ run_id = runtime_adapter.start_task(
 )
 ```
 
-This calls [`ClaudeCodeRuntimeAdapter.start_task()`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py#L239-L297) which:
+This calls [`ClaudeCodeRuntimeAdapter.start_task()`](../../poc/runtime_adapter.py#L239-L297) which:
 1. Resolves `AgentConfig` from `config_manager` (L264-266)
 2. Optionally resolves `ProjectConfig` (L268-272)
 3. Generates UUID `run_id` (L275)
@@ -26,7 +26,7 @@ This calls [`ClaudeCodeRuntimeAdapter.start_task()`](file:///c:/Users/taguo/Desk
 
 ### 1.2 Process Launch
 
-Inside [`_execute_task()`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py#L299-L466):
+Inside [`_execute_task()`](../../poc/runtime_adapter.py#L299-L466):
 
 ```python
 # L339-348
@@ -44,7 +44,7 @@ process = subprocess.Popen(
 
 ### 1.3 Output Stream Processing
 
-A separate [`_output_reader`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py#L181-L237) thread reads stdout line-by-line:
+A separate [`_output_reader`](../../poc/runtime_adapter.py#L181-L237) thread reads stdout line-by-line:
 
 ```python
 while not stop_event.is_set() and process.poll() is None:
@@ -84,7 +84,7 @@ The `finally` block (L434-466) ensures:
 
 ### 2.1 Where Models Are Defined
 
-Models are defined per-agent in [`AgentConfig.model`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/config.py#L20):
+Models are defined per-agent in [`AgentConfig.model`](../../poc/config.py#L20):
 
 ```python
 @dataclass
@@ -94,7 +94,7 @@ class AgentConfig:
 
 ### 2.2 How Models Reach the CLI
 
-In [`_build_claude_command()`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py#L130-L131):
+In [`_build_claude_command()`](../../poc/runtime_adapter.py#L130-L131):
 
 ```python
 if agent_config.model and agent_config.model.lower() != "default":
@@ -119,7 +119,7 @@ The architecture allows passing arbitrary model strings (e.g., `nvidia_nim/nvidi
 
 The existing `agents.json` shows `"model": "fable"` — which is a Claude model routed through FCC.
 
-**Frontend model list** in [`models.ts`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/dashboard/src/constants/models.ts) only includes Claude models:
+**Frontend model list** in [`models.ts`](../../poc/dashboard/src/constants/models.ts) only includes Claude models:
 ```typescript
 export const AI_MODELS: ModelOption[] = [
   { label: 'Default', value: 'default' },
@@ -134,7 +134,7 @@ NVIDIA models are **not listed** in the frontend but could be passed through the
 
 ### 2.5 Model Selection Persistence
 
-- **SQLite**: `agents.model` column persisted ([`persistence.py` L53](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/persistence.py#L53))
+- **SQLite**: `agents.model` column persisted ([`persistence.py` L53](../../poc/persistence.py#L53))
 - **JSON config**: `model` field in `agents.json`
 - **Per-agent only**: No per-task or per-session model override
 
@@ -166,7 +166,7 @@ The system has **no concept of agent hierarchy**:
 ### 3.3 What Claude Code Supports Natively
 
 Based on the CLI flags used:
-- `--resume <session_id>` and `--fork-session` ([L133-136](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py#L133-L136)) — **session management exists**, which is a prerequisite for session-based sub-agent tracking
+- `--resume <session_id>` and `--fork-session` ([L133-136](../../poc/runtime_adapter.py#L133-L136)) — **session management exists**, which is a prerequisite for session-based sub-agent tracking
 - `--output-format stream-json` — provides structured event output that could potentially include sub-agent events if Claude Code emits them
 
 **Whether Claude Code CLI emits sub-agent events in its stream-json output is UNKNOWN and requires investigation.**
@@ -188,13 +188,13 @@ class ClaudeCodeRuntimeAdapter:
 
 ### 4.2 SSE Event Stream
 
-The SSE endpoint at `/api/v1/tasks/{run_id}/events` ([`tasks.py` L263-391](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/tasks.py#L263-L391)):
+The SSE endpoint at `/api/v1/tasks/{run_id}/events` ([`tasks.py` L263-391](../../poc/backend/api/tasks.py#L263-L391)):
 - Bridges the sync `subscribe_to_events()` queue to async SSE via `asyncio.Queue`
 - Sends `connected`, `event`, `heartbeat`, `update`, and `close` SSE event types
 - 30-second heartbeat timeout
 - Terminates on `end_of_output`, `result`, or `error` events
 
-**Issue**: The SSE endpoint uses `StreamingResponse` with `media_type="text/plain"` ([L383](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/tasks.py#L383)) but sets `Content-Type: text/event-stream` in headers. The `media_type` parameter overrides the header, potentially causing incorrect content type. Also, events are yielded as dicts rather than properly formatted SSE text (`data: ...\n\n`).
+**Issue**: The SSE endpoint uses `StreamingResponse` with `media_type="text/plain"` ([L383](../../poc/backend/api/tasks.py#L383)) but sets `Content-Type: text/event-stream` in headers. The `media_type` parameter overrides the header, potentially causing incorrect content type. Also, events are yielded as dicts rather than properly formatted SSE text (`data: ...\n\n`).
 
 ---
 
@@ -275,12 +275,12 @@ For the requirement to monitor Claude Code sessions not started by this platform
 
 | Finding | Source |
 |---------|--------|
-| Subprocess launch | [`runtime_adapter.py` L339-348](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py#L339-L348) |
-| Mock fallback | [`runtime_adapter.py` L409-434](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py#L409-L434) |
-| Model flag injection | [`runtime_adapter.py` L130-131](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py#L130-L131) |
-| Env vars for FCC | [`runtime_adapter.py` L91-106](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py#L91-L106) |
-| Cancellation | [`runtime_adapter.py` L484-520](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py#L484-L520) |
-| SSE endpoint | [`tasks.py` L263-391](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/tasks.py#L263-L391) |
-| No parent_id | [`persistence.py` L46-64](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/persistence.py#L46-L64) |
-| Dual storage | [`agents.py` L123-124](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/agents.py#L123-L124) |
-| allowed_tools ignored | [`config.py` L57](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/config.py#L57) vs no usage in runtime_adapter.py |
+| Subprocess launch | [`runtime_adapter.py` L339-348](../../poc/runtime_adapter.py#L339-L348) |
+| Mock fallback | [`runtime_adapter.py` L409-434](../../poc/runtime_adapter.py#L409-L434) |
+| Model flag injection | [`runtime_adapter.py` L130-131](../../poc/runtime_adapter.py#L130-L131) |
+| Env vars for FCC | [`runtime_adapter.py` L91-106](../../poc/runtime_adapter.py#L91-L106) |
+| Cancellation | [`runtime_adapter.py` L484-520](../../poc/runtime_adapter.py#L484-L520) |
+| SSE endpoint | [`tasks.py` L263-391](../../poc/backend/api/tasks.py#L263-L391) |
+| No parent_id | [`persistence.py` L46-64](../../poc/persistence.py#L46-L64) |
+| Dual storage | [`agents.py` L123-124](../../poc/backend/api/agents.py#L123-L124) |
+| allowed_tools ignored | [`config.py` L57](../../poc/config.py#L57) vs no usage in runtime_adapter.py |

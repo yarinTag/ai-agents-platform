@@ -7,8 +7,8 @@ below. Every later implementation updates its own AGENTS.md/CLAUDE.md in the sam
 
 Ticket: [AI-13](https://trello.com/c/SZTb19BB). Parent: [AI-12](https://trello.com/c/HqVN3GDu).
 Source baseline: `2a4dca8` on `codex/workflow-pr-review-approvals` (2026-11-06).
-[PR26](https://github.com/yarinTag/ai-agents-platform/pull/26) and
-[PR27](https://github.com/yarinTag/ai-agents-platform/pull/27) were OPEN, not merged,
+PR26 (PR #26) and
+PR27 (PR #27) were OPEN, not merged,
 at the audit. Implementation in those branches is not a master/deployment guarantee.
 
 ## 1. Scope and evidence vocabulary

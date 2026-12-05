@@ -28,7 +28,7 @@ rewritten. Other unsupported or ambiguous instructions still need correction.
 
 ## Find the forgotten Telegram ID
 
-`Hermes_test` is a display label, not a numeric ID or `@channel` username. The
+`Example_display_label` is a display label, not a numeric ID or `@channel` username. The
 runtime will not guess or redirect it to a different recipient.
 
 An active organization administrator can edit the Telegram connector in MCP Hub

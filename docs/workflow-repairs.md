@@ -4,7 +4,7 @@ The user requested repair after inspecting the latest failed workflows. Direct S
 
 | Workflow | Before | After | Repair |
 | --- | --- | --- | --- |
-| wf_3709225097e34dcf95af90af64b80596 — Summarize t-skills repository activity | Revision 6 referenced deleted product-manager | Revision 7 | Step now references the existing workflow-owned wf-agent-wf_3709225097e34dcf95af90af64b80596. Its org/department/workflow ownership was checked. No agent was created and no grants expanded. |
+| wf_3709225097e34dcf95af90af64b80596 — Summarize skills repository activity | Revision 6 referenced deleted product-manager | Revision 7 | Step now references the existing workflow-owned wf-agent-wf_3709225097e34dcf95af90af64b80596. Its org/department/workflow ownership was checked. No agent was created and no grants expanded. |
 | wf_fef85e5ae4234c75b11891512b4f6bda — Open PR Senior Architect Review & Telegram Summary | Revision 3 omitted Telegram tool_name | Revision 4 | send_telegram_summary authorized_resources adds tool_name=send_message on its existing connector/channel. Existing channel allowlist, department grant and source dependency were checked. No destination, permissions or delivery was changed. |
 
 Both definitions remain inactive with no cron schedule. Historical FAILED executions, receipts and task records are unchanged. No model calls, PRs or messages were executed. These are configuration repairs, not successful end-to-end runtime verification.

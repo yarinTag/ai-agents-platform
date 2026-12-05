@@ -466,7 +466,7 @@ Modified tables:
 
 ### 7.3 Migration Strategy
 
-Use incremental `ALTER TABLE` with the existing pattern already established in [`persistence.py` L67-76](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/persistence.py#L67-L76):
+Use incremental `ALTER TABLE` with the existing pattern already established in [`persistence.py` L67-76](../../poc/persistence.py#L67-L76):
 
 ```python
 # Existing pattern — extend this approach

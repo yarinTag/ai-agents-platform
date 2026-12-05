@@ -6,9 +6,9 @@ Explore Free Claude Code modules to understand how to use them for the PoC.
 import sys
 import os
 
-# Add the free-claude-code to Python path
-fcc_path = r"C:\Users\taguo\AppData\Roaming\uv\tools\free-claude-code\Lib\site-packages"
-if fcc_path not in sys.path:
+# Optional package path; otherwise use the current Python environment.
+fcc_path = os.environ.get("FCC_PYTHON_PATH", "")
+if fcc_path and fcc_path not in sys.path:
     sys.path.insert(0, fcc_path)
 
 print("Exploring Free Claude Code modules...")
@@ -80,7 +80,7 @@ except Exception as e:
 
 # Also check what environment variables or config is needed
 print("\nChecking for .fcc directory and config:")
-fcc_dir = r"C:\Users\taguo\.fcc"
+fcc_dir = os.environ.get("FCC_HOME") or os.path.join(os.path.expanduser("~"), ".fcc")
 if os.path.exists(fcc_dir):
     print(f"✓ Found .fcc directory: {fcc_dir}")
     env_file = os.path.join(fcc_dir, ".env")

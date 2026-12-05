@@ -76,10 +76,12 @@ def generate_workflow_definition(
     )
 
     if (is_telegram and is_github_repo) or tmpl == "telegram_github_daily_report":
-        target_repo = req.target_repo or "yarinTag/ai-agents-platform"
+        target_repo = (req.target_repo or "").strip()
+        if not target_repo:
+            raise HTTPException(status_code=400, detail="An explicit target_repo is required for the repository report template.")
         wf_name = req.name or f"Telegram Trigger ➔ GitHub Daily Repo Changes ({target_repo})"
         desc = f"Triggered on Telegram channel message, inspects commits & diffs on repository '{target_repo}' via GitHub MCP, synthesizes daily changes digest, and publishes the report back to Telegram."
-        default_channel = req.channel_id or ("Hermes_test" if "telegram" in effective_mcps else "general")
+        default_channel = req.channel_id or ""
         channel_provider = "telegram"
 
         # Provide a default git-diff-reporter skill if none attached
@@ -140,7 +142,7 @@ def generate_workflow_definition(
         repo_name = req.target_repo or "ai-agents-platform"
         wf_name = req.name or f"Git Branch & Code Changes Inspector ({repo_name})"
         desc = f"Inspects active git branch, checks staged/unstaged changes and recent commits on '{repo_name}', analyzes diffs, and synthesizes a structured changes report."
-        default_channel = req.channel_id or ("Hermes_test" if req.channel_provider == "telegram" or "telegram" in effective_mcps else "general")
+        default_channel = req.channel_id or ""
         channel_provider = req.channel_provider or ("telegram" if "telegram" in effective_mcps else "slack")
 
         steps = [
@@ -211,7 +213,7 @@ def generate_workflow_definition(
                 "skills": []
             },
         ]
-        default_channel = req.channel_id or ("Hermes_test" if req.channel_provider == "telegram" else "#pr-review")
+        default_channel = req.channel_id or ""
         channel_provider = req.channel_provider or ("telegram" if "telegram" in prompt else "slack")
 
     elif tmpl == "incident_triage" or ("incident" in prompt or "error" in prompt or "alert" in prompt or "bug" in prompt):
@@ -249,7 +251,7 @@ def generate_workflow_definition(
                 "skills": []
             },
         ]
-        default_channel = req.channel_id or ("Hermes_test" if req.channel_provider == "telegram" else "#alerts")
+        default_channel = req.channel_id or ""
         channel_provider = req.channel_provider or ("telegram" if "telegram" in prompt else "slack")
 
     elif tmpl == "daily_health_check" or (is_daily_report and ("health" in prompt or "metric" in prompt)):
@@ -277,7 +279,7 @@ def generate_workflow_definition(
                 "skills": attached_skill_ids
             },
         ]
-        default_channel = req.channel_id or ("Hermes_test" if req.channel_provider == "telegram" else "#workflows-feed")
+        default_channel = req.channel_id or ""
         channel_provider = req.channel_provider or ("telegram" if "telegram" in prompt else "slack")
 
     else:
@@ -315,7 +317,7 @@ def generate_workflow_definition(
                 "skills": []
             },
         ]
-        default_channel = req.channel_id or ("Hermes_test" if req.channel_provider == "telegram" else "#general")
+        default_channel = req.channel_id or ""
         channel_provider = req.channel_provider or ("telegram" if "telegram" in prompt else "slack")
 
     # Strictly filter all step mcp_servers to only effective_mcps

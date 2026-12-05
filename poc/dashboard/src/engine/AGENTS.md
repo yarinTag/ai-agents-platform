@@ -87,4 +87,4 @@ No inheritance or runtime method injection is used. Painters depend on low-level
 > 1. Document changes to grid dimensions, room definitions, or coordinate matrices.
 > 2. Detail any new sprite rendering states, animation cycles, or hit-test bounding boxes.
 > 3. Document zoom/pan interactions, department clusters, or layout algorithms.
-> 4. Ensure master index in [`poc/dashboard/AGENTS.md`](file:///Users/yarintag/Desktop/Projects/ai-agents-platform/poc/dashboard/AGENTS.md) is kept in sync.
+> 4. Ensure master index in [`poc/dashboard/AGENTS.md`](../../AGENTS.md) is kept in sync.

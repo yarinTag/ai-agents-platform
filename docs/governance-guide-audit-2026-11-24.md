@@ -1,7 +1,7 @@
 # AI-48 guide and release evidence audit — 2026-11-24
 
 Source baseline: master `fe796b7b88d37ca9f4cdaebc470d94e7f17e3afd` (PR67).
-Its complete CI passed: [run45250585894](https://github.com/yarinTag/ai-agents-platform/actions/runs/45250585894).
+Its complete CI passed: run45250585894 (CI run 45250585894).
 
 ## Corrections
 

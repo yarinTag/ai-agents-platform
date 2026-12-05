@@ -6,7 +6,7 @@
 |------|----------------------|----------------|--------------|
 | **Python Packaging** | Proper Python package, `pyproject.toml`, clean imports | No `pyproject.toml`, script-based layout | Create `pyproject.toml`, configure package roots and pytest |
 | **Import Hygiene** | No `sys.path.append` anywhere | `skills.py` still had `sys.path.append` | Remove all remaining `sys.path` hacks; use centralized dependencies |
-| **Hardcoded Paths** | No hardcoded local machine paths | `skills.py` has `C:\Users\taguo\...` in `/plugins/scan` | Replace with configurable/relative path resolution with env var fallback |
+| **Hardcoded Paths** | No hardcoded local machine paths | `skills.py` has `<user-home>\...` in `/plugins/scan` | Replace with configurable/relative path resolution with env var fallback |
 | **Source of Truth** | SQLite is sole source of truth; JSON is seed-only | Dual writes to JSON & DB; JSON overriding DB on read | Make SQLite authoritative; use JSON only to seed empty DB; do not mutate JSON on API CRUD |
 | **Mock Fallback** | Absolutely NO silent mock fallback on process startup failure | Lines 409-434 in `runtime_adapter.py` had mock fallback | **Removed**; confirmed errors log and mark execution FAILED |
 | **SSE Framing** | Proper SSE framing (`event: ...\ndata: ...\n\n`), `media_type="text/event-stream"`, no raw dicts | Yielded raw dicts with `media_type="text/plain"` | Fix `tasks.py` SSE generator to yield formatted strings with `text/event-stream` |
@@ -27,7 +27,7 @@
 - In `poc/backend/api/skills.py`:
   - Remove `sys.path.append(...)`.
   - Import from `..dependencies import get_config_manager, get_db_manager, Skill`.
-  - In `/plugins/scan`, remove hardcoded `C:\Users\taguo\...` paths. Use `os.environ.get("SKILLS_SCAN_PATHS")` and relative project directory paths.
+  - In `/plugins/scan`, remove hardcoded `<user-home>\...` paths. Use `os.environ.get("SKILLS_SCAN_PATHS")` and relative project directory paths.
 
 ### Step 3: SQLite as Single Source of Truth
 - In `persistence.py`:

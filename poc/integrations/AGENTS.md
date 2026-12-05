@@ -190,3 +190,6 @@ receipts fall back to actual `review_approved`. Fresh provider evidence is alway
 required. Human workflow approval, changes-requested blockers, CI, protected-branch
 checks, base freshness, SHA pins and authorization remain enforced. GitHub can
 still reject a merge under its own review rules. No runtime verification performed.
+
+
+Channel target resolution has no hardcoded personal channel/bot aliases. Existing generic bot-name fallback remains; governed exact-ID authorization is unchanged. Display labels are not remapped through a fixed developer-specific alias set.

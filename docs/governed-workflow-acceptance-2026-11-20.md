@@ -71,7 +71,7 @@ A focused final run passed nine cases in 5.97 seconds:
 These counts overlap the earlier audit; they are not 119 distinct tests. The
 six warnings in the final run are dependency deprecations. Reports:
 `/private/tmp/ai-platform-acceptance-evidence/ai46-final/api-audit.{xml,log}`.
-Merged baseline CI: https://github.com/yarinTag/ai-agents-platform/actions/runs/44787572811.
+Merged baseline CI: repository CI run 44787572811.
 
 ### Existing-data migration procedure and result
 
@@ -163,7 +163,7 @@ data routes including failure/update paths, hostile-code boundary, tenant/domain
 and continuity policy, service ownership, key custody, bounded upgrade rollback,
 numeric targets and named accountable roles for remaining installation gates.
 
-Yarin explicitly approved the concrete pilot baseline and targets in this chat.
+The product owner explicitly approved the concrete pilot baseline and targets in this chat.
 Independent architecture Advisor reviewed the packet and deployment/sandbox models.
 Its three clarifications were incorporated, along with unreachable-node and frozen
 benchmark rules. The approval record is in the packet. Closing this decision ticket

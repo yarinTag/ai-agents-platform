@@ -83,7 +83,7 @@ POST /api/v1/tasks/ (TaskCreate payload)
 
 ### 2.2 Command Construction — VERIFIED
 
-Built in [`_build_claude_command()`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py#L108-L156):
+Built in [`_build_claude_command()`](../../poc/runtime_adapter.py#L108-L156):
 
 ```
 claude [--model <model>] [--resume <session_id>] [--fork-session]
@@ -96,7 +96,7 @@ claude [--model <model>] [--resume <session_id>] [--fork-session]
 
 ### 2.3 Environment Variables — VERIFIED
 
-Set in [`_build_claude_env()`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py#L91-L106):
+Set in [`_build_claude_env()`](../../poc/runtime_adapter.py#L91-L106):
 
 | Variable | Value | Purpose |
 |----------|-------|---------|
@@ -121,7 +121,7 @@ Set in [`_build_claude_env()`](file:///c:/Users/taguo/Desktop/ai-agents-platform
 ### 2.5 Mock Fallback — VERIFIED
 
 > [!WARNING]
-> Lines 409-434 of [`runtime_adapter.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/runtime_adapter.py#L409-L434): When `subprocess.Popen` throws an exception (e.g., `claude` CLI not found), the code falls into an `except` block that:
+> Lines 409-434 of [`runtime_adapter.py`](../../poc/runtime_adapter.py#L409-L434): When `subprocess.Popen` throws an exception (e.g., `claude` CLI not found), the code falls into an `except` block that:
 > 1. Sleeps for 2.7 seconds total (simulating execution time)
 > 2. Fabricates a fake `thought` event
 > 3. Fabricates a fake `tool_use` event
@@ -184,24 +184,24 @@ AgentConfig.model (e.g., "fable", "sonnet", "opus")
 
 | Endpoint | Method | Purpose | File |
 |----------|--------|---------|------|
-| `/` | GET | Root info | [`main.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/main.py#L55) |
-| `/health` | GET | Health check | [`main.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/main.py#L65) |
-| `/api/v1/agents/` | GET, POST | List/create agents | [`agents.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/agents.py) |
-| `/api/v1/agents/{id}` | GET, PUT, DELETE | Agent CRUD | [`agents.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/agents.py) |
-| `/api/v1/projects/` | GET, POST | List/create projects | [`projects.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/projects.py) |
-| `/api/v1/projects/{id}` | GET, PUT, DELETE | Project CRUD | [`projects.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/projects.py) |
-| `/api/v1/skills/` | GET, POST | List/create skills | [`skills.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/skills.py) |
-| `/api/v1/skills/{id}` | GET, PUT, DELETE | Skill CRUD | [`skills.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/skills.py) |
-| `/api/v1/skills/plugins/scan` | GET | Scan local plugins | [`skills.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/skills.py#L175) |
-| `/api/v1/tasks/` | GET, POST | List/create tasks | [`tasks.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/tasks.py) |
-| `/api/v1/tasks/{id}` | GET, DELETE | Task CRUD | [`tasks.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/tasks.py) |
-| `/api/v1/tasks/{id}/cancel` | POST | Cancel running task | [`tasks.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/tasks.py#L230) |
-| `/api/v1/tasks/{id}/events` | GET | SSE event stream | [`tasks.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/tasks.py#L263) |
-| `/api/v1/tasks/{id}/logs` | GET | Historical task logs | [`tasks.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/tasks.py#L394) |
-| `/api/v1/events/system/stats` | GET | System statistics | [`events.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/events.py#L23) |
-| `/api/v1/events/system/health` | GET | Health details | [`events.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/events.py#L75) |
-| `/api/v1/events/system/recent-activity` | GET | Activity feed | [`events.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/events.py#L144) |
-| `/api/v1/events/ws/system` | WS | WebSocket (mock heartbeat) | [`events.py`](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/events.py#L182) |
+| `/` | GET | Root info | [`main.py`](../../poc/backend/main.py#L55) |
+| `/health` | GET | Health check | [`main.py`](../../poc/backend/main.py#L65) |
+| `/api/v1/agents/` | GET, POST | List/create agents | [`agents.py`](../../poc/backend/api/agents.py) |
+| `/api/v1/agents/{id}` | GET, PUT, DELETE | Agent CRUD | [`agents.py`](../../poc/backend/api/agents.py) |
+| `/api/v1/projects/` | GET, POST | List/create projects | [`projects.py`](../../poc/backend/api/projects.py) |
+| `/api/v1/projects/{id}` | GET, PUT, DELETE | Project CRUD | [`projects.py`](../../poc/backend/api/projects.py) |
+| `/api/v1/skills/` | GET, POST | List/create skills | [`skills.py`](../../poc/backend/api/skills.py) |
+| `/api/v1/skills/{id}` | GET, PUT, DELETE | Skill CRUD | [`skills.py`](../../poc/backend/api/skills.py) |
+| `/api/v1/skills/plugins/scan` | GET | Scan local plugins | [`skills.py`](../../poc/backend/api/skills.py#L175) |
+| `/api/v1/tasks/` | GET, POST | List/create tasks | [`tasks.py`](../../poc/backend/api/tasks.py) |
+| `/api/v1/tasks/{id}` | GET, DELETE | Task CRUD | [`tasks.py`](../../poc/backend/api/tasks.py) |
+| `/api/v1/tasks/{id}/cancel` | POST | Cancel running task | [`tasks.py`](../../poc/backend/api/tasks.py#L230) |
+| `/api/v1/tasks/{id}/events` | GET | SSE event stream | [`tasks.py`](../../poc/backend/api/tasks.py#L263) |
+| `/api/v1/tasks/{id}/logs` | GET | Historical task logs | [`tasks.py`](../../poc/backend/api/tasks.py#L394) |
+| `/api/v1/events/system/stats` | GET | System statistics | [`events.py`](../../poc/backend/api/events.py#L23) |
+| `/api/v1/events/system/health` | GET | Health details | [`events.py`](../../poc/backend/api/events.py#L75) |
+| `/api/v1/events/system/recent-activity` | GET | Activity feed | [`events.py`](../../poc/backend/api/events.py#L144) |
+| `/api/v1/events/ws/system` | WS | WebSocket (mock heartbeat) | [`events.py`](../../poc/backend/api/events.py#L182) |
 
 ### 3.2 Data Model — VERIFIED
 
@@ -216,8 +216,8 @@ AgentConfig.model (e.g., "fable", "sonnet", "opus")
 ### 3.3 Dual Storage Issue — VERIFIED
 
 Agents are stored in **both** `config/agents.json` (via ConfigManager) and `data/agents_platform.db` (via DatabaseManager). The API writes to both:
-- [`agents.py` L123-124](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/agents.py#L123-L124): `config_manager.register_agent(agent_config)` then `db_manager.save_agent(agent_config)`
-- Reads merge both sources: [`agents.py` L93-98](file:///c:/Users/taguo/Desktop/ai-agents-platform/poc/backend/api/agents.py#L93-L98)
+- [`agents.py` L123-124](../../poc/backend/api/agents.py#L123-L124): `config_manager.register_agent(agent_config)` then `db_manager.save_agent(agent_config)`
+- Reads merge both sources: [`agents.py` L93-98](../../poc/backend/api/agents.py#L93-L98)
 
 This creates potential divergence with no reconciliation mechanism.
 
@@ -382,7 +382,7 @@ Model Provider (Claude API / potentially NVIDIA)
 
 1. **Dual storage** — agents in both JSON files and SQLite with no sync
 2. **`sys.path.append`** — used in every API file instead of proper Python packaging
-3. **Hardcoded paths** — plugin scanner references `C:\Users\taguo\...` paths
+3. **Hardcoded paths** — plugin scanner references `<user-home>\...` paths
 4. **No proper Python package** — no `pyproject.toml`, `setup.py`, or proper imports
 5. **Mock fallback unlabeled** — silent fake execution masquerades as real
 6. **`created_at`/`updated_at` always empty** — agent response always returns `""` for timestamps
