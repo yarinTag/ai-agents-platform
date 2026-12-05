@@ -14,7 +14,7 @@ on:
 permissions:
   contents: read
   issues: write
-  pull-requests: read
+  pull-requests: write
 concurrency:
   group: labels-${{ github.event.pull_request.number || github.event.inputs.pull_request_number || github.event.workflow_run.id }}
   cancel-in-progress: false

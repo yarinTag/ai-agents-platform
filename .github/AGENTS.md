@@ -11,7 +11,9 @@ head repository. Obsolete/closed run associations are ignored. CI success does n
 grant approval, merge, publication or application permissions through labels.
 Manual workflow_dispatch takes one positive integer pull_request_number to repair
 labels from current metadata, including a closed PR for operator reconciliation.
-Permissions are contents:read, pull-requests:read and issues:write. Fork pull_request
+Permissions are contents:read, pull-requests:write and issues:write. GitHub requires
+pull-requests:write to label a PR even through its issues label endpoint; an actual
+remote 403 verified that read-only PR permission is insufficient. Fork pull_request
 jobs skip the read-only token and use the metadata-only workflow_run fallback.
 Current title/file metadata drives only the existing managed area/type labels;
 repository event policy and application authorization are not changed.
