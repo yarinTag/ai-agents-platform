@@ -1,5 +1,22 @@
 # GitHub automation
 
+## Metadata-only labeling events
+Public-repository default policy blocks pull_request_target; labeling instead uses
+pull_request for same-repository branches and workflow_run after PR CI completion
+for forks. The privileged workflow_run executes default-branch inline code only:
+no checkout, downloaded artifacts, cache restore, PR scripts or shell evaluation.
+It resolves PR numbers from run metadata or GitHub's commit association API, then
+freshly reads the PR and requires matching base repository, current head SHA and
+head repository. Obsolete/closed run associations are ignored. CI success does not
+grant approval, merge, publication or application permissions through labels.
+Manual workflow_dispatch takes one positive integer pull_request_number to repair
+labels from current metadata, including a closed PR for operator reconciliation.
+Permissions are contents:read, pull-requests:read and issues:write. Fork pull_request
+jobs skip the read-only token and use the metadata-only workflow_run fallback.
+Current title/file metadata drives only the existing managed area/type labels;
+repository event policy and application authorization are not changed.
+See https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target.
+
 ## Reviewed action refresh
 Immutable pins use checkout7.0.1 (3d3c42e), setup-uv10.4.0 (1db35dd),
 setup-buildx4.4.1 (f87e599), login4.8.0 (8aa5831) and metadata6.2.0 (dc80280).

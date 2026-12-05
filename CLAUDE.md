@@ -1,5 +1,10 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+PR labels use same-repository pull_request events plus metadata-only post-CI
+workflow_run for forks, avoiding the public default pull_request_target block.
+No PR code/artifacts are executed by the privileged labeler. Manual metadata
+reconciliation is available by positive PR number; see .github/AGENTS.md.
+
 CI action updates retain immutable pins, frozen dependencies and required checks.
 The reviewed setup-uv pin selects latest-known with mandatory checksums; PR image
 jobs exercise metadata generation without registry credentials. Existing trusted

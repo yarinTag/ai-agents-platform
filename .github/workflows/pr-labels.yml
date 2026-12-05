@@ -1,16 +1,29 @@
 name: PR labels
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, edited, ready_for_review]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pull_request_number:
+        description: PR number to reconcile from current repository metadata
+        required: true
+        type: number
 permissions:
   contents: read
   issues: write
-  pull-requests: write
+  pull-requests: read
 concurrency:
-  group: labels-${{ github.event.pull_request.number }}
+  group: labels-${{ github.event.pull_request.number || github.event.inputs.pull_request_number || github.event.workflow_run.id }}
   cancel-in-progress: false
 jobs:
   labels:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request') ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -19,41 +32,64 @@ jobs:
         with:
           script: |
             const { owner, repo } = context.repo;
-            const issue_number = context.payload.pull_request.number;
-            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: issue_number });
-            const files = await github.paginate(github.rest.pulls.listFiles,
-              { owner, repo, pull_number: issue_number, per_page: 100 });
-            const paths = files.flatMap(f => [f.filename, f.previous_filename].filter(Boolean));
-            const rules = [
-              ['area: backend', '1d76db', 'Backend, runtime, storage or orchestration changes',
-                paths.some(p => p.startsWith('poc/') && !p.startsWith('poc/dashboard/') && !p.startsWith('poc/tests/'))],
-              ['area: frontend', '5319e7', 'Dashboard changes', paths.some(p => p.startsWith('poc/dashboard/'))],
-              ['area: tests', '0e8a16', 'Test changes', paths.some(p => /(^|\/)(tests\/|test_[^/]+\.py$)/.test(p))],
-              ['area: docs', '0075ca', 'Documentation changes', paths.some(p => /\.(md|rst)$/i.test(p) || p.startsWith('docs/'))],
-              ['area: ci', '006b75', 'GitHub automation changes', paths.some(p => p.startsWith('.github/'))],
-              ['area: infrastructure', 'd4c5f9', 'Container or deployment changes',
-                paths.some(p => /(^|\/)(Dockerfile[^/]*|docker-compose[^/]*|compose\.[^/]+|\.dockerignore)$/.test(p))],
-              ['area: dependencies', '0366d6', 'Dependency manifest or lockfile changes',
-                paths.some(p => /(^|\/)(pyproject\.toml|uv\.lock|requirements[^/]*\.txt|package(-lock)?\.json)$/.test(p))],
-            ];
-            const types = { feat: 'feature', fix: 'bug', docs: 'docs', refactor: 'refactor',
-              test: 'tests', ci: 'ci', build: 'build', chore: 'chore', perf: 'performance', revert: 'revert' };
-            const match = pr.title.match(/^(feat|fix|docs|refactor|test|ci|build|chore|perf|revert)(?:\([^)]*\))?!?:\s/i);
-            for (const [prefix, type] of Object.entries(types)) {
-              rules.push([`type: ${type}`, 'ededed', `Conventional PR title: ${prefix}:`,
-                match?.[1].toLowerCase() === prefix]);
+            const run = context.payload.workflow_run;
+            let candidates;
+            if (context.eventName === 'workflow_dispatch') {
+              candidates = [{ number: Number(context.payload.inputs.pull_request_number) }];
+            } else if (context.eventName === 'workflow_run') {
+              if (run.event !== 'pull_request' || !/^[a-f0-9]{40,64}$/.test(run.head_sha)) {
+                throw new Error('Expected a pull-request CI run with a valid commit identity');
+              }
+              candidates = run.pull_requests || [];
+              if (!candidates.length) {
+                candidates = await github.paginate(github.rest.repos.listPullRequestsAssociatedWithCommit,
+                  { owner, repo, commit_sha: run.head_sha, per_page: 100 });
+              }
+            } else {
+              candidates = [context.payload.pull_request];
             }
-            const current = new Set(pr.labels.map(l => l.name));
-            for (const [name, color, description, applies] of rules) {
-              if (applies) {
-                try { await github.rest.issues.getLabel({ owner, repo, name }); }
-                catch (error) {
-                  if (error.status !== 404) throw error;
-                  try { await github.rest.issues.createLabel({ owner, repo, name, color, description }); }
-                  catch (createError) { if (createError.status !== 422) throw createError; }
+            for (const issue_number of new Set(candidates.map(pr => pr.number))) {
+              if (!Number.isSafeInteger(issue_number) || issue_number < 1) {
+                throw new Error('A positive integer PR number is required');
+              }
+              const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: issue_number });
+              if (pr.base.repo.full_name !== `${owner}/${repo}`) continue;
+              if (run && (pr.state !== 'open' || pr.head.sha !== run.head_sha ||
+                  pr.head.repo?.full_name !== run.head_repository?.full_name)) continue;
+              const files = await github.paginate(github.rest.pulls.listFiles,
+                { owner, repo, pull_number: issue_number, per_page: 100 });
+              const paths = files.flatMap(f => [f.filename, f.previous_filename].filter(Boolean));
+              const rules = [
+                ['area: backend', '1d76db', 'Backend, runtime, storage or orchestration changes',
+                  paths.some(p => p.startsWith('poc/') && !p.startsWith('poc/dashboard/') && !p.startsWith('poc/tests/'))],
+                ['area: frontend', '5319e7', 'Dashboard changes', paths.some(p => p.startsWith('poc/dashboard/'))],
+                ['area: tests', '0e8a16', 'Test changes', paths.some(p => /(^|\/)(tests\/|test_[^/]+\.py$)/.test(p))],
+                ['area: docs', '0075ca', 'Documentation changes', paths.some(p => /\.(md|rst)$/i.test(p) || p.startsWith('docs/'))],
+                ['area: ci', '006b75', 'GitHub automation changes', paths.some(p => p.startsWith('.github/'))],
+                ['area: infrastructure', 'd4c5f9', 'Container or deployment changes',
+                  paths.some(p => /(^|\/)(Dockerfile[^/]*|docker-compose[^/]*|compose\.[^/]+|\.dockerignore)$/.test(p))],
+                ['area: dependencies', '0366d6', 'Dependency manifest or lockfile changes',
+                  paths.some(p => /(^|\/)(pyproject\.toml|uv\.lock|requirements[^/]*\.txt|package(-lock)?\.json)$/.test(p))],
+              ];
+              const types = { feat: 'feature', fix: 'bug', docs: 'docs', refactor: 'refactor',
+                test: 'tests', ci: 'ci', build: 'build', chore: 'chore', perf: 'performance', revert: 'revert' };
+              const match = pr.title.match(/^(feat|fix|docs|refactor|test|ci|build|chore|perf|revert)(?:\([^)]*\))?!?:\s/i);
+              for (const [prefix, type] of Object.entries(types)) {
+                rules.push([`type: ${type}`, 'ededed', `Conventional PR title: ${prefix}:`,
+                  match?.[1].toLowerCase() === prefix]);
+              }
+              const current = new Set(pr.labels.map(l => l.name));
+              for (const [name, color, description, applies] of rules) {
+                if (applies) {
+                  try { await github.rest.issues.getLabel({ owner, repo, name }); }
+                  catch (error) {
+                    if (error.status !== 404) throw error;
+                    try { await github.rest.issues.createLabel({ owner, repo, name, color, description }); }
+                    catch (createError) { if (createError.status !== 422) throw createError; }
+                  }
+                  if (!current.has(name)) await github.rest.issues.addLabels({ owner, repo, issue_number, labels: [name] });
+                } else if (current.has(name)) {
+                  await github.rest.issues.removeLabel({ owner, repo, issue_number, name });
                 }
-                if (!current.has(name)) await github.rest.issues.addLabels({ owner, repo, issue_number, labels: [name] });
-              } else if (current.has(name)) {
-                await github.rest.issues.removeLabel({ owner, repo, issue_number, name });
               }
             }
