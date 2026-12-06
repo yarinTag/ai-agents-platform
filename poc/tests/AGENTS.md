@@ -12,6 +12,8 @@ No local tests/imports/builds/runtime or operator database modification was perf
 Standalone task fixtures copy the memories namespace so composed workflow fixtures
 retain independent fields. Service coverage authenticates through the real API-key
 HTTP path; an admin case retains the selected-department ceiling.
+The normal HTTP-created task also traverses actual ProjectIntelligence/SupervisorResolver,
+persisting the authorized answer and EventBus event without inference or a worker.
 Archival context coverage rejects existing foreign principal and department references
 while retaining genuinely deleted historical principal IDs.
 

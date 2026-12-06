@@ -11,6 +11,10 @@ from backend.queue.broker import MessageBroker, QUEUE_STANDARD
 from backend.queue.publisher import TaskQueuePublisher
 from backend.security.runtime_context import RuntimeProjectReads
 from orchestration.context_reads import memory_rows
+from orchestration.project_intelligence import ProjectIntelligence
+from orchestration.supervisor_resolver import SupervisorResolver
+from backend.security.runtime_context import runtime_project_reads
+from events import EventBus
 from persistence import DatabaseManager
 from runtime.models import AgentRun, TaskStatus
 from runtime_adapter import ClaudeCodeRuntimeAdapter
@@ -68,6 +72,28 @@ def test_admin_keeps_selected_department_ceiling(task_case):
     run = running(case, submit(case, role='ORG_ADMIN'))
     assert reads(case, run).personal
     assert {row['id'] for row in memory_rows(case.db, 'shared', reads(case, run))} == {'public', 'visible'}
+
+
+def test_normal_http_task_reaches_real_supervisor_resolution_and_persisted_event(task_case):
+    case = task_case
+    run = running(case, submit(case))
+    bus = EventBus()
+    queue, unsubscribe = bus.subscribe()
+    try:
+        resolver = SupervisorResolver(case.db, event_bus=bus,
+            project_intelligence=ProjectIntelligence(case.db, code_indexer=False),
+            context_provider=runtime_project_reads(case.db))
+        result = resolver.resolve_or_escalate_question(run.run_id, run.agent_id,
+            'visible private title', project_id=run.project_id)
+        assert result['status'] == 'AUTO_RESOLVED'
+        assert 'visible-private-content' in result['answer']
+        assert 'restricted-private-content' not in result['answer']
+        saved = case.db.get_interaction(result['interaction_id'])
+        assert saved['status'] == 'APPROVED'
+        assert 'visible-private-content' in saved['resolution_response']
+        assert queue.get_nowait().event_type == 'approval.auto_resolved'
+    finally:
+        unsubscribe()
 
 
 @pytest.mark.parametrize('change', ['disabled', 'demoted', 'membership'])
