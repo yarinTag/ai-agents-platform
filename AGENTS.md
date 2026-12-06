@@ -612,3 +612,5 @@ AI-86 adds run-wide lock and durable shared dispatch admission, and scoped stopp
 AI-86 adds an audited dashboard recovery action for interrupted shared runs, including crashes before checkout creation. Source-only verification remains in force.
 
 Manual workflow creation opens a step-first editor in the Workflows hub. New definitions request inactive creation explicitly. See the dashboard and REST API guides.
+## Versioned project-file context
+Project intelligence now reads bounded regular UTF-8 files under a canonical project root and attaches exact byte hashes plus relative paths to server-local read references. Index entries supply candidate paths/line ranges only; exposed snippets and labels come from current verified files. Current authority and file versions are rechecked before automatic-answer admission. See docs/runtime-project-context.md. Durable derived-copy provenance and model replay remain unfinished AI-95 work; no operator databases or local runtime verification were touched.

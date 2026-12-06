@@ -104,13 +104,20 @@ memories remain excluded. The HTTP contract and status codes are unchanged.
 Authorized runtime context can include source-backed memories and individually
 authorized recent task results. Code/index/doc retrieval additionally requires
 personal current project authority. Project identity and working-directory binding
-are fingerprinted; per-index blob provenance/classification is not introduced.
+are fingerprinted. File references additionally bind exact SHA-256 byte versions,
+relative paths and canonical root identity. Reads reject links/non-regular files,
+invalid paths, NUL/non-UTF-8 content and files above1 MiB. Descriptor and component
+identities are checked around bounded reads. Index rows supply only candidate
+paths/ranges; current file bytes supply snippets, titles and lexical scores, with
+at most80 lines. Stored index content/symbol labels are never exposed. The reader
+task cannot use its own result as authority. Per-index classification is not added.
 Unscoped reads no longer retrieve task results, indexed code or filesystem docs;
 only the existing source-free shared-memory compatibility path remains. A validated
 service/unbound task can use that same legacy sharing, without private sources.
 
 Source references hash the selected memory/task content and scope, or project
-identity/root metadata, without placing raw content or host paths in receipts.
+identity/root metadata, or exact verified file bytes, without placing raw content
+or absolute host paths in references.
 They are revalidated during selection, answer assembly and after acquiring the
 SQLite BEGIN IMMEDIATE lock for automatic-resolution admission. A concurrent
 revocation committed while the write was waiting is observed before APPROVED
@@ -137,6 +144,11 @@ and verifies that no APPROVED record or candidate answer is stored.
 Security CI also selects test_task_read_contexts.py for normal HTTP/real queue capture
 and current standalone authority. PostgreSQL CI selects test_task_context_migration.py
 for personal/service metadata round-trip, holds and scope-corruption rejection.
+
+Security CI also selects test_context_file_versions.py for actual file-version
+changes before admission, supervisor resolution, link/FIFO rejection, atomic path
+swaps and current index hydration. No local runtime verification was performed.
+Durable derived-copy proofs and continuation/replay remain unfinished AI-95 work.
 
 Historical standalone tasks without persisted personal identity remain legacy-only. Full
 artifact audience/classification, automatic provenance, indexed-blob provenance,

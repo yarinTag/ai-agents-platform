@@ -14,6 +14,8 @@ import logging
 from typing import TYPE_CHECKING, Dict, Any, Optional, List
 from pathlib import Path
 from .context_reads import answer_current, memory_rows, reference
+from governance.context_files import documentation_paths, read_project_file
+from .context_index import hydrate_index_item
 
 try:
     from .code_indexer import CodeIndexer, code_indexer as default_code_indexer
@@ -114,21 +116,13 @@ class ProjectIntelligence:
             try:
                 q_items = self.code_indexer.search_code(project_id, query, limit=max_items)
                 if q_items:
-                    qdrant_found = True
                     for it in q_items:
-                        context_items.append({
-                            "type": it.get("entity_type", "CODE"),
-                            "category": it.get("symbol_type", "CODE"),
-                            "title": f"{it['file_path']} - {it['symbol_name']}",
-                            "content": it["content"],
-                            "score": it["score"],
-                            "source": f"{it['file_path']}#L{it['start_line']}-L{it['end_line']}",
-                            "file_path": it.get("file_path"),
-                            "symbol_name": it.get("symbol_name"),
-                            "start_line": it.get("start_line"),
-                            "end_line": it.get("end_line"),
-                            "read_sources": [project_source]
-                        })
+                        try:
+                            current = hydrate_index_item(project, it, q_tokens)
+                        except (OSError, ValueError, KeyError, TypeError, UnicodeError):
+                            continue
+                        qdrant_found = True
+                        context_items.append(current)
             except Exception as e:
                 logger.warning(f"Error querying Qdrant for code intelligence: {e}")
 
@@ -137,16 +131,8 @@ class ProjectIntelligence:
             try:
                 proj = project
                 if proj and proj.working_directory and proj.working_directory not in (".", "", "./"):
-                    wdir = Path(proj.working_directory)
-                    if wdir.exists():
-                        doc_candidates = ["CLAUDE.md", "README.md", "ARCHITECTURE.md", "GEMINI.md", "docs"]
-                        for cand in doc_candidates:
-                            cand_path = wdir / cand
-                            if cand_path.is_file():
-                                self._scan_file_for_context(cand_path, q_tokens, context_items, project_source)
-                            elif cand_path.is_dir():
-                                for sub_f in list(cand_path.glob("*.md"))[:5]:
-                                    self._scan_file_for_context(sub_f, q_tokens, context_items, project_source)
+                    for path in documentation_paths(proj):
+                        self._scan_file_for_context(path, q_tokens, context_items, project)
             except Exception as e:
                 logger.warning(f"Error scanning workspace docs for intelligence: {e}")
 
@@ -192,10 +178,10 @@ class ProjectIntelligence:
             "read_sources": [source for item in top_items for source in item['read_sources']]
         }
 
-    def _scan_file_for_context(self, path: Path, q_tokens: set, context_items: List[Dict[str, Any]], project_source=None):
+    def _scan_file_for_context(self, path: Path, q_tokens: set, context_items: List[Dict[str, Any]], project=None):
         """Scan a markdown or text documentation file for relevant sections."""
         try:
-            content = path.read_text(encoding="utf-8", errors="ignore")
+            content, source = read_project_file(project, path)
             sections = re.split(r'\n(?=#{1,3}\s)', content)
             for sec in sections:
                 sec_lower = sec.lower()
@@ -211,7 +197,7 @@ class ProjectIntelligence:
                         "content": body[:500],
                         "score": matches * 2,
                         "source": str(path.name),
-                        "read_sources": [project_source] if project_source else []
+                        "read_sources": [source]
                     })
         except Exception:
             pass

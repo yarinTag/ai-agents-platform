@@ -677,3 +677,5 @@ Artifact crash-boundary tests launch the interpreter from poc so child processes
 
 
 Portable cases also cover configured skill roots without home scanning, absent channel binding without explicit destination, and no fixed display-label alias substitution. Existing connector rejection fixtures use a generic invalid display label.
+## Project file-version contracts
+test_context_file_versions.py is selected in security CI and uses real project files, SQLite, supervisor/EventBus, symlinks, FIFO and atomic link swaps. It covers exact-byte invalidation, changed-source pending admission, index payload replacement/range bounds, path and byte limits, bounded discovery and exclusion of the reader task result. It invokes no index/provider service and uses no service mocks. Local tests remain unauthorized.

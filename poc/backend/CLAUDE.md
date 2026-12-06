@@ -299,3 +299,5 @@ Default contexts/runtime listings/events exclude quarantine. Admin review listin
 retains source checks. Blind isolation returns metadata only; restoration rechecks
 source access under the write lock. Source/content/history is retained. See the
 memory guide for the single-record scope and remaining descendant/snapshot work.
+## Versioned runtime file references
+Runtime project reads revalidate exact file-byte hashes and canonical project binding alongside current personal project access before automatic answer admission. The reader task cannot authorize its own waiting result. No routes/schema change; real file/SQLite/supervisor cases run in GitHub security CI, with no local runtime execution.

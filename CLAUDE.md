@@ -515,3 +515,5 @@ AI-86 shared dispatch locks an owning run and stores one durable host/revision a
 
 
 Skills discovery retains environment/configured organization paths and repository-local roots; it no longer scans home project folders or named sibling repositories. Generated workflows omit channel_binding without explicit channel_id. Existing operator data is not rewritten.
+## Project-file context verification
+Project docs/index context uses bounded verified regular files and exact byte-version references, with current authorization/version checks before automatic resolution. Index payload text and symbol labels are not trusted as source content. Security CI selects test_context_file_versions.py; local runtime verification remains unauthorized. Durable provenance/replay is not delivered by this slice.

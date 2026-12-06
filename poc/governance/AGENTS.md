@@ -88,3 +88,5 @@ fields; it is not approval or residency evidence. No registry, API, runtime wiri
 network enforcement or PostgreSQL migration is added. Full decisions and AI-52/55
 ownership: ../../docs/architecture/ai-51-deployment-contract.md. Test source added;
 no runtime verification performed.
+## File context primitives
+context_references.py preserves existing memory/task/project reference fingerprints. context_files.py bounds reads to 1 MiB strict UTF-8, rejects NUL, noncanonical relative paths, links and non-regular objects, and verifies descriptor/component identities before returning text. References contain project ID, relative path, root device/inode, project fingerprint and SHA-256 of exact bytes. file_current reopens and compares the strict reference. Documentation discovery inspects at most256 docs entries and returns at most5 regular Markdown children plus four named root docs. This is server-local evidence, not durable replay authority.
