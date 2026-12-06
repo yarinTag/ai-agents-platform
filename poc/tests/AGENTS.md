@@ -1,5 +1,8 @@
 # Test source organization
 
+The orphan chat-history regression creates a valid task/message and deletes the task,
+exercising real ON DELETE SET NULL rather than inserting an invalid foreign key.
+
 Public HTTP delegation regressions deny a different caller/project before engine
 admission, without faking orchestration or starting a worker.
 

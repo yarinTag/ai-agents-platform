@@ -193,8 +193,12 @@ def test_unbound_history_cannot_be_promoted_into_a_new_personal_session(chat_cas
     elif legacy == 'model-session':
         case.db.update_conversation_session(conv['id'], claude_session_id='historical-model-session')
     else:
+        case.db.save_task_run(AgentRun(run_id=conv['task_id'], agent_id=case.agent_id, project_id='shared',
+            prompt='Historical task', status=TaskStatus.COMPLETED, created_at=datetime.now(), organization_id='atlas'))
         case.db.save_chat_message({'conversation_id': conv['id'], 'agent_id': case.agent_id,
             'task_id': conv['task_id'], 'sender_type': 'ASSISTANT', 'content': 'Historical private context'})
+        case.db.delete_task_run(conv['task_id'])
+        assert case.db.get_chat_history(case.agent_id)[0]['task_id'] is None
     assert send(case, conv).status_code == 409
     assert case.db.get_task_read_contexts(conv['task_id']) == []
 
