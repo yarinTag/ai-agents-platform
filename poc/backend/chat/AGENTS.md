@@ -1,6 +1,9 @@
 # AGENTS.md - Interactive Agent Mini-Chat Service
 
 ## Authenticated chat task identity
+GET /{agent_id}/messages synchronizes and returns only the selected conversation's
+task, not every recent task for that agent. Opening a fresh tab cannot copy unrelated
+task prompts/results into its transcript and break fresh identity admission.
 POST /{agent_id}/messages captures a fresh queued task through the shared server-owned
 bind_task_context before start_task. Organization/initiator/selected department come
 from fresh Actor, never message fields. Existing start/resume and session link/activate

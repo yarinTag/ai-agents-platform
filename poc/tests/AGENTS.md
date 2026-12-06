@@ -1,5 +1,9 @@
 # Test source organization
 
+Fresh chat cases open actual HTTP history before the first send, matching tab usage.
+History synchronization is checked against the exact selected task with real rows;
+other tasks cannot be copied into the new conversation.
+
 The orphan chat-history regression creates a valid task/message and deletes the task,
 exercising real ON DELETE SET NULL rather than inserting an invalid foreign key.
 

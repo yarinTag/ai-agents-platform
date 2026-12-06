@@ -129,6 +129,9 @@ async def get_messages(
             if str(r.agent_id) == str(agent_id) and r.run_id not in seen_run_ids:
                 recent_tasks.append(r)
                 seen_run_ids.add(r.run_id)
+    # A fresh tab must not acquire another task's transcript merely by opening
+    # history before its first message (one conversation owns one task).
+    recent_tasks = [task for task in recent_tasks if task.run_id == conv.get('task_id')]
 
     # 2. Synchronize any completed, failed, or waiting tasks into chat_messages idempotently
     for task_run in recent_tasks:

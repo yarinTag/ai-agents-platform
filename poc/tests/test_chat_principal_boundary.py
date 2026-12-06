@@ -59,6 +59,12 @@ def request_for(user, department='atlas_engineering'):
 def test_fresh_chat_captures_identity_before_actual_start_failure(chat_case, explicit_session):
     case = chat_case
     conv = session(case) if explicit_session else None
+    if conv:
+        history = case.client.get('/api/v1/chat/' + case.agent_id + '/messages',
+            params={'conversation_id': conv['id']},
+            headers=headers(case.actors['atlas', 'OPERATOR'], department='atlas_engineering'))
+        assert history.status_code == 200 and history.json()['messages'] == []
+        assert history.json()['tasks'] == []
     response = send(case, conv, project_id='shared', initiator_id=case.peer.id, role='ORG_ADMIN')
     assert response.status_code == 503
     run, = case.db.list_task_runs(agent_id=case.agent_id, status=TaskStatus.FAILED)
@@ -288,3 +294,18 @@ def test_public_delegation_cannot_inherit_another_principal_or_project(chat_case
         headers=headers(actor, department='atlas_engineering'))
     assert response.status_code == 409
     assert case.db.get_subtasks(run.run_id) == [] and case.queue.empty()
+
+
+def test_chat_history_synchronizes_only_its_selected_task(chat_case):
+    case = chat_case
+    run = running(case, submit(case))
+    conv = session(case, run)
+    run.status, run.result = TaskStatus.COMPLETED, 'Selected task result'
+    case.db.save_task_run(run)
+    response = case.client.get('/api/v1/chat/' + case.agent_id + '/messages',
+        params={'conversation_id': conv['id']},
+        headers=headers(case.actors['atlas', 'OPERATOR'], department='atlas_engineering'))
+    assert response.status_code == 200
+    assert {row['run_id'] for row in response.json()['tasks']} == {run.run_id}
+    assert {row['task_id'] for row in response.json()['messages']} == {run.run_id}
+    assert any(row['content'] == 'Selected task result' for row in response.json()['messages'])

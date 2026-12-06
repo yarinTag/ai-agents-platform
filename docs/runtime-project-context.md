@@ -65,6 +65,8 @@ reviewed upgrade/fresh staging. Imported bindings cannot dispatch/replay tasks.
 ## Read and consumption boundaries
 
 ### Chat creation and continuation
+Chat history synchronizes only the selected conversation task. Opening a fresh tab
+does not import unrelated prior task prompts/results before its first message.
 Public task delegation also checks the current initiating principal and exact parent
 project before engine admission. A caller cannot submit a new child prompt under
 another user's frozen parent identity. Independent scope requires a new root task.

@@ -1,5 +1,8 @@
 # CLAUDE.md - Backend Guidelines (FastAPI & Services)
 
+Chat history synchronization is conversation-task-specific; opening a new tab cannot
+copy every prior agent task into its unbound transcript before identity capture.
+
 Public task delegation reuses the current principal/project guard before passing a
 new prompt to the engine; an actor must not borrow a parent's frozen identity.
 
