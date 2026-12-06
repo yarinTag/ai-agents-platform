@@ -92,7 +92,7 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
         from .task_context import require_task_principal
         parent = actor.db.get_task_run(parameters.get('run_id'))
         require_task_principal(actor.db, request, parameters.get('run_id'),
-            project_id=body.get('project_id') if body.get('project_id') is not None else parent.project_id)
+            project_id=body.get('project_id') if body.get('project_id') is not None else getattr(parent, 'project_id', None))
     # Membership/invitation removal is always admin-only, including foreign IDs.
     if domain in ("organizations", "departments") and request.method not in ("GET", "HEAD"):
         actor.require(level=4)
