@@ -1,5 +1,10 @@
 # GitHub automation
 
+Security CI additionally selects test_chat_principal_boundary.py for actual chat HTTP
+creation/reuse/resume/session actions with real SQLite/EventBus and the actual runtime
+stopped at admission. No model, worker or service mocks are used. Existing task context
+and PostgreSQL archival suites remain selected without changing the62-table inventory.
+
 Security CI additionally selects test_task_read_contexts.py for normal HTTP task
 admission with real SQLite and the product memory transport. PostgreSQL CI selects
 test_task_context_migration.py for task identity archival/holds and strict scope

@@ -1,5 +1,15 @@
 # Test source organization
 
+test_chat_principal_boundary.py uses real FastAPI/SQLite, the product memory queue,
+EventBus and an actual runtime stopped before start/resume, with no inference/fakes.
+It covers implicit/explicit fresh session admission, immutable source-read capture,
+different-principal start/resume/link/activate, closed-session non-mutation, selected
+pending question isolation, service identity, current role/scope loss, missing legacy
+proof/model/transcript rejection, permission gates and exact task-owned model sessions.
+Current workflow initiator checks are exercised directly against persisted real scope.
+All transitive fixture dependencies are explicitly imported for isolated CI collection.
+Required security CI selects it; no tests/imports/builds were run locally.
+
 test_task_read_contexts.py exercises normal authenticated Task HTTP creation through
 the real explicit memory transport, durable server capture, source filtering, spoofed
 principal input, checkpoint/reopen, revocation, immutable/idempotent capture, delegated/

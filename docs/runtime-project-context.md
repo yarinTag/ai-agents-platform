@@ -64,6 +64,32 @@ reviewed upgrade/fresh staging. Imported bindings cannot dispatch/replay tasks.
 
 ## Read and consumption boundaries
 
+### Chat creation and continuation
+The normal chat send endpoint now captures a new task through the same authenticated
+server binding before dispatch. Session link, activation, start and waiting resume
+check the fresh request against the exact stored task/workflow initiating principal
+and project/scope. Standalone selected-department metadata cannot be widened by a
+different request selection. Existing workflow tasks require their current RUNNING,
+non-Playground workflow context and initiating execution role. Current resource read/
+operate/permission levels are rechecked; services never fall back to personal identity.
+
+Chat selects pending questions only from its conversation task. It cannot reply to
+another session's question merely because the agent has one pending. Permission
+interactions and pending_approval tasks require manager-level3. A runtime resume must
+be accepted before reply writes or success events; no RUNNING state is fabricated by
+the router. Failed fresh start retains its binding and records FAILED/sanitized error;
+admission failure of an existing task preserves its status/history. Runtime dispatch,
+storage and event publication are not an atomic transaction and accepted work cannot
+be recalled merely because authorization changes immediately afterward.
+
+An existing model continuation must equal the persisted task session. Unknown legacy
+tasks, model sessions or orphan transcripts return409 and require a fresh chat rather
+than acquiring a guessed user. Missing conversation task rows pass HTTP admission only
+for the canonical server placeholder ID; identity capture still precedes actual start.
+Session selection performs no implicit reactivation before identity/runtime admission.
+This adds no schema; the existing62-table archival inventory preserves chat bindings.
+Required security CI selects real HTTP/SQLite/EventBus admission cases without models.
+
 The HTTP and runtime paths share governance.memory_access.visible_memory. Both
 source_task_id and source_run_id resolve to task_runs.run_id, and every declared
 source must currently exist, match the memory project and be readable. Quarantined

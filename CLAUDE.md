@@ -1,5 +1,11 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Chat binds fresh task identity before dispatch and checks immutable current principal/
+scope before reuse/resume/link/activation. A model session belongs to its task, not an
+arbitrary conversation reference. Missing legacy identity requires a fresh session.
+Actual runtime admission precedes success writes/events; unrelated pending questions
+are never selected. See poc/backend/chat/AGENTS.md. No local runtime verification.
+
 Standalone task dispatch captures authenticated identity in task_read_contexts before
 queue/runtime calls. Model input and queue payloads cannot assign a personal principal.
 The binding survives checkpoint UPSERT/reopen and is reauthorized for every private
