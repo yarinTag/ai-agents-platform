@@ -270,3 +270,17 @@ def test_model_session_must_belong_to_the_bound_task(chat_case, matches):
     assert send(case, conv).status_code == (503 if matches else 409)
     assert case.db.get_task_run(run.run_id).status == TaskStatus.RUNNING
     assert case.db.get_chat_history(case.agent_id) == [] and case.queue.empty()
+
+
+@pytest.mark.parametrize('change', ['principal', 'project'])
+def test_public_delegation_cannot_inherit_another_principal_or_project(chat_case, change):
+    case = chat_case
+    run = running(case, submit(case))
+    payload = {'target_agent_id': case.agent_id, 'subtask_prompt': 'Inspect project conventions'}
+    if change == 'project':
+        payload['project_id'] = 'other'
+    actor = case.peer if change == 'principal' else case.actors['atlas', 'OPERATOR']
+    response = case.client.post('/api/v1/tasks/' + run.run_id + '/delegate', json=payload,
+        headers=headers(actor, department='atlas_engineering'))
+    assert response.status_code == 409
+    assert case.db.get_subtasks(run.run_id) == [] and case.queue.empty()

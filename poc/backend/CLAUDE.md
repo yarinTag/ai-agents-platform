@@ -1,5 +1,8 @@
 # CLAUDE.md - Backend Guidelines (FastAPI & Services)
 
+Public task delegation reuses the current principal/project guard before passing a
+new prompt to the engine; an actor must not borrow a parent's frozen identity.
+
 Chat creation/resumption/link/activation uses require_task_principal and fresh Actor;
 new task capture reuses bind_task_context. Never relabel an existing task or adopt an
 unbound model session/transcript. Select the conversation task before pending questions;

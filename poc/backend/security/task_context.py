@@ -33,7 +33,7 @@ def require_task_principal(db, request, task_id, *, agent_id=None, project_id=No
     task = resources.require('task', task_id, level)
     if ((agent_id is not None and task.agent_id != agent_id)
             or task.project_id != project_id or task.organization_id not in (None, actor.organization_id)):
-        raise HTTPException(409, 'The task scope differs; start a new chat session.')
+        raise HTTPException(409, 'The task scope differs; start a new task or chat session.')
     try:
         bindings = db.get_task_read_contexts(task_id)
         origins = db.get_task_workflow_contexts(task_id)
@@ -76,7 +76,7 @@ def require_task_principal(db, request, task_id, *, agent_id=None, project_id=No
             if actor.user_id:
                 require_initiator(db, actor.user_id, actor.organization_id, workflow.department_id)
     except (ValueError, TypeError, KeyError):
-        raise HTTPException(409, 'The task identity differs; start a new chat session.') from None
+        raise HTTPException(409, 'The task identity differs; start a new task or chat session.') from None
     return task
 
 

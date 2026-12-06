@@ -1,5 +1,10 @@
 # AGENTS.md - Security & Production Hardening Service
 
+Public POST /tasks/{run_id}/delegate also applies require_task_principal before engine
+admission: a new human subtask prompt cannot inherit another user's principal or move
+the frozen parent into a different project. Explicit approval decisions retain their
+separate approver/initiator contracts; this does not relabel a workflow initiator.
+
 task_context.require_task_principal provides current chat operate admission for existing
 tasks, without granting read/ownership from a client principal. It checks complete
 standalone/workflow origins, immutable root scope, exact initiating user/service and

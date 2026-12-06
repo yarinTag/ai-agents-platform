@@ -1,5 +1,8 @@
 # Test source organization
 
+Public HTTP delegation regressions deny a different caller/project before engine
+admission, without faking orchestration or starting a worker.
+
 test_chat_principal_boundary.py uses real FastAPI/SQLite, the product memory queue,
 EventBus and an actual runtime stopped before start/resume, with no inference/fakes.
 It covers implicit/explicit fresh session admission, immutable source-read capture,

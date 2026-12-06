@@ -65,6 +65,10 @@ reviewed upgrade/fresh staging. Imported bindings cannot dispatch/replay tasks.
 ## Read and consumption boundaries
 
 ### Chat creation and continuation
+Public task delegation also checks the current initiating principal and exact parent
+project before engine admission. A caller cannot submit a new child prompt under
+another user's frozen parent identity. Independent scope requires a new root task.
+
 The normal chat send endpoint now captures a new task through the same authenticated
 server binding before dispatch. Session link, activation, start and waiting resume
 check the fresh request against the exact stored task/workflow initiating principal
