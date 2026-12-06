@@ -269,3 +269,5 @@ The same required PostgreSQL job selects test_operational_migration.py for v4 sc
 The job selects test_postgres_current_authority.py for concrete personal current-role/resource/policy adapters on real temporary PostgreSQL/SQLite, including actual lock-wait source cases. Configured only; no local/CI execution is claimed.
 
 The same PostgreSQL selection includes test_sqlite_cutover_fence.py and test_postgres_cutover_decisions.py, using real single-tenant SQLite and disposable target schemas for freeze/abort/thaw contracts. No source DB freeze, target initialization or test execution was performed for this change.
+## File-context security regression coverage
+The security suite additionally selects poc/tests/test_context_file_versions.py for real SQLite/files/supervisor/EventBus version admission, symlink/FIFO/link-swap rejection and current index hydration. Existing security and PostgreSQL suites remain selected unchanged; no local verification was performed.

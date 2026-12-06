@@ -220,3 +220,5 @@ DAG inbox and decision use department read admission followed by personal identi
 Scoped skill lookup and dashboard counts use the authenticated organization. Project skills additionally require project access, and system skills are read-only. Plugin routes check their resolved source before opening content or scanning a local path. Reliability aggregation checks organization and both workflow/execution department memberships before including an outcome.
 
 Shared publication reconciliation and shared workspace recovery require manager route permission and current personal identity with access to the exact execution department and resource.
+## File-reference and self-result admission
+RuntimeProjectReads.allows_reference accepts kind=file only for the exact project and current personal project authority, then file_current validates the complete versioned reference against securely reread bytes. allows_task excludes the current reader task from its own context authority. Memory/task/project policies otherwise retain their existing contracts. This adds no durable provenance ledger or model replay authorization.

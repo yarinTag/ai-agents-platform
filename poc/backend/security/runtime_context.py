@@ -3,6 +3,7 @@ import json
 
 from starlette.requests import Request
 from governance.memory_access import has_declared_source, visible_memory
+from governance.context_files import file_current
 from integrations.tool_scopes import execution_context, require_initiator
 from orchestration.context_reads import reference
 from .identity import load_actor
@@ -98,7 +99,7 @@ class RuntimeProjectReads:
 
     def allows_task(self, project_id, task_id):
         mode, resources = self._scope()
-        if mode != 'PERSONAL' or project_id != self.project_id:
+        if mode != 'PERSONAL' or project_id != self.project_id or task_id == self.task_id:
             return False
         task = resources.get('task', task_id)
         return bool(task and task.project_id == project_id and resources.allows('task', task_id))
@@ -116,6 +117,9 @@ class RuntimeProjectReads:
         if kind == 'project' and identifier == project_id:
             row = self.db.get_project(identifier)
             return bool(row and self.personal and self.allows_project(project_id) and reference(kind, row) == source)
+        if kind == 'file' and identifier == project_id:
+            row = self.db.get_project(identifier)
+            return bool(row and self.personal and self.allows_project(project_id) and file_current(row, source))
         return False
 
 
