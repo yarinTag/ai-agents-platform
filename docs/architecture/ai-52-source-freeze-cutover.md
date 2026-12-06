@@ -63,7 +63,7 @@ SQLite's writer serialization is documented in its
 [transaction contract](https://www.sqlite.org/lang_transaction.html).
 
 Only after validation, fixed BEFORE INSERT/UPDATE/DELETE guards are installed on
-all 61 v4 source tables and global platform_settings. During state FROZEN they
+all 62 v4 source tables and global platform_settings. During state FROZEN they
 RAISE(ABORT,SOURCE_AUTHORITY_FROZEN) before row DML. Guard/control creation and freeze
 metadata commit together; failures roll back. Existing and new application
 connections encounter the database guards rather than relying on a UI flag or a

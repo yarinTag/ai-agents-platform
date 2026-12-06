@@ -3,6 +3,7 @@ from . import operational_migration_spec as spec
 from .agent_snapshot import string_list
 from .agent_source_ownership import validate_source_ownership as validate_agent_ownership
 from .configuration_snapshot import MigrationConflict
+from .execution_snapshot import json_value
 
 
 def check_scoped(connection, org, table, key, identifiers):
@@ -63,6 +64,10 @@ def validate_source_ownership(connection, org, rows):
         for row in rows[name]:
             for column, table, key in fields:
                 add(table, key, row[column])
+    for row in rows['task_read_contexts']:
+        context = json_value(row, 'context_json', dict)
+        add('users', 'id', context.get('initiator_id'))
+        add('departments', 'id', context.get('department_id'))
     for row in rows['war_room_sessions']:
         for participant in string_list(row, 'participant_agent_ids'):
             add('agents', 'id', participant)

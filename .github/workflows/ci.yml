@@ -80,6 +80,7 @@ jobs:
               poc/tests/test_access_policy.py
               poc/tests/test_memory_source_access.py
               poc/tests/test_runtime_context_access.py
+              poc/tests/test_task_read_contexts.py
               poc/tests/test_memory_quarantine.py
               poc/tests/test_access_lab_setup.py
               poc/tests/test_skill_connections.py
@@ -226,6 +227,7 @@ jobs:
           poc/tests/test_agent_migration.py
           poc/tests/test_operational_migration.py
           poc/tests/test_memory_migration_lineage.py
+          poc/tests/test_task_context_migration.py
           poc/tests/test_postgres_current_authority.py
           poc/tests/test_postgres_policy_capture.py
           poc/tests/test_postgres_capability_inspection.py

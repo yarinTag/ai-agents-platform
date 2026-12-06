@@ -1,5 +1,13 @@
 # AI-52 / AI-55 operational persistence migration
 
+The current v4 inventory has 62 tables, including task_read_contexts(task_id,
+context_json) scoped through the owning task. Strict version1 metadata must match
+the root task's agent/project/org; deleted principal IDs are preserved as evidence.
+Each context receives an ARCHIVE_ONLY/current-authority-review recovery hold with
+replay_allowed=false. Import never reactivates a personal task binding. This changes
+the schema signature: an already initialized older v4 target requires a separately
+reviewed upgrade or fresh staging schema; no automatic target/source migration runs.
+
 Source-only preparation continuation: [source freeze and staged cutover](ai-52-source-freeze-cutover.md)
 adds exact same-connection extraction under a single-organization writer lock and
 separate source control metadata. platform_authority_fence is an explicitly known,
@@ -18,7 +26,7 @@ were executed. The user's implementation/source-review-only instruction remains.
 
 `--profile operational-history` is a separate v4 staging/archive profile. It
 composes v3's 37 tables with 24 operational tables in one SQLite read snapshot and
-one atomic PostgreSQL import (61 source tables total). It reuses the existing
+one atomic PostgreSQL import (62 source tables total). It reuses the existing
 schema/digest-bound import engine; v1/v2/v3 remain unchanged and no existing
 namespace is auto-upgraded. It does not switch DatabaseManager or activate an
 archive as current policy, a scheduler, a broker or a runtime session.

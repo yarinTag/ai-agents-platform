@@ -1,5 +1,14 @@
 # AGENTS.md - Security & Production Hardening Service
 
+task_context.bind_task_context captures only the fresh authenticated Actor on normal
+task HTTP admission, including the selected department ceiling. Current agent operate
+and project read rights are checked again under the SQLite writer lock. Runtime reads
+accept exactly one workflow OR standalone lineage origin; mixed/multiple origins fail
+closed, including HTTP Resources task checks. Standalone personal reads reconstruct
+Actor/Resources and require current operate rights for root/current agents plus project
+read access. Root scope and frozen identity must match; services remain legacy-only.
+Model output, assigned_by, queue metadata and caller initiator fields are not authority.
+
 runtime_context.RuntimeProjectReads derives its identity only from persisted task
 lineage and workflow_execution_tool_contexts. It rejects ambiguous origins, scope/
 principal changes, terminal/suspended runs and current personal-role/membership

@@ -1,5 +1,10 @@
 # GitHub automation
 
+Security CI additionally selects test_task_read_contexts.py for normal HTTP task
+admission with real SQLite and the product memory transport. PostgreSQL CI selects
+test_task_context_migration.py for task identity archival/holds and strict scope
+validation. No faked services, workers, model or provider calls are introduced.
+
 Security CI additionally selects test_runtime_context_access.py for real SQLite,
 filesystem, EventBus and supervisor current-initiator/source checks. Existing HTTP
 memory source/quarantine suites remain selected; no model/provider calls or workers.

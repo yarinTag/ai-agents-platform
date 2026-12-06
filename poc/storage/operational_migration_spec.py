@@ -58,6 +58,7 @@ CHECKS = {**agents.CHECKS, **channels.CHECKS, **collaboration.CHECKS}
 
 # Every row in these tables receives a separate non-releasable replay hold.
 HELD_TABLES = (
+    'task_read_contexts',
     'org_invitations', 'identity_challenges', 'channel_ingress_events', 'channel_ingress_outbox',
     'channel_ingress_trigger_inputs', 'channel_trigger_dispatches', 'channel_trigger_classifications',
     'hosted_model_requests', 'workflow_builder_jobs', 'cron_jobs', 'agent_interactions',

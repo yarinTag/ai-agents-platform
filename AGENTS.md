@@ -1,5 +1,12 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+Standalone task HTTP admission captures immutable server-owned task_read_contexts
+before queue/runtime dispatch. Current personal project reads reuse that binding
+across checkpoints and delegated lineage; conflicting origins fail closed. The v4
+operational inventory preserves the metadata as archive-only held records (62 tables,
+new schema signature). See [runtime context](docs/runtime-project-context.md).
+No local database, runtime, test, build or provider execution was performed.
+
 Runtime project context binds personal workflow reads to server-persisted initiators,
 current department/source access and content references before auto-resolution.
 Unbound reads retain only source-free memory sharing; they do not retrieve private
@@ -70,7 +77,7 @@ AI-52/55 adds opt-in source-freeze and staged/aborted cutover code for a single-
 
 AI-52/55 now includes opt-in same-cursor current PostgreSQL personal identity/resource validators, shared policy-edit validation and authorized configuration operations. [Current PostgreSQL authority](docs/architecture/ai-52-current-postgres-authority.md) documents APIs/locks and remaining live execution/artifact/cutover gates. [Storage](poc/storage/AGENTS.md) owns the adapters; no active backend or schema is switched, and source-only verification remains in force.
 
-AI-52/55's separate opt-in `operational-history` v4 profile includes 61 source tables, preserving channel/identity/budget/session/schedule/memory/collaboration and scoped event/audit evidence with three replay-hold layers. [Operational migration](docs/architecture/ai-52-operational-migration.md) defines exact contracts, exclusions and remaining live-policy/cutover/restore gates; [storage](poc/storage/AGENTS.md) owns the implementation. CLI preview/import and all runtime verification remain unexecuted under the source-review-only instruction.
+AI-52/55's separate opt-in `operational-history` v4 profile includes 62 source tables, preserving channel/identity/budget/session/schedule/memory/collaboration and scoped event/audit evidence with three replay-hold layers. [Operational migration](docs/architecture/ai-52-operational-migration.md) defines exact contracts, exclusions and remaining live-policy/cutover/restore gates; [storage](poc/storage/AGENTS.md) owns the implementation. CLI preview/import and all runtime verification remain unexecuted under the source-review-only instruction.
 
 AI-52/55's opt-in `agent-history` migration profile now includes explicit agent/project/skill/connector-permission/task/tool-call/catalog-ownership evidence in one 37-table source snapshot, with task and workflow replay holds. Source contracts: [agent/task migration](docs/architecture/ai-52-agent-task-migration.md), owned by [storage](poc/storage/AGENTS.md). No active database cutover, runtime wiring or verification; v1/v2 profiles remain separate and unchanged. CLI changes are documented in the same guide.
 

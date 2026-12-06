@@ -1,6 +1,8 @@
 """Explicit legacy API ownership; no SQL or alternate business implementations."""
 
 METHOD_OWNERS = {
+    "bind_task_read_context": "_task_read_contexts",
+    "get_task_read_contexts": "_task_read_contexts",
     "retarget_interaction": "_interactions",
     "save_workflow_step_run": "_workflows",
     "get_setting": "_settings",

@@ -1,5 +1,12 @@
 # CLAUDE.md - Backend Guidelines (FastAPI & Services)
 
+Normal task creation persists a server-generated queued run and immutable authenticated
+read identity before dispatch. Direct runtime receives that exact task_id. Queue and
+runtime dispatch failures retain the binding and mark the prepared row failed with a
+sanitized error/ended_at. Unavailable runtime capability is resolved before creation.
+Use current Actor/Resources under writer-lock admission; never trust caller initiator
+fields or queued principal metadata. See ../../docs/runtime-project-context.md.
+
 Runtime clarification uses server-bound current project reads. Reuse personal
 Actor/Resources policy under the frozen workflow department; never infer a user
 from agent/task prose or a cached role. Shared HTTP/runtime memory predicates live

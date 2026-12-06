@@ -135,7 +135,7 @@ including the admin-only frozen-context path, rather than accepting a caller's
 choice of callback. Source-only cases cover that boundary as well.
 
 Further continuation: a separate `operational-history` v4 source profile now
-composes 61 tables, adding channel/identity/invitation/budget/authoring/session/
+composes 62 tables, adding channel/identity/invitation/budget/authoring/session/
 schedule/memory/collaboration and provably scoped event/audit records. New sticky
 operational holds join task/execution holds; unknown reservations are preserved,
 not refunded. Metadata-only current-validator views omit token/text/session data.

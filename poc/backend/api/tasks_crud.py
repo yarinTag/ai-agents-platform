@@ -5,6 +5,7 @@ from typing import List, Optional
 from datetime import datetime
 from ..dependencies import get_config_manager, get_db_manager, get_runtime_adapter, get_optional_runtime_adapter, get_event_service, AgentRun, TaskStatus, EventService, EventType
 from ..security import get_current_org_id
+from ..security.task_context import bind_task_context
 import uuid
 from ..dependencies import get_task_queue_publisher
 import asyncio
@@ -25,7 +26,8 @@ async def create_task(
     config_manager = Depends(get_config_manager),
     db_manager = Depends(get_db_manager),
     runtime_adapter = Depends(get_optional_runtime_adapter),
-    event_service: EventService = Depends(get_event_service)
+    event_service: EventService = Depends(get_event_service),
+    queue_publisher = Depends(get_task_queue_publisher)
 ):
     """Submit a new task for execution."""
     org_id = task_data.organization_id or get_current_org_id(request)
@@ -65,22 +67,27 @@ async def create_task(
         actor=getattr(request.state, "user", {}).get("email", "api_user") if hasattr(request, "state") else "api_user"
     )
 
+    # Persist server-owned identity before any queue/runtime dispatch. Resolve
+    # unavailable runtime capability first so it does not create a stranded run.
+    if not task_data.use_queue and runtime_adapter is None:
+        runtime_adapter = get_runtime_adapter()
+    task_id = f"task_{uuid.uuid4().hex}"
+    run = AgentRun(run_id=task_id, agent_id=agent.id, project_id=task_data.project_id,
+        prompt=prompt, status=TaskStatus.QUEUED, created_at=datetime.now(), organization_id=org_id)
+    db_manager.save_task_run(run)
+    try:
+        bind_task_context(db_manager, request, run)
+    except Exception as error:
+        run.status, run.error, run.ended_at = TaskStatus.FAILED, "Task admission denied", datetime.now()
+        db_manager.save_task_run(run)
+        if isinstance(error, HTTPException):
+            raise
+        raise HTTPException(status_code=403, detail="Task admission denied") from error
+
     # Distributed Queue Dispatch branch
     if task_data.use_queue:
-        task_id = f"task_{uuid.uuid4().hex[:12]}"
-        publisher = get_task_queue_publisher()
-        run = AgentRun(
-            run_id=task_id,
-            agent_id=agent.id,
-            project_id=task_data.project_id,
-            prompt=prompt,
-            status=TaskStatus.QUEUED,
-            created_at=datetime.now(),
-            organization_id=org_id
-        )
-        db_manager.save_task_run(run)
         try:
-            await publisher.publish_task(
+            await queue_publisher.publish_task(
                 task_id=task_id,
                 agent_id=agent.id,
                 project_id=task_data.project_id or "default",
@@ -96,33 +103,19 @@ async def create_task(
             raise HTTPException(status_code=503, detail="Queue dispatch unavailable") from error
         return task_run_to_response(run)
 
-    if runtime_adapter is None:
-        runtime_adapter = get_runtime_adapter()
-
     # Start the task via runtime adapter
-    run_id = runtime_adapter.start_task(
-        agent_id=agent.id,
-        project_id=task_data.project_id,
-        prompt=prompt
-    )
+    try:
+        run_id = runtime_adapter.start_task(agent_id=agent.id,
+            project_id=task_data.project_id, prompt=prompt, task_id=task_id)
+        if run_id != task_id:
+            raise RuntimeError("Runtime did not retain the prepared task identity")
+    except Exception as error:
+        run.status, run.error, run.ended_at = TaskStatus.FAILED, "Runtime dispatch unavailable", datetime.now()
+        db_manager.save_task_run(run)
+        raise HTTPException(status_code=503, detail="Runtime dispatch unavailable") from error
 
     await asyncio.sleep(0.05)
-    run = runtime_adapter.get_run_status(run_id)
-
-    if not run:
-        run = AgentRun(
-            run_id=run_id,
-            agent_id=agent.id,
-            project_id=task_data.project_id,
-            prompt=prompt,
-            status=TaskStatus.RUNNING,
-            created_at=datetime.now(),
-            started_at=datetime.now(),
-            organization_id=org_id
-        )
-    else:
-        if org_id and not getattr(run, "organization_id", None):
-            run.organization_id = org_id
+    run = runtime_adapter.get_run_status(run_id) or db_manager.get_task_run(run_id) or run
 
     try:
         db_manager.save_task_run(run)

@@ -1,5 +1,12 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Standalone task dispatch captures authenticated identity in task_read_contexts before
+queue/runtime calls. Model input and queue payloads cannot assign a personal principal.
+The binding survives checkpoint UPSERT/reopen and is reauthorized for every private
+context read. Operational migration preserves it under archive-only replay holds;
+the v4 schema signature changes. See docs/runtime-project-context.md. Local runtime
+verification and changes to operator SQLite databases remain outside this task.
+
 Automatic context resolution repeats current source authorization after acquiring
 the SQLite writer lock. Denial stores only a PENDING human question, without an
 approved candidate, automatic event or runtime continuation.
@@ -104,7 +111,7 @@ Source-only single-organization SQLite freeze and PostgreSQL STAGED/ABORTED cuto
 
 Current PostgreSQL personal/configuration/archive-metadata authority adapters are opt-in source only. Exact signatures, organization-first locks and production cutover/effect limitations: docs/architecture/ai-52-current-postgres-authority.md and poc/storage/AGENTS.md. Existing governance validation is reused; no active backend, role/grant changes or runtime execution. Tests/imports/build/typecheck remain prohibited for this work.
 
-AI-52/55 adds separate CLI --profile operational-history (v4, 61 source tables), scoped operational state and immutable replay holds without activating live consumers. Exact contracts: docs/architecture/ai-52-operational-migration.md and poc/storage/AGENTS.md. No tests/imports/build/typecheck/CLI/database operations performed; current source-review-only authorization remains. Prior v1/v2/v3 profiles do not auto-upgrade.
+AI-52/55 adds separate CLI --profile operational-history (v4, 62 source tables), scoped operational state and immutable replay holds without activating live consumers. Exact contracts: docs/architecture/ai-52-operational-migration.md and poc/storage/AGENTS.md. No tests/imports/build/typecheck/CLI/database operations performed; current source-review-only authorization remains. Prior v1/v2/v3 profiles do not auto-upgrade.
 
 AI-52/55 adds opt-in CLI --profile agent-history (v3, 37 source tables), strict tenant/agent/task closure, immutable import evidence and mandatory replay holds. Source contract: docs/architecture/ai-52-agent-task-migration.md and poc/storage/AGENTS.md. Preview/import/tests were not run; this does not switch the active SQLite backend or authorize runtime verification. Existing v1/v2 profile hashes/signatures remain unchanged.
 

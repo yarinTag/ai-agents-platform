@@ -30,7 +30,7 @@ def operational_migration(journal):
 
 def test_preview_covers_operational_inventory_without_exposing_content(operational_source):
     first = extract_operational_history(operational_source, 'org-a')
-    assert len(first.rows) == 61
+    assert len(first.rows) == 62
     assert first.sha256 == extract_operational_history(operational_source, 'org-a').sha256
     assert first.rows['channel_ingress_outbox'][0]['lease_token'] == 'private-lease-token'
     assert first.rows['hosted_model_requests'][0]['reserved_micros'] == 1250000

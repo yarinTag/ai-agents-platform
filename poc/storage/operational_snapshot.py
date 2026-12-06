@@ -8,6 +8,7 @@ from .configuration_snapshot import (
     MigrationConflict, canonical, digest, extract_rows, extract_rows_on_connection, validate_inventory,
 )
 from .execution_snapshot import json_value
+from .task_read_contexts import validate_context
 
 
 def validate_rows(org, rows):
@@ -18,6 +19,17 @@ def validate_rows(org, rows):
         'agent_conversations', 'war_room_sessions')}
     revisions = {(r['workflow_id'], r['revision']) for r in rows['workflow_revisions']}
     tasks = {row['run_id']: row for row in rows['task_runs']}
+    for row in rows['task_read_contexts']:
+        context = json_value(row, 'context_json', dict)
+        try:
+            validate_context(context)
+        except ValueError as error:
+            raise MigrationConflict('Invalid archived task read context.') from error
+        task = tasks[row['task_id']]
+        if (context['task_id'] != row['task_id'] or context['organization_id'] != org
+                or task['parent_task_id'] or task['root_task_id']
+                or any(task[key] != context[key] for key in ('agent_id', 'project_id', 'organization_id'))):
+            raise MigrationConflict('Archived task read context differs from its task scope.')
     for challenge in rows['identity_challenges']:
         if challenge['consumed'] not in (0, 1) or challenge['expires_at'] <= challenge['created_at']:
             raise MigrationConflict('Invalid identity challenge lifecycle.')
