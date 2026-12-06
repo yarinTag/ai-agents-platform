@@ -1,5 +1,15 @@
 # AGENTS.md - REST API Routers Architecture & Contracts
 
+POST /tasks/{run_id}/delegate rejects a mismatched current initiating principal or
+project before orchestration admission. An independently requested scope requires a
+fresh task, rather than inheriting the previous initiator through parent lineage.
+
+Chat task identity contracts are owned by ../chat/AGENTS.md. Existing send/session-link/
+activate routes reject mismatched principal/project/scope or unbound historical state
+with409 before execution side effects; actual admission failure returns sanitized503.
+Only the selected conversation task's pending interactions can be answered. Fresh
+chat task dispatch captures the same immutable authenticated context as Tasks HTTP.
+
 POST /api/v1/tasks[/] keeps TaskCreate/TaskResponse unchanged. Both queue and direct
 dispatch persist the server-generated queued task_id and immutable authenticated
 task_read_contexts before dispatch; request initiator fields/input prose cannot select

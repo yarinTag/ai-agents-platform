@@ -1,5 +1,18 @@
 # CLAUDE.md - Backend Guidelines (FastAPI & Services)
 
+Chat history synchronization is conversation-task-specific; opening a new tab cannot
+copy every prior agent task into its unbound transcript before identity capture.
+
+Public task delegation reuses the current principal/project guard before passing a
+new prompt to the engine; an actor must not borrow a parent's frozen identity.
+
+Chat creation/resumption/link/activation uses require_task_principal and fresh Actor;
+new task capture reuses bind_task_context. Never relabel an existing task or adopt an
+unbound model session/transcript. Select the conversation task before pending questions;
+do not resolve arbitrary agent-wide questions. Check actual runtime acceptance before
+success writes/events, and let runtime own status. See chat/AGENTS.md and the context
+contract. No local runtime verification or operator database changes were performed.
+
 Normal task creation persists a server-generated queued run and immutable authenticated
 read identity before dispatch. Direct runtime receives that exact task_id. Queue and
 runtime dispatch failures retain the binding and mark the prepared row failed with a

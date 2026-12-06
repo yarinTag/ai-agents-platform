@@ -88,6 +88,11 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
     for key, kind in {**REFERENCES, **extra}.items():
         if kind and parameters.get(key):
             resources.require(kind, parameters[key], 1 if level == 4 or kind == "template" else level)
+    if domain == 'tasks' and request.method == 'POST' and path.endswith('/delegate'):
+        from .task_context import require_task_principal
+        parent = actor.db.get_task_run(parameters.get('run_id'))
+        require_task_principal(actor.db, request, parameters.get('run_id'),
+            project_id=body.get('project_id') if body.get('project_id') is not None else getattr(parent, 'project_id', None))
     # Membership/invitation removal is always admin-only, including foreign IDs.
     if domain in ("organizations", "departments") and request.method not in ("GET", "HEAD"):
         actor.require(level=4)
@@ -170,12 +175,10 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
         if conversation.get("project_id"):
             resources.require("project", conversation["project_id"])
         if conversation.get("task_id"):
-            resources.require("task", conversation["task_id"])
-    if domain == "chat" and request.method == "POST":
-        agent_id = parameters.get("agent_id")
-        pending = actor.db.list_interactions(agent_id=agent_id, status="PENDING")
-        for interaction in pending:
-            resources.require("interaction", interaction["id"], 2 if interaction.get("interaction_type") == "QUESTION" else 3)
+            if resources.get('task', conversation['task_id']):
+                resources.require('task', conversation['task_id'])
+            elif conversation['task_id'] != 'task_' + conversation['id'].removeprefix('conv_'):
+                raise HTTPException(404, 'Conversation task is unavailable.')
     if body.get("target_approver_id") and body["target_approver_id"] != "HUMAN_OPERATOR":
         resources.require("agent", body["target_approver_id"])
     if body.get("tool_id"):

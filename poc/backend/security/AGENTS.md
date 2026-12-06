@@ -1,5 +1,22 @@
 # AGENTS.md - Security & Production Hardening Service
 
+Public POST /tasks/{run_id}/delegate also applies require_task_principal before engine
+admission: a new human subtask prompt cannot inherit another user's principal or move
+the frozen parent into a different project. Explicit approval decisions retain their
+separate approver/initiator contracts; this does not relabel a workflow initiator.
+The principal guard reloads the task; a parent deleted during admission fails404.
+
+task_context.require_task_principal provides current chat operate admission for existing
+tasks, without granting read/ownership from a client principal. It checks complete
+standalone/workflow origins, immutable root scope, exact initiating user/service and
+standalone selected department; workflow execution must remain RUNNING/non-Playground
+with matching current workflow identity and frozen revision. Current Actor/Resources
+and initiator execution policy apply. Unknown/unbound historical contexts cannot be
+promoted into personal execution. The chat handler applies interaction-specific levels
+only to its selected task, replacing request policy's unrelated-agent pending loop.
+Request policy allows only canonical server conversation placeholders without task rows;
+actual chat dispatch still captures a fresh authenticated binding before execution.
+
 task_context.bind_task_context captures only the fresh authenticated Actor on normal
 task HTTP admission, including the selected department ceiling. Current agent operate
 and project read rights are checked again under the SQLite writer lock. Runtime reads

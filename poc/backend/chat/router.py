@@ -4,11 +4,10 @@ Provides real-time bidirectional communication between the operator and AI agent
 Supports multi-session management, supervisor session linking, and duplicate-free execution messaging.
 """
 
-from fastapi import APIRouter, HTTPException, Depends, status
+from fastapi import APIRouter, HTTPException, Depends, status, Request
 from typing import List, Optional, Dict, Any
 from pydantic import BaseModel, Field
 from datetime import datetime
-import inspect
 import uuid
 import logging
 
@@ -17,6 +16,7 @@ from persistence import DatabaseManager, AgentMessage
 from runtime.protocol import RuntimeAdapter
 from runtime.models import TaskStatus
 from events import EventBus, PlatformEvent, EventType
+from .dispatch import conversation_project, require_chat_task, resume_chat_task, select_conversation, start_chat_task
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +54,7 @@ async def list_sessions(
 @router.post("/{agent_id}/sessions")
 async def create_session(
     agent_id: str,
+    request: Request,
     payload: CreateSessionRequest = CreateSessionRequest(),
     db: DatabaseManager = Depends(get_db_manager)
 ):
@@ -64,9 +65,14 @@ async def create_session(
     agent = db.get_agent(agent_id)
     if not agent:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Agent '{agent_id}' not found")
+    project_id = payload.project_id
+    if payload.task_id:
+        linked = db.get_task_run(payload.task_id)
+        project_id = project_id if project_id is not None else getattr(linked, 'project_id', None)
+        require_chat_task(db, request, payload.task_id, agent_id, project_id)
     new_sess = db.create_agent_session(
         agent_id=agent_id,
-        project_id=payload.project_id,
+        project_id=project_id,
         title=payload.title,
         close_existing=True,
         task_id=payload.task_id
@@ -78,9 +84,14 @@ async def create_session(
 async def activate_session(
     agent_id: str,
     conversation_id: str,
+    request: Request,
     db: DatabaseManager = Depends(get_db_manager)
 ):
     """Switch the agent's active session to an existing one."""
+    existing = db.get_conversation(conversation_id)
+    if existing and existing.get('task_id') and db.get_task_run(existing['task_id']):
+        require_chat_task(db, request, existing['task_id'], agent_id,
+            conversation_project(db, existing, None))
     sess = db.activate_agent_session(agent_id, conversation_id)
     if not sess:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Session '{conversation_id}' not found")
@@ -118,6 +129,9 @@ async def get_messages(
             if str(r.agent_id) == str(agent_id) and r.run_id not in seen_run_ids:
                 recent_tasks.append(r)
                 seen_run_ids.add(r.run_id)
+    # A fresh tab must not acquire another task's transcript merely by opening
+    # history before its first message (one conversation owns one task).
+    recent_tasks = [task for task in recent_tasks if task.run_id == conv.get('task_id')]
 
     # 2. Synchronize any completed, failed, or waiting tasks into chat_messages idempotently
     for task_run in recent_tasks:
@@ -197,6 +211,7 @@ async def get_messages(
 async def send_message(
     agent_id: str,
     payload: SendMessageRequest,
+    request: Request,
     db: DatabaseManager = Depends(get_db_manager),
     runtime: RuntimeAdapter = Depends(get_runtime_adapter),
     event_bus: EventBus = Depends(get_event_bus)
@@ -210,26 +225,22 @@ async def send_message(
     if not agent:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Agent '{agent_id}' not found")
 
-    if payload.conversation_id:
-        conv = db.get_conversation(payload.conversation_id)
-        if not conv:
-            conv = db.get_or_create_conversation(agent_id, project_id=payload.project_id)
-    else:
-        conv = db.get_or_create_conversation(agent_id, project_id=payload.project_id)
-
+    conv = select_conversation(db, agent_id, payload.project_id, payload.conversation_id)
+    project_id = conversation_project(db, conv, payload.project_id)
+    if conv.get('task_id') and db.get_task_run(conv['task_id']):
+        require_chat_task(db, request, conv['task_id'], agent_id, project_id)
     now_iso = datetime.now().isoformat()
 
     # Find if there is an active or waiting task for this agent
     session_task_id = conv.get("task_id") if conv else None
-    pending_interactions = db.list_interactions(agent_id=agent_id, status="PENDING")
+    pending_interactions = [item for item in db.list_interactions(agent_id=agent_id, status="PENDING")
+                            if item.get('task_id') == session_task_id]
     waiting_task_id = None
     if pending_interactions:
         matched = next((pi for pi in pending_interactions if pi.get("task_id") == session_task_id), None)
         if matched:
             waiting_task_id = session_task_id
             pending_interactions = [matched]
-        else:
-            waiting_task_id = pending_interactions[0]["task_id"]
     elif session_task_id:
         if hasattr(runtime, 'get_run_status'):
             s_run = runtime.get_run_status(session_task_id)
@@ -246,6 +257,10 @@ async def send_message(
 
     # CASE A: Resuming an existing waiting task / approval
     if waiting_task_id:
+        await resume_chat_task(db, request, runtime, waiting_task_id, project_id,
+                               payload.content, pending_interactions)
+        if conv.get('status') != 'ACTIVE':
+            conv = db.activate_agent_session(agent_id, conv['id'])
         user_msg = db.save_chat_message({
             "conversation_id": conv["id"],
             "agent_id": agent_id,
@@ -325,8 +340,6 @@ async def send_message(
                     except Exception as sub_err:
                         logger.warning(f"Failed to record answer in subordinate chat: {sub_err}")
 
-        db.update_task_run(waiting_task_id, status=TaskStatus.RUNNING)
-
         event_bus.publish(PlatformEvent(
             event_id=f"evt_{datetime.now().timestamp()}",
             event_type="approval.granted",
@@ -339,12 +352,6 @@ async def send_message(
             },
             source="chat_api"
         ))
-
-        if hasattr(runtime, "resume_task"):
-            try:
-                runtime.resume_task(waiting_task_id, payload.content)
-            except Exception as res_err:
-                logger.warning(f"Failed to resume task {waiting_task_id}: {res_err}")
 
         return {
             "status": "resolved_interaction" if pending_interactions else "resumed_task",
@@ -383,16 +390,10 @@ async def send_message(
         except Exception:
             pass
 
-    task_res = runtime.start_task(
-        prompt=payload.content,
-        agent_id=agent_id,
-        project_id=payload.project_id,
-        session_id=session_id_to_resume,
-        task_id=target_task_id
-    )
-    if inspect.isawaitable(task_res):
-        task_res = await task_res
-    task_run_id = getattr(task_res, "run_id", str(task_res))
+    task_run_id = await start_chat_task(db, request, runtime, agent_id, project_id,
+        payload.content, target_task_id, session_id_to_resume, conv['id'])
+    if conv.get('status') != 'ACTIVE':
+        conv = db.activate_agent_session(agent_id, conv['id'])
 
     user_msg = db.save_chat_message({
         "conversation_id": conv["id"],

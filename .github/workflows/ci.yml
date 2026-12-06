@@ -81,6 +81,7 @@ jobs:
               poc/tests/test_memory_source_access.py
               poc/tests/test_runtime_context_access.py
               poc/tests/test_task_read_contexts.py
+              poc/tests/test_chat_principal_boundary.py
               poc/tests/test_memory_quarantine.py
               poc/tests/test_access_lab_setup.py
               poc/tests/test_skill_connections.py

@@ -1,5 +1,10 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+Chat task creation/reuse/waiting resume and session link/activation now enforce the
+fresh authenticated principal against immutable task/workflow lineage. Unknown legacy
+model/transcript state cannot be promoted; only the selected conversation's question
+can be answered. See [chat contracts](poc/backend/chat/AGENTS.md) and runtime context.
+
 Standalone task HTTP admission captures immutable server-owned task_read_contexts
 before queue/runtime dispatch. Current personal project reads reuse that binding
 across checkpoints and delegated lineage; conflicting origins fail closed. The v4
