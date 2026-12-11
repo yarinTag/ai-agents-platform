@@ -24,6 +24,7 @@ import { useWorkflowLogData } from './useWorkflowLogData';
 import { DagApprovalsInbox } from '../components/workflows/DagApprovalsInbox';
 import { useDagApprovalsText } from '../i18n/dagApprovals';
 import { StepEventTimeline } from '../components/workflows/StepEventTimeline';
+import { RuntimeMarkdown } from '../components/common/RuntimeMarkdown';
 import { ToolActivityHistory } from '../components/workflows/ToolActivityHistory';
 import { WorkflowExecutionGraph } from '../components/workflows/WorkflowExecutionGraph';
 import { WorkflowRunControls } from '../components/workflows/WorkflowRunControls';
@@ -452,9 +453,11 @@ export const WorkflowLogsPage: React.FC = () => {
                               <Text strong style={{ fontSize: 12, color: '#8b949e', textTransform: 'uppercase', letterSpacing: 0.4 }}>
                                 {runText.output}
                               </Text>
-                              <pre style={preStyle}>
-                                {step.output_data || (active(step.status) ? runText.running : runText.noOutput)}
-                              </pre>
+                              <div style={{ ...preStyle, whiteSpace: 'normal' }}>
+                                {step.output_data
+                                  ? <RuntimeMarkdown source={step.output_data} preserveStructuredOutput />
+                                  : (active(step.status) ? runText.running : runText.noOutput)}
+                              </div>
                             </div>
                             <details style={detailsStyle}>
                               <summary style={{ cursor: 'pointer', fontSize: 12, color: '#8b949e', fontWeight: 600 }}>

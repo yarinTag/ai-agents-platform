@@ -4,6 +4,7 @@ import { SyncOutlined, CheckCircleOutlined, CloseCircleOutlined, ToolOutlined, A
 
 import type { useAgentChat } from './useAgentChat';
 import { ChatTaskTrace } from './ChatTaskTrace';
+import { RuntimeMarkdown } from '../common/RuntimeMarkdown';
 
 export function AgentChatContent({ model }: { model: ReturnType<typeof useAgentChat> }) {
   const {
@@ -47,6 +48,7 @@ export function AgentChatContent({ model }: { model: ReturnType<typeof useAgentC
               const isThought = msg.message_type === 'THOUGHT';
               const isTool = msg.message_type === 'TOOL_CALL' || msg.message_type === 'TOOL_RESULT';
               const isTaskExecution = Boolean(msg.metadata?.task_id || msg.task_id);
+              const isAssistant = msg.sender_type === 'AGENT' || msg.sender_type === 'ASSISTANT';
 
               if (isThought) {
                 return (
@@ -173,14 +175,16 @@ export function AgentChatContent({ model }: { model: ReturnType<typeof useAgentC
                           padding: '10px 12px',
                           borderRadius: '6px',
                           border: '1px solid #21262d',
-                          fontFamily: 'Consolas, monospace',
+                          fontFamily: isCompleted ? undefined : 'Consolas, monospace',
                           fontSize: '12px',
                           maxHeight: '260px',
                           overflowY: 'auto',
                           color: isCompleted ? '#e6edf3' : '#fca5a5',
                         }}
                       >
-                        {msg.content}
+                        {isCompleted
+                          ? <RuntimeMarkdown source={msg.content} preserveStructuredOutput />
+                          : msg.content}
                       </div>
                     </div>
                   </div>
@@ -224,7 +228,7 @@ export function AgentChatContent({ model }: { model: ReturnType<typeof useAgentC
                       wordBreak: 'break-word',
                     }}
                   >
-                    {msg.content}
+                    {isAssistant ? <RuntimeMarkdown source={msg.content} preserveStructuredOutput /> : msg.content}
                   </div>
                 </div>
               );

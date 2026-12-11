@@ -12,6 +12,10 @@ Mini-Chat follows only the task confirmed by the selected conversation.
 It shares the runtime timeline and aborts stale readers across scope changes.
 See the [chat contracts](poc/backend/chat/AGENTS.md).
 
+Workflow Logs and Mini-Chat render assistant prose and previews with a shared
+Markdown view. Its links, images and HTML follow the
+[dashboard rendering contract](poc/dashboard/src/components/AGENTS.md).
+
 Workflows can opt into tool-free model evaluation of selected completed step
 outputs. Scores pin the actual run revision and compare by rubric and judge.
 Managers can opt into deterministic background sampling against the department budget.

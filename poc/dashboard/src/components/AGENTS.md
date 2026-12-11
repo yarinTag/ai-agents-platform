@@ -8,6 +8,14 @@ timeline keeps expandable details and diffs and hides raw JSON.
 Session changes, successful sends and new attempt start times reset the view.
 Task banners and approval prompts use the same selected task identity.
 
+`RuntimeMarkdown` shares the locked `react-markdown` and `remark-gfm`
+renderer across assistant messages, previews and workflow output. It renders
+headings, lists, tables and code fences, scopes footnotes per instance,
+and constrains links to absolute HTTP(S) URLs without credentials and
+its own footnote anchors. External links open with `noopener noreferrer`.
+Raw HTML is skipped. Images render alt text without requesting the source.
+Available reasoning summaries appear when their timeline row is expanded.
+
 Workflow builder types preserve `git.clone` source arrays and
 `script.run` references to their producing step and repository alias.
 GitLab sources accept `provider: gitlab` and a numeric `project_id`.

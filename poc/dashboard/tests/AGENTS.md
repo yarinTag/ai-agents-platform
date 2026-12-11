@@ -1,5 +1,9 @@
 # Dashboard logic tests
 
+`runtimeMarkdown.test.mjs` renders real React markup to exercise GitHub-flavored
+Markdown, right-to-left text, credential-free links, raw HTML rejection,
+image alt text, scoped footnotes and literal structured output detection.
+
 `taskTraceFrames.test.mjs` verifies cursor continuity across hidden events,
 task identity checks, reset and denial handling, split UTF-8 and CRLF,
 and cancellation while a stream read is pending.

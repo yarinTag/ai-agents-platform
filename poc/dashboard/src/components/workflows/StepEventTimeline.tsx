@@ -1,5 +1,6 @@
 import { PrResultEvidence } from './PrEvidence';
 import { UnifiedDiffView } from './UnifiedDiffView';
+import { RuntimeMarkdown } from '../common/RuntimeMarkdown';
 import React, { useState } from 'react';
 import { Button, Space, Tag, Typography } from 'antd';
 import { asCostSummary, formatCost } from '../../services/workflowCosts';
@@ -88,8 +89,9 @@ export const describeEvent = (event: RuntimeEvent): EventDescription => {
         `Call ${text(event.turn)}: ${text(event.input_tokens)} input / ${text(event.output_tokens)} output tokens · ${event.cost_usd == null ? 'Price unavailable' : '$' + Number(event.cost_usd).toFixed(6)} (${text(event.source)})\n` +
         `Run: ${formatCost(asCostSummary(event.cost_summary))}\nSession total: ${formatCost(asCostSummary(event.session_cost_summary))}`);
     case EventKind.ReasoningSummary:
-      return withDetail(kind, 'Reasoning summary', event.status === 'available'
-        ? text(event.content) : 'The provider did not return a visible reasoning summary for this turn.');
+      return event.status === 'available'
+        ? { kind, label, summary: '', detail: text(event.content) }
+        : withDetail(kind, label, 'The provider did not return a visible reasoning summary for this turn.');
     case EventKind.ModelProgress:
       return { kind, label, summary: '' };
     case EventKind.Stderr:
@@ -148,6 +150,8 @@ const EventRow: React.FC<{ event: RuntimeEvent; showRaw: boolean }> = ({ event, 
   const { locale } = useTranslation();
   const [open, setOpen] = useState<'none' | 'detail' | 'raw'>('none');
   const { kind, label, summary, detail } = describeEvent(event);
+  const assistantText = kind === EventKind.Assistant ? messageText(event)
+    : kind === EventKind.AssistantNote || kind === EventKind.AssistantPreview ? text(event.text) : '';
   const outcome = event.outcome;
   const toolLabels = {
     returned: copy.toolReturned, failed: copy.toolFailed,
@@ -168,15 +172,16 @@ const EventRow: React.FC<{ event: RuntimeEvent; showRaw: boolean }> = ({ event, 
     <Space size={6} align="start" style={{ width: '100%' }}>
       <Text type="secondary" style={{ fontFamily: 'monospace', fontSize: 11, minWidth: 72, display: 'inline-block' }}>{time}</Text>
       <Tag color={color} style={{ marginInlineEnd: 0 }}>{displayLabel}</Tag>
-      <Text style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{summary}</Text>
-      {detail && <Button size="small" type="link" onClick={() => setOpen(open === 'detail' ? 'none' : 'detail')}>{open === 'detail' ? copy.less : copy.more}</Button>}
+      {!assistantText && <Text style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{summary}</Text>}
+      {detail && !assistantText && <Button size="small" type="link" onClick={() => setOpen(open === 'detail' ? 'none' : 'detail')}>{open === 'detail' ? copy.less : copy.more}</Button>}
       {showRaw && <Button size="small" type="link" onClick={() => setOpen(open === 'raw' ? 'none' : 'raw')}>{open === 'raw' ? copy.hideJson : 'JSON'}</Button>}
     </Space>
     {kind === EventKind.ToolResult && <PrResultEvidence value={event.content} />}
     {kind === EventKind.ToolFinished && <UnifiedDiffView value={event.diff} />}
-    {kind === EventKind.AssistantPreview && <pre style={preStyle}>
-      {text(event.text)}{event.truncated === true ? '…' : ''}
-    </pre>}
+    {assistantText && <div style={{ marginBlockStart: 4, maxHeight: 320, overflow: 'auto', fontSize: 12 }}>
+      <RuntimeMarkdown source={assistantText} preserveStructuredOutput />
+      {event.truncated === true && <Text type="secondary">…</Text>}
+    </div>}
     {open === 'detail' && <pre style={preStyle}>{detail}</pre>}
     {open === 'raw' && <pre style={preStyle}>{JSON.stringify(event, null, 2)}</pre>}
   </div>;
