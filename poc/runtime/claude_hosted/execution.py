@@ -194,7 +194,18 @@ def _run_hosted(adapter, db, run, agent, prompt, context, workspace, shared, hos
                 process.stdin.write(encoded)
                 process.stdin.close()
                 checkpoint = time.monotonic()
+                checkpoint_length = len(run.events)
                 next_authority_check = checkpoint + 1
+
+                def checkpoint_events(immediate=False):
+                    nonlocal checkpoint, checkpoint_length
+                    now = time.monotonic()
+                    if (run.status == TaskStatus.RUNNING and len(run.events) != checkpoint_length
+                            and (immediate or now - checkpoint >= 1)):
+                        apply_usage(db, run)
+                        db.checkpoint_task_run(run)
+                        checkpoint, checkpoint_length = now, len(run.events)
+
                 try:
                     while True:
                         if stop.is_set() or run.status == TaskStatus.CANCELLED or adapter._shutting_down:
@@ -212,6 +223,7 @@ def _run_hosted(adapter, db, run, agent, prompt, context, workspace, shared, hos
                         except queue.Empty:
                             if process.poll() is not None and not reader.is_alive():
                                 break
+                            checkpoint_events()
                             continue
                         if receiver is not None and isinstance(event, dict) and event.get('type') in (CHUNK_EVENT, END_EVENT):
                             if observed is None or saw_result:
@@ -265,10 +277,7 @@ def _run_hosted(adapter, db, run, agent, prompt, context, workspace, shared, hos
                             if event.get('is_error'):
                                 run.error = run.result
                             # Wait for process exit; a result cannot hide a later failure.
-                        if event.get('type') in ('model_progress', 'reasoning_summary') or time.monotonic() - checkpoint >= 1:
-                            apply_usage(db, run)
-                            db.save_task_run(run)
-                            checkpoint = time.monotonic()
+                        checkpoint_events(event['type'] in ('model_progress', 'reasoning_summary'))
                     if run.status != TaskStatus.CANCELLED:
                         context.authorize(db)
                         usage = apply_usage(db, run)

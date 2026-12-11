@@ -1,5 +1,12 @@
 # SQLite storage components
 
+`checkpoint_task_run(run)` updates the retained event log, usage counters
+and captured session ID only on a running row matching task, organization,
+creation time and start time. It returns whether a row was updated.
+`save_task_run(..., replace_events=True)` writes an explicit empty log when a
+same-task resume replaces the prior trace. Other empty saves keep the
+previous log. Both paths use the existing task table and JSON format.
+
 `runner_cleanup_evidence.py` records `runner-termination:<attempt_id>:<epoch>`
 for a revoked attempt and exact acknowledged Job request. Guard reservation and
 dispatch both recheck the receipt and unresolved cluster creation.

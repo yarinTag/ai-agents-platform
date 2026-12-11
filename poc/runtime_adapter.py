@@ -325,7 +325,7 @@ class ClaudeCodeRuntimeAdapter:
             self._runs[run_id] = existing_run
             try:
                 db_manager = self.services.database()
-                db_manager.save_task_run(existing_run)
+                db_manager.save_task_run(existing_run, replace_events=True)
             except Exception as db_err:
                 logger.warning(f"Failed to update task run {run_id}: {db_err}")
             run = existing_run

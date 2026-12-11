@@ -1,5 +1,10 @@
 # Isolated Claude Agent SDK hosting
 
+The hosted executor checkpoints public activity and usage roughly once per
+second, including when the SDK becomes idle. Model progress and reasoning
+summaries trigger an immediate checkpoint. Native transcript pipe frames
+remain private, and terminal events are reconciled against saved task status.
+
 ## Personal native checkpoints
 
 - `personal_dispatch.py` selects an explicit `claude_code_native` agent and

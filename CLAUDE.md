@@ -1,5 +1,10 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Task SSE resumes checkpointed event delivery with `Last-Event-ID` or
+`after_seq`. The API rechecks current task scope while delivering events.
+The isolated replay suite uses temporary SQLite and signed HTTP requests.
+[Task stream contract](poc/backend/api/AGENTS.md)
+
 Online workflow evaluations use a saved rubric, immutable run revision and
 the department's metered tool-free Direct API model. Human feedback remains
 available through its existing review route. [Evaluation](docs/workflow-online-evaluation.md)

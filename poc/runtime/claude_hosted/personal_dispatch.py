@@ -51,7 +51,7 @@ def launch_personal(adapter, task_id, agent_id, project_id, prompt, session_id, 
         task.status = TaskStatus.QUEUED
         task.result = task.error = task.ended_at = None
         task.events = retain_tool_activity(task.events)
-        db.save_task_run(task)
+        db.save_task_run(task, replace_events=True)
         adapter._runs[task_id] = task
 
         def execute():

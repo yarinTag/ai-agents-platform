@@ -71,7 +71,7 @@ class TasksRepository:
             organization_id=row['organization_id'] if 'organization_id' in keys else None
         )
 
-    def save_task_run(self, run: AgentRun, *, connection=None):
+    def save_task_run(self, run: AgentRun, *, connection=None, replace_events=False):
         """Save or update a task run."""
         deps_json = json.dumps(run.dependencies) if getattr(run, "dependencies", None) else None
         sr_json = json.dumps(run.structured_result) if getattr(run, "structured_result", None) else None
@@ -124,7 +124,7 @@ class TasksRepository:
                 run.result,
                 run.error,
                 run.exit_code,
-                json.dumps(run.events) if run.events else None,
+                json.dumps(run.events) if run.events or replace_events else None,
                 getattr(run, "parent_task_id", None),
                 getattr(run, "root_task_id", None),
                 getattr(run, "assigned_by", None),
@@ -144,6 +144,25 @@ class TasksRepository:
             ))
             if connection is None:
                 conn.commit()
+
+    def checkpoint_task_run(self, run: AgentRun) -> bool:
+        """Persist the current worker's events and usage without changing task state."""
+        if run.started_at is None or run.created_at is None:
+            return False
+        with self._get_connection() as conn:
+            cursor = conn.execute("""
+                UPDATE task_runs SET events=?, input_tokens=?, output_tokens=?, cache_read_tokens=?,
+                    cache_write_tokens=?, cost_usd=?, cost_source=?,
+                    session_id=COALESCE(?, session_id)
+                WHERE run_id=? AND organization_id IS ? AND created_at=? AND started_at=?
+                    AND status='running'
+            """, (
+                json.dumps(run.events), run.input_tokens, run.output_tokens, run.cache_read_tokens,
+                run.cache_write_tokens, run.cost_usd, run.cost_source, run.session_id, run.run_id,
+                run.organization_id, run.created_at.isoformat(), run.started_at.isoformat(),
+            ))
+            conn.commit()
+            return cursor.rowcount == 1
 
     def get_task_run(self, run_id: str) -> Optional[AgentRun]:
         """Get a task run by ID."""

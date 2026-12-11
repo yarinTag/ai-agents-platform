@@ -1,5 +1,9 @@
 # Test source organization
 
+`test_task_event_replay.py` uses signed HTTP requests and temporary SQLite to
+check replay after duplicate event payloads, active checkpoint delivery,
+stale cursors, stream reset, membership revocation and cancellation fencing.
+
 `test_runner_monitor.py` exercises the private route, separate signed evidence,
 challenge replay rejection over mutual TLS, and POSIX spool isolation.
 

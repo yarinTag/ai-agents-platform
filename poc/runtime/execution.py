@@ -281,7 +281,16 @@ class TaskExecutor:
 
             # Process events
             last_checkpoint = time.monotonic()
+            checkpoint_length = len(run.events)
             next_workspace_check = last_checkpoint + 1
+
+            def checkpoint_events(immediate=False):
+                nonlocal last_checkpoint, checkpoint_length
+                now = time.monotonic()
+                if len(run.events) != checkpoint_length and (immediate or now - last_checkpoint >= 0.5):
+                    db.checkpoint_task_run(run)
+                    last_checkpoint, checkpoint_length = now, len(run.events)
+
             while True:
                 if (direct_attempt is not None or interactive) and time.monotonic() >= next_workspace_check:
                     if interactive:
@@ -302,9 +311,7 @@ class TaskExecutor:
                         run.input_tokens = summary['input_tokens']
                         run.output_tokens = summary['output_tokens']
                         run.cost_usd = summary['known_cost_usd']
-                    if event.get('type') in _CHECKPOINT_EVENTS or (playground_workspace and time.monotonic() - last_checkpoint >= 1):
-                        adapter.services.database().save_task_run(run)
-                        last_checkpoint = time.monotonic()
+                    checkpoint_events(event.get('type') in _CHECKPOINT_EVENTS)
                     adapter._subscriptions.publish(run_id, event)
 
                     # Capture Claude session ID if emitted
@@ -413,6 +420,8 @@ class TaskExecutor:
                         break
 
                 except queue.Empty:
+                    if run.status == TaskStatus.RUNNING:
+                        checkpoint_events()
                     # Check if process has ended
                     if process.poll() is not None:
                         # Process ended, check if we got all output

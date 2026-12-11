@@ -1,5 +1,9 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+Task SSE reconnects to the retained SQLite trace with a task-bound cursor and
+checks current access throughout delivery. Direct and hosted runtime checkpoints
+update only the current running attempt. See the [REST API guide](poc/backend/api/AGENTS.md).
+
 Workflows can opt into tool-free model evaluation of selected completed step
 outputs. Scores pin the actual run revision and compare by rubric and judge.
 Managers can opt into deterministic background sampling against the department budget.

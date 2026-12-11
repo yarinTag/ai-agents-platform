@@ -1,5 +1,19 @@
 # AGENTS.md - REST API Routers Architecture & Contracts
 
+`GET /api/v1/tasks/{run_id}/events` replays the currently retained checkpointed
+task log from `after_seq=0` by default, then reads new checkpoints about every
+half second. `after_seq` is the last consumed one-based position.
+`Last-Event-ID` overrides the query and takes the emitted
+`<position>:<prefix-sha256>` cursor bound to the task and its retained history.
+Malformed inputs return 422 and stale positions or prefixes return 409.
+The stream retains the named `result`, `error` and `end_of_output` frames.
+It emits a final `update` without embedded events followed by `close` after
+the saved task becomes terminal. Current authorization and token expiration
+are checked before each block of at most 64 events. On denial the stream sends
+`access_revoked` with the HTTP status only. A replaced prefix sends `reset`
+with an empty SSE ID and `after_seq: 0`, then closes. Replay does not require
+an available execution adapter.
+
 The verified intake routes Slack thread replies and GitHub App `issue_comment`
 or `pull_request_review_comment` deliveries for an owned PR into the session inbox. GitHub PR
 comment receipts settle in the same transaction. Identity proofs in the
