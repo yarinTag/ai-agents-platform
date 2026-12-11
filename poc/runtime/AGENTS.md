@@ -1,5 +1,11 @@
 # AGENTS.md - Runtime & Execution Service
 
+Direct session resume acquires the saved transcript's cross-process lease
+before reading it. Windows uses `msvcrt.locking` and POSIX uses `fcntl.flock`.
+Session capture and assistant output follow the run's task-linked conversation
+across tab changes. Runtime finalization skips chat publication when multiple
+matching conversations would make the destination ambiguous.
+
 Direct API workers mark a first provider request rejected with HTTP 429
 as `retryable_failure=first_request_rate_limit`. The executor waits for
 the original process to exit, and workflow retry requires exit code zero.

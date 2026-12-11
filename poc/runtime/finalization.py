@@ -29,7 +29,12 @@ def record_response(adapter, run: AgentRun, *, personal_hosted=False):
                 return
             conversation_id = matches[0]['id']
         else:
-            conversation_id = database.get_or_create_conversation(run.agent_id, project_id=run.project_id)['id']
+            from storage.sessions import task_conversation_ids
+            matches = task_conversation_ids(database, run)
+            if len(matches) > 1:
+                return
+            conversation_id = (matches[0] if matches else
+                               database.get_or_create_conversation(run.agent_id, project_id=run.project_id)['id'])
         status = run.status.value if hasattr(run.status, "value") else str(run.status)
         content = (
             run.result if status in ("completed", "waiting_input") and run.result

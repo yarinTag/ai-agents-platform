@@ -114,11 +114,17 @@ jobs:
               poc/tests/test_sandbox_diagnostics.py
               poc/tests/test_direct_runtime.py
               poc/tests/test_direct_trace_acceptance.py
+              poc/tests/test_direct_session_resume.py
               poc/tests/test_direct_mcp_acceptance.py
               poc/tests/test_mcp_profiles.py
               poc/tests/test_mcp_https_acceptance.py
               poc/tests/test_workflow_notification_modes.py
-    runs-on: ubuntu-latest
+          - suite: windows-resume
+            runner: windows-latest
+            files: >-
+              poc/tests/test_direct_session_resume.py
+              poc/tests/test_anthropic_threads.py
+    runs-on: ${{ matrix.runner || 'ubuntu-latest' }}
     timeout-minutes: 20
     env:
       PLATFORM_DEV_MODE: '1'
@@ -144,6 +150,7 @@ jobs:
         run: uv run --no-sync python poc/tests/run_api_audit.py --report-dir "$RUNNER_TEMP/ai13-api-audit"
       - name: Run isolated backend tests
         if: matrix.suite != 'api'
+        shell: bash
         env:
           TEST_FILES: ${{ matrix.files }}
         run: |

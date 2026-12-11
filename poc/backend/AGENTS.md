@@ -1,5 +1,9 @@
 # AGENTS.md - Backend Architecture & Service Guide
 
+Runtime wiring captures session IDs through the shared storage helper using
+the run's task, agent and project binding. An active tab for a different task
+does not receive the session ID. Chat dispatch leaves captured IDs to the runtime.
+
 `workflow_session_worker` polls durable Slack and GitHub input and turn receipts every
 second while `PLATFORM_WORKFLOW_AGENT_SESSIONS=1`. Lifespan owns its stop signal.
 The queue handler returns once an interactive run reaches `WAITING_INPUT`.

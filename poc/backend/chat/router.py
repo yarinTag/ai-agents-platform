@@ -400,16 +400,6 @@ async def send_message(
         "metadata": {"task_id": task_run_id}
     })
 
-    # Associate this task with the conversation session
-    try:
-        db.update_conversation_session(
-            conv["id"],
-            claude_session_id=session_id_to_resume or conv.get("claude_session_id") or f"sess_{agent_id}_{uuid.uuid4().hex[:8]}",
-            task_id=task_run_id
-        )
-    except Exception as e:
-        logger.warning(f"Could not update conversation session: {e}")
-
     event_bus.publish(PlatformEvent(
         event_id=f"evt_{datetime.now().timestamp()}",
         event_type="chat.message",

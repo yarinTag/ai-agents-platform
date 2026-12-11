@@ -6,6 +6,11 @@ ID and writes results only to a unique conversation already linked to that
 task, agent and project. The raw checkpoint stays on the host.
 
 ## Authenticated chat task identity
+Runtime callbacks store the model session ID and assistant responses in the
+task's owning conversation even if another tab becomes active during inference.
+A chat send retains the session ID captured by the worker. A waiting reply
+continues the same task and transcript through the existing resume path.
+
 GET /{agent_id}/messages synchronizes and returns only the selected conversation's
 task, not every recent task for that agent. Opening a fresh tab cannot copy unrelated
 task prompts/results into its transcript and break fresh identity admission.

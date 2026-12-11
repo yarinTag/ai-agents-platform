@@ -1,5 +1,9 @@
 # CLAUDE.md - Backend Guidelines (FastAPI & Services)
 
+Keep runtime session capture bound to the task and agent with a compatible
+conversation project. Chat admission may link a task before dispatch, while
+runtime capture owns publication of its saved session ID.
+
 The workflow session worker resumes the persisted backend with an exact
 claimed input. Hosted costs already booked in the ledger are excluded from
 the continuation budget increment. Runtime cleanup receipts gate settlement.

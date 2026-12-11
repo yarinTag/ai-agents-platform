@@ -1,5 +1,11 @@
 # Test source organization
 
+`test_direct_session_resume.py` uses signed Chat routes, SQLite and two real
+Direct subprocesses against a loopback model endpoint. It checks that a tab
+switch during inference leaves the new tab empty, the reply resumes the same
+task and transcript, and an independent process cannot acquire the active
+session lease. The backend matrix runs it on Linux and Windows.
+
 `test_direct_mcp_acceptance.py` runs signed Workflow HTTP routes, the actual
 Direct worker, a scripted loopback model endpoint and a real stdio MCP server.
 It checks the department's exact resource inventory and durable read receipt,

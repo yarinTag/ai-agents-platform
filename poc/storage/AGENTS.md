@@ -1,5 +1,10 @@
 # SQLite storage components
 
+`sessions.capture_task_session` updates both runtime session ID columns for
+the exact task and agent, with a matching project or an unscoped legacy
+conversation. `task_conversation_ids` returns up to two matching IDs so runtime
+finalization can distinguish a unique link from an ambiguous one.
+
 `workflow_schedule.reserve_due` treats a production execution in
 `WAITING_INPUT` as busy alongside queued, running, approval and cancelling
 states. It advances the slot with `SKIPPED_BUSY` and creates no delivery row,

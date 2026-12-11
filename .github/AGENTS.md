@@ -18,6 +18,9 @@ It also runs the Direct MCP acceptance and deployment profile cases. The
 stdio server is a disposable subprocess using the locked MCP SDK.
 The remote MCP acceptance cases use a disposable local TLS certificate and the
 locked SDK's Streamable HTTP and SSE transports.
+The required backend matrix includes `windows-resume` for Direct Chat resume,
+cross-process session locking, and persisted Anthropic thread state. The Linux
+runtime suite also runs the Chat resume acceptance.
 
 Isolated API CI exercises the Workflow Impact contracts with real temporary
 SQLite and FastAPI and locally signed GitHub App payloads.
