@@ -1,5 +1,9 @@
 # AGENTS.md - Queue & Distributed Message Broker Service
 
+RabbitMQ queue metrics use a fresh passive AMQP declaration on a separate
+channel, with a three-second deadline. This reads current ready-message counts
+and isolates a failed probe from the publishing channel.
+
 The durable workflow queue worker polls `workflow_webhook_dispatches` and offers
 only due queued executions with an available resource lock. Each batch leases up
 to twenty IDs for 60 seconds. Broker confirmation clears the offer lease. Errors

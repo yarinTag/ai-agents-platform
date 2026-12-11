@@ -197,11 +197,15 @@ class MessageBroker:
             "timestamp": datetime.utcnow().isoformat()
         }
 
-        if self._channel:
+        if self._connection:
             try:
-                for q_name in [QUEUE_HIGH_PRIORITY, QUEUE_STANDARD, QUEUE_BACKGROUND, QUEUE_WORKFLOW_STEPS, QUEUE_WORKFLOW_EXECUTION, DLQ_QUEUE_NAME]:
-                    q = await self._channel.declare_queue(q_name, passive=True)
-                    stats["queues"][q_name] = q.declaration_result.message_count
+                # A robust channel can reuse a queue declaration with an old count.
+                # Query on an isolated channel so a failed probe cannot close the publisher.
+                async with asyncio.timeout(3), self._connection.channel() as probe:
+                    for name in (QUEUE_HIGH_PRIORITY, QUEUE_STANDARD, QUEUE_BACKGROUND,
+                                 QUEUE_WORKFLOW_STEPS, QUEUE_WORKFLOW_EXECUTION, DLQ_QUEUE_NAME):
+                        queue = await probe.declare_queue(name, passive=True, robust=False)
+                        stats["queues"][name] = queue.declaration_result.message_count
             except Exception as error:
                 stats["connected"] = False
                 logger.debug("Queue metrics unavailable (%s)", type(error).__name__)
