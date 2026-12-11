@@ -284,7 +284,7 @@ The core backend suite runs AI-81 shared workspace definition tests and HTTP aut
 
 Backend core CI runs the shared-workspace real Git, SQLite, POSIX run lock, revision-bound approval and reconciliation admission suites alongside authoring. It requires no live provider or Docker socket.
 
-The required Hosted Claude SDK and CLI job builds the existing hosted Dockerfile from a digest-pinned Python image and runs the production bundled CLI version check with networking disabled. It uses no deployment or provider credentials and publishes no image.
+The required Hosted Claude SDK and CLI job builds the existing hosted Dockerfile from a digest-pinned Python image and runs the production bundled CLI version check with networking disabled. It mounts `worker.py` and its `session_wire.py` dependency read-only under `/app`, matching the production worker import layout. It uses no deployment or provider credentials and publishes no image.
 
 Security CI selects test_memory_source_access.py for AI-58 declared task-source
 memory access using real isolated SQLite/FastAPI, EventBus and EventScope. Membership

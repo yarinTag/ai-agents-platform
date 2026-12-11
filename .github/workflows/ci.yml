@@ -349,6 +349,7 @@ jobs:
           docker run --rm --network none --read-only --cap-drop ALL \
             --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev \
             --mount "type=bind,src=$PWD/poc/runtime/claude_hosted/worker.py,dst=/app/worker.py,readonly" \
+            --mount "type=bind,src=$PWD/poc/runtime/claude_hosted/session_wire.py,dst=/app/session_wire.py,readonly" \
             hosted-claude-ci python3 -c '
           import sys
           sys.path.insert(0, "/app")

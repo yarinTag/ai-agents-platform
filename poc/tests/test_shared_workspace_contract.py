@@ -73,10 +73,12 @@ def test_enabling_controller_does_not_enable_shared_playground():
         preflight_shared_workspace(parsed, enabled=True, playground=True)
 
 
-def test_required_workspace_roles_cannot_skip_on_a_condition():
+@pytest.mark.parametrize('location', ['step', 'edge'])
+def test_shared_workspace_requires_an_unconditional_graph(location):
     data = shared_definition()
-    data['steps'][2]['condition'] = 'false'
-    with pytest.raises(ValueError, match='required workspace roles'):
+    target = data['steps'][2] if location == 'step' else data['flow'][0]
+    target['condition'] = 'false'
+    with pytest.raises(ValueError, match='SHARED_WORKSPACE_DAG:.*fixed unconditional workflow graph'):
         validate_workflow_definition(data)
 
 

@@ -1,13 +1,14 @@
 """Real TLS Kubernetes API and PostgreSQL cleanup dispatch integration."""
 import json
-import ssl
 
 import pytest
+from cryptography.hazmat.primitives import serialization
 
 from runner.kubernetes_api import KubernetesApiError, KubernetesCleanupApi
 from runner.kubernetes_cleanup import dispatch_cleanup, resource_path, _identity
 from runner.models import OwnedResource
 from storage.runner_postgres import RunnerConflict
+from poc.tests.kubernetes_https_support import authority_certificate
 from poc.tests.test_runner_postgres import journal
 from poc.tests.runner_kubernetes_support import cluster, kube_case, create, delete, wait_job_delete_denied
 
@@ -255,9 +256,12 @@ def test_transport_rejects_plain_http_and_unapproved_endpoints(kube_case):
         case.api.get('/api/v1/secrets')
 
 
-def test_actual_tls_rejection_has_secret_free_diagnostics(kube_case):
+def test_actual_tls_rejection_has_secret_free_diagnostics(kube_case, tmp_path):
     case = kube_case
-    client = KubernetesCleanupApi(server=case.server, ca_file=ssl.get_default_verify_paths().cafile,
+    _, unrelated_ca = authority_certificate()
+    ca_file = tmp_path / 'unrelated-ca.pem'
+    ca_file.write_bytes(unrelated_ca.public_bytes(serialization.Encoding.PEM))
+    client = KubernetesCleanupApi(server=case.server, ca_file=ca_file,
                                  installation_id='install-a', token_provider=lambda: 'private-test-token')
     try:
         with pytest.raises(KubernetesApiError, match='CLUSTER_REQUEST_FAILED') as error:

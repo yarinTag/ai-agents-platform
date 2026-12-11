@@ -756,7 +756,9 @@ test_artifact_postgres.py uses the real disposable PostgreSQL fixture and local 
 
 Artifact persistence local acceptance on 2026-11-27: 19 new and36 existing PostgreSQL contracts passed (55 total, zero skips) against disposable PostgreSQL14.18/restricted role and real local files. PostgreSQL17 CI selection is configured but not yet executed for this change.
 
-AI-81 source coverage in test_shared_workspace_contract.py checks JSON/YAML preservation, all-verifier DAG dependencies, explicit opt-in and fail-closed production/Playground admission. Runtime verification was not executed.
+AI-81 contract coverage in test_shared_workspace_contract.py checks JSON/YAML preservation, all-verifier DAG dependencies, explicit opt-in and fail-closed production/Playground admission. Shared workspace definitions reject both step and flow-edge conditions at authoring with `SHARED_WORKSPACE_DAG`.
+
+The real Kubernetes cleanup TLS rejection test supplies a temporary certificate from an unrelated authority. It satisfies the bounded explicit-CA configuration and asserts that the TLS handshake fails against the disposable cluster with a credential-free diagnostic.
 
 AI-83 test_shared_workspace_tree.py covers path, mode, base and deletion identity, independent verification copies, and rejection of links/tampered content. The tests were not executed.
 
