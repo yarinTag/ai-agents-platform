@@ -59,19 +59,14 @@ def _fixture_repository(tmp_path, monkeypatch):
     git(source, '-c', 'user.name=Script fixture', '-c', 'user.email=fixture@example.test',
         'commit', '--no-gpg-sign', '-m', 'Add verification fixture')
     commit = git(source, 'rev-parse', 'HEAD')
-    git_env = repo_workspace._git_env
+    git_run = repo_workspace._run
 
-    def isolated_git_env(worktree, token=None):
-        env = git_env(worktree, token)
-        start = int(env['GIT_CONFIG_COUNT'])
-        local_only = [('protocol.file.allow', 'always'), ('protocol.https.allow', 'never'),
-                      (f'url.{source.as_uri()}.insteadOf', f'https://github.com/{REPOSITORY}.git')]
-        for index, (key, value) in enumerate(local_only, start):
-            env[f'GIT_CONFIG_KEY_{index}'], env[f'GIT_CONFIG_VALUE_{index}'] = key, value
-        env['GIT_CONFIG_COUNT'] = str(start + len(local_only))
-        return env
+    def isolated_git(args, env, timeout=180, *, stdin=None):
+        return git_run([args[0], '-c', 'protocol.file.allow=always', '-c', 'protocol.https.allow=never',
+                        '-c', f'url.{source.as_uri()}.insteadOf=https://github.com/{REPOSITORY}.git',
+                        *args[1:]], env, timeout, stdin=stdin)
 
-    monkeypatch.setattr(repo_workspace, '_git_env', isolated_git_env)
+    monkeypatch.setattr(repo_workspace, '_run', isolated_git)
     monkeypatch.setattr(repo_workspace, '_ROOT', tmp_path / 'workspaces')
     monkeypatch.setenv('PLATFORM_REPO_CACHE_DIR', str(tmp_path / 'cache'))
     monkeypatch.setenv('WORKFLOW_TEST_HOST_SECRET', 'host-only-fixture')
