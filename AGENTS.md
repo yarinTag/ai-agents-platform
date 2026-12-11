@@ -8,6 +8,10 @@ Direct and hosted runs publish scoped activity metadata through the global
 event stream. The stream resumes persisted events in SQLite sequence order
 and uses EventBus notifications to wake readers. See the [events guide](poc/backend/events/AGENTS.md).
 
+Mini-Chat follows only the task confirmed by the selected conversation.
+It shares the runtime timeline and aborts stale readers across scope changes.
+See the [chat contracts](poc/backend/chat/AGENTS.md).
+
 Workflows can opt into tool-free model evaluation of selected completed step
 outputs. Scores pin the actual run revision and compare by rubric and judge.
 Managers can opt into deterministic background sampling against the department budget.

@@ -60,13 +60,17 @@ def test_terminal_replay_resumes_after_the_exact_occurrence(access_lab):
     assert cross_task.status_code == 409
 
 
-@pytest.mark.parametrize('transition', ['append', 'replace', 'revoke'])
+@pytest.mark.parametrize('transition', ['append', 'replace', 'revoke', 'relink'])
 def test_open_stream_tails_checkpoints_and_revalidates_scope(access_lab, transition):
     db, client, actors = access_lab
     member = actors['atlas', 'MEMBER']
     run = save_run(db, 'live-task', state=TaskStatus.RUNNING,
                    events=[{'type': 'assistant_preview', 'content': 'First'}])
     path = '/api/v1/tasks/live-task/events'
+    if transition == 'relink':
+        conversation = db.create_agent_session(run.agent_id, task_id=run.run_id)
+        path += f'?conversation_id={conversation["id"]}'
+        next_run = save_run(db, 'next-task', events=[])
     delivered, changed, checkpoint_delivered = Event(), Event(), Event()
 
     async def observe_stream(scope, receive, send):
@@ -77,7 +81,7 @@ def test_open_stream_tails_checkpoints_and_revalidates_scope(access_lab, transit
                 assert await asyncio.to_thread(changed.wait, 5)
             if message['type'] == 'http.response.body' and b'id: 2:' in message.get('body', b''):
                 checkpoint_delivered.set()
-        await client.app(scope, receive, observe_send)
+        await asyncio.wait_for(client.app(scope, receive, observe_send), timeout=8)
 
     with TestClient(observe_stream) as watcher, ThreadPoolExecutor(max_workers=1) as worker:
         pending = worker.submit(watcher.get, path, headers=headers(member), timeout=10)
@@ -87,6 +91,8 @@ def test_open_stream_tails_checkpoints_and_revalidates_scope(access_lab, transit
                 run.events = []
                 db.save_task_run(run, replace_events=True)
                 assert db.get_task_run(run.run_id).events == []
+            elif transition == 'relink':
+                db.update_conversation_session(conversation['id'], None, task_id=next_run.run_id)
             else:
                 if transition == 'revoke':
                     db.remove_user_from_department('atlas_engineering', member.id)
@@ -116,9 +122,47 @@ def test_open_stream_tails_checkpoints_and_revalidates_scope(access_lab, transit
     elif transition == 'replace':
         assert events[2:] == [('', 'reset', {'after_seq': 0, 'run_id': 'live-task'})]
         assert client.get(path, headers={**headers(member), 'Last-Event-ID': cursor}).status_code == 409
-    else:
+    elif transition == 'revoke':
         assert events[2:] == [(None, 'access_revoked', {'status': 403})]
         assert 'After first frame' not in response.text
+    else:
+        assert events[2:] == [(None, 'access_revoked', {'status': 404})]
+        assert client.get(path, headers=headers(member)).status_code == 404
+
+
+def test_conversation_stream_requires_exact_binding_and_uses_its_own_cursor(access_lab):
+    db, client, actors = access_lab
+    run = save_run(db, 'conversation-task', events=[{'type': 'assistant_preview', 'text': 'Selected'}])
+    conversation = db.create_agent_session(run.agent_id, task_id=run.run_id)
+    other = db.create_agent_session(run.agent_id)
+    member = headers(actors['atlas', 'MEMBER'])
+    path = '/api/v1/tasks/conversation-task/events'
+    scoped = client.get(path, params={'conversation_id': conversation['id']}, headers=member)
+    assert scoped.status_code == 200 and 'Selected' in scoped.text
+    cursor = next(event_id for event_id, _, _ in frames(scoped) if event_id)
+    assert client.get(path, headers={**member, 'Last-Event-ID': cursor}).status_code == 409
+    assert client.get(path, params={'conversation_id': other['id']}, headers=member).status_code == 404
+
+
+def test_conversation_history_does_not_write_an_observed_task_snapshot(access_lab):
+    db, client, actors = access_lab
+    run = save_run(db, 'history-task', events=[], state=TaskStatus.RUNNING)
+    conversation = db.create_agent_session(run.agent_id, task_id=run.run_id)
+    unrelated = save_run(db, 'unrelated-history-task', events=[])
+    db.save_chat_message({'conversation_id': conversation['id'], 'agent_id': run.agent_id,
+                          'task_id': unrelated.run_id, 'sender_type': 'ASSISTANT',
+                          'message_type': 'CHAT', 'content': 'A legacy message from another task.'})
+    with db._get_connection() as conn:
+        conn.execute('CREATE TABLE observed_task_writes (run_id TEXT)')
+        conn.execute('CREATE TRIGGER observe_task_write AFTER UPDATE ON task_runs '
+                     'BEGIN INSERT INTO observed_task_writes VALUES (NEW.run_id); END')
+    response = client.get(f'/api/v1/chat/{run.agent_id}/messages',
+                          params={'conversation_id': conversation['id']}, headers=headers(actors['atlas', 'MEMBER']))
+    assert response.status_code == 200
+    assert [task['run_id'] for task in response.json()['tasks']] == [run.run_id]
+    assert {message['task_id'] for message in response.json()['messages']} == {run.run_id}
+    with db._get_connection() as conn:
+        assert conn.execute('SELECT run_id FROM observed_task_writes').fetchall() == []
 
 
 def test_late_checkpoint_cannot_restore_cancelled_or_replaced_task(access_lab):

@@ -25,21 +25,27 @@ _TERMINAL = {TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED}
 _NAMED_EVENTS = {"result", "error", "end_of_output"}
 
 
-def _authorized_task(request, db, run_id):
+def _authorized_task(request, db, run_id, conversation_id):
     claims = getattr(request.state, "user", None) or {}
     expiry = claims.get("exp")
     if not claims.get("service") and (not isinstance(expiry, (int, float)) or time.time() >= expiry):
         raise HTTPException(401, "The user session is no longer valid.")
     actor = load_actor(request, db)
     actor.require(level=1)
-    return Resources(actor).require("task", run_id)
+    run = Resources(actor).require("task", run_id)
+    if conversation_id is not None:
+        conversation = db.get_conversation(conversation_id)
+        if (not conversation or conversation["task_id"] != run_id or conversation["agent_id"] != run.agent_id
+                or conversation.get("project_id") not in (None, run.project_id)):
+            raise HTTPException(404, "Conversation task not found in the authorized scope.")
+    return run
 
 
-def _resume_task_stream(request, db, run_id, sequence, last_event_id):
-    run = _authorized_task(request, db, run_id)
+def _resume_task_stream(request, db, run_id, conversation_id, sequence, last_event_id):
+    run = _authorized_task(request, db, run_id, conversation_id)
     if sequence > len(run.events):
         raise HTTPException(409, "The event cursor is stale. Reopen the stream from sequence zero.")
-    digest = _task_digest(run)
+    digest = _task_digest(run, conversation_id)
     for event in run.events[:sequence]:
         _advance(digest, event)
     if last_event_id and last_event_id != f"{sequence}:{digest.hexdigest()}":
@@ -51,8 +57,11 @@ def _encode(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
 
 
-def _task_digest(run):
-    return hashlib.sha256(_encode([run.run_id, str(run.created_at)]).encode())
+def _task_digest(run, conversation_id):
+    identity = [run.run_id, str(run.created_at)]
+    if conversation_id is not None:
+        identity.append(conversation_id)
+    return hashlib.sha256(_encode(identity).encode())
 
 
 def _advance(digest, event):
@@ -70,6 +79,7 @@ def _format_sse(name, payload, event_id=None):
 async def task_events(
     run_id: str,
     request: Request,
+    conversation_id: str | None = Query(None, min_length=1, max_length=256),
     after_seq: int = Query(0, ge=0, le=999_999_999),
     last_event_id: str | None = Header(None, alias="Last-Event-ID", pattern=_CURSOR_PATTERN),
     db_manager=Depends(get_db_manager),
@@ -77,7 +87,7 @@ async def task_events(
     """Replay checkpointed task events before tailing the same snapshot source."""
     sequence = int(last_event_id.split(":", 1)[0]) if last_event_id else after_seq
     run, digest = await asyncio.to_thread(
-        _resume_task_stream, request, db_manager, run_id, sequence, last_event_id,
+        _resume_task_stream, request, db_manager, run_id, conversation_id, sequence, last_event_id,
     )
 
     async def notifications():
@@ -88,7 +98,7 @@ async def task_events(
 
         while not await request.is_disconnected():
             try:
-                current = await asyncio.to_thread(_authorized_task, request, db_manager, run_id)
+                current = await asyncio.to_thread(_authorized_task, request, db_manager, run_id, conversation_id)
             except HTTPException as error:
                 if error.status_code not in (401, 403, 404):
                     raise

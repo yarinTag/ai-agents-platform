@@ -11,7 +11,9 @@ from datetime import datetime
 import uuid
 import logging
 
-from ..dependencies import get_db_manager, get_runtime_adapter, get_optional_runtime_adapter, get_event_bus
+from ..dependencies import get_db_manager, get_runtime_adapter, get_event_bus
+from ..security.identity import load_actor
+from ..security.resource_access import Resources
 from persistence import DatabaseManager, AgentMessage
 from runtime.protocol import RuntimeAdapter
 from runtime.models import TaskStatus
@@ -101,10 +103,10 @@ async def activate_session(
 @router.get("/{agent_id}/messages")
 async def get_messages(
     agent_id: str,
+    request: Request,
     conversation_id: Optional[str] = None,
     limit: int = 100,
     db: DatabaseManager = Depends(get_db_manager),
-    runtime: RuntimeAdapter = Depends(get_optional_runtime_adapter)
 ):
     """
     Retrieve chat history, thoughts, and task execution responses for an agent and session.
@@ -116,34 +118,27 @@ async def get_messages(
 
     if conversation_id:
         conv = db.get_conversation(conversation_id)
-        if not conv:
-            conv = db.get_or_create_conversation(agent_id)
+        if not conv or conv["agent_id"] != agent_id:
+            raise HTTPException(404, "Conversation not found for this agent.")
     else:
         conv = db.get_or_create_conversation(agent_id)
 
-    # 1. Fetch recent tasks for this agent
-    recent_tasks = db.list_task_runs(agent_id=agent_id, limit=20)
-    seen_run_ids = {t.run_id for t in recent_tasks}
-    if hasattr(runtime, 'list_runs'):
-        for r in runtime.list_runs():
-            if str(r.agent_id) == str(agent_id) and r.run_id not in seen_run_ids:
-                recent_tasks.append(r)
-                seen_run_ids.add(r.run_id)
-    # A fresh tab must not acquire another task's transcript merely by opening
-    # history before its first message (one conversation owns one task).
-    recent_tasks = [task for task in recent_tasks if task.run_id == conv.get('task_id')]
+    resources = Resources(load_actor(request, db))
+    if conv.get("project_id"):
+        resources.require("project", conv["project_id"])
+    task = resources.get("task", conv.get("task_id"))
+    if task:
+        resources.require("task", task.run_id)
+        if task.agent_id != agent_id or conv.get("project_id") not in (None, task.project_id):
+            raise HTTPException(404, "Conversation task not found in the authorized scope.")
+    recent_tasks = [task] if task else []
 
-    # 2. Synchronize any completed, failed, or waiting tasks into chat_messages idempotently
+    # Synchronize the selected task's persisted outcome into chat messages.
     for task_run in recent_tasks:
         status_val = task_run.status.value if hasattr(task_run.status, "value") else str(task_run.status)
         has_result = bool(task_run.result or task_run.error or status_val in ("completed", "failed", "waiting_input"))
 
         db_task_id = task_run.run_id
-        try:
-            db.save_task_run(task_run)
-        except Exception:
-            pass
-
         # Save user task prompt ONLY if not already recorded anywhere in this agent's chat history
         if task_run.prompt and not db.has_chat_message_for_task(agent_id, task_run.run_id, "USER", content=task_run.prompt):
             try:
@@ -184,8 +179,8 @@ async def get_messages(
                 except Exception as e:
                     logger.warning(f"Error saving assistant response to chat: {e}")
 
-    # 3. Retrieve latest chat history for this specific conversation session
     history = db.get_chat_history(agent_id, limit=limit, conversation_id=conv["id"])
+    history = [message for message in history if message.get("task_id") in (None, conv.get("task_id"))]
 
     return {
         "conversation": conv,

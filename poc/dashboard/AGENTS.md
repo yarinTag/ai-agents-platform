@@ -1,5 +1,9 @@
 # AGENTS.md - Frontend Architecture & UI Agents Guide
 
+Mini-Chat displays its verified conversation's task trace using the shared
+workflow timeline. Readers close when the drawer, conversation, authenticated
+principal or selected department changes.
+
 The workflow builder preserves `git.clone` repository options and
 `script.run` checkout-source references when editing YAML.
 GitLab clone sources also preserve their provider and numeric project ID.

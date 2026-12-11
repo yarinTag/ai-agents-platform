@@ -1,5 +1,13 @@
 # AGENTS.md - UI Component Library & Design System
 
+Mini-Chat only mounts `ChatTaskTrace` for the task confirmed by the current
+conversation response. The reader resumes with its last cursor after a
+transport failure, clears replaced or revoked activity, and shows up to
+160 recent display events using `StepEventTimeline`. The compact chat
+timeline keeps expandable details and diffs and hides raw JSON.
+Session changes, successful sends and new attempt start times reset the view.
+Task banners and approval prompts use the same selected task identity.
+
 Workflow builder types preserve `git.clone` source arrays and
 `script.run` references to their producing step and repository alias.
 GitLab sources accept `provider: gitlab` and a numeric `project_id`.

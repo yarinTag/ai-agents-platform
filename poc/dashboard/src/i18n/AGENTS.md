@@ -1,5 +1,8 @@
 # AGENTS.md - Internationalization (i18n) Engine
 
+`workflowRun.ts` supplies the localized connection and access status used
+by the shared runtime timeline in Mini-Chat.
+
 `workflowRun.ts` defines English and Hebrew labels for conditional dependencies,
 conditional steps and skipped steps.
 

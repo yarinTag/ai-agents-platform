@@ -1,5 +1,9 @@
 # CLAUDE.md - Frontend Guidelines (Dashboard)
 
+Use the conversation and linked task returned by chat history to open
+Mini-Chat activity. Reuse the workflow event timeline and the shared SSE
+frame reader. Switching conversation or request scope must abort the reader.
+
 Keep named runtime activity subscribed through the shared `eventStream`
 client so it participates in existing reconnect sequence tracking.
 

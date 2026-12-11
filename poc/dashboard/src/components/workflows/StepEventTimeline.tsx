@@ -143,7 +143,7 @@ export const describeEvent = (event: RuntimeEvent): EventDescription => {
   }
 };
 
-const EventRow: React.FC<{ event: RuntimeEvent }> = ({ event }) => {
+const EventRow: React.FC<{ event: RuntimeEvent; showRaw: boolean }> = ({ event, showRaw }) => {
   const copy = useWorkflowRunText();
   const { locale } = useTranslation();
   const [open, setOpen] = useState<'none' | 'detail' | 'raw'>('none');
@@ -157,6 +157,7 @@ const EventRow: React.FC<{ event: RuntimeEvent }> = ({ event }) => {
     : kind === EventKind.AssistantNote || kind === EventKind.AssistantPreview ? copy.assistantNote
     : kind === EventKind.ModelProgress
     ? (event.phase === 'generating' ? copy.modelGenerating : copy.modelResponding)
+    : kind === EventKind.ReasoningSummary ? copy.reasoning
     : kind === EventKind.ToolStarted ? copy.toolStarted
     : kind === EventKind.ToolFinished && typeof outcome === 'string'
       && Object.prototype.hasOwnProperty.call(toolLabels, outcome)
@@ -169,7 +170,7 @@ const EventRow: React.FC<{ event: RuntimeEvent }> = ({ event }) => {
       <Tag color={color} style={{ marginInlineEnd: 0 }}>{displayLabel}</Tag>
       <Text style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{summary}</Text>
       {detail && <Button size="small" type="link" onClick={() => setOpen(open === 'detail' ? 'none' : 'detail')}>{open === 'detail' ? copy.less : copy.more}</Button>}
-      <Button size="small" type="link" onClick={() => setOpen(open === 'raw' ? 'none' : 'raw')}>{open === 'raw' ? copy.hideJson : 'JSON'}</Button>
+      {showRaw && <Button size="small" type="link" onClick={() => setOpen(open === 'raw' ? 'none' : 'raw')}>{open === 'raw' ? copy.hideJson : 'JSON'}</Button>}
     </Space>
     {kind === EventKind.ToolResult && <PrResultEvidence value={event.content} />}
     {kind === EventKind.ToolFinished && <UnifiedDiffView value={event.diff} />}
@@ -181,7 +182,9 @@ const EventRow: React.FC<{ event: RuntimeEvent }> = ({ event }) => {
   </div>;
 };
 
-export const StepEventTimeline: React.FC<{ events: RuntimeEvent[] }> = ({ events }) => {
+export const StepEventTimeline: React.FC<{ events: RuntimeEvent[]; eventKeys?: string[]; showRaw?: boolean }> = ({
+  events, eventKeys, showRaw = true,
+}) => {
   const copy = useWorkflowRunText();
   if (!events.length) return <Text type="secondary">{copy.noEvents}</Text>;
   const previews = new Map<unknown, number>();
@@ -192,9 +195,9 @@ export const StepEventTimeline: React.FC<{ events: RuntimeEvent[] }> = ({ events
     {events.map((event, index) => {
       if (event.type === EventKind.AssistantPreview) {
         return previews.get(event.preview_id) === index
-          ? <EventRow key={`preview-${String(event.preview_id)}`} event={event} /> : null;
+          ? <EventRow key={`preview-${String(event.preview_id)}`} event={event} showRaw={showRaw} /> : null;
       }
-      return <EventRow key={index} event={event} />;
+      return <EventRow key={eventKeys?.[index] ?? index} event={event} showRaw={showRaw} />;
     })}
   </div>;
 };

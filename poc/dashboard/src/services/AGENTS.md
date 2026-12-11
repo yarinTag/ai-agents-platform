@@ -1,5 +1,11 @@
 # AGENTS.md - Networking & Real-Time Event Services
 
+`sseFrames` parses bounded UTF-8 frames for workflow activity and task traces.
+`streamConversationTask` uses authenticated Axios with the selected
+`conversation_id` and `Last-Event-ID`. It validates the observed task and
+consecutive positions, resumes through display-filtered events, and reports
+terminal closure, stale history or revoked access to the drawer.
+
 `eventStream` subscribes to the named `execution.*` activity events,
 `agent.thinking`, `agent.blocked`, `task.progress` and approval events.
 These frames use the existing sequence tracking and wildcard/specific

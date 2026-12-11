@@ -1,5 +1,9 @@
 # Test source organization
 
+Task replay cases verify a conversation-bound cursor, denial for a mismatched
+conversation, revocation after relinking, and that reading chat history does
+not write a stale task snapshot.
+
 `test_runtime_activity_stream.py` uses signed HTTP, real EventBus and temporary
 SQLite to verify metadata projection, scoped replay, concurrent sequencing,
 bounded-queue recovery and catch-up for events stored without a local wakeup.

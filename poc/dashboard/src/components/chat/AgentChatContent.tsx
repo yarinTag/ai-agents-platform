@@ -3,13 +3,14 @@ import { SyncOutlined, CheckCircleOutlined, CloseCircleOutlined, ToolOutlined, A
 
 
 import type { useAgentChat } from './useAgentChat';
+import { ChatTaskTrace } from './ChatTaskTrace';
 
 export function AgentChatContent({ model }: { model: ReturnType<typeof useAgentChat> }) {
   const {
     agent, messages, loading, pendingApproval, approvalResponse,
     setApprovalResponse, activeTab, copiedTaskId, messagesEndRef, allAgentTasks,
     getTaskPrompt, getTaskResult, copyToClipboard, handleOpenTaskInSession, handleApprovalDecision,
-    currentSession,
+    currentSession, traceTaskId, traceVersion, traceStartedAt, loadHistory,
   } = model;
   if (!agent) return null;
   return (<>
@@ -62,7 +63,7 @@ export function AgentChatContent({ model }: { model: ReturnType<typeof useAgentC
                         key: '1',
                         label: (
                           <span style={{ color: '#a78bfa', fontSize: '12px' }}>
-                            <BulbOutlined /> Chain of Thought (Reasoning)
+                            <BulbOutlined /> Reasoning summary
                           </span>
                         ),
                         children: (
@@ -229,6 +230,13 @@ export function AgentChatContent({ model }: { model: ReturnType<typeof useAgentC
               );
             })
           )}
+
+          {currentSession && traceTaskId && <ChatTaskTrace
+            key={JSON.stringify([currentSession.id, traceTaskId, traceVersion, traceStartedAt])}
+            conversationId={currentSession.id}
+            taskId={traceTaskId}
+            onTerminal={() => { void loadHistory(currentSession.id); }}
+          />}
 
           {/* In-Chat Interactive Approval Card */}
           {pendingApproval && (
