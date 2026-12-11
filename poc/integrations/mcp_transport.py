@@ -36,6 +36,8 @@ async def _transport(profile, token):
 
     import httpx
 
+    verification = profile.tls_verification()
+
     async def authorize_request(request):
         if not allowed_request(profile, request.method, request.url):
             raise ToolAccessError('MCP HTTP request is outside the approved endpoint.')
@@ -48,7 +50,7 @@ async def _transport(profile, token):
         headers = dict(kwargs.pop('headers', None) or {})
         if token:
             headers['Authorization'] = 'Bearer ' + token
-        return httpx.AsyncClient(trust_env=False, follow_redirects=False,
+        return httpx.AsyncClient(trust_env=False, follow_redirects=False, verify=verification,
                                  event_hooks={'request': [authorize_request], 'response': [reject_redirect]},
                                  headers=headers, **kwargs)
 

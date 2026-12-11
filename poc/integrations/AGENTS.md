@@ -48,7 +48,11 @@ arguments. `stdio` profiles require an absolute native `command` and optional
 `http` profiles use a fixed `url` with standard HTTPS verification. `sse` also
 requires the fixed `sse_post_path`, with only one bounded `session_id` or `sessionId`
 query value allowed. HTTP clients neither use environment proxy settings nor follow
-redirects. An optional HTTP `bearer_token_file` supplies a credential from a
+redirects. An optional `ca_pem` string for `http` and `sse` (up to 65,536
+characters) supplies the HTTPS trust bundle from the deployment profile and
+retains hostname verification. When set, its contents are part of the profile
+fingerprint. Profiles that omit it retain standard roots and their existing
+fingerprints. An optional HTTP `bearer_token_file` supplies a credential from a
 deployment-owned absolute path; the active bearer value is redacted before
 persisting the projected response. These transports use the repository's pinned
 MCP SDK. [SDK transport source](https://github.com/modelcontextprotocol/python-sdk/tree/v1.30.0/src/mcp/client)
@@ -67,6 +71,9 @@ The isolated Direct stdio test observes the server receive only the fixed
 recipe arguments and verifies the successful audited receipt. An undeclared
 tool, a resource outside the step and a revoked department grant do not
 reach the server.
+Remote transport acceptance uses real loopback TLS and the locked SDK to check
+both supported protocols, bearer redaction, wrong-CA refusal, redirects and
+SSE offers for a different POST path.
 
 Connector-only hosted Claude and Direct API retain the same `WorkflowToolExecutor`
 authorization, resource contracts and receipts. Hosted preflight rejects model

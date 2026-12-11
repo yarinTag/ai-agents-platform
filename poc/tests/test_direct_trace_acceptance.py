@@ -26,13 +26,15 @@ from poc.tests.test_access_policy import access_lab, headers
 
 
 @contextmanager
-def listen_on_loopback(app):
+def listen_on_loopback(app, *, tls=None, lifespan='off'):
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0))
         listener.listen()
-        endpoint = f'http://127.0.0.1:{listener.getsockname()[1]}'
-        server = uvicorn.Server(uvicorn.Config(app, lifespan='off', log_level='error', ws='none',
-                                              timeout_graceful_shutdown=3))
+        scheme = 'https' if tls else 'http'
+        endpoint = f'{scheme}://127.0.0.1:{listener.getsockname()[1]}'
+        options = {'ssl_certfile': tls[0], 'ssl_keyfile': tls[1]} if tls else {}
+        server = uvicorn.Server(uvicorn.Config(app, lifespan=lifespan, log_level='error', ws='none',
+                                              timeout_graceful_shutdown=3, **options))
         worker = Thread(target=server.run, kwargs={'sockets': [listener]}, daemon=True)
         worker.start()
         try:

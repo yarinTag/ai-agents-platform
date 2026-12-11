@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import ssl
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
@@ -32,13 +33,15 @@ class MCPProfile(BaseModel):
     url: str | None = None
     sse_post_path: str | None = None
     bearer_token_file: str | None = None
+    ca_pem: str | None = Field(default=None, min_length=1, max_length=65536)
     resources: dict[str, ReadRecipe] = Field(min_length=1, max_length=64)
 
     def verify(self):
         if any(not re.fullmatch(ID_PATTERN, key) for key in self.resources):
             raise ValueError('Invalid resource identity.')
         if self.transport == 'stdio':
-            if (not self.command or not Path(self.command).is_absolute() or self.url or self.sse_post_path or self.bearer_token_file
+            if (not self.command or not Path(self.command).is_absolute() or self.url or self.sse_post_path
+                    or self.bearer_token_file or self.ca_pem is not None
                     or Path(self.command).suffix.lower() in ('.bat', '.cmd', '.ps1')):
                 raise ValueError('Stdio requires an absolute deployment-managed executable.')
             return
@@ -51,9 +54,22 @@ class MCPProfile(BaseModel):
             raise ValueError('SSE requires an exact message POST path.')
         if self.bearer_token_file is not None and not Path(self.bearer_token_file).is_absolute():
             raise ValueError('HTTP credential file must use an absolute deployment-owned path.')
+        self.tls_verification()
+
+    def tls_verification(self) -> ssl.SSLContext | Literal[True]:
+        if self.ca_pem is None:
+            return True
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        try:
+            context.load_verify_locations(cadata=self.ca_pem)
+        except (ssl.SSLError, ValueError):
+            raise ValueError('MCP ca_pem must contain valid PEM certificates.') from None
+        return context
 
     def fingerprint(self):
-        return hashlib.sha256(json.dumps(self.model_dump(), sort_keys=True, allow_nan=False).encode()).hexdigest()
+        # A new optional trust bundle must not invalidate previously frozen default-trust profiles.
+        fields = self.model_dump(exclude={'ca_pem'} if self.ca_pem is None else None)
+        return hashlib.sha256(json.dumps(fields, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
 def load_profile(connector):

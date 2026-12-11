@@ -7,6 +7,12 @@ redaction, credential isolation and denial before transport for an unknown
 tool, a different resource and a grant revoked during inference.
 Large connector report fixtures use short pytest case IDs so their payloads
 fit the Windows test harness without expanding the `PYTEST_CURRENT_TEST` value.
+`test_mcp_https_acceptance.py` starts a local TLS FastMCP server for
+Streamable HTTP and SSE. It checks the expected GET/POST paths, a bearer
+credential and its redaction, refusal with an unrelated CA, blocking
+redirects, and refusal of an SSE-provided POST path outside the deployment profile.
+It also passes an approved read through the hosted host broker and verifies its
+receipt and denial on grant revocation.
 
 `test_workflow_schedule.py` covers scoped schedule changes and SQLite overlap,
 leases and stale authority. `test_workflow_cron_rabbitmq.py` follows an enabled

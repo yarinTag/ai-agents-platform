@@ -84,6 +84,11 @@ This module owns the opt-in `execution_backend=claude_code` backend. It supports
 
 ## Verification boundary
 
+The local HTTPS connector acceptance exercises `CredentialBroker.dispatch`
+against a real MCP server using a scoped hosted tool alias. It checks the
+audited successful receipt, bearer redaction and denial before another request
+after department access is revoked. This case directly calls the host broker.
+
 The selected SSE decoder, settlement-order and summary tests passed with real
 SQLite in a disposable Windows source snapshot. The private Unix HTTP, Docker,
 SDK, live inference and browser paths were not run. Container/network behavior,
