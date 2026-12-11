@@ -3,7 +3,8 @@ import hashlib
 import json
 import secrets
 
-from runner.models import OwnedResource
+from runner.models import OwnedResource, RunnerPlan
+from .runner_cleanup_evidence import CleanupTrust, record_termination, require_guard_cleanup
 from .runner_postgres import RunnerConflict
 
 
@@ -13,11 +14,34 @@ class PostgresRunnerCleanup:
     Internal callers must authorize cleanup before calling begin. Expired or
     revoked execution ownership is deliberately unnecessary for retiring a known
     resource. REQUEST_ACCEPTED records API acknowledgement only. Cluster process
-    termination and Released require a later independently verified contract.
+    termination and release are settled through separate evidence gates.
     """
 
-    def __init__(self, journal):
+    def __init__(self, journal, *, trust=None):
+        if trust is not None and not isinstance(trust, CleanupTrust):
+            raise RunnerConflict('Explicit cleanup trust required.')
         self.journal = journal
+        self.trust = trust
+
+    def verify_termination(self, org, attempt, revision, proof, *, authorize):
+        """Store signed evidence from an independent monitor after revocation."""
+        j = self.journal
+        with j.transaction(org) as cursor:
+            row, installation = j.locked_attempt(cursor, org, attempt)
+            if type(revision) is not int or row['revision'] != revision:
+                raise RunnerConflict('Stale termination revision.')
+            plan = RunnerPlan.model_validate_json(row['plan_json'])
+            if plan.fingerprint() != row['plan_sha256'] or authorize(cursor, plan) is not True:
+                raise RunnerConflict('Current termination policy denied.')
+            return record_termination(j, cursor, row, installation, self.trust, proof)
+
+    def check_guard(self, org, attempt, revision):
+        j = self.journal
+        with j.transaction(org) as cursor:
+            row, installation = j.locked_attempt(cursor, org, attempt)
+            if row['revision'] != revision:
+                raise RunnerConflict('Stale cleanup revision.')
+            require_guard_cleanup(j, cursor, row, installation, self.trust)
 
     def begin(self, org, attempt, revision, operation, resource):
         if (operation not in {'Stop', 'Delete'} or not isinstance(resource, OwnedResource)
@@ -38,6 +62,8 @@ class PostgresRunnerCleanup:
                 "AND attempt_id=%s AND state IN ('STARTED','UNKNOWN') LIMIT 1", (org, attempt))
             if cursor.fetchone():
                 raise RunnerConflict('Unresolved cleanup prohibits another dispatch.')
+            if resource.kind != 'Job':
+                require_guard_cleanup(j, cursor, row, installation, self.trust)
             cursor.execute('SELECT * FROM sandbox_runner_cleanup WHERE organization_id=%s '
                 'AND attempt_id=%s AND cleanup_id=%s FOR UPDATE', (org, attempt, cleanup_id))
             previous = cursor.fetchone()
@@ -80,6 +106,8 @@ class PostgresRunnerCleanup:
                     or not isinstance(token, str)
                     or not secrets.compare_digest(claim['operation_token'], token)):
                 raise RunnerConflict('Cleanup dispatch authority changed.')
+            if claim['resource_kind'] != 'Job':
+                require_guard_cleanup(j, cursor, row, installation, self.trust)
 
     def finish(self, org, attempt, cleanup_id, token, *, outcome, acknowledged_uid=None):
         if outcome not in {'NOT_DISPATCHED', 'UNKNOWN', 'REQUEST_ACCEPTED'}:

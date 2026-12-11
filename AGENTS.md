@@ -1,5 +1,120 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+Workflows can opt into tool-free model evaluation of selected completed step
+outputs. Scores pin the actual run revision and compare by rubric and judge.
+Managers can opt into deterministic background sampling against the department budget.
+[Evaluation contract](docs/workflow-online-evaluation.md)
+
+Workflows exposes a scoped PR Impact tab built from server-owned publication
+receipts and signed GitHub App lifecycle and inline-review observations.
+Operators can reconcile missing observations and find or verify an exact
+revert against the governed target branch.
+The scheduler also retries eligible publications using their original personal
+initiator and current policy.
+[Impact contract](docs/workflow-impact.md)
+
+The opt-in Runner can fetch signed engine, termination and release evidence from
+an independent mTLS monitor. It verifies the challenge-bound reply and sends
+the underlying observation through the current journal and cluster gates.
+[Monitor contract](docs/architecture/ai-56-runner-lifecycle.md#private-lifecycle-monitor)
+
+The opt-in Runner gates protection-resource removal on independent termination
+evidence after Start. Release also requires settled cleanup, authenticated live
+resource absence and signed infrastructure-removal evidence.
+[Release contract](docs/architecture/ai-56-runner-lifecycle.md#verified-termination-and-release)
+
+The opt-in Runner can submit one Job from Ready and retains its validated UID.
+Running requires a separately signed engine-start observation, the exact live
+container and current input authorization. [Start contract](docs/architecture/ai-56-runner-lifecycle.md#starting-the-job-and-recording-running)
+
+The opt-in Runner records pre-Job Ready only after approved installation
+evidence, current cluster ownership and fresh recipient read-back agree.
+Start intent and Job dispatch recheck the receipt and current source access.
+[Ready contract](docs/architecture/ai-56-runner-lifecycle.md#verified-preparation-and-ready)
+
+The inactive Runner now has a workload input broker for a separately
+attested Pod under the exact current Start operation. It opens the signed
+encrypted capsule under current policy. [Workload input](docs/architecture/ai-57-input-assembly.md#workload-input-consumption)
+
+The inactive Runner delivers prepared opaque input through an explicitly
+authenticated private recipient. A signed encrypted-storage read-back settles
+the durable send while the attempt stays Preparing.
+[Delivery contract](docs/architecture/ai-57-input-assembly.md#private-recipient-delivery)
+
+The inactive Runner now verifies opaque planned input through encrypted
+disposable host staging and current PostgreSQL source authority.
+[Runner input preparation](docs/architecture/ai-57-input-assembly.md#disposable-host-preparation)
+
+The inactive Runner can resolve operator-owned Standard, Large and X-Large
+profiles and observe its exact Kubernetes prerequisites in Preparing.
+[Runner lifecycle](docs/architecture/ai-56-runner-lifecycle.md#observing-preparation)
+
+Personal Claude Hosted tasks use immutable authenticated admission and an
+opt-in encrypted native session checkpoint. See [Claude Hosted](docs/claude-hosted.md#personal-task-sessions).
+Workflow `agent.session` also accepts Claude Hosted for verified Slack and
+GitHub replies. [Workflow session contracts](docs/claude-hosted.md#interactive-workflow-sessions)
+
+Workflow editing can discover authorized GitHub branches. Workflow run and approval
+views can open bounded GitHub changes from immutable, server-recorded PR evidence.
+See [repository workspaces](docs/repo-workspaces.md#branch-selection-and-in-app-pr-diffs).
+
+`git.clone` prepares independently governed GitHub repositories in parallel.
+`script.run` can consume the exact recorded commits in a read-only
+multi-repository sandbox. See [repository workspaces](docs/repo-workspaces.md).
+GitLab project snapshots can join that source set when explicitly enabled,
+using the same bounded tree/blob transport as the Runner reader.
+Declared submodule paths resolve through independently authorized source
+aliases at the exact gitlinks recorded by their parents.
+`script.run` can reuse encrypted, lockfile-scoped installed dependencies
+through the script container's private temporary filesystem.
+
+Governed GitHub Git and PR operations support repository-scoped installation
+tokens from host-managed GitHub App profiles alongside connector PATs. See
+[repository credentials](docs/repo-workspaces.md).
+
+Interactive workflows can wait for signed Slack thread replies or GitHub App PR
+comments, resume the exact private Direct API task and continue after `/done`.
+Enable the worker with `PLATFORM_WORKFLOW_AGENT_SESSIONS=1`. See the
+[workflow guide](poc/workflows/AGENTS.md) and [ingress setup](docs/channel-ingress.md).
+
+Department-scoped workflow resource locks fence competing executions. Resource
+webhooks use a durable coalescing queue. See [workflow contracts](poc/workflows/AGENTS.md).
+
+Deterministic `script.run` steps run a saved Bash or Python file in the governed
+repository sandbox and return validated JSON for later DAG steps. See the
+[repository workspace guide](docs/repo-workspaces.md).
+
+Workflow DAGs support validated step and edge conditions with persisted `SKIPPED`
+decisions and approval continuation. See the [workflow guide](poc/workflows/AGENTS.md).
+
+Deployment-managed MCP profiles bind exact read recipes to organizations and
+connectors with stdio, Streamable HTTPS or HTTPS/SSE transport. See the
+[integration contracts](poc/integrations/AGENTS.md).
+
+Direct API and opt-in hosted Claude connector steps use the same scoped connector
+executor. Hosted connector reads use a private in-process MCP proxy and an empty
+read-only workspace. See the [hosted runtime guide](poc/runtime/claude_hosted/AGENTS.md).
+
+UTC workflow Cron binds an active department workflow revision to a signed-in
+manager and durably reserves each occurrence before RabbitMQ delivery. See
+[scheduler contracts](poc/backend/scheduler/AGENTS.md) for activation and replay.
+
+Workflow Logs watches the selected execution through a scoped SSE activity cursor.
+It refreshes the detail view when persisted lifecycle, event count or usage changes.
+Direct API tool activity records paired start and finish observations in the
+existing task event store, with scoped step history beyond the recent diagnostics
+window. See [the runtime contract](poc/runtime/AGENTS.md).
+Direct API file edits can attach bounded unified diffs. Opt-in Anthropic
+repository sandbox runs can display redacted text while the model responds.
+Workflow Logs can show the dependency graph of the captured run revision.
+The opt-in Hosted broker can forward provisional model SSE and withholds the
+terminal frame until usage settlement. See [Hosted runtime](poc/runtime/claude_hosted/AGENTS.md).
+Direct Chat Completions supports opt-in streaming alongside Direct Anthropic.
+Workflow operators can cancel before admission, request a stop for an eligible
+active run, or rerun a finished manual execution with its stored input.
+See [execution controls](poc/backend/api/AGENTS.md).
+See [the REST API contract](poc/backend/api/AGENTS.md) and [the dashboard behavior](poc/dashboard/src/pages/AGENTS.md).
+
 Chat task creation/reuse/waiting resume and session link/activation now enforce the
 fresh authenticated principal against immutable task/workflow lineage. Unknown legacy
 model/transcript state cannot be promoted; only the selected conversation's question
@@ -40,11 +155,11 @@ prepares independent fd-anchored files and verifies contents/inodes/current
 authority. No Job mount, engine launch, read-only isolation or lifecycle success
 is implied by host file modes. Source contracts only, not executed.
 
-Inactive AI-62 [opaque snapshots](docs/architecture/ai-62-gitlab-snapshot.md)
+AI-62 Runner [opaque snapshots](docs/architecture/ai-62-gitlab-snapshot.md)
 read pinned GitLab trees/raw blobs with integrity/size/pagination checks and no
 links/submodules/LFS or unsafe paths. No checkout, cache, mount or activation.
 
-Inactive AI-62 [GitLab metadata/ref reader](docs/architecture/ai-62-gitlab-read.md)
+AI-62 Runner [GitLab metadata/ref reader](docs/architecture/ai-62-gitlab-read.md)
 binds exact numeric project/plan/connector and explicit HTTPS CA, with repeated
 authority checks and pinned commit projection. No checkout/cache/write, tool
 registration or runtime activation. Existing GitHub paths remain separate.

@@ -1,5 +1,80 @@
 # Optional external adapters
 
+`git_clone_step` prepares private GitHub sources using the governed
+`clone_repository` capability and the existing host object cache. Checkout
+can fetch a bounded depth and multiple branch heads and materialize exact
+literal paths. Consumer replay uses the recorded commit and repeats authority
+checks. Private Git metadata lives beside the source tree and stays outside
+the container mount.
+
+With `PLATFORM_WORKFLOW_GITLAB_CHECKOUTS=1`, `gitlab_checkout` stages an
+exact GitLab project from an explicit host profile. Its execution-scoped
+client shares the transport with the attempt-scoped Runner reader. The
+client admits only project metadata, the saved ref, the pinned tree and
+selected blob IDs under current authority. Snapshot files are written
+independently and can share the script mount with GitHub sources.
+`git_submodules` validates exact declared links and mounts independently
+fetched sources through a bounded dependency graph. GitHub checkout and the
+workflow GitLab decoder recognize only selected, declared Git links. The
+execution requests each child at its exact commit through the child connector.
+`repo_deps_cache` stores authenticated AES-256-GCM ciphertext per tenant and
+workflow plan with a host-only key. Entries use atomic replacement and bounded
+retention. Plaintext archives stay in process memory during transport.
+
+`github_app_auth` resolves PAT or host-profile App credentials for one
+governed repository. RS256 token exchange binds the exact repository ID,
+permissions and returned lifetime. Checkout uses a read token under the
+cache lock. Publication and PR actions mint separate write tokens after
+current approval checks. Read reconciliation requests read permissions.
+
+Slack message projection preserves a validated `thread_ts` for replies. Signed
+events and authenticated Socket Mode use the same projection. Root messages and
+ordinary triggers keep their existing routing.
+
+`script.run` uses the existing governed repository checkout and clone audit. Its
+additional `run_repository_script` capability requires an explicit department grant. Its
+workspace receipt records the reserved container name before launch. The mode uses
+a read-only mount, no egress proxy and no workflow secrets. If container removal
+is unconfirmed, retain the private checkout and `CLEANUP_UNCONFIRMED` receipt.
+
+## Deployment-managed MCP
+
+Set `PLATFORM_MCP_PROFILES_FILE` to an absolute deployment-owned JSON file, outside
+tenant workspaces. Each top-level profile ID maps to `organization_id`,
+`connector_id`, `transport` and a `resources` object. A resource ID maps to
+`{tool, arguments}` for one deployment-reviewed read-only operation and fixed JSON
+arguments. `stdio` profiles require an absolute native `command` and optional
+`args`. The deployment operator trusts that executable and owns its OS isolation.
+`http` profiles use a fixed `url` with standard HTTPS verification. `sse` also
+requires the fixed `sse_post_path`, with only one bounded `session_id` or `sessionId`
+query value allowed. HTTP clients neither use environment proxy settings nor follow
+redirects. An optional HTTP `bearer_token_file` supplies a credential from a
+deployment-owned absolute path; the active bearer value is redacted before
+persisting the projected response. These transports use the repository's pinned
+MCP SDK. [SDK transport source](https://github.com/modelcontextprotocol/python-sdk/tree/v1.30.0/src/mcp/client)
+
+Install a provider `mcp` connector with the exact profile's connector ID and
+`configuration: {profile_id: …}`. Assign the explicit department tool grant
+`read_resource` and bind each workflow step resource with
+`{connector_id, tool_name: read_resource, resource_id}`. Direct and hosted model
+input contains only the exact `resource_id`. The frozen profile digest must match
+before tool exposure, at dispatch and before releasing a result. Calls use the
+existing audited budget and policy path. The read session is bounded to 30 seconds
+and the projected output is limited to 24 KB of UTF-8 JSON with text and structured
+content. The API's configuration validation is independent of transport availability.
+
+Connector-only hosted Claude and Direct API retain the same `WorkflowToolExecutor`
+authorization, resource contracts and receipts. Hosted preflight rejects model
+steps whose prepared scope contains writes. Deterministic approval-gated actions
+and channel delivery continue on their server-owned paths.
+
+The repository cache imports `fcntl` inside its lock operation so registration of
+read-only workflow endpoints can succeed on Windows. Cache locking still
+requires a POSIX backend and fails before opening a lock file on other platforms.
+Repository workspace cleanup records `RELEASED` only when removal succeeds.
+An uncertain outcome records `CLEANUP_UNCONFIRMED` and prevents workflow stop
+acknowledgement.
+
 prepare_execution_context now captures personal organization/department identity
 for connector-free production workflows as well. Server-owned read_context_only=true
 returns before live-integration preflight; prepare_scope creates no connector scope
@@ -200,3 +275,26 @@ still reject a merge under its own review rules. No runtime verification perform
 
 
 Channel target resolution has no hardcoded personal channel/bot aliases. Existing generic bot-name fallback remains; governed exact-ID authorization is unchanged. Display labels are not remapped through a fixed developer-specific alias set.
+# GitHub App comment intake
+
+`github_session_webhooks` authenticates the original GitHub App delivery bytes,
+then checks the signed installation, repository ID and canonical PR. It
+projects new human-authored PR conversation and inline comments. The connector's
+deployment signing secret is distinct from its outbound API credentials.
+
+`github_impact.project_impact` validates signed GitHub App `pull_request`
+lifecycle and `pull_request_review_comment` creation payloads against the
+configured installation and numeric repository. The projection excludes
+provider prose and sender identities. [Impact](../../docs/workflow-impact.md)
+
+`github_impact_reads` reconciles stable PR identity and bounded inline comments.
+`github_revert_evidence` validates current target ancestry and a complete inverse
+of first-parent tree changes before confirming a candidate revert.
+Its discovery mode reads one pinned history page, prioritizes exact
+revert trailers, and verifies up to three candidates under a shared tree
+budget. Concurrent tip changes invalidate the observation.
+
+Workflow execution context preparation pins the exact rubric and loaded
+workflow revision before eligible production steps begin. Configured workflow
+secrets make the run ineligible for this export.
+Run binding can also enroll a deterministic sample under the personal initiator.

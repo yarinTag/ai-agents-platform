@@ -11,8 +11,10 @@ from types import SimpleNamespace
 import pytest
 from test_workflow_chat import setup
 from runtime.models import AgentRun, TaskStatus
+from runtime.mcp_bridge import MCPBridge
 from runtime.claude_hosted.policy import context_for_task, require_read_workspace, read_tools
 from runtime.claude_hosted.broker import CredentialBroker, response_usage, validate_request
+from runtime.claude_hosted.broker_stream import forward_stream
 from runtime.claude_hosted.worker import CLI_VERSION, SDK_VERSION, session_evidence
 from storage.runtime_settings import OrganizationRuntimeSettings
 from storage.hosted_budget import reserve, settle, task_usage
@@ -85,6 +87,71 @@ def test_broker_authorizes_only_bound_capability_routes_and_grants(hosted):
             broker.dispatch(route, broker.token, {})
     with pytest.raises(ValueError):
         broker.dispatch('/authorize', broker.token, {'tool': 'Bash'})
+
+
+@pytest.mark.asyncio
+async def test_hosted_mcp_shares_direct_scope_and_rejects_revocation(setup, monkeypatch, tmp_path):
+    from integrations.tool_scopes import prepare_execution_context, prepare_scope
+    from integrations.tool_definitions import ToolAccessError
+    from runtime.direct_tools import DirectTools
+
+    db, _, _ = setup
+    monkeypatch.setenv('PLATFORM_SECRETS_KEY', base64.b64encode(b'a' * 32).decode())
+    credentials = OrganizationRuntimeSettings(db, 'org-chat')
+    credentials.save({}, {'direct_anthropic': 'never-in-container'}, 'chat-user')
+    step_def = {'key': 'inspect', 'agent_id': 'chat-agent', 'prompt_template': 'Analyze repository activity.',
+                'mcp_servers': ['github'], 'params': {'authorized_resources': [{
+                    'connector_id': 'github', 'repository': 'team/allowed', 'tool_name': 'get_repository_activity'}]}}
+    raw = {'name': 'Connector read', 'settings': {'execution_backend': 'claude_code'}, 'steps': [step_def]}
+    workflow = db.create_workflow(id='sdk-mcp', name=raw['name'], definition_json=json.dumps(raw),
+                                  organization_id='org-chat', department_id='dept-chat')
+    execution = db.create_workflow_execution('sdk-mcp-exec', workflow.id, 'MANUAL', department_id='dept-chat')
+    definition = WorkflowParser.from_dict(raw)
+    prepare_execution_context(db, execution, workflow, definition, {'sub': 'chat-user', 'org_id': 'org-chat'})
+    agent = db.get_agent('chat-agent')
+    run = AgentRun('wf_task_sdk_mcp', agent.id, None, 'Read activity', TaskStatus.RUNNING, datetime.now(),
+                   organization_id='org-chat')
+    db.save_task_run(run)
+    db.save_workflow_step_run(dict(id='sdk-mcp-step', execution_id=execution.id, step_key='inspect',
+        agent_id=agent.id, status='RUNNING', task_run_id=run.run_id, input_data='', output_data=None,
+        input_tokens=0, output_tokens=0, cost_usd=0, started_at=None, completed_at=None))
+    prepare_scope(db, run.run_id, execution.id, definition.steps[0])
+    direct = MCPBridge(db, run.run_id)
+    direct_tool, = direct.inventory()
+    context = context_for_task(db, run, agent, 'claude-sonnet-4-20250514')
+    hosted_tool, = context.connector_inventory(db)
+    assert hosted_tool['name'].startswith('mcp__platform__get_repository_activity_')
+    assert hosted_tool['input_schema'] == direct_tool['input_schema']
+    assert context.authorize(db)[0] is None
+    broker = CredentialBroker(db, context, tmp_path)
+    assert broker.dispatch('/authorize', broker.token, {'tool': hosted_tool['name']})[0] == b'{"allowed":true}'
+
+    with pytest.raises(ValueError, match='denied'):
+        broker.dispatch('/tools/call', broker.token, {'name': direct_tool['name'], 'arguments': {}})
+    with pytest.raises(ToolAccessError, match='outside the authorized'):
+        broker.dispatch('/tools/call', broker.token, {'name': hosted_tool['name'], 'arguments': {'repository': 'team/other'}})
+
+    # Resume a persisted completed read to exercise the real broker and executor without external I/O.
+    entry = direct.executor.entries[direct_tool['name']]
+    arguments = {'repository': 'team/allowed', 'days': 7}
+    receipt, previous = direct.executor._claim(entry, arguments)
+    assert previous is None
+    db.update_mcp_tool_call(receipt, status='COMPLETED', result=json.dumps({
+        'title': 'Release never-return-this-secret', 'nested': {'token': 'another-secret'}}))
+    monkeypatch.setenv('PLATFORM_CONNECTOR_DB', str(db.db_path))
+    monkeypatch.setenv('PLATFORM_CONNECTOR_TASK', run.run_id)
+    async with DirectTools(SimpleNamespace(add_dir=None, connector_only=True)) as tools:
+        assert tools.inventory == [direct_tool]
+        output = await tools.call(direct_tool['name'], arguments)
+    assert json.loads(output) == {'title': 'Release [REDACTED]', 'nested': {'token': '[REDACTED]'}}
+    assert broker.dispatch('/tools/call', broker.token, {'name': hosted_tool['name'], 'arguments': arguments})[0].decode() == output
+    assert broker.completed_connector_tools == {hosted_tool['name']}
+    direct.verify_completion()
+    db.revoke_department_mcp_access('dept-chat', 'github')
+    with pytest.raises(ToolAccessError):
+        broker.dispatch('/tools/call', broker.token, {'name': hosted_tool['name'], 'arguments': arguments})
+    with pytest.raises(ToolAccessError):
+        await direct.call_direct(direct_tool['name'], arguments)
 
 
 def test_revocation_cancellation_and_user_demotion_fail_live_policy(hosted):
@@ -169,6 +236,68 @@ def test_stream_usage_requires_terminal_event_and_complete_counts():
     assert response_usage(wire(events[:-1]), True) is None
     assert response_usage(wire([*events, {'type': 'error'}]), True) is None
     assert response_usage(b'{"usage":{"input_tokens":1}}', False) is None
+
+
+def _hosted_stream_wire(*events):
+    return ''.join(f"event: {event['type']}\r\ndata: {json.dumps(event, ensure_ascii=False)}\r\n\r\n"
+                   for event in events).encode()
+
+
+def test_hosted_provisional_stream_withholds_stop_until_real_sqlite_settlement(hosted):
+    db, run, _, context, _, path = hosted
+    broker = CredentialBroker(db, context, path)
+    identity = reserve(db, context, 0.5, {'source': 'CONFIGURED_ESTIMATE'})
+    events = [
+        {'type': 'message_start', 'message': {'usage': {'input_tokens': 10, 'output_tokens': 0}}},
+        {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': 'תוכן'}},
+        {'type': 'message_delta', 'usage': {'output_tokens': 5}},
+        {'type': 'message_stop'},
+    ]
+    wire = _hosted_stream_wire(*events)
+    delivered = []
+    phases = []
+
+    def send(frame):
+        usage = task_usage(db, run.run_id)
+        assert usage['uncertain'] is (b'message_stop' not in frame)
+        delivered.append(frame)
+
+    forward_stream((wire[index:index + 3] for index in range(0, len(wire), 3)), send,
+                   lambda usage: broker._record_usage(identity, usage, 0.5, 1, 1), phases.append)
+    assert b''.join(delivered) == wire
+    assert phases == ['responding', 'generating']
+    assert task_usage(db, run.run_id)['cost_usd'] == pytest.approx(0.000015)
+
+
+def test_hosted_stream_with_trailing_error_never_releases_terminal_event():
+    messages = _hosted_stream_wire(
+        {'type': 'message_start', 'message': {'usage': {'input_tokens': 1, 'output_tokens': 0}}},
+        {'type': 'message_delta', 'usage': {'output_tokens': 1}},
+        {'type': 'message_stop'},
+        {'type': 'error', 'error': {'message': 'private provider body'}},
+    )
+    sent, settled = [], []
+    with pytest.raises(ValueError, match='after its terminal'):
+        forward_stream([messages], sent.append, settled.append)
+    assert not settled
+    assert b'message_stop' not in b''.join(sent)
+    assert b'private provider body' not in b''.join(sent)
+
+
+def test_hosted_stream_only_exports_thinking_text_after_settlement():
+    messages = _hosted_stream_wire(
+        {'type': 'message_start', 'message': {'usage': {'input_tokens': 1, 'output_tokens': 0}}},
+        {'type': 'content_block_start', 'index': 0, 'content_block': {'type': 'thinking'}},
+        {'type': 'content_block_delta', 'index': 0,
+         'delta': {'type': 'signature_delta', 'signature': 'private-signature'}},
+        {'type': 'content_block_delta', 'index': 0, 'delta': {'type': 'thinking_delta', 'thinking': 'summary'}},
+        {'type': 'content_block_stop', 'index': 0},
+        {'type': 'message_delta', 'usage': {'output_tokens': 1}},
+        {'type': 'message_stop'},
+    )
+    calls = []
+    forward_stream([messages], lambda _: None, lambda _: calls.append('settled'), on_reasoning=calls.append)
+    assert calls == ['settled', 'summary']
 
 
 def test_private_unix_http_transport_checks_real_authorization(hosted):

@@ -1,5 +1,20 @@
 # AGENTS.md - Queue & Distributed Message Broker Service
 
+The durable workflow queue worker polls `workflow_webhook_dispatches` and offers
+only due queued executions with an available resource lock. Each batch leases up
+to twenty IDs for 60 seconds. Broker confirmation clears the offer lease. Errors
+or interruptions retain it for retry. A race for the lock requeues the same ID
+through SQLite. The worker message carries execution identity; intake owns input.
+
+`publish_workflow_execution` requires durable RabbitMQ for `CRON` messages.
+The process-local fallback rejects them. Repeated delivery of the same execution
+ID is safe because the workflow engine claims the queued record atomically with
+its schedule authority check.
+
+An already-cancelled workflow delivery is acknowledged. Engine admission
+atomically claims a run before creating its sandbox. Queue dispatch failure and
+dead-letter bookkeeping update only still-queued workflow records.
+
 ## 1. Service Identity & Mission
 The **Queue & Distributed Message Broker Service** (`poc/backend/queue/`) provides the high-throughput, fault-tolerant backbone for task dispatching and workflow execution across the AI Agents Platform. It decouples the FastAPI control plane from asynchronous worker runners using RabbitMQ (AMQP 0-9-1) with durable priority queues, dead-letter exchanges (DLX), multi-tenant department routing, and priority-based scheduling.
 

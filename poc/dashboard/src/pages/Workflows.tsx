@@ -11,6 +11,10 @@ import { WorkflowHistoryDrawer } from '../components/workflows/WorkflowHistoryDr
 import { WorkflowSettingsDrawer } from '../components/workflows/WorkflowSettingsDrawer';
 import { CreateWorkflowModal } from '../components/workflows/CreateWorkflowModal';
 import { WorkflowCanvasGraph } from '../components/workflows/WorkflowCanvasGraph';
+import { WorkflowImpact } from '../components/workflows/WorkflowImpact';
+import { WorkflowEvaluations } from '../components/workflows/WorkflowEvaluations';
+import { useWorkflowImpactText } from '../i18n/workflowImpact';
+import { useWorkflowEvaluationText } from '../i18n/workflowEvaluation';
 import { DagApprovalsInbox } from '../components/workflows/DagApprovalsInbox';
 import { useDagApprovalsText } from '../i18n/dagApprovals';
 const { TextArea } = Input;
@@ -25,6 +29,8 @@ export const WorkflowsPage: React.FC = () => {
   const { canRead, canManage, canOperate } = usePermissions();
   const model = useWorkflowsPage();
   const text = useWorkflowHubText();
+  const impactText = useWorkflowImpactText();
+  const evaluationText = useWorkflowEvaluationText();
   const { locale, dir } = useTranslation();
   const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
@@ -289,6 +295,10 @@ export const WorkflowsPage: React.FC = () => {
                 />
               ),
             },
+            ...(canRead ? [{ key: 'impact', label: impactText.impact,
+              children: <WorkflowImpact key={user?.id} /> },
+            { key: 'evaluations', label: evaluationText.title,
+              children: <WorkflowEvaluations key={user?.id} workflows={workflows} canManage={canManage} /> }] : []),
           ]}
         />
       </Card>

@@ -96,8 +96,7 @@ def fresh_review(db, approval, subject, merge, extra_authorize=None):
         if extra_authorize:
             extra_authorize()
         return authorize_subject(db, approval, subject, merge)
-    connector = authorize()
-    client = GitHubReads(connector.configuration or {}, subject['repository'], authorize)
+    client = GitHubReads(subject['repository'], authorize)
     result = client.review(subject['pull_number'])
     pull = result['pull_request']
     if pull['head']['sha'] != subject['head_sha'] or pull.get('author') != subject['author']:

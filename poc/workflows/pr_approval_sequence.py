@@ -15,8 +15,7 @@ def prepare_next(db, approval, subject, approver_check):
         approver_check()
         return authorize_subject(db, approval, subject, merge=True)
 
-    connector = authorize()
-    review = GitHubReads(connector.configuration or {}, subject['repository'], authorize)
+    review = GitHubReads(subject['repository'], authorize)
     evidence = review.review(subject['pull_number'])
     pull = evidence['pull_request']
     number = subject['pull_number']

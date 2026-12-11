@@ -15,6 +15,7 @@ from datetime import datetime
 from typing import Dict, List, Optional, Any
 
 from storage.records import WorkflowExecution
+from storage.workflow_schedule import read_dispatch as read_scheduled_dispatch
 from .ports import WorkflowStore, WorkflowNotifications
 from runtime.protocol import RuntimeAdapter
 from .parser import WorkflowParser, WorkflowDefinition, WorkflowStepDefinition
@@ -22,9 +23,11 @@ from .sandbox import SandboxManager
 
 from .execution_models import BudgetExceededError, MCPGovernanceViolationError, UnauthorizedUserDepartmentError, WorkflowStepResult
 from .conditions import evaluate_condition_rule, evaluate_trigger_conditions
+from .branch_routing import BranchRouting
 from .step_runner import WorkflowStepRunner
 from .stages import group_steps_into_stages
 from .agent_scope import require_agent_scope, require_workflow_actor
+from .cancellation import cancellation_requested, finish_execution
 from .shared_run_admission import declares_shared_workspace, lock_shared_execution, require_run_lock, require_shared_admission
 
 logger = logging.getLogger(__name__)
@@ -79,15 +82,9 @@ class WorkflowEngine:
         playground: bool = False,
         channel_lease: str | None = None,
         dag_approval_id: str | None = None,
+        agent_session_id: str | None = None,
     ) -> WorkflowExecution:
-        """
-        Execute an entire workflow instance.
-        1. Checks user department authorization (Tenant & Department Isolation).
-        2. Checks department budget (HARD_STOP if exceeded).
-        3. Sets up isolated sandbox environment.
-        4. Executes DAG steps in dependency order and parallel multi-agent stages.
-        5. Accumulates token usage, cost, outputs, and dispatches notifications.
-        """
+        """Execute a workflow instance or restore an authorized durable checkpoint."""
         workflow = self.db.get_workflow(workflow_id)
         if not workflow:
             raise ValueError(f"Workflow '{workflow_id}' not found")
@@ -103,7 +100,17 @@ class WorkflowEngine:
             trigger_type = "PLAYGROUND"
 
         checkpoint = None
-        if dag_approval_id:
+        from storage.workflow_resource_locks import claim_webhook, managed_webhook, release_clean
+        managed = not dag_approval_id and bool(execution_id and managed_webhook(self.db, execution_id))
+        if agent_session_id:
+            from storage.workflow_agent_sessions import claim_checkpoint
+            checkpoint = claim_checkpoint(self.db, agent_session_id, workflow, self._step_runner.output_sanitizer)
+            if checkpoint is None:
+                raise ValueError('Interactive workflow checkpoint is no longer eligible.')
+            execution_id, user_context = checkpoint['execution_id'], checkpoint['user_context']
+            trigger_payload = checkpoint['trigger_payload']
+            trigger_type = self.db.get_workflow_execution(execution_id).trigger_type
+        elif dag_approval_id:
             from storage.dag_approvals import claim_resume
             from .shared_workspace_approval import require_resume_host
             require_resume_host(self.db, self.shared_workspace_controller, dag_approval_id)
@@ -114,17 +121,32 @@ class WorkflowEngine:
             user_context = checkpoint["user_context"]
             trigger_payload = checkpoint["trigger_payload"]
             trigger_type = self.db.get_workflow_execution(execution_id).trigger_type
+        elif managed:
+            if trigger_type != 'WEBHOOK' or playground:
+                raise ValueError('Queued webhook requires its verified trigger admission.')
+            trigger_payload = None
+            user_context = None
         elif trigger_type == "CHANNEL":
             from .channel_trigger_dispatch import admit_dispatch
             admitted = admit_dispatch(self.db, execution_id, workflow, channel_lease)
             if admitted is None:
                 raise ValueError("Channel execution is no longer eligible or already claimed.")
             trigger_payload, user_context = admitted
+        elif trigger_type == "CRON":
+            admitted = read_scheduled_dispatch(self.db, workflow, execution_id)
+            if admitted is None:
+                raise ValueError("Cron execution requires current schedule authority.")
+            trigger_payload, user_context = admitted
         elif execution_id:
             queued = self.db.get_workflow_execution(execution_id)
-            if queued and queued.trigger_type == "CHANNEL":
-                raise ValueError("Channel execution requires verified trigger admission.")
-            if queued and queued.status == "WAITING_APPROVAL":
+            if queued and queued.workflow_id != workflow_id:
+                raise ValueError("Execution belongs to another workflow.")
+            if queued and queued.trigger_type in {"CHANNEL", "CRON"}:
+                raise ValueError("Automated execution requires verified trigger admission.")
+            if queued and queued.status in ("CANCELLED", "CANCELLING"):
+                require_workflow_actor(workflow, user_context, self.db)
+                return queued
+            if queued and queued.status in ('WAITING_APPROVAL', 'WAITING_INPUT'):
                 raise ValueError("Waiting execution requires an approved continuation.")
             if queued:
                 with self.db._get_connection() as conn:
@@ -134,10 +156,10 @@ class WorkflowEngine:
                 if had_barrier:
                     raise ValueError("DAG checkpoint requires an approved continuation.")
 
-        # 1. Budget and Department Access Authorization pre-check
-        require_workflow_actor(workflow, user_context, self.db)
+        if not agent_session_id:
+            require_workflow_actor(workflow, user_context, self.db)
         dept_id = workflow.department_id
-        if dept_id:
+        if dept_id and not agent_session_id:
             budget_status = self.db.check_department_budget(dept_id)
             if not budget_status.get("allowed", False):
                 raise BudgetExceededError(
@@ -149,7 +171,6 @@ class WorkflowEngine:
 
         if not execution_id:
             execution_id = f"{'pg_exec_' if playground else 'wf_exec_'}{uuid.uuid4().hex[:12]}"
-
         computed_hash = compute_execution_hash(f"playground:{workflow_id}" if playground else workflow_id,
                                                trigger_payload, revision=workflow.revision)
         if not checkpoint and not playground and declares_shared_workspace(workflow) and payload_hash not in (None, computed_hash):
@@ -161,23 +182,33 @@ class WorkflowEngine:
         if not payload_hash:
             payload_hash = computed_hash
 
-        # 2. Setup sandbox session
-        sandbox = self.sandbox_manager.create_sandbox(
-            execution_id=execution_id,
-            source_workspace=None if playground else source_workspace,
-            force_type="EPHEMERAL_DIR" if playground else None
-        )
+        if managed:
+            trigger_payload = claim_webhook(self.db, workflow, execution_id)
+            if trigger_payload is None:
+                return self.db.get_workflow_execution(execution_id)
+            existing_exec = self.db.get_workflow_execution(execution_id)
+        else:
+            from .run_claim import claim_run
+            existing_exec, claimed = claim_run(self.db, workflow, execution_id, trigger_type, trigger_payload,
+                payload_hash, computed_hash, checkpoint=checkpoint, playground=playground)
+            if not claimed:
+                return self.db.get_workflow_execution(execution_id)
 
-        # 3. Create or update execution record in database
+        try:
+            sandbox = self.sandbox_manager.create_sandbox(
+                execution_id=execution_id, source_workspace=None if playground else source_workspace,
+                force_type="EPHEMERAL_DIR" if playground else None,
+            )
+        except Exception:
+            if existing_exec:
+                self.db.update_workflow_execution(execution_id, expected_statuses=("RUNNING",), status="FAILED",
+                    completed_at=datetime.now().isoformat(), error_message="Workflow sandbox startup failed.")
+            raise
+
         payload_str = json.dumps(trigger_payload) if trigger_payload is not None else None
-        existing_exec = self.db.get_workflow_execution(execution_id)
         if existing_exec:
             wf_exec = self.db.update_workflow_execution(
-                execution_id=execution_id,
-                status="RUNNING",
-                started_at=datetime.now().isoformat(),
-                sandbox_path=sandbox.path,
-                payload_hash=payload_hash
+                execution_id=execution_id, sandbox_path=sandbox.path,
             )
         else:
             wf_exec = self.db.create_workflow_execution(
@@ -191,7 +222,6 @@ class WorkflowEngine:
                 status="RUNNING"
             )
 
-        # 4. Parse workflow definition
         wf_def: WorkflowDefinition
         try:
             wf_def = WorkflowParser.from_json(workflow.definition_json)
@@ -199,14 +229,12 @@ class WorkflowEngine:
             try:
                 wf_def = WorkflowParser.from_yaml(workflow.definition_json)
             except Exception as e:
-                self.db.update_workflow_execution(
-                    execution_id,
+                return finish_execution(
+                    self.db, self.runtime, execution_id, sandbox.cleanup(),
                     status="FAILED",
                     error_message=f"Invalid workflow definition format: {e}",
                     completed_at=datetime.now().isoformat()
                 )
-                sandbox.cleanup()
-                return self.db.get_workflow_execution(execution_id)
 
         shared_controller = self.shared_workspace_controller if wf_def.shared_workspace is not None else None
         try:
@@ -215,6 +243,7 @@ class WorkflowEngine:
             preflight_backends(wf_def, playground=playground, db=self.db, workflow=workflow,
                                shared_enabled=shared_enabled)
             from .dag_approval_config import dag_approval_policy
+            from .agent_session_config import session_configuration
             if shared_controller is not None and (
                     shared_controller.db is not self.db or source_workspace
                     or not callable(getattr(self.runtime, "execute_shared_workspace_task", None))
@@ -225,15 +254,14 @@ class WorkflowEngine:
             ):
                 raise ValueError("DAG approvals require a personal initiator, department and independent step workspaces.")
             for step in wf_def.steps:
+                if session := session_configuration(step):
+                    from storage.workflow_agent_sessions import validate_thread
+                    validate_thread(self.db, workflow, session, (user_context or {}).get('sub'))
                 require_agent_scope(self.db.get_agent(step.agent_id), workflow, user_context, db=self.db)
                 reviewer_id = (getattr(step, "params", None) or {}).get("reviewerAgentId")
                 if reviewer_id and not playground:
                     require_agent_scope(self.db.get_agent(reviewer_id), workflow, user_context, db=self.db)
         except Exception as error:
-            self.db.update_workflow_execution(
-                execution_id, status="FAILED", error_message=str(error),
-                completed_at=datetime.now().isoformat(),
-            )
             if checkpoint and shared_controller is not None:
                 try:
                     from .shared_workspace_steps import close_shared_execution
@@ -241,24 +269,21 @@ class WorkflowEngine:
                                            require_publication=False)
                 except Exception:
                     logger.warning("Shared workspace resume cleanup was not confirmed for %s", execution_id)
-            sandbox.cleanup()
+            finish_execution(self.db, self.runtime, execution_id, sandbox.cleanup(),
+                status="FAILED", error_message=str(error), completed_at=datetime.now().isoformat())
             raise
 
-        # Tool-free exercises never connect to declared MCP servers.
         if not playground and checkpoint is None:
             from integrations.tool_scopes import prepare_execution_context
             try:
                 prepare_execution_context(self.db, wf_exec, workflow, wf_def, user_context)
             except ValueError as error:
-                self.db.update_workflow_execution(execution_id, status="FAILED", error_message=str(error),
-                    completed_at=datetime.now().isoformat())
+                finish_execution(self.db, self.runtime, execution_id, sandbox.cleanup(),
+                    status="FAILED", error_message=str(error), completed_at=datetime.now().isoformat())
                 self._notify_lifecycle(workflow_id, execution_id, trigger_type, 'FAILED', {},
                                        error=str(error), event='complete')
-                sandbox.cleanup()
                 raise MCPGovernanceViolationError(department_id=dept_id, connector_id="workflow_scope", reason=str(error)) from error
 
-        # Live executions still require department connector grants.
-        # 4b. Pre-flight MCP Governance check
         if dept_id and not playground:
             all_mcp_servers = set(getattr(wf_def, "mcp_servers", []) or [])
             for s in wf_def.steps:
@@ -269,13 +294,12 @@ class WorkflowEngine:
                 perm = self.db.check_department_mcp_permission(dept_id, conn_id)
                 if not perm.get("allowed", False):
                     err_msg = f"MCP Governance Violation: {perm.get('reason')}"
-                    self.db.update_workflow_execution(
-                        execution_id,
+                    finish_execution(
+                        self.db, self.runtime, execution_id, sandbox.cleanup(),
                         status="FAILED",
                         error_message=err_msg,
                         completed_at=datetime.now().isoformat()
                     )
-                    sandbox.cleanup()
                     self._notify_lifecycle(workflow_id, execution_id, trigger_type, 'FAILED', {},
                                            error=err_msg, event='complete')
                     raise MCPGovernanceViolationError(
@@ -284,8 +308,8 @@ class WorkflowEngine:
                         reason=err_msg
                     )
 
-        # 5. Execute steps in DAG dependency stages (multi-agent parallel execution)
         step_outputs: Dict[str, str] = checkpoint["outputs"] if checkpoint else {}
+        routing = BranchRouting(wf_def.branch_plan, trigger_payload, checkpoint)
         total_input_tokens = checkpoint["input_tokens"] if checkpoint else 0
         total_output_tokens = checkpoint["output_tokens"] if checkpoint else 0
         total_cost_usd = checkpoint["cost_usd"] if checkpoint else 0.0
@@ -302,13 +326,13 @@ class WorkflowEngine:
             if shared_controller is not None:
                 stages = [[step] for stage in stages for step in stage]
             for stage in stages:
-                stage = [step for step in stage if step.key not in step_outputs]
+                if cancellation_requested(self.db, execution_id):
+                    break
+                stage = routing.eligible(stage, step_outputs, self.db, execution_id)
                 if not stage:
                     continue
-                # Check mid-run budget cap before launching next stage
                 if dept_id:
                     from storage.hosted_budget import execution_settled
-                    # Hosted requests already appear in department spend before workflow rollup.
                     incremental = max(0.0, total_cost_usd - execution_settled(self.db, execution_id))
                     check = self.db.check_department_budget(dept_id, requested_cost=incremental)
                     if not check.get("allowed", False):
@@ -329,6 +353,7 @@ class WorkflowEngine:
                             revision=workflow.revision, initiator_id=user_context["sub"],
                             policy=approval.model_dump(), checkpoint={
                                 "outputs": step_outputs, "input_tokens": total_input_tokens,
+                                "skipped_steps": sorted(routing.skipped),
                                 "output_tokens": total_output_tokens, "cost_usd": total_cost_usd,
                                 "trigger_payload": trigger_payload,
                                 "approved_pr_write": approval_manifest(wf_def, stage[0].key),
@@ -337,7 +362,6 @@ class WorkflowEngine:
                     suspended = True
                     return self.db.get_workflow_execution(execution_id)
                 if len(stage) == 1:
-                    # Sequential step execution
                     context = {"shared_controller": shared_controller} if shared_controller is not None else {}
                     res = self._execute_single_step(
                         step=stage[0],
@@ -348,6 +372,15 @@ class WorkflowEngine:
                         playground_workspace=sandbox.path if playground else None,
                         **context,
                     )
+                    if res.status == 'COMPLETED' and (session := session_configuration(stage[0])):
+                        from storage.workflow_agent_sessions import open_wait
+                        task = self.db.get_task_run(res.task_run_id)
+                        open_wait(self.db, workflow, execution_id, stage[0].key, task.run_id, task.session_id,
+                            user_context['sub'], session, checkpoint={'outputs': step_outputs, 'trigger_payload': trigger_payload,
+                            'skipped_steps': sorted(routing.skipped), 'input_tokens': total_input_tokens,
+                            'output_tokens': total_output_tokens, 'cost_usd': total_cost_usd})
+                        suspended = True
+                        return self.db.get_workflow_execution(execution_id)
                     step_outputs[res.step_key] = res.output or ""
                     total_input_tokens += res.input_tokens
                     total_output_tokens += res.output_tokens
@@ -360,7 +393,6 @@ class WorkflowEngine:
                         failure_error = res.error
                         break
                 else:
-                    # Parallel multi-agent execution across independent steps
                     with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(stage), 4)) as executor:
                         future_map = {
                             executor.submit(
@@ -392,9 +424,8 @@ class WorkflowEngine:
         except MCPGovernanceViolationError as e:
             final_status = "FAILED"
             failure_error = str(e)
-            sandbox.cleanup()
-            self.db.update_workflow_execution(
-                execution_id=execution_id,
+            finish_execution(
+                self.db, self.runtime, execution_id, sandbox.cleanup(),
                 status=final_status,
                 total_input_tokens=total_input_tokens,
                 total_output_tokens=total_output_tokens,
@@ -417,11 +448,14 @@ class WorkflowEngine:
                     if final_status != "CANCELLED":
                         final_status = "FAILED"
                     failure_error = failure_error or str(error)
-            sandbox.cleanup()
+            cleanup_confirmed = sandbox.cleanup()
+            if suspended and cleanup_confirmed:
+                release_clean(self.db, execution_id)
+                from storage.workflow_agent_sessions import mark_pause_clean
+                mark_pause_clean(self.db, execution_id)
 
-        # Update final execution record
-        self.db.update_workflow_execution(
-            execution_id=execution_id,
+        finished = finish_execution(
+            self.db, self.runtime, execution_id, cleanup_confirmed,
             status=final_status,
             total_input_tokens=total_input_tokens,
             total_output_tokens=total_output_tokens,
@@ -429,8 +463,8 @@ class WorkflowEngine:
             completed_at=datetime.now().isoformat() if final_status in {"COMPLETED", "FAILED", "CANCELLED"} else None,
             error_message=failure_error
         )
+        final_status = finished.status if finished else final_status
 
-        # Optional delivery must not change the authoritative execution result.
         if self.notifier and not playground and final_status in {"COMPLETED", "FAILED", "CANCELLED"}:
             try:
                 self.notifier.notify(
@@ -439,11 +473,10 @@ class WorkflowEngine:
                 )
             except Exception:
                 logger.warning("Workflow notification adapter failed for %s", execution_id)
-
-        return self.db.get_workflow_execution(execution_id)
+        return finished
 
     def _notify_lifecycle(self, workflow_id, execution_id, trigger_type, status, outputs, error=None, *, event):
-        if not self.notifier or not hasattr(self.notifier, 'notify_event'):
+        if not self.notifier or not hasattr(self.notifier, 'notify_event') or cancellation_requested(self.db, execution_id):
             return
         try:
             self.notifier.notify_event(workflow_id, execution_id, trigger_type, status, outputs, error=error, event=event)
@@ -456,12 +489,10 @@ class WorkflowEngine:
         context = {"shared_controller": shared_controller} if shared_controller is not None else {}
         return self._step_runner.execute(step, execution_id, step_outputs, trigger_payload, dept_id,
                                          playground_workspace, **context)
-
     def _group_steps_into_stages(self, steps):
         return group_steps_into_stages(steps)
 
     def _topological_sort_steps(self, steps: List[Any]) -> List[Any]:
-        """Flatten stages into ordered steps."""
         stages = self._group_steps_into_stages(steps)
         res = []
         for stage in stages:

@@ -1,5 +1,19 @@
 # AGENTS.md - Internationalization (i18n) Engine
 
+`workflowRun.ts` defines English and Hebrew labels for conditional dependencies,
+conditional steps and skipped steps.
+
+`workflowSettings.ts` includes English and Hebrew schedule controls, UTC display
+labels, and the four scheduler dispositions.
+
+`workflowRun.ts` owns the English and Hebrew tool activity labels and the hint
+that the selected active execution updates automatically.
+The same dictionary supplies the tool history toggle and page-navigation labels.
+It also translates model response, generation phase and assistant message labels.
+It supplies the live assistant preview, file change and diff truncation labels.
+The dictionary also supplies the run graph's stage, revision and status labels.
+It supplies queued cancellation, active stop and revision-specific local rerun copy.
+
 English/Hebrew customWorkflowPlaceholder examples use example-org/example-repo.
 No example embeds a developer identity or implies a configured execution target.
 
@@ -244,3 +258,18 @@ workflowHub.ts owns workflow list/run/action labels and navigation.ts owns shell
 sharedWorkspace.ts owns English and Hebrew shared repository configuration, role, evidence, approval, reconciliation and recovery strings.
 
 workflowChat supplies English and Hebrew labels for the conversation, back link, starter prompt guidance and preview.
+The linked-account copy covers GitHub's private PR verification alongside
+Telegram and Slack in both languages.
+
+GitHub credential mode and App repository validation use localized connector
+resource copy.
+
+`repositoryBrowser.ts` provides English and Hebrew branch-loading feedback
+and the PR diff dialog labels and result states.
+
+`workflowImpact.ts` owns English and Hebrew workflow PR impact labels,
+publication windows, empty and error states.
+It also owns the reconciliation action, branch search and partial outcome labels.
+
+`workflowEvaluation.ts` owns bilingual rubric, sample and evaluation labels.
+It describes the optional background sample percentage in both languages.

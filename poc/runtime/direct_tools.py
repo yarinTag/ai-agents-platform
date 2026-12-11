@@ -3,17 +3,31 @@ import asyncio
 import json
 import os
 import re
+import stat
 from contextlib import AsyncExitStack
 from pathlib import Path
 
 from .env_hygiene import strip_secrets
+from .tool_diff import SNAPSHOT_BYTES, decode_snapshot, preview_path, text_diff
+
+
+def _snapshot(path):
+    try:
+        flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+        with os.fdopen(os.open(path, flags), 'rb') as handle:
+            if stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                return decode_snapshot(handle.read(SNAPSHOT_BYTES + 1))
+    except FileNotFoundError:
+        return ''
+    except OSError:
+        pass
+    return None
 
 
 class DirectTools:
     def __init__(self, args):
         self.args = args
         self.stack = AsyncExitStack()
-        self.sessions = {}
         self.inventory = []
         self.connector = None
         self.root = Path(args.add_dir or os.getcwd()).resolve()
@@ -23,12 +37,12 @@ class DirectTools:
         try:
             if getattr(self.args, 'connector_only', False):
                 from persistence import DatabaseManager
-                from integrations.tool_executor import WorkflowToolExecutor
+                from .mcp_bridge import MCPBridge
                 database = os.environ.get('PLATFORM_CONNECTOR_DB')
                 task = os.environ.get('PLATFORM_CONNECTOR_TASK')
                 if not database or not task:
                     raise ValueError('Trusted workflow connector context is missing.')
-                self.connector = WorkflowToolExecutor(DatabaseManager(database), task)
+                self.connector = MCPBridge(DatabaseManager(database), task)
                 self.inventory = self.connector.inventory()
                 return self
             if getattr(self.args, 'sandbox_container', None):
@@ -60,7 +74,7 @@ class DirectTools:
         # and no pointer to the shared transcript store or connector context.
         return {k: v for k, v in strip_secrets(os.environ).items()
                 if not re.search(r'(SECRET|TOKEN|PASSWORD|API_?KEY|CREDENTIAL)', k, re.IGNORECASE)
-                if not k.startswith(('PLATFORM_API_SESSION_', 'PLATFORM_CONNECTOR_', 'PLATFORM_PROVIDER_'))}
+                if not k.startswith(('PLATFORM_API_SESSION_', 'PLATFORM_CONNECTOR_', 'PLATFORM_PROVIDER_', 'PLATFORM_MCP_'))}
 
     def allowed(self):
         return set((self.args.allowedTools or '').split(','))
@@ -90,15 +104,11 @@ class DirectTools:
             raise ValueError('File access is limited to the assigned workspace.')
         return path
 
-    async def call(self, name, inputs):
+    async def call(self, name, inputs, observe_diff=None):
         if name not in {t['name'] for t in self.inventory}:
             raise ValueError('Tool is not in this run’s authorized inventory.')
         if self.connector is not None:
-            return json.dumps(await asyncio.to_thread(self.connector.call, name, inputs), ensure_ascii=False)
-        if name in self.sessions:
-            session, tool = self.sessions[name]
-            response = await session.call_tool(tool, inputs)
-            return json.dumps(response.model_dump(mode='json'), ensure_ascii=False)
+            return await self.connector.call_direct(name, inputs)
         if name == 'Bash':
             # Same contract as the CLI: an explicit allowedTools entry approves the
             # tool; otherwise only the opt-in permission bypass enables the shell.
@@ -106,7 +116,7 @@ class DirectTools:
             if not (explicitly_allowed or self.args.dangerously_skip_permissions):
                 raise PermissionError('Shell execution requires operator permission.')
         if self.sandbox is not None:
-            return await self.sandbox.call(name, inputs)  # Never touch the host filesystem.
+            return await self.sandbox.call(name, inputs, observe_diff)  # Never touch the host filesystem.
         if name == 'Bash':
             env = self._shell_env()
             process = await asyncio.create_subprocess_exec('/bin/sh', '-c', inputs['command'], cwd=self.root,
@@ -140,13 +150,21 @@ class DirectTools:
                 raise ValueError('File exceeds the 1 MB read limit.')
             return path.read_text()[:30000]
         if name == 'Write':
+            display = preview_path(path.relative_to(self.root).as_posix()) if observe_diff else None
+            before = _snapshot(path) if display else None
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(inputs['content'])
+            if before is not None:
+                observe_diff(text_diff(display, before, _snapshot(path)))
             return 'File written.'
         if name == 'Edit':
+            display = preview_path(path.relative_to(self.root).as_posix()) if observe_diff else None
+            before = _snapshot(path) if display else None
             text = path.read_text()
             if not inputs['old_string'] or text.count(inputs['old_string']) != 1:
                 raise ValueError('old_string must match exactly once.')
             path.write_text(text.replace(inputs['old_string'], inputs['new_string'], 1))
+            if before is not None:
+                observe_diff(text_diff(display, before, _snapshot(path)))
             return 'File edited.'
         raise ValueError('Unsupported local tool.')

@@ -120,18 +120,26 @@ def start_egress(hosts, image: str) -> dict:
 
 def remove_egress(egress):
     if not egress:
-        return
+        return True
+    released = True
     for args, name, pattern in ((['rm', '--force'], egress.get('proxy'), PROXY_NAME),
                                 (['network', 'rm'], egress.get('network'), NETWORK_NAME)):
         if pattern.fullmatch(name or ''):
             try:
-                _docker([*args, name])
+                released = _docker([*args, name]).returncode == 0 and released
             except Exception as exc:
+                released = False
                 logger.warning('Sandbox egress cleanup of %s failed: %s', name, type(exc).__name__)
+        else:
+            released = False
+    return released
 
 
-def start_container(worktree: Path, image: str, size: dict, secrets=None, egress=None) -> str:
-    name = 'repo_sbx_' + uuid.uuid4().hex[:24]
+def start_container(worktree: Path, image: str, size: dict, secrets=None, egress=None, *,
+                    read_only=False, name=None, multiple_sources=False) -> str:
+    name = name or 'repo_sbx_' + uuid.uuid4().hex[:24]
+    if not CONTAINER_NAME.fullmatch(name):
+        raise ToolAccessError('Invalid repository container identity.')
     network = ['--network', egress['network']] if egress else ['--network', 'none']
     proxy = []
     if egress:
@@ -139,30 +147,105 @@ def start_container(worktree: Path, image: str, size: dict, secrets=None, egress
         for key in ('HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy'):
             proxy += ['--env', f'{key}={url}']
     secret_flags = [flag for key in sorted(secrets or {}) for flag in ('--env', key)]  # Values via env only.
+    if multiple_sources and (not read_only or secrets or egress):
+        raise ToolAccessError('Multiple sources require a read-only sandbox without secrets or egress.')
+    workdir = '/workspace' if multiple_sources else CONTAINER_WORKDIR
+    mount = f'type=bind,source={worktree.resolve()},target={workdir}'
+    if read_only:
+        mount += ',readonly'
     command = ['run', '--detach', '--rm', '--name', name, *network,
+               *(['--pull', 'never', '--log-driver', 'none'] if read_only else []),
                '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
                '--read-only', '--tmpfs', '/tmp:rw,nosuid,nodev,size=512m',
                '--pids-limit', size['pids'], '--memory', size['memory'], '--cpus', size['cpus'],
                '--user', _container_user(worktree), '--env', 'HOME=/tmp', *proxy, *secret_flags,
-               '--mount', f'type=bind,source={worktree.resolve()},target={CONTAINER_WORKDIR}',
-               '--workdir', CONTAINER_WORKDIR, '--entrypoint', 'sleep', image, '3600']
+               '--mount', mount,
+               '--workdir', workdir, '--entrypoint', 'sleep', image, '3600']
     try:
         result = _docker(command, timeout=180, env=secrets)
     except subprocess.TimeoutExpired as exc:
-        remove_container(name)
+        if not read_only:
+            remove_container(name)
         raise ToolAccessError('The sandbox container did not start in time.') from exc
     if result.returncode != 0:
         diagnostic = docker_failure(result.stderr, result.returncode)
         logger.warning('Sandbox container start failed: %s', diagnostic)
-        remove_container(name)
+        if not read_only:
+            remove_container(name)
         raise ToolAccessError('The sandbox container could not start. ' + diagnostic)
     return name
 
 
+def capture_container_output(name, argv, *, deadline, authorize, max_bytes, stdin_data=None):
+    """Transfer bounded bytes with periodic current authority checks."""
+    import selectors
+    import time
+    from runtime.processes import terminate_process
+
+    if not CONTAINER_NAME.fullmatch(name or ''):
+        raise ToolAccessError('Invalid repository container identity.')
+    authorize()
+    if time.monotonic() >= deadline:
+        raise ToolAccessError('Repository script exceeded its execution deadline.')
+    env = {key: os.environ[key] for key in _DOCKER_ENV if key in os.environ}
+    flags = ['-i'] if stdin_data is not None else []
+    process = subprocess.Popen(['docker', 'exec', *flags, name, *argv],
+                               stdin=subprocess.PIPE if flags else subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, start_new_session=True)
+    process._process_group = True
+    try:
+        captured = bytearray()
+        with selectors.DefaultSelector() as selector:
+            selector.register(process.stdout, selectors.EVENT_READ)
+            position = 0
+            if process.stdin is not None:
+                if stdin_data:
+                    os.set_blocking(process.stdin.fileno(), False)
+                    selector.register(process.stdin, selectors.EVENT_WRITE)
+                else:
+                    process.stdin.close()
+            while time.monotonic() < deadline:
+                authorize()
+                for key, _ in selector.select(min(0.5, max(0, deadline - time.monotonic()))):
+                    if key.fileobj is process.stdin:
+                        try:
+                            position += os.write(key.fd, stdin_data[position:position + 16_384])
+                        except BlockingIOError:
+                            continue
+                        except BrokenPipeError:
+                            raise ToolAccessError('The sandbox stopped receiving its input.') from None
+                        if position == len(stdin_data):
+                            selector.unregister(process.stdin)
+                            process.stdin.close()
+                        continue
+                    data = os.read(process.stdout.fileno(), 16_384)
+                    if not data:
+                        exited = process.wait(timeout=min(1, max(0.01, deadline - time.monotonic())))
+                        if exited != 0 or (stdin_data is not None and position != len(stdin_data)):
+                            raise ToolAccessError('The sandbox did not return a successful script result.')
+                        authorize()
+                        return bytes(captured)
+                    captured.extend(data)
+                    if len(captured) > max_bytes:
+                        raise ToolAccessError('The sandbox exceeded its result limit.')
+        raise ToolAccessError('Repository script exceeded its execution deadline.')
+    except subprocess.TimeoutExpired:
+        raise ToolAccessError('Repository script exceeded its execution deadline.') from None
+    finally:
+        try:
+            if process.poll() is None:
+                terminate_process(process, timeout=2)
+        finally:
+            process.stdout.close()
+            if process.stdin is not None:
+                process.stdin.close()
+
+
 def remove_container(name: str):
     if not CONTAINER_NAME.fullmatch(name or ''):
-        return
+        return False
     try:
-        _docker(['rm', '--force', name])
+        return _docker(['rm', '--force', name]).returncode == 0
     except Exception as exc:
         logger.warning('Sandbox container %s cleanup failed: %s', name, type(exc).__name__)
+        return False

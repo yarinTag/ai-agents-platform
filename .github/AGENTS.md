@@ -1,5 +1,39 @@
 # GitHub automation
 
+Isolated API CI exercises the Workflow Impact contracts with real temporary
+SQLite and FastAPI and locally signed GitHub App payloads.
+The repository suite verifies revert proof against real disposable local Git history.
+The isolated API suite also covers impact scan leases and Cron integration.
+It checks online evaluation revision provenance, scope, score validation and
+budget refusal on temporary SQLite without an external model call.
+The API suite also checks the automatic evaluation queue and lease fencing.
+
+Runner CI selects the private monitor's loopback mutual TLS, challenge replay
+and POSIX evidence spool contracts without starting a Runner deployment.
+
+Disposable PostgreSQL Runner CI selects the signed termination and release
+contracts, typed TLS absence and atomic cleanup journal settlement.
+
+Disposable PostgreSQL Runner CI selects `test_runner_readiness.py` for
+signed Ready evidence and private endpoint contracts. The selected input
+assembly cases cover atomic settlement and current source authority.
+
+Disposable PostgreSQL Runner CI selects workload proof, Kubernetes
+ownership comparison and POSIX capsule read-back tests. No deployment
+or workload attester is enabled by the tests.
+
+Runner CI selects the signed delivery contracts and the POSIX encrypted
+capsule read-back case in the disposable PostgreSQL job. It also covers the
+destination's current PostgreSQL dispatch authorization. No application
+startup or deployment acceptance depends on a synthetic receiver response.
+
+Runner CI selects `test_runner_prepared_input.py` for real temporary-file
+read-back and existing PostgreSQL input assembly tests for live source policy.
+
+Runner CI selects the offline Kubernetes prerequisite comparator alongside
+the disposable PostgreSQL and real TLS error cases. A matching observation
+has no Runner lifecycle or deployment effect.
+
 Security CI additionally selects test_chat_principal_boundary.py for actual chat HTTP
 creation/reuse/resume/session actions with real SQLite/EventBus and the actual runtime
 stopped at admission. No model, worker or service mocks are used. Existing task context

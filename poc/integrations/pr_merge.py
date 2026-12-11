@@ -74,9 +74,10 @@ def merge_subject(db, approval, subject, approver_check, receipts):
             if not isinstance(branch, dict) or (branch.get('commit') or {}).get('sha') != subject['target_sha']:
                 raise ToolAccessError('Target branch changed after approval. Create a fresh review and approval.')
         # GitHub's merge API pins the PR head and applies repository merge rules.
+        headers = client.write_headers({'contents': 'write'})
         dispatched = True
         value = request_json('api.github.com', f"/repos/{subject['repository']}/pulls/{subject['pull_number']}/merge",
-                             headers=client.headers, payload={'sha': subject['head_sha'], 'merge_method': 'squash'}, method='PUT')
+                             headers=headers, payload={'sha': subject['head_sha'], 'merge_method': 'squash'}, method='PUT')
         if (not isinstance(value, dict) or value.get('merged') is not True or not isinstance(value.get('sha'), str)
                 or not re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})', value['sha'])):
             raise ToolAccessError('GitHub did not confirm the merge identity. Outcome may be unknown; no automatic retry.')

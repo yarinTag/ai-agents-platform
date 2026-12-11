@@ -68,10 +68,15 @@ jobs:
               poc/tests/test_direct_reasoning.py
               poc/tests/test_direct_pricing.py
               poc/tests/test_repo_cache.py
+              poc/tests/test_github_revert_evidence.py
           - suite: security
             files: >-
               poc/tests/test_workflow_pr_approvals.py
               poc/tests/test_channel_ingress_api.py
+              poc/tests/test_workflow_impact.py
+              poc/tests/test_workflow_impact_scans.py
+              poc/tests/test_workflow_online_evaluation.py
+              poc/tests/test_workflow_evaluation_jobs.py
               poc/tests/test_scoped_ingress_claim.py
               poc/tests/test_channel_trigger_relevance.py
               poc/tests/test_approval_modes.py
@@ -213,15 +218,22 @@ jobs:
           poc/tests/test_runner_postgres.py
           poc/tests/test_runner_postgres_operations.py
           poc/tests/test_runner_postgres_cleanup.py
+          poc/tests/test_runner_cleanup_evidence.py
+          poc/tests/test_runner_monitor.py
           poc/tests/test_runner_kubernetes_cleanup.py
           poc/tests/test_runner_cluster_dispatch.py
           poc/tests/test_runner_cluster_receipts.py
           poc/tests/test_runner_cluster_failures.py
           poc/tests/test_runner_provisioning.py
+          poc/tests/test_runner_prerequisites.py
           poc/tests/test_artifact_postgres.py
           poc/tests/test_artifact_access.py
           poc/tests/test_artifact_base.py
           poc/tests/test_runner_input_payload.py
+          poc/tests/test_runner_prepared_input.py
+          poc/tests/test_runner_input_delivery.py
+          poc/tests/test_runner_workload_input.py
+          poc/tests/test_runner_readiness.py
           poc/tests/test_artifact_input_assembly.py
           poc/tests/test_source_copy.py
           poc/tests/test_configuration_migration.py

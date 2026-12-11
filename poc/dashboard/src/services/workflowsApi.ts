@@ -55,6 +55,43 @@ export const getWorkflowExecutions = (workflowId?: string, limit: number = 50, d
 export const getWorkflowExecution = (executionId: string, signal?: AbortSignal) =>
   api.get<WorkflowExecution>(`/api/v1/workflows/executions/${executionId}`, { signal });
 
+export type WorkflowPrDiffTarget = { executionId: string } & (
+  { auditId: string } | { approvalId: string; subjectIndex: number }
+);
+
+export interface WorkflowPrDiff {
+  files: { path: string; patch: string | null; added_lines: number; removed_lines: number }[];
+  partial: boolean;
+}
+
+export const getWorkflowPrDiff = (target: WorkflowPrDiffTarget, signal: AbortSignal) =>
+  api.get<WorkflowPrDiff>(`/api/v1/workflows/executions/${encodeURIComponent(target.executionId)}/pr-diff`, {
+    signal,
+    params: 'auditId' in target ? { audit_id: target.auditId } :
+      { approval_id: target.approvalId, subject_index: target.subjectIndex },
+  });
+
+export const cancelWorkflowExecution = (executionId: string, signal: AbortSignal) =>
+  api.post<WorkflowExecution>(`/api/v1/workflows/executions/${encodeURIComponent(executionId)}/cancel`,
+    undefined, { signal });
+
+export const rerunWorkflowExecution = (executionId: string, revision: number, signal: AbortSignal) =>
+  api.post<WorkflowExecution>(`/api/v1/workflows/executions/${encodeURIComponent(executionId)}/rerun`,
+    { expected_revision: revision, use_queue: false }, { signal });
+
+export interface WorkflowToolActivityPage {
+  events: Array<Record<string, unknown>>;
+  before: number | null;
+  after: number | null;
+}
+
+export const getWorkflowToolActivity = (
+  executionId: string, stepId: string, cursor: { before?: number; after?: number }, signal: AbortSignal,
+) => api.get<WorkflowToolActivityPage>(
+  `/api/v1/workflows/executions/${encodeURIComponent(executionId)}/steps/${encodeURIComponent(stepId)}/tool-activity`,
+  { params: cursor, signal },
+);
+
 export const reconcileSharedPublication = (executionId: string) =>
   api.post<{ state: 'PUSH_CONFIRMED' | 'PR_CONFIRMED' }>(
     `/api/v1/workflows/executions/${encodeURIComponent(executionId)}/shared-publication/reconcile`
@@ -118,3 +155,35 @@ export interface WorkflowReliability {
 
 export const getWorkflowReliability = (window: WorkflowReliability['window'], signal?: AbortSignal) =>
   api.get<WorkflowReliability>('/api/v1/workflows/metrics/reliability', { params: { window }, signal });
+
+export interface WorkflowImpactRow {
+  workflow_id: string;
+  name: string;
+  pull_requests: number;
+  merged: number;
+  reverted: number;
+  open: number;
+  closed: number;
+  unobserved: number;
+  review_comments_observed: number;
+  pull_requests_with_observations: number;
+  average_time_to_merge_seconds: number | null;
+}
+
+export const getWorkflowImpact = (window: WorkflowReliability['window'], signal?: AbortSignal) =>
+  api.get<{ window: WorkflowReliability['window']; workflows: WorkflowImpactRow[] }>(
+    '/api/v1/workflows/metrics/impact', { params: { window }, signal },
+  );
+
+export const reconcileWorkflowImpact = (
+  executionId: string, evidenceId: string, revertCandidate?: string, discoverRevert = false,
+) =>
+  api.post<{
+    observations_added: number;
+    review_page_partial: boolean;
+    revert_verified: boolean | null;
+    revert_scan_partial: boolean;
+  }>(
+    `/api/v1/workflows/executions/${encodeURIComponent(executionId)}/impact/reconcile`,
+    { evidence_id: evidenceId, revert_candidate_sha: revertCandidate, discover_revert: discoverRevert },
+  );

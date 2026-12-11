@@ -1,5 +1,136 @@
 # Test source organization
 
+`test_runner_monitor.py` exercises the private route, separate signed evidence,
+challenge replay rejection over mutual TLS, and POSIX spool isolation.
+
+`test_runner_cleanup_evidence.py` checks signature purpose, exact binding,
+freshness, and the typed NotFound response over loopback TLS. Its isolated
+PostgreSQL case covers signed termination before guard removal, an uncertain
+cleanup blocking release and a terminal Released state after recovery rotation.
+
+The workload input contract tests exercise the signed engine-start observation,
+signature drift and live container comparison. The PostgreSQL input case
+includes denied Start and Running observations against a real loopback HTTPS
+error endpoint, a no-reset check after durable Job dispatch, and transaction
+settlement under isolated signed evidence. The fixtures leave real cluster
+acceptance to a separate environment.
+
+`test_runner_readiness.py` covers independent signing keys, installation
+scope and time bounds, fresh challenges, and private HTTP peer authentication.
+The PostgreSQL input assembly case checks Ready settlement and revocation
+before both Start intent and Job dispatch. The Job case also rejects a
+different cluster connection digest. The localhost HTTPS test checks the
+digest supplied by the actual transport callback.
+
+`test_runner_workload_input.py` checks signed workload proof, live-object
+comparison against recorded Kubernetes shapes, HTTP peer spoof rejection
+and POSIX capsule read-back. PostgreSQL input tests exercise exact Start,
+delivery and source authority without a real cluster.
+
+`test_runner_input_delivery.py` covers Ed25519 binding, wrong-peer rejection,
+wire errors and POSIX encrypted destination read-back.
+`test_artifact_input_assembly.py` verifies recipient checks on a real
+PostgreSQL journal and source policy with no Kubernetes call.
+
+`test_runner_prepared_input.py` exercises real encrypted temporary-file
+write/read-back, corruption, cleanup, revocation and canonical scope.
+`test_artifact_input_assembly.py` adds a Preparing check using the
+PostgreSQL authority journal and local files without calling Kubernetes.
+
+`test_runner_prerequisites.py` covers the offline comparison with Kubernetes
+object shapes, quantity normalization, machine profiles, UID/version drift,
+extra policies and an unexpected Job. `test_runner_provisioning.py` also
+covers a real TLS read failure with the PostgreSQL attempt still Preparing.
+
+`test_hosted_personal_sessions.py` covers the private checkpoint wire,
+authenticated encryption, per-task lease contention, tenant budget attribution
+and actor/key revocation using isolated SQLite and temporary files.
+`test_hosted_workflow_sessions.py` adds signed Slack input with SQLite,
+native checkpoint continuity, backend identity, source revocation,
+undispatched failure, cleanup gating and cumulative DAG restoration.
+
+`test_workflow_git_clone.py` covers the saved clone contract, sparse tree
+validation and same-run consumer pins with isolated SQLite and FastAPI.
+Its local Git test materializes selected files from a temporary fixture.
+`test_workflow_gitlab_checkout.py` covers the workflow flag, explicit grants,
+project and blob integrity, origin fencing and pinned replay. It uses SQLite
+and an in-process GitLab protocol replay with FastAPI.
+Clone tests cover the gitlink graph, nested mount placement and exact child
+commit and credential selection. A temporary local Git fixture checks real
+gitlink parsing.
+`test_repo_deps_cache.py` checks encryption, scope isolation, expiry,
+archive validation and cold/warm dependency flows through the workflow engine
+with an isolated sandbox protocol fixture.
+
+`test_github_app_auth.py` uses real SQLite connector configuration and
+an offline FastAPI replay to verify the RS256 signature, exact requested
+scope, receipt validation, key rotation and PAT compatibility.
+
+`test_workflow_agent_sessions.py` uses signed Slack ingress and a real SQLite
+session with seeded task evidence. It checks identity binding, deduplication,
+claim fencing, `/done`, input text removal and binding revision revocation. It
+also drives the persisted checkpoint through the real engine and checks that
+FastAPI cancellation is rejected while a turn or sandbox cleanup is unconfirmed.
+GitHub coverage issues and confirms a personal challenge through signed PR
+comments, checks repository/PR/installation mismatches and duplicates, and
+resumes the DAG through `/done` without external calls.
+
+`test_workflow_resource_locks.py` checks key validation, cross-workflow locking
+during a real approval wait, simultaneous FastAPI webhook coalescing, durable
+offers, latest input and duplicate delivery fencing with SQLite.
+
+`test_workflow_script.py` checks script YAML round trips, unavailable-model and
+Playground preflight, current workspace grants and typed output used by a branch.
+The tests use SQLite and registered API routes with no provider or Docker execution.
+
+`test_workflow_branches.py` covers the bounded expression interpreter, typed JSON
+output matching, real SQLite step rows and a FastAPI approval/resume sequence with
+one selected arm, one skipped arm and a conditional join. No agent is invoked.
+
+`test_mcp_profiles.py` exercises the registered connector route, current and
+frozen profile scope, explicit department whitelist, exact resource admission and
+HTTP/SSE URL policy with a temporary deployment file and SQLite. It uses no provider.
+
+`test_hosted_mcp_shares_direct_scope_and_rejects_revocation` compares the two model
+inventories using the same SQLite scope and an explicitly seeded completed receipt.
+It checks broker alias, resource denial, credential redaction and current grant
+revocation without running Docker, the SDK CLI or a live connector.
+
+`test_workflow_schedule.py` uses SQLite and the registered FastAPI routes to
+exercise current manager scope, revision checks, concurrent reservations, busy
+skip, confirmation and reuse of the same delivery ID, and revoked authority.
+
+`test_access_policy.py` covers the workflow activity response against isolated
+SQLite and registered FastAPI routes, including cursor changes, terminal recovery,
+malformed cursors, cross-organization denial and membership revocation during a wait.
+A real local Read test checks successful and failed tool phases, cursor change,
+and ordered details that omit tool inputs, file contents and file errors.
+It also checks exclusive replay pages beyond 500 recent events, metadata
+projection, stale position rejection and cross-organization denial.
+Reasoning wire-contract tests cover adaptive Sonnet and Haiku 5.5, and the
+provider-agnostic policy cases cover the refreshed Claude tier mappings.
+`test_anthropic_stream.py` tests the local wire decoder without provider calls.
+It covers split UTF-8 and SSE frames, private thinking signatures, assembled
+tool input, cumulative usage, and rejection of incomplete or malformed streams.
+`test_stream_preview.py` covers split credentials and multiline-secret
+suppression. `test_tool_diff.py` exercises real local write/edit operations,
+redaction, metadata-only replay and bounded diff omission.
+`test_access_policy.py` also checks that graphs use the captured revision
+after edits, are absent without provenance, and deny foreign organizations.
+Hosted wire tests cover provisional delivery, real SQLite usage settlement
+before the terminal event, malformed tails and summary/signature separation.
+Workflow SSE cases cover terminal reconnection, cursor validation and
+membership revocation after HTTP headers. `test_chat_completion_stream.py`
+covers compatible wire framing, private reasoning, tools and terminal usage.
+`test_workflow_controls.py` covers operator scope, idempotent queued cancellation,
+admission races, terminal-run rerun and stale manual queue revision fencing.
+Active-stop coverage verifies sticky cancellation, atomic step admission,
+idempotent audit attribution and cleanup-gated acknowledgement.
+All three activity cases passed in a disposable Windows source snapshot. The local
+audit allowed only the standard library's internal loopback socket pair and
+used the available cached HTTPX 0.28.1. Live browser and provider paths were
+outside this run.
+
 Fresh chat cases open actual HTTP history before the first send, matching tab usage.
 History synchronization is checked against the exact selected task with real rows;
 other tasks cannot be copied into the new conversation.
@@ -321,7 +452,7 @@ Expanded-CI fixture corrections: hosted task records explicitly provide project_
 ## Master CI groups
 Master runs 11 reviewed files across core (six), security (connector_execution_security, workflow_chat, workflow_pr_authoring) and runtime (direct_runtime, workflow_notification_modes). Temporary SQLite/local contracts run with --noconftest on disposable runners, without provider keys or live sends. Connector channel tests now declare valid connector/resource envelopes before testing frozen destination and report rules; missing envelopes remain explicitly rejected. Feature-specific organization/hosted tests are introduced only with PR #18.
 
-test_anthropic_threads.py adds unexecuted pure wire/state contracts and real private-filesystem session lease cases: suffix continuation, interrupted cursor invalidation, resume/fork, changed tools/reasoning wire isolation, credential rotation/expiry, refusal/truncation/pause clearing, concurrent lease rejection and legacy records. No provider mocks or live calls; no tests executed. Provider HTTP recovery and end-to-end runtime remain unverified.
+`test_anthropic_threads.py` covers suffix continuation, interrupted cursor invalidation, resume/fork, changed tools and reasoning on the wire, credential rotation and expiry, cursor clearing and legacy records. The real private-filesystem lease case checks concurrent rejection and loads the saved conversation after reacquiring the lease. It can run without provider credentials or inference.
 
 
 ## Skill relationship evidence
@@ -679,3 +810,27 @@ Artifact crash-boundary tests launch the interpreter from poc so child processes
 Portable cases also cover configured skill roots without home scanning, absent channel binding without explicit destination, and no fixed display-label alias substitution. Existing connector rejection fixtures use a generic invalid display label.
 ## Project file-version contracts
 test_context_file_versions.py is selected in security CI and uses real project files, SQLite, supervisor/EventBus, symlinks, FIFO and atomic link swaps. It covers exact-byte invalidation, changed-source pending admission, index payload replacement/range bounds, path and byte limits, bounded discovery and exclusion of the reader task result. It invokes no index/provider service and uses no service mocks. Local tests remain unauthorized.
+
+`test_workflow_repository_browsing.py` uses real FastAPI routing and SQLite
+with recorded GitHub response shapes at the outbound transport boundary.
+It covers department and tenant scope, denied branches, revocation during
+provider reads, evidence binding, omitted patches and changed PR revisions.
+
+`test_workflow_impact.py` uses real FastAPI and temporary SQLite to check signed
+delivery, arrival before publication settlement, merge timing, review dedup,
+tenant isolation and unanchored provider identities.
+
+`test_github_revert_evidence.py` compares actual local Git objects across
+merge, off-branch revert, and exact inverse history. The FastAPI impact tests
+exercise reconciliation authorization and distinct merge/revert counts.
+Discovery covers a misleading trailer and a recent inverse with custom prose.
+
+`test_workflow_impact_scans.py` covers concurrent claims, abandoned lease
+rollback, initiator revocation and the Cron task lifecycle using real SQLite.
+
+`test_workflow_online_evaluation.py` covers strict numeric responses, saved
+revision binding, tenant scope, rubric preservation, lack of runtime and budget
+denial. It uses real SQLite and FastAPI. No hosted judge is called by the test.
+
+`test_workflow_evaluation_jobs.py` checks deterministic enrollment, stale
+lease fencing, current opt-out, revoked initiator and missing judge deferral.

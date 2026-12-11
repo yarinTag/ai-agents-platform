@@ -34,10 +34,30 @@ export interface WorkflowStep {
   prompt_template: string;
   depends_on: string[];
   condition?: string | null;
+  type?: 'script.run' | 'agent.session' | 'git.clone';
   timeout_seconds?: number;
   mcp_servers?: string[];
   skills?: string[];
   params?: { workspace?: RepositoryWorkspaceConfig; required_outcome?: 'pull_request';
+    script?: { interpreter: 'bash' | 'python'; path: string; args?: string[]; success_exit_codes?: number[];
+      dependency_cache?: { kind: 'npm' | 'python'; lockfile?: string } };
+    session?: ({ provider?: 'slack'; binding_id: string; thread_ts: string }
+      | { provider: 'github'; connector_id: string; repository_id: number; pull_number: number })
+      & { timeout_seconds?: number; max_turns?: number };
+    repos?: {
+      alias: string;
+      provider?: 'github' | 'gitlab';
+      connector_id: string;
+      repository: string;
+      project_id?: number;
+      ref?: string;
+      depth?: number;
+      single_branch?: boolean;
+      sparse_paths?: string[];
+      submodules?: boolean;
+      submodule_paths?: Record<string, string>;
+    }[];
+    checkout_sources?: { step: string; repository: string };
     shared_workspace?: { role: SharedWorkspaceRole; source_step?: string; command?: string[]; approval_step?: string };
     agentId?: string; dag_approval?: DagApprovalPolicy; [key: string]: unknown };
 }

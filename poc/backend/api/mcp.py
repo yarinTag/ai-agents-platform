@@ -21,3 +21,5 @@ from .mcp_discovery import router as discovery_router
 router.include_router(discovery_router)
 from .mcp_channels import router as channels_router
 router.include_router(channels_router)
+from .mcp_repository_branches import router as repository_branches_router
+router.include_router(repository_branches_router)

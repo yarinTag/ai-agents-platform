@@ -29,6 +29,7 @@ from .dag_approval_worker import run as run_dag_approval_worker
 from .channel_approval_worker import run as run_channel_approval_worker
 from .slack_socket_worker import run as run_slack_socket_worker
 from .telegram_polling_worker import run as run_telegram_polling_worker
+from .workflow_session_worker import run as run_workflow_session_worker
 
 
 @asynccontextmanager
@@ -42,6 +43,7 @@ async def lifespan(app: FastAPI):
     card_worker = None
     polling_worker = None
     socket_worker = None
+    workflow_session_worker = None
     try:
         await init_services()
         channel_worker = asyncio.create_task(run_channel_trigger_worker(stop_channel_worker))
@@ -49,6 +51,7 @@ async def lifespan(app: FastAPI):
         card_worker = asyncio.create_task(run_channel_approval_worker(stop_channel_worker))
         polling_worker = asyncio.create_task(run_telegram_polling_worker(stop_channel_worker))
         socket_worker = asyncio.create_task(run_slack_socket_worker(stop_channel_worker))
+        workflow_session_worker = asyncio.create_task(run_workflow_session_worker(stop_channel_worker))
         yield
     finally:
         stop_channel_worker.set()
@@ -62,6 +65,8 @@ async def lifespan(app: FastAPI):
             await polling_worker
         if socket_worker is not None:
             await socket_worker
+        if workflow_session_worker is not None:
+            await workflow_session_worker
         await shutdown_services()
 
 

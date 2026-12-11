@@ -59,6 +59,8 @@ def test_no_visible_summary_is_explicit_and_incomplete_is_not_success():
 
 
 def test_thinking_configuration_is_model_specific_and_within_token_limit():
+    assert anthropic_thinking('claude-sonnet-5-5', 8000) == {'type': 'adaptive', 'display': 'summarized'}
+    assert anthropic_thinking('claude-haiku-5-5', 8000)['type'] == 'adaptive'
     assert anthropic_thinking('claude-sonnet-4-6', 8000)['type'] == 'adaptive'
     assert anthropic_thinking('claude-sonnet-4-5', 1500)['budget_tokens'] == 1499
     assert anthropic_thinking('unknown-model', 8000) is None

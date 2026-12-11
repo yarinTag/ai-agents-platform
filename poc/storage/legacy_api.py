@@ -5,6 +5,7 @@ METHOD_OWNERS = {
     "get_task_read_contexts": "_task_read_contexts",
     "retarget_interaction": "_interactions",
     "save_workflow_step_run": "_workflows",
+    "request_workflow_cancellation": "_workflows",
     "get_setting": "_settings",
     "set_setting": "_settings",
     "delete_setting": "_settings",

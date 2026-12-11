@@ -1,5 +1,42 @@
 # AGENTS.md - UI Component Library & Design System
 
+Workflow builder types preserve `git.clone` source arrays and
+`script.run` references to their producing step and repository alias.
+GitLab sources accept `provider: gitlab` and a numeric `project_id`.
+`submodule_paths` maps a parent path to a declared child alias.
+The script configuration type includes dependency cache kind and lockfile.
+
+The builder round-trips `agent.session` with Slack binding and root thread or
+GitHub connector and numeric repository and PR IDs. Both support timeout and
+turn limit. Run controls enable Stop for a cancellable `WAITING_INPUT` run.
+Linked Accounts shows the GitHub verification PR and the existing confirmation.
+
+`workflowBuilderTypes.ts` models `script.run` and the script interpreter, path,
+arguments and accepted exit codes for YAML round trips.
+
+`WorkflowExecutionGraph` shows captured required and optional conditional
+dependency labels, plus the persisted status and reason when a step is skipped.
+
+`WorkflowSchedulePanel` renders the Workflow Settings schedule status and uses a
+revision-bound write to enable or disable the saved UTC cron expression. It ignores
+superseded requests and exposes a reload after a revision conflict.
+
+`StepEventTimeline` renders Direct API tool starts and finishes with translated
+outcome labels and duration in milliseconds. Historic tool event shapes and
+connector result evidence still render through their original cases.
+`ToolActivityHistory` renders one scoped replay page at a time and cancels
+superseded page requests with an AbortSignal.
+`model_progress` rows display the stream phase without provider content.
+`assistant_note` displays bounded repository sandbox text as plain text.
+`assistant_preview` keeps the latest update for each preview ID and visibly
+renders its text. `UnifiedDiffView` renders recent file change diagnostics
+with line numbers, add/remove highlighting and an explicit truncation label.
+`WorkflowExecutionGraph` groups captured nodes by dependency stage, then
+overlays persisted step states. Only an observed node opens step logs.
+`WorkflowRunControls` uses confirmed operator actions for queued cancellation and
+active stop requests and rerun. The rerun button uses server-local background execution and confirms the
+saved revision before submitting.
+
 AgentDeskDrawer/useAgentDesk hydrate absent repo_path as ''. Quick paths contain
 only agent.repo_path when present and '.', without an implicit developer workspace.
 Workflow generation/skill attachment examples use example-org/example-repo and
@@ -475,3 +512,21 @@ backend, defaults an absent AI backend to claude_code, and removes the backend f
 server-owned publish. Removing a role or disabling shared mode removes only
 params.shared_workspace and preserves explicit execution_backend configuration.
 Backend validation still decides whether the resulting definition can be saved.
+
+RepositoryBranchSelect loads GitHub branch suggestions when focused and supports
+manual branch/tag entry or an empty ref. Repository or connector changes clear
+the old ref. PrEvidence offers an on-demand PrDiffViewer dialog for recorded
+audit or approval subjects. The dialog reuses UnifiedDiffView and aborts reads
+on close or unmount.
+
+`workflows/WorkflowImpact.tsx` renders the scoped PR impact table, aborts
+obsolete requests and switches publication window without reloading the page.
+
+`PrImpactReconcile` refreshes a recorded publication and can search the
+target branch or validate a full revert SHA. Confirmed per-step and shared
+publications expose the action.
+
+`WorkflowRubricFields` edits selected outputs and weighted criteria.
+It edits the automatic sampling percentage on the same settings revision.
+`WorkflowEvaluations` shows model/rubric cohorts and requests a bounded sample
+for up to two revisions.

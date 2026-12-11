@@ -10,9 +10,10 @@ class WorkflowsRepository:
     def __init__(self, connection_factory):
         self._get_connection = connection_factory
 
-    def save_workflow_step_run(self, record):
+    def save_workflow_step_run(self, record, *, connection=None):
         """Persist one observed step outcome; the caller supplies truthful state."""
-        with self._get_connection() as conn:
+        from contextlib import nullcontext
+        with (self._get_connection() if connection is None else nullcontext(connection)) as conn:
             conn.execute("""
                 INSERT INTO workflow_step_runs (
                     id, execution_id, step_key, agent_id, status, task_run_id,
@@ -210,7 +211,8 @@ class WorkflowsRepository:
                 return None
             return self._row_to_workflow_execution(dict(row))
 
-    def update_workflow_execution(self, execution_id: str, **kwargs) -> Optional[WorkflowExecution]:
+    def update_workflow_execution(self, execution_id: str, *, expected_statuses=None,
+                                  finish_cancellation=False, **kwargs) -> Optional[WorkflowExecution]:
         """Update status, token counts, or error for an execution."""
         fields = []
         params = []
@@ -220,10 +222,99 @@ class WorkflowsRepository:
                 params.append(kwargs[k])
         if fields:
             params.append(execution_id)
+            conditions = ['id = ?']
+            if 'status' in kwargs:
+                conditions.append("status NOT IN ('CANCELLED','CANCELLING')")
+            if expected_statuses:
+                conditions.append(f"status IN ({','.join('?' for _ in expected_statuses)})")
+                params.extend(expected_statuses)
             with self._get_connection() as conn:
-                conn.execute(f"UPDATE workflow_executions SET {', '.join(fields)} WHERE id = ?", params)
+                if finish_cancellation:
+                    conn.execute("BEGIN IMMEDIATE")
+                    state = conn.execute("SELECT status FROM workflow_executions WHERE id=?", (execution_id,)).fetchone()
+                    if state and state['status'] == 'CANCELLING':
+                        self._acknowledge_workflow_stop(conn, execution_id, kwargs)
+                changed = conn.execute(
+                    f"UPDATE workflow_executions SET {', '.join(fields)} WHERE {' AND '.join(conditions)}", params,
+                ).rowcount
                 conn.commit()
+            if expected_statuses and not changed:
+                return None
         return self.get_workflow_execution(execution_id)
+
+    @staticmethod
+    def _acknowledge_workflow_stop(conn, execution_id, totals):
+        """The execution owner reached a cleanup boundary; fence any unresolved work."""
+        conn.execute("""
+            WITH RECURSIVE owned(run_id) AS (
+                SELECT task_run_id FROM workflow_step_runs
+                WHERE execution_id=? AND task_run_id IS NOT NULL
+                UNION SELECT t.run_id FROM task_runs t JOIN owned o
+                    ON o.run_id=t.parent_task_id OR o.run_id=t.root_task_id
+            )
+            UPDATE workflow_executions SET status='CANCELLED', completed_at=?,
+                total_input_tokens=COALESCE(?,total_input_tokens),
+                total_output_tokens=COALESCE(?,total_output_tokens),
+                total_cost_usd=COALESCE(?,total_cost_usd)
+            WHERE id=? AND status='CANCELLING'
+              AND NOT EXISTS (
+                  SELECT 1 FROM workflow_step_runs WHERE execution_id=?
+                  AND status NOT IN ('COMPLETED','FAILED','CANCELLED','SKIPPED')
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM owned LEFT JOIN task_runs t ON t.run_id=owned.run_id
+                  WHERE t.run_id IS NULL OR LOWER(t.status) NOT IN ('completed','failed','cancelled')
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM workflow_repo_workspaces WHERE execution_id=?
+                  AND COALESCE(json_extract(workspace_json,'$.state'),'') <> 'RELEASED'
+              )
+        """, (execution_id, datetime.now().isoformat(), totals.get('total_input_tokens'),
+              totals.get('total_output_tokens'), totals.get('total_cost_usd'), execution_id, execution_id, execution_id))
+
+    def request_workflow_cancellation(self, execution_id, organization_id, actor_id, *, allow_running=False):
+        """Cancel before admission, or record an active stop request for its owner."""
+        now = datetime.now().isoformat()
+        with self._get_connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("""
+                SELECT x.* FROM workflow_executions x JOIN workflows w ON w.id=x.workflow_id
+                WHERE x.id=? AND w.organization_id=?
+            """, (execution_id, organization_id)).fetchone()
+            if row is None:
+                return None
+            previous = row['status']
+            if previous in ('CANCELLED', 'CANCELLING'):
+                return self._row_to_workflow_execution(dict(row))
+            if previous == 'RUNNING' and allow_running:
+                has_shared = conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='shared_run_workspaces'",
+                ).fetchone()
+                if has_shared and conn.execute("SELECT 1 FROM shared_run_workspaces WHERE execution_id=?",
+                                               (execution_id,)).fetchone():
+                    return None
+                if conn.execute("""SELECT 1 FROM workflow_approvals WHERE execution_id=?
+                                   AND status IN ('NOTIFYING','PENDING','RESOLVING')""", (execution_id,)).fetchone():
+                    return None
+                status, completed, action = 'CANCELLING', None, 'workflow_cancel_requested'
+            elif previous in ('QUEUED', 'PENDING'):
+                status, completed, action = 'CANCELLED', now, 'workflow_cancelled'
+            elif previous == 'WAITING_INPUT':
+                from .workflow_agent_sessions import cancel_wait
+                if not cancel_wait(conn, execution_id):
+                    return None
+                status, completed, action = 'CANCELLED', now, 'workflow_cancelled'
+            else:
+                return None
+            conn.execute("UPDATE workflow_executions SET status=?, completed_at=? WHERE id=?",
+                         (status, completed, execution_id))
+            conn.execute("""
+                INSERT INTO audit_logs(id, action, actor, entity_type, entity_id, details, timestamp)
+                VALUES (?, ?, ?, 'execution', ?, ?, ?)
+            """, (uuid.uuid4().hex, action, actor_id, execution_id, json.dumps({
+                'organization_id': organization_id, 'previous_status': previous,
+            }), now))
+            return self._row_to_workflow_execution({**dict(row), 'status': status, 'completed_at': completed})
 
     def save_run_evaluation(
         self,
@@ -345,7 +436,7 @@ class WorkflowsRepository:
             # Active check
             row = conn.execute("""
                 SELECT * FROM workflow_executions
-                WHERE workflow_id = ? AND payload_hash = ? AND status IN ('QUEUED', 'RUNNING', 'WAITING_APPROVAL')
+                WHERE workflow_id = ? AND payload_hash = ? AND status IN ('QUEUED', 'RUNNING', 'WAITING_APPROVAL', 'CANCELLING')
                 AND (status != 'WAITING_APPROVAL' OR EXISTS(SELECT 1 FROM workflow_approvals a
                     WHERE a.execution_id=workflow_executions.id AND a.status IN ('PENDING','RESOLVING')
                     AND a.expires_at > ?))

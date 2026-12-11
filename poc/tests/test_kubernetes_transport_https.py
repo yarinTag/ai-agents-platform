@@ -8,6 +8,7 @@ from cryptography.hazmat.primitives import serialization
 from runner.kubernetes_protocol import ClusterConnection, ClusterTransportError
 from runner.kubernetes_transport import KubernetesTransport
 from runner.models import OwnedResource
+from runner.readiness import connection_sha256
 from poc.tests.kubernetes_https_support import authority_certificate, tls_error_server
 from poc.tests.test_runner_postgres import plan
 
@@ -18,10 +19,13 @@ def deny_mutation(*_):
 
 def test_job_lifetime_does_not_replan_after_authorization_crosses_second(tls_error_server):
     server, ca_pem = tls_error_server
-    def authorize(*_):
+    connection = ClusterConnection(server=server.endpoint, ca_pem=ca_pem)
+
+    def authorize(*_, cluster_connection_sha256):
+        assert cluster_connection_sha256 == connection_sha256(connection)
         time.sleep(1.1)
         return True
-    with KubernetesTransport(plan(), ClusterConnection(server=server.endpoint, ca_pem=ca_pem),
+    with KubernetesTransport(plan(), connection,
                              lambda: 'isolated-test-token', authorize) as transport:
         manifest = transport.manifests['Job']
         time.sleep(1 - time.time() % 1 + 0.05)

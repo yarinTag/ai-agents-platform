@@ -124,6 +124,8 @@ def filter_payload(request, payload):
     def allowed(row, resource_kind=kind):
         if not isinstance(row, dict):
             return False
+        if resource_kind == "workflow" and path.endswith("/workflows/metrics/impact"):
+            return resources.allows("workflow", row.get("workflow_id"))
         identifier = (row.get("run_id") or row.get("id")) if resource_kind == "task" else (row.get("id") or row.get("agent_id"))
         return resources.allows(resource_kind, identifier)
     if kind and isinstance(payload, list) and not request.path_params:

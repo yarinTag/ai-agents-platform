@@ -1,5 +1,6 @@
 import { api } from './httpClient';
 import type {
+  WorkflowSchedule,
   WorkflowSecretSummary,
   WorkflowSecretWriteRequest,
   WorkflowSettingsResponse,
@@ -7,6 +8,12 @@ import type {
 } from '../types/workflowSettings';
 
 const workflowPath = (workflowId: string) => `/api/v1/workflows/${encodeURIComponent(workflowId)}`;
+
+export const getWorkflowSchedule = (workflowId: string) =>
+  api.get<WorkflowSchedule>(`${workflowPath(workflowId)}/schedule`);
+
+export const setWorkflowSchedule = (workflowId: string, enabled: boolean, revision: number) =>
+  api.put<WorkflowSchedule>(`${workflowPath(workflowId)}/schedule`, { enabled, expected_revision: revision });
 
 /** Settings, secret metadata (never values), manage permission and machine-size presets. */
 export const getWorkflowSettings = (workflowId: string) =>

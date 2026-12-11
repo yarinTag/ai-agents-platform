@@ -8,6 +8,10 @@ from typing import Dict, Optional, Any
 from runtime.models import AgentRun, TaskStatus
 from .parser import WorkflowStepDefinition
 from .execution_models import WorkflowStepResult, MCPGovernanceViolationError
+from .cancellation import admit_step, cancellation_requested, stopped_before_start
+from .script_config import script_configuration
+from .git_clone_config import clone_configuration
+from .agent_session_config import session_configuration
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +36,11 @@ class WorkflowStepRunner:
         *, shared_controller=None,
     ) -> WorkflowStepResult:
         """Execute a single workflow step with dynamic substitutions, skill injection, and agent reuse."""
+        if cancellation_requested(self.db, execution_id):
+            return stopped_before_start(step)
+        script = script_configuration(step)
+        clone = clone_configuration(step)
+        interactive = session_configuration(step)
         formatted_prompt = step.prompt_template
         if not playground_workspace:
             # Compatibility for the exact known authoring disclaimer; saved revisions stay intact.
@@ -84,7 +93,7 @@ class WorkflowStepRunner:
         workflow_for_skills = self.db.get_workflow(execution_for_skills.workflow_id)
         configured_skills = workflow_skill_ids(json.loads(workflow_for_skills.definition_json))
         # Server delivery uses predecessor text directly and performs no inference.
-        if (step.params or {}).get('channel_action') is not None or (step.params or {}).get('human_approval') is not None or (step.params or {}).get('pr_write_approval') is not None:
+        if script or (step.params or {}).get('channel_action') is not None or (step.params or {}).get('human_approval') is not None or (step.params or {}).get('pr_write_approval') is not None:
             configured_skills = []
         step_skills = []
         for sk in configured_skills:
@@ -138,6 +147,8 @@ class WorkflowStepRunner:
                 raise RuntimeError(f"Could not provision workflow agent '{step.agent_id}'") from error
 
         # Create task run for this step
+        if cancellation_requested(self.db, execution_id):
+            return stopped_before_start(step)
         task_id = f"{'pg_task_' if playground_workspace else 'wf_task_'}{uuid.uuid4().hex[:12]}"
         now_dt = datetime.now()
         step_run = AgentRun(
@@ -152,16 +163,15 @@ class WorkflowStepRunner:
             retry_count=step.retry_count,
             organization_id=getattr(agent, "organization_id", None)
         )
-        self.db.save_task_run(step_run)
-
         step_record_id = f"step_run_{uuid.uuid4().hex[:8]}"
-        self.db.save_workflow_step_run({
+        if not admit_step(self.db, step_run, {
             "id": step_record_id, "execution_id": execution_id,
             "step_key": step.key, "agent_id": actual_agent_id, "status": "RUNNING",
             "task_run_id": task_id, "input_data": formatted_prompt,
             "started_at": now_dt.isoformat(), "completed_at": None,
             "output_data": None, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0,
-        })
+        }):
+            return stopped_before_start(step)
 
         if (step.params or {}).get('human_approval') is not None:
             from .approval_runner import execute_gate
@@ -171,10 +181,11 @@ class WorkflowStepRunner:
         # A missing runtime, failure, pause or timeout is never a completed step.
         updated_run = step_run
         workspace = None
+        opening_workspace = runtime_started = stop_unconfirmed = False
         try:
             from .pr_write_approval import execute_approved_write, write_configuration
             pr_write = write_configuration(step)
-            if self.runtime is None and not pr_write:
+            if self.runtime is None and not (pr_write or script or clone):
                 raise RuntimeError("Runtime capability is unavailable")
             from .channel_action import action_configuration, execute_channel_action
             from integrations.repo_workspace import workspace_configuration
@@ -184,7 +195,19 @@ class WorkflowStepRunner:
                 raise RuntimeError("Channel delivery actions cannot run in the tool-free Playground")
             if workspace_config and playground_workspace:
                 raise RuntimeError("Repository workspaces cannot run in the tool-free Playground")
-            if 'shared_workspace' in step.params:
+            if clone:
+                if playground_workspace:
+                    raise RuntimeError('git.clone is unavailable in Playground.')
+                from .git_clone_runner import execute_clone
+                updated_run = execute_clone(self.db, execution_id, step, step_run, clone,
+                                            output_sanitizer=self.output_sanitizer)
+            elif script:
+                if playground_workspace:
+                    raise RuntimeError('script.run is unavailable in Playground.')
+                from .script_runner import execute_script
+                updated_run = execute_script(self.db, step, step_run, execution_id, script,
+                                             output_sanitizer=self.output_sanitizer)
+            elif 'shared_workspace' in step.params:
                 if shared_controller is None or playground_workspace:
                     raise ValueError('Shared workspace dispatch requires the owning workflow controller.')
                 from .shared_workspace_steps import execute_shared_step
@@ -196,6 +219,7 @@ class WorkflowStepRunner:
                     raise RuntimeError("Approved GitHub writes cannot run in the tool-free Playground")
                 execute_approved_write(self.db, step, pr_write, step_run, execution_id)
             elif playground_workspace:
+                runtime_started = True
                 self.runtime.start_playground_task(
                     agent_id=actual_agent_id, task_id=task_id,
                     prompt=formatted_prompt, workspace=playground_workspace,
@@ -204,7 +228,9 @@ class WorkflowStepRunner:
                 if workspace_config:
                     # Sandboxed code steps get a container workspace instead of a connector scope.
                     from integrations.repo_workspace import open_workspace
+                    opening_workspace = True
                     workspace = open_workspace(self.db, task_id, execution_id, step, workspace_config)
+                    opening_workspace = False
                 else:
                     from integrations.tool_scopes import prepare_scope
                     numbers = None
@@ -221,6 +247,7 @@ class WorkflowStepRunner:
                 elif step.params.get('open_pr_source'):
                     from .pull_request_batch import EMPTY_REVIEW, REVIEW_FORMAT, finish
                     if numbers:
+                        runtime_started = True
                         self.runtime.start_task(task_id=task_id, agent_id=actual_agent_id,
                             prompt=f'{formatted_prompt}\nOpen PR numbers to review: {numbers[:10]}. '
                                    f'Deferred PR numbers: {numbers[10:]}.\n{REVIEW_FORMAT}')
@@ -229,6 +256,7 @@ class WorkflowStepRunner:
                 elif channel_action:
                     execute_channel_action(self.db, step, step_run, step_outputs)
                 else:
+                    runtime_started = True
                     self.runtime.start_task(task_id=task_id, agent_id=actual_agent_id, prompt=formatted_prompt)
             import time
             deadline = time.monotonic() + min(step.timeout_seconds or 180, 300)
@@ -240,6 +268,14 @@ class WorkflowStepRunner:
             }
             while time.monotonic() < (approval_deadline or deadline):
                 updated_run = self.db.get_task_run(task_id) or step_run
+                if cancellation_requested(self.db, execution_id):
+                    stop = getattr(self.runtime, 'stop_workflow_task', None)
+                    stop_unconfirmed = runtime_started and not (callable(stop) and stop(task_id))
+                    updated_run = self.db.get_task_run(task_id) or updated_run
+                    if not stop_unconfirmed and updated_run.status not in (TaskStatus.COMPLETED, TaskStatus.FAILED):
+                        updated_run.status, updated_run.ended_at = TaskStatus.CANCELLED, datetime.now()
+                        self.db.save_task_run(updated_run)
+                    break
                 state = getattr(updated_run.status, "value", updated_run.status)
                 normalized = str(state).lower()
                 if normalized in {"waiting_input", "pending_approval"}:
@@ -257,13 +293,19 @@ class WorkflowStepRunner:
                         time.sleep(1.0)
                         continue
                 if normalized in observed:
+                    if interactive and normalized == 'completed':
+                        from storage.workflow_agent_sessions import turn_finished
+                        if not turn_finished(self.db, task_id, 0):
+                            time.sleep(0.1)
+                            continue
                     break
                 time.sleep(1.0)
             else:
                 if hasattr(self.runtime, "cancel_run"):
                     self.runtime.cancel_run(task_id)
                 raise TimeoutError(f"Workflow step '{step.key}' exceeded its runtime timeout")
-            if workspace is not None and workspace["mode"] == "write":
+            if (workspace is not None and workspace["mode"] == "write"
+                    and not cancellation_requested(self.db, execution_id)):
                 finished = self.db.get_task_run(task_id) or updated_run
                 if str(getattr(finished.status, "value", finished.status)).lower() == "completed":
                     # The backend, not the model, publishes: new branch + draft PR, never a merge.
@@ -278,6 +320,8 @@ class WorkflowStepRunner:
                     self.db.save_task_run(finished)
                     updated_run = finished
         except Exception as error:
+            if cancellation_requested(self.db, execution_id) and (runtime_started or opening_workspace):
+                stop_unconfirmed = True
             if shared_controller is not None and 'shared_workspace' in step.params:
                 from storage.shared_workflow_runs import finish_shared_task
                 updated_run = finish_shared_task(self.db, step_run, error=str(error))
@@ -292,14 +336,18 @@ class WorkflowStepRunner:
             if workspace is not None:
                 from integrations.repo_workspace import close_workspace
                 try:
-                    close_workspace(self.db, workspace)
+                    if not close_workspace(self.db, workspace) and cancellation_requested(self.db, execution_id):
+                        stop_unconfirmed = True
                 except Exception:
+                    if cancellation_requested(self.db, execution_id):
+                        stop_unconfirmed = True
                     logger.warning("Repository sandbox cleanup failed for %s", task_id)
 
-        step_status = str(getattr(updated_run.status, "value", updated_run.status)).upper()
+        step_status = 'CANCELLING' if stop_unconfirmed else str(getattr(updated_run.status, "value", updated_run.status)).upper()
         # Optional Maker-Checker review
         reviewer_id = step.params.get("reviewerAgentId") if getattr(step, "params", None) else None
-        if reviewer_id and self.runtime and not playground_workspace and step_status == "COMPLETED":
+        if (reviewer_id and self.runtime and not playground_workspace and step_status == "COMPLETED"
+                and not cancellation_requested(self.db, execution_id)):
             try:
                 reviewer_agent = self.db.get_agent(reviewer_id)
                 if reviewer_agent:
@@ -324,7 +372,7 @@ class WorkflowStepRunner:
 
         # Refresh task run to capture output, tokens, and cost
         step_output = updated_run.result or updated_run.error or ""
-        if self.output_sanitizer:
+        if self.output_sanitizer and not (script or clone):
             try:
                 step_output = self.output_sanitizer(step.key, step_output)
             except Exception:

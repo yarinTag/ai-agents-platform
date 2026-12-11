@@ -8,7 +8,10 @@ import logging
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 from .dispatch import dispatch_scheduled_job
+from .evaluation_worker import run as run_evaluation_worker
 from .expressions import calculate_next_run, get_upcoming_runs, validate_cron_expression
+from .impact_worker import run as run_impact_worker
+from .workflow_dispatch import poll_due_workflows
 
 from persistence import DatabaseManager
 from runtime.protocol import RuntimeAdapter
@@ -35,14 +38,21 @@ class CronSchedulerEngine:
         db_manager: DatabaseManager,
         runtime_adapter: RuntimeAdapter,
         event_bus: Optional[EventBus] = None,
-        poll_interval_seconds: float = 5.0
+        poll_interval_seconds: float = 5.0,
+        resolve_workflow_publisher=None,
+        workflow_impact_enabled=None,
     ):
         self.db = db_manager
         self.runtime = runtime_adapter
         self.event_bus = event_bus
         self.poll_interval = poll_interval_seconds
+        self.resolve_workflow_publisher = resolve_workflow_publisher
+        self.workflow_impact_enabled = workflow_impact_enabled
         self._running = False
         self._task: Optional[asyncio.Task] = None
+        self._impact_task: Optional[asyncio.Task] = None
+        self._evaluation_task: Optional[asyncio.Task] = None
+        self._impact_stop = asyncio.Event()
 
     def start(self):
         """Start the background scheduler task."""
@@ -50,6 +60,10 @@ class CronSchedulerEngine:
             return
         self._running = True
         self._task = asyncio.create_task(self._run_loop())
+        if self.workflow_impact_enabled is not None and self.workflow_impact_enabled():
+            self._impact_stop.clear()
+            self._impact_task = asyncio.create_task(run_impact_worker(self.db, self._impact_stop))
+            self._evaluation_task = asyncio.create_task(run_evaluation_worker(self.db, self.runtime, self._impact_stop))
         logger.info("CronSchedulerEngine started successfully.")
 
     async def stop(self):
@@ -57,6 +71,11 @@ class CronSchedulerEngine:
         if not self._running:
             return
         self._running = False
+        self._impact_stop.set()
+        maintenance = [task for task in (self._impact_task, self._evaluation_task) if task is not None]
+        if maintenance:
+            await asyncio.gather(*maintenance)
+        self._impact_task = self._evaluation_task = None
         if self._task and not self._task.done():
             self._task.cancel()
             try:
@@ -75,6 +94,16 @@ class CronSchedulerEngine:
                 break
             except Exception as e:
                 logger.error(f"Error in CronSchedulerEngine loop: {e}", exc_info=True)
+
+            if self.resolve_workflow_publisher is not None:
+                try:
+                    publisher = self.resolve_workflow_publisher()
+                    if publisher is not None:
+                        await poll_due_workflows(self.db, publisher)
+                except asyncio.CancelledError:
+                    break
+                except Exception:
+                    logger.exception('Workflow schedule polling failed')
 
             try:
                 await asyncio.sleep(self.poll_interval)

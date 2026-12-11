@@ -1,0 +1,166 @@
+"""Pack or restore dependencies wholly inside the script container."""
+import hashlib
+import io
+import os
+from pathlib import Path, PurePosixPath
+import posixpath
+import stat
+import sys
+import tarfile
+import tempfile
+
+MAX_BYTES = 128 * 1024 * 1024
+MAX_FILES = 25_000
+MAX_LOCKFILE = 8 * 1024 * 1024
+ROOT = Path('/tmp/platform-dependencies')
+DIRECTORIES = {'npm': 'node_modules', 'python': '.venv'}
+READ_FILE = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+
+
+def _path(name):
+    path = PurePosixPath(name)
+    if (not name or len(name.encode()) > 1024 or '\\' in name or ':' in name or path.is_absolute()
+            or str(path) != name or not path.parts or any(part.casefold() in ('..', '.git') for part in path.parts)
+            or any(ord(char) < 32 or ord(char) == 127 for char in name)):
+        raise ValueError('Invalid dependency path.')
+    return path
+
+
+def _link_target(name, target):
+    if (not target or len(target.encode()) > 1024 or PurePosixPath(target).is_absolute() or '\\' in target
+            or any(ord(char) < 32 or ord(char) == 127 for char in target)):
+        raise ValueError('Invalid dependency link.')
+    _path(posixpath.normpath(str(name.parent / target)))
+
+
+def _validate_link(base, name, target):
+    _link_target(name, target)
+    resolved = (base / name).resolve(strict=True)
+    if not resolved.is_relative_to(base) or resolved == base or not (resolved.is_file() or resolved.is_dir()):
+        raise ValueError('Dependency link escapes its directory or has no target.')
+
+
+def lock_digest(repository, selected):
+    root = Path('/workspace') / repository
+    lockfile = root / _path(selected)
+    if lockfile.resolve(strict=True) != lockfile:
+        raise ValueError('Lockfile must be an ordinary source file.')
+    with os.fdopen(os.open(lockfile, READ_FILE), 'rb') as handle:
+        if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+            raise ValueError('Invalid lockfile.')
+        value = handle.read(MAX_LOCKFILE + 1)
+    if not 0 < len(value) <= MAX_LOCKFILE:
+        raise ValueError('Invalid lockfile length.')
+    return hashlib.sha256(value).hexdigest()
+
+
+def pack(directory):
+    if not directory.exists():
+        return b''
+    if directory.is_symlink() or not directory.is_dir() or directory.resolve() != directory:
+        raise ValueError('Invalid dependency root.')
+    buffer = io.BytesIO()
+    count = 0
+    with tarfile.open(fileobj=buffer, mode='w', format=tarfile.PAX_FORMAT) as archive:
+        for root, directories, files in os.walk(directory, followlinks=False):
+            for item in sorted(directories + files):
+                path = Path(root) / item
+                name = _path(path.relative_to(directory).as_posix())
+                count += 1
+                info = path.lstat()
+                entry = tarfile.TarInfo(str(name))
+                entry.mode = 0o700 if info.st_mode & stat.S_IXUSR else 0o600
+                if count > MAX_FILES or buffer.tell() + max(info.st_size, 0) + 2048 > MAX_BYTES:
+                    raise ValueError('Dependency archive limit reached.')
+                if stat.S_ISDIR(info.st_mode):
+                    entry.type = tarfile.DIRTYPE
+                    archive.addfile(entry)
+                elif stat.S_ISLNK(info.st_mode):
+                    entry.linkname = os.readlink(path)
+                    _validate_link(directory, name, entry.linkname)
+                    entry.type = tarfile.SYMTYPE
+                    archive.addfile(entry)
+                elif stat.S_ISREG(info.st_mode) and info.st_nlink == 1:
+                    if path.parent.resolve() != path.parent:
+                        raise ValueError('Dependency path changed while packing.')
+                    with os.fdopen(os.open(path, READ_FILE), 'rb') as handle:
+                        observed = os.fstat(handle.fileno())
+                        if ((observed.st_dev, observed.st_ino, observed.st_size) !=
+                                (info.st_dev, info.st_ino, info.st_size) or not stat.S_ISREG(observed.st_mode)
+                                or observed.st_nlink != 1):
+                            raise ValueError('Dependency changed while packing.')
+                        entry.size = info.st_size
+                        archive.addfile(entry, handle)
+                else:
+                    raise ValueError('Unsupported dependency file.')
+    if buffer.tell() > MAX_BYTES:
+        raise ValueError('Dependency archive limit reached.')
+    return buffer.getvalue() if count else b''
+
+
+def restore(raw, directory):
+    if not raw or len(raw) > MAX_BYTES or directory.exists() or directory.is_symlink():
+        raise ValueError('Invalid dependency archive destination or size.')
+    with tempfile.TemporaryDirectory(prefix='cache-restore-', dir=directory.parent) as parent:
+        staging = Path(parent) / 'tree'
+        staging.mkdir(mode=0o700)
+        links, visited, allocated = {}, set(), 0
+        with tarfile.open(fileobj=io.BytesIO(raw), mode='r:') as archive:
+            for entry in archive:
+                name = _path(entry.name)
+                target = staging / name
+                if (name in visited or len(visited) >= MAX_FILES or entry.size < 0
+                        or any(ancestor in links for ancestor in name.parents)):
+                    raise ValueError('Invalid dependency archive member.')
+                visited.add(name)
+                allocated += entry.size
+                if allocated > MAX_BYTES or entry.sparse is not None:
+                    raise ValueError('Invalid dependency archive allocation.')
+                target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                if entry.isdir():
+                    target.mkdir(mode=0o700, exist_ok=True)
+                elif entry.issym():
+                    _link_target(name, entry.linkname)
+                    links[name] = entry.linkname
+                elif entry.isreg():
+                    with archive.extractfile(entry) as source, target.open('xb') as output:
+                        remaining = entry.size
+                        while remaining:
+                            chunk = source.read(min(remaining, 64 * 1024))
+                            if not chunk:
+                                raise ValueError('Truncated dependency file.')
+                            output.write(chunk)
+                            remaining -= len(chunk)
+                    target.chmod(0o700 if entry.mode & 0o100 else 0o600)
+                else:
+                    raise ValueError('Unsupported dependency archive member.')
+        if not visited:
+            raise ValueError('Empty dependency archive.')
+        for name, link in links.items():
+            (staging / name).symlink_to(link)
+        for name, link in links.items():
+            _validate_link(staging, name, link)
+        staging.rename(directory)
+
+
+def main(operation, *args):
+    if operation == 'hash':
+        print(lock_digest(*args))
+        return
+    ROOT.mkdir(mode=0o700, exist_ok=True)
+    if ROOT.is_symlink() or ROOT.resolve() != ROOT:
+        raise ValueError('Invalid dependency cache directory.')
+    directory = ROOT / DIRECTORIES[args[0]]
+    if operation == 'restore':
+        restore(sys.stdin.buffer.read(MAX_BYTES + 1), directory)
+    elif operation == 'export':
+        sys.stdout.buffer.write(pack(directory))
+    else:
+        raise ValueError('Unknown dependency operation.')
+
+
+if __name__ == '__main__':
+    try:
+        main(*sys.argv[1:])
+    except (OSError, RuntimeError, ValueError, TypeError, tarfile.TarError):
+        sys.exit('Dependency cache data could not be processed.')

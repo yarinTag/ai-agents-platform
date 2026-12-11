@@ -1,4 +1,5 @@
 import { PrResultEvidence } from './PrEvidence';
+import { UnifiedDiffView } from './UnifiedDiffView';
 import React, { useState } from 'react';
 import { Button, Space, Tag, Typography } from 'antd';
 import { asCostSummary, formatCost } from '../../services/workflowCosts';
@@ -21,8 +22,13 @@ export enum EventKind {
   Result = 'result',
   ToolUse = 'tool_use',
   ToolResult = 'tool_result',
+  ToolStarted = 'tool_started',
+  ToolFinished = 'tool_finished',
   Assistant = 'assistant',
+  AssistantNote = 'assistant_note',
+  AssistantPreview = 'assistant_preview',
   ReasoningSummary = 'reasoning_summary',
+  ModelProgress = 'model_progress',
   Usage = 'usage',
   User = 'user',
   System = 'system',
@@ -40,7 +46,11 @@ const toKind = (value: unknown): EventKind =>
 const COLORS: Partial<Record<EventKind, string>> = {
   [EventKind.Error]: 'error', [EventKind.Stderr]: 'warning', [EventKind.Result]: 'success',
   [EventKind.ToolUse]: 'processing', [EventKind.ToolResult]: 'cyan', [EventKind.Assistant]: 'purple',
+  [EventKind.AssistantNote]: 'purple',
+  [EventKind.AssistantPreview]: 'purple',
+  [EventKind.ToolStarted]: 'processing', [EventKind.ToolFinished]: 'cyan',
   [EventKind.ReasoningSummary]: 'geekblue',
+  [EventKind.ModelProgress]: 'processing',
   [EventKind.Usage]: 'gold',
   [EventKind.CompletionValidation]: 'warning',
 };
@@ -80,6 +90,8 @@ export const describeEvent = (event: RuntimeEvent): EventDescription => {
     case EventKind.ReasoningSummary:
       return withDetail(kind, 'Reasoning summary', event.status === 'available'
         ? text(event.content) : 'The provider did not return a visible reasoning summary for this turn.');
+    case EventKind.ModelProgress:
+      return { kind, label, summary: '' };
     case EventKind.Stderr:
     case EventKind.Raw:
       return withDetail(kind, label, text(event.content));
@@ -99,9 +111,17 @@ export const describeEvent = (event: RuntimeEvent): EventDescription => {
     }
     case EventKind.ToolResult:
       return withDetail(kind, label, text(event.content));
+    case EventKind.ToolStarted:
+      return { kind, label, summary: text(event.name) };
+    case EventKind.ToolFinished:
+      return { kind, label, summary: `${text(event.name)} · ${text(event.duration_ms)} ms` };
     case EventKind.Assistant:
     case EventKind.User:
       return withDetail(kind, label, messageText(event) || kind);
+    case EventKind.AssistantNote:
+      return withDetail(kind, label, text(event.text) + (event.truncated ? '…' : ''));
+    case EventKind.AssistantPreview:
+      return { kind, label, summary: '' };
     case EventKind.ConversationTransport:
       return withDetail(kind, 'Conversation transport',
         `${text(event.mode)} · ${text(event.messages_sent)} messages · ${text(event.request_bytes)} bytes${event.reason ? ' · ' + text(event.reason) : ''}`);
@@ -128,16 +148,34 @@ const EventRow: React.FC<{ event: RuntimeEvent }> = ({ event }) => {
   const { locale } = useTranslation();
   const [open, setOpen] = useState<'none' | 'detail' | 'raw'>('none');
   const { kind, label, summary, detail } = describeEvent(event);
+  const outcome = event.outcome;
+  const toolLabels = {
+    returned: copy.toolReturned, failed: copy.toolFailed,
+    permission_required: copy.toolPermissionRequired, interrupted: copy.toolInterrupted,
+  };
+  const displayLabel = kind === EventKind.AssistantPreview && event.complete !== true ? copy.assistantPreview
+    : kind === EventKind.AssistantNote || kind === EventKind.AssistantPreview ? copy.assistantNote
+    : kind === EventKind.ModelProgress
+    ? (event.phase === 'generating' ? copy.modelGenerating : copy.modelResponding)
+    : kind === EventKind.ToolStarted ? copy.toolStarted
+    : kind === EventKind.ToolFinished && typeof outcome === 'string'
+      && Object.prototype.hasOwnProperty.call(toolLabels, outcome)
+      ? toolLabels[outcome as keyof typeof toolLabels] : label;
+  const color = kind === EventKind.ToolFinished && outcome === 'failed' ? 'error' : COLORS[kind] || 'default';
   const time = typeof event._timestamp === 'number' ? new Date(event._timestamp * 1000).toLocaleTimeString(locale) : '';
   return <div style={{ padding: '4px 0', borderBottom: '1px solid rgba(128,128,128,0.15)' }}>
     <Space size={6} align="start" style={{ width: '100%' }}>
       <Text type="secondary" style={{ fontFamily: 'monospace', fontSize: 11, minWidth: 72, display: 'inline-block' }}>{time}</Text>
-      <Tag color={COLORS[kind] || 'default'} style={{ marginInlineEnd: 0 }}>{label}</Tag>
+      <Tag color={color} style={{ marginInlineEnd: 0 }}>{displayLabel}</Tag>
       <Text style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{summary}</Text>
       {detail && <Button size="small" type="link" onClick={() => setOpen(open === 'detail' ? 'none' : 'detail')}>{open === 'detail' ? copy.less : copy.more}</Button>}
       <Button size="small" type="link" onClick={() => setOpen(open === 'raw' ? 'none' : 'raw')}>{open === 'raw' ? copy.hideJson : 'JSON'}</Button>
     </Space>
     {kind === EventKind.ToolResult && <PrResultEvidence value={event.content} />}
+    {kind === EventKind.ToolFinished && <UnifiedDiffView value={event.diff} />}
+    {kind === EventKind.AssistantPreview && <pre style={preStyle}>
+      {text(event.text)}{event.truncated === true ? '…' : ''}
+    </pre>}
     {open === 'detail' && <pre style={preStyle}>{detail}</pre>}
     {open === 'raw' && <pre style={preStyle}>{JSON.stringify(event, null, 2)}</pre>}
   </div>;
@@ -146,8 +184,18 @@ const EventRow: React.FC<{ event: RuntimeEvent }> = ({ event }) => {
 export const StepEventTimeline: React.FC<{ events: RuntimeEvent[] }> = ({ events }) => {
   const copy = useWorkflowRunText();
   if (!events.length) return <Text type="secondary">{copy.noEvents}</Text>;
+  const previews = new Map<unknown, number>();
+  events.forEach((event, index) => {
+    if (event.type === EventKind.AssistantPreview) previews.set(event.preview_id, index);
+  });
   return <div style={{ maxHeight: 420, overflow: 'auto' }}>
-    {events.map((event, index) => <EventRow key={index} event={event} />)}
+    {events.map((event, index) => {
+      if (event.type === EventKind.AssistantPreview) {
+        return previews.get(event.preview_id) === index
+          ? <EventRow key={`preview-${String(event.preview_id)}`} event={event} /> : null;
+      }
+      return <EventRow key={index} event={event} />;
+    })}
   </div>;
 };
 

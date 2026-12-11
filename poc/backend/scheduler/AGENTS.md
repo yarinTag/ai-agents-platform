@@ -1,5 +1,28 @@
 # AGENTS.md - Scheduler & Cron Engine Service
 
+With the workflow capability enabled, the Cron lifespan starts a separate
+impact reconciler. Each minute it leases one eligible production publication
+from the last 30 days. Healthy scans wait six hours before repeating and
+authorization or provider failures wait one hour. Impact uses current personal
+execution authority and does not dispatch a Workflow or depend on RabbitMQ.
+[Impact](../../../docs/workflow-impact.md)
+
+The same workflow-enabled lifecycle starts an independent evaluation worker.
+It polls one durable automatic sample every 30 seconds, checks the original
+initiator and current rubric policy, and uses the same metered judge path as
+manual evaluation. Provider setup and predispatch budget blocks retry after
+one hour. Shutdown stops new dispatch and score settlement.
+
+The existing Cron loop also polls explicitly enabled workflow schedules while the
+workflows capability and durable RabbitMQ publisher are ready. Workflow schedules
+use UTC and the saved five-field expression. They coalesce missed intervals into
+one due occurrence, then advance to a time strictly after the poll. A nonterminal
+production execution of the same workflow causes `SKIPPED_BUSY`. A repeated
+historical slot causes `SKIPPED_DUPLICATE`. Revoked authority yields `BLOCKED`.
+`QUEUED` records a durable local reservation. The publisher leases a bounded
+batch for 60 seconds, submits `trigger_type=CRON` and clears the lease only after
+broker confirmation. An interrupted or ambiguous publish retries the same ID.
+
 ## 1. Service Identity & Mission
 The **Scheduler & Cron Engine Service** (`poc/backend/scheduler/engine.py` & `poc/backend/scheduler/router.py`) provides headless, autonomous time-based task triggering. It enables agents to run routine maintenance, audits, security sweeps, and data syncing according to standard 5-part Cron expressions.
 

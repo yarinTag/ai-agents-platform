@@ -420,6 +420,7 @@ export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWork
                       {/* MCP and Skill assignment per step */}
                       {!st.params?.shared_workspace && <DagApprovalFields department={model.effectiveDepartmentId} step={st} onChange={changes => handleUpdateStep(idx, changes)} />}
                       {!st.params?.dag_approval && !st.params?.shared_workspace && <WorkflowRepositoryFields step={st} catalog={model.workspaceCatalog}
+                        departmentId={model.effectiveDepartmentId}
                         error={model.workspaceCatalogError} loading={model.resourcesLoading}
                         onChange={changes => handleUpdateStep(idx, changes)} />}
                       <Row gutter={8} style={{ marginBottom: '8px' }}>

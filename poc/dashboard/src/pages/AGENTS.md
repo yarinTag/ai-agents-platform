@@ -1,5 +1,39 @@
 # AGENTS.md - Pages & Application Routes
 
+The GitHub connector modal switches between PAT and deployment-managed App
+configuration. App mode saves exact `owner/name` repositories entered by the user.
+
+Workflow Logs treats `WAITING_INPUT` as active for the selected execution.
+
+Workflow Logs displays persisted skip decisions and conditional relationships in
+the selected run's captured graph.
+
+`useWorkflowLogData` watches the selected active execution through the
+authenticated SSE endpoint and reloads the existing detail view after activity
+snapshots. Normal rotation reconnects with the last loaded cursor. Transient
+transport failure falls back to ordinary detail fetches.
+The selected run's history row updates with the detail. Full history refreshes
+at most once per ten seconds in each session of the hook. A transient activity
+request failure falls back to the ordinary detail fetch and a ten-second retry.
+Navigation, identity or department changes cancel outstanding requests, and
+`401`, `403` or `404` responses clear the protected view and stop automatic refresh.
+The runtime events section opens when a step contains Direct API tool activity.
+It shows ordered starts and outcomes within the persisted detail response.
+When the recent detail window omits older tool activity, the step also offers
+paged tool history using the same selected execution.
+An opt-in Direct Anthropic stream can add model response start and generation
+observations to the runtime events section before the final model response.
+Repository sandbox tool turns can show the assistant's bounded message before
+the tool observations.
+Recent events also display the latest assistant preview for each stream turn
+and expandable unified diffs for successful file mutations when available.
+Workflow Logs opens the selected graph node's observed step and scrolls to its
+log after clearing an active log filter. Step expansion stays scoped to the run.
+The selected run uses server-provided control eligibility. Cancellation refreshes
+that run, and a successful manual rerun opens the newly created execution.
+The page continues observing a run after a stop request and shows `CANCELLING`
+until the owner confirms termination and cleanup.
+
 PluginSourceConfiguration uses /path/to/my-plugins as its generic local-path
 placeholder; it supplies no developer-specific path. Guide links are relative.
 
@@ -362,3 +396,15 @@ WorkflowChatPage replaces the chat modal. Selecting a starter prompt fills and f
 
 
 McpWorkflowBuilder defaults channel selection only from connector configuration, otherwise empty; no personal/test display label is injected.
+
+WorkflowLogs and WorkflowExecutionDrawer pass the selected execution ID to
+PrAuditEvidence for in-app GitHub diff reads.
+
+`Workflows.tsx` exposes PR Impact to workflow readers through the bounded
+publication-window metrics endpoint.
+
+`WorkflowLogs.tsx` binds shared-workspace impact reconciliation to the
+confirmed publication's execution ID.
+
+`Workflows.tsx` exposes the scoped Evaluation tab to readers. Managers can
+request model scoring for eligible production revisions.

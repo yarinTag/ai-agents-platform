@@ -13,6 +13,17 @@ MAX_RESPONSE_BYTES = 1024 * 1024
 MAX_REQUEST_BYTES = 65536
 
 
+def bind_manifest(manifest, plan, namespace_uid=None):
+    """Annotate a fresh plan manifest with the exact dispatch identity."""
+    annotations = manifest['metadata'].setdefault('annotations', {})
+    annotations.update({'platform.ai/plan-sha256': plan.fingerprint(),
+                        'platform.ai/profile-sha256': plan.attempt.profile_sha256,
+                        'platform.ai/deadline-at': str(plan.deadline_at)})
+    if namespace_uid is not None:
+        annotations['platform.ai/namespace-uid'] = namespace_uid
+    return manifest
+
+
 class ClusterTransportError(RuntimeError):
     """Sanitized category only; resource is private late-create cleanup evidence."""
     def __init__(self, code, outcome, *, resource=None):

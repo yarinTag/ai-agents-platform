@@ -4,7 +4,6 @@ The cache is never mounted into a sandbox. Every use resolves and fetches the
 requested remote ref with current credentials; cached content is never an offline
 authorization or freshness fallback. Copies contain no alternates or hard links.
 """
-import fcntl
 import hashlib
 import json
 import logging
@@ -53,6 +52,10 @@ def _private_directory(path):
 
 @contextmanager
 def _lock(path, timeout=30):
+    if os.name != 'posix':
+        raise ToolAccessError('Repository cache locking requires a POSIX backend.')
+    import fcntl
+
     flags = os.O_CREAT | os.O_RDWR | getattr(os, 'O_NOFOLLOW', 0)
     descriptor = os.open(path, flags, 0o600)
     acquired = False
@@ -102,6 +105,22 @@ def _remote_ref(run, env, url, requested):
     raise ToolAccessError('The requested remote branch/tag is unavailable; cached refs were not used.')
 
 
+def _branch_refspecs(run, env, url, selected):
+    output = run(['git', 'ls-remote', '--heads', '--refs', '--', url], env, timeout=30)
+    lines = output.splitlines()
+    if len(lines) > 32:
+        raise ToolAccessError('Multi-branch checkout supports at most 32 advertised branches.')
+    refspecs = []
+    for line in lines:
+        oid, separator, ref = line.partition('\t')
+        if (not separator or not _OID.fullmatch(oid)
+                or not re.fullmatch(r'refs/heads/[A-Za-z0-9][A-Za-z0-9._/-]{0,199}', ref)):
+            raise ToolAccessError('Repository advertised an invalid branch.')
+        if ref != selected:
+            refspecs.append(f'+{ref}:refs/cache/heads/{ref.removeprefix("refs/heads/")}')
+    return refspecs
+
+
 def _prune(tenant, locks, current, ttl, limit):
     """Lazy LRU/TTL retention; busy entries are never removed and lock files persist."""
     entries = sorted((path for path in tenant.iterdir() if _HEX.fullmatch(path.name)
@@ -145,12 +164,19 @@ def materialize_checkout(bare, worktree, gitdir, commit, branch, *, run, env):
 
 
 def checkout_repository(cache_root, organization_id, connector_id, repository, ref,
-                        worktree, gitdir, *, run, git_env, token, authorize, materialize=materialize_checkout):
+                        worktree, gitdir, *, run, git_env, token, authorize, materialize=materialize_checkout,
+                        depth=1, single_branch=True, pinned_commit=None):
     """Refresh a scoped bare object cache, then materialize a private shallow checkout."""
     ttl = _positive_setting('PLATFORM_REPO_CACHE_TTL_SECONDS', _TTL)
     limit = _positive_setting('PLATFORM_REPO_CACHE_MAX_ENTRIES', _MAX_ENTRIES)
     max_bytes = _positive_setting('PLATFORM_REPO_CACHE_MAX_ENTRY_BYTES', _MAX_BYTES)
+    if type(depth) is not int or not 1 <= depth <= 128 or type(single_branch) is not bool:
+        raise ToolAccessError('Repository history options are outside their bounds.')
+    if pinned_commit is not None and not _OID.fullmatch(pinned_commit):
+        raise ToolAccessError('The expected checkout commit is invalid.')
     tenant_key, key = cache_identity(organization_id, connector_id, repository)
+    if depth != 1 or not single_branch:
+        key = hashlib.sha256(f'{key}:{depth}:{single_branch}'.encode()).hexdigest()
     root = Path(cache_root).expanduser().absolute()
     tenant = root / tenant_key
     locks = tenant / 'locks'
@@ -159,9 +185,6 @@ def checkout_repository(cache_root, organization_id, connector_id, repository, r
     entry = tenant / key
     bare = entry / 'objects.git'
     url = f'https://github.com/{repository}.git'
-    # The object cache has no remote configuration or persisted authentication.
-    network_env = git_env(worktree, token)
-    network_env['GIT_DIR'] = str(bare)  # ls-remote must not discover the backend checkout's Git config.
     local_env = git_env(worktree)
     hit = False
     with _lock(locks / (key + '.lock')):
@@ -180,14 +203,25 @@ def checkout_repository(cache_root, organization_id, connector_id, repository, r
             run(['git', 'init', '--bare', '--template=', str(bare)], local_env)
         try:
             _size(bare)  # Reject tampered cache paths before Git writes into them.
-            remote_ref, branch = _remote_ref(run, network_env, url, ref)
-            run(['git', 'check-ref-format', remote_ref], local_env)
+            # Mint after acquiring the cache lock. Local Git processes receive no token.
+            network_env = git_env(worktree, token() if callable(token) else token)
+            network_env['GIT_DIR'] = str(bare)
+            if pinned_commit is not None:
+                remote_ref, branch = pinned_commit, None
+            else:
+                remote_ref, branch = _remote_ref(run, network_env, url, ref)
+                run(['git', 'check-ref-format', remote_ref], local_env)
+            extra_refs = []
+            if not single_branch:
+                authorize()
+                extra_refs = _branch_refspecs(run, network_env, url, remote_ref)
+            wanted = [f'+{remote_ref}:refs/cache/tip', *extra_refs]
             authorize()
             run(['git', f'--git-dir={bare}', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', '-c', 'fetch.fsckObjects=true',
-                 'fetch', '--force', '--no-tags', '--no-recurse-submodules', '--depth=1',
-                 '--', url, f'+{remote_ref}:refs/cache/tip'], network_env)
+                 'fetch', '--force', '--no-tags', '--no-recurse-submodules', f'--depth={depth}',
+                 '--', url, *wanted], network_env)
             commit = run(['git', f'--git-dir={bare}', 'rev-parse', 'refs/cache/tip^{commit}'], local_env).strip()
-            if not _OID.fullmatch(commit):
+            if not _OID.fullmatch(commit) or (pinned_commit is not None and commit != pinned_commit):
                 raise ToolAccessError('The repository cache returned an invalid commit.')
             authorize()
             # A normal copy prevents cache eviction, concurrent runs, commits or gc

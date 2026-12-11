@@ -38,8 +38,10 @@ Create re-renders the closed governance bundle and adds top-level annotations
 objects `platform.ai/namespace-uid`. Pod template permissions are not expanded.
 
 Every mutation requires `authorize(plan_sha256, action, kind,
-request_body_sha256, namespace_uid)` to return exactly True. Failure denies the
-individual request before dispatch. Child creates require a live Namespace read
+request_body_sha256, namespace_uid)` to return exactly True. Job creation also
+supplies the actual transport's `cluster_connection_sha256` keyword. PostgreSQL
+Job authority matches that digest to the signed Ready installation evidence.
+Failure denies the individual request before dispatch. Child creates require a live Namespace read
 matching its acknowledged UID and plan annotation. Create requires a valid plan
 lifetime; Job activeDeadlineSeconds is reduced to remaining lifetime and checked
 again before sending. A stale value rejects without hidden retry.

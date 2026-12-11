@@ -15,8 +15,14 @@ import runtime_providers as providers
 from .models import AgentRun, TaskStatus
 from .questions import extract_supervisor_question
 from .finalization import finalize_run
+from .tool_activity import TOOL_ACTIVITY_EVENTS
+from .workflow_stop import workflow_stop_requested
 
 logger = logging.getLogger(__name__)
+_CHECKPOINT_EVENTS = TOOL_ACTIVITY_EVENTS | {
+    'reasoning_summary', 'usage', 'completion_validation', 'conversation_transport', 'model_progress',
+    'assistant_note', 'assistant_preview',
+}
 
 
 class TaskExecutor:
@@ -53,13 +59,14 @@ class TaskExecutor:
 
     def execute(self, run_id, agent_config, project_config, prompt, session_id,
                 fork_session, dangerously_skip_permissions=False, playground_workspace=None, *,
-                hosted_attempt=None, direct_attempt=None):
+                hosted_attempt=None, direct_attempt=None, personal_hosted=None):
         # A resumed attempt cannot race the previous attempt's cleanup.
         lock = self.adapter._run_locks.setdefault(run_id, threading.RLock())
         with lock:
             return self._execute_locked(run_id, agent_config, project_config, prompt,
                                         session_id, fork_session, dangerously_skip_permissions, playground_workspace,
-                                        hosted_attempt=hosted_attempt, direct_attempt=direct_attempt)
+                                        hosted_attempt=hosted_attempt, direct_attempt=direct_attempt,
+                                        personal_hosted=personal_hosted)
 
     def _execute_locked(
         self,
@@ -71,7 +78,7 @@ class TaskExecutor:
         fork_session: bool,
         dangerously_skip_permissions: bool = False,
         playground_workspace: Optional[str] = None,
-        *, hosted_attempt=None, direct_attempt=None,
+        *, hosted_attempt=None, direct_attempt=None, personal_hosted=None,
     ):
         """
         Execute a task in a Claude Code subprocess.
@@ -90,12 +97,32 @@ class TaskExecutor:
         stderr_tail = deque(maxlen=30)
         stderr_thread = None
         connector_guard = None
+        interactive = None
+        session_turn = None
+        hosted_session_clean = None
+
+        def observe_isolation(clean):
+            nonlocal hosted_session_clean
+            hosted_session_clean = clean
 
         try:
             if adapter._shutting_down or run.status == TaskStatus.CANCELLED:
                 run.status = TaskStatus.CANCELLED
                 return
             db = adapter.services.database()
+            from .workflow_session_context import interactive_task
+            from workflows.backend_policy import backend_for_task
+            interactive = interactive_task(db, run_id)
+            if interactive and interactive.get('revoked'):
+                raise ValueError('Interactive workflow configuration changed.')
+            selected_backend = backend_for_task(db, run_id) if interactive else None
+            if interactive and selected_backend == 'claude_code':
+                from storage.workflow_agent_sessions import hosted_launch_turn
+                session_turn = hosted_launch_turn(db, run_id, interactive['execution_id'], session_id)
+                hosted_session_clean = True  # The launch guard records any subsequent isolation allocation.
+            if workflow_stop_requested(db, run_id):
+                run.status = TaskStatus.CANCELLED
+                return
             stored_agent = db.get_agent(run.agent_id)
             if not stored_agent or not stored_agent.organization_id:
                 raise ValueError('The execution agent must belong to an organization.')
@@ -107,9 +134,9 @@ class TaskExecutor:
                 raise ValueError('Project and agent organization do not match.')
             agent_config = replace(agent_config, organization_id=stored_agent.organization_id)
             run.organization_id = stored_agent.organization_id
-            from workflows.backend_policy import backend_for_task
             from .execution_backends import require_backend
-            backend = require_backend(backend_for_task(db, run_id), playground=playground_workspace is not None)
+            backend = require_backend('claude_code' if personal_hosted else selected_backend or backend_for_task(db, run_id),
+                                      playground=playground_workspace is not None)
             if hosted_attempt is not None and backend.id.value != 'claude_code':
                 raise ValueError('A hosted workspace attempt requires the persisted Claude Code backend.')
             if direct_attempt is not None and backend.id.value != 'direct_api':
@@ -133,9 +160,17 @@ class TaskExecutor:
 
             if backend.id.value == 'claude_code':
                 from .claude_hosted.execution import execute_hosted, finalize_usage
+                hosted_session = None
                 try:
+                    if interactive:
+                        from .claude_hosted.workflow_session_policy import workflow_session_context
+                        hosted_session, agent_config = workflow_session_context(db, run_id, interactive['execution_id'], session_id)
+                        if hosted_session.turn != session_turn:
+                            raise ValueError('The hosted interactive launch reservation changed.')
                     execute_hosted(adapter, run, agent_config, prompt, session_id, fork_session,
-                                   hosted_attempt=hosted_attempt)
+                                   hosted_attempt=hosted_attempt, personal=personal_hosted,
+                                   workflow_session=hosted_session,
+                                   on_isolation=observe_isolation if hosted_session else None)
                 finally:
                     finalize_usage(adapter, run)
                 return
@@ -183,6 +218,15 @@ class TaskExecutor:
             from .connector_context import attach_connectors
             connector_guard = attach_connectors(adapter, run, chosen_prov_id, cmd, env,
                 playground=playground_workspace is not None)
+            if interactive:
+                from storage.workflow_agent_sessions import SESSION_ID, authorize_worker
+                if chosen_prov_id not in DIRECT_PROVIDERS or fork_session or project_config or skip_perm:
+                    raise ValueError('Interactive workflow turns require isolated, tool-free Direct API execution.')
+                session_turn = authorize_worker(db, run_id, interactive['execution_id'], session_id)
+                run.input_tokens = run.output_tokens = run.cache_read_tokens = run.cache_write_tokens = 0
+                run.cost_usd = 0.0
+                cmd.extend(['--tools', '', '--restricted'])
+                env['PLATFORM_API_SESSION_SCOPE'] = env.get('PLATFORM_API_SESSION_SCOPE', '') + ':workflow-task:' + run_id
 
             from .workspace_context import attach_workspace
             sandbox_dir = attach_workspace(adapter, run, chosen_prov_id, cmd,
@@ -196,6 +240,9 @@ class TaskExecutor:
             work_dir = playground_workspace or sandbox_dir or adapter._resolve_working_directory(project_config, agent_config)
 
             # Launch Claude Code process
+            if workflow_stop_requested(db, run_id):
+                run.status = TaskStatus.CANCELLED
+                return
             process = subprocess.Popen(
                 cmd,
                 stdout=subprocess.PIPE,
@@ -220,6 +267,9 @@ class TaskExecutor:
             stop_event = threading.Event()
             adapter._event_queues[run_id] = event_queue
             adapter._stop_events[run_id] = stop_event
+            if workflow_stop_requested(db, run_id):
+                run.status = TaskStatus.CANCELLED
+                return
 
             reader_thread = threading.Thread(
                 target=adapter._output_reader,
@@ -233,8 +283,11 @@ class TaskExecutor:
             last_checkpoint = time.monotonic()
             next_workspace_check = last_checkpoint + 1
             while True:
-                if direct_attempt is not None and time.monotonic() >= next_workspace_check:
-                    direct_attempt.authorize()
+                if (direct_attempt is not None or interactive) and time.monotonic() >= next_workspace_check:
+                    if interactive:
+                        authorize_worker(db, run_id, interactive['execution_id'], session_id)
+                    else:
+                        direct_attempt.authorize()
                     next_workspace_check = time.monotonic() + 1
                 try:
                     # Get event with timeout to allow checking for cancellation
@@ -249,10 +302,10 @@ class TaskExecutor:
                         run.input_tokens = summary['input_tokens']
                         run.output_tokens = summary['output_tokens']
                         run.cost_usd = summary['known_cost_usd']
-                    adapter._subscriptions.publish(run_id, event)
-                    if event.get('type') in ('reasoning_summary', 'usage', 'completion_validation', 'conversation_transport') or (playground_workspace and time.monotonic() - last_checkpoint >= 1):
+                    if event.get('type') in _CHECKPOINT_EVENTS or (playground_workspace and time.monotonic() - last_checkpoint >= 1):
                         adapter.services.database().save_task_run(run)
                         last_checkpoint = time.monotonic()
+                    adapter._subscriptions.publish(run_id, event)
 
                     # Capture Claude session ID if emitted
                     captured_sid = None
@@ -264,15 +317,19 @@ class TaskExecutor:
                         captured_sid = event["session_id"]
 
                     if captured_sid and not playground_workspace:
+                        if interactive and (not isinstance(captured_sid, str) or not SESSION_ID.fullmatch(captured_sid)
+                                            or session_id and captured_sid != session_id):
+                            raise ValueError('Interactive runtime returned a different transcript identity.')
                         run.session_id = captured_sid
-                        try:
-                            adapter.services.capture_session(run, captured_sid)
-                        except Exception:
-                            pass
+                        if not interactive:
+                            try:
+                                adapter.services.capture_session(run, captured_sid)
+                            except Exception:
+                                pass
 
                     # Check for explicit tool call for supervisor clarification or permission
                     # External tool data cannot become an orchestration/permission command.
-                    tool_q = None if connector_guard or direct_attempt is not None else extract_supervisor_question(event)
+                    tool_q = None if connector_guard or direct_attempt is not None or interactive else extract_supervisor_question(event)
                     if tool_q and playground_workspace and event.get("type") != "result":
                         run.status = TaskStatus.FAILED
                         run.error = tool_q["question"]
@@ -314,9 +371,9 @@ class TaskExecutor:
                                 run.error = str(denied)
                                 break
 
-                        q_data = None if connector_guard or direct_attempt is not None else (
+                        q_data = None if connector_guard or direct_attempt is not None or interactive else (
                             extract_supervisor_question(event) or extract_supervisor_question(res_val))
-                        if q_data and playground_workspace:
+                        if q_data and (playground_workspace or interactive):
                             run.status = TaskStatus.FAILED
                             run.error = q_data["question"]
                             break
@@ -330,12 +387,14 @@ class TaskExecutor:
                                 run.status = TaskStatus.FAILED
                             else:
                                 run.status = TaskStatus.COMPLETED
-                            if direct_attempt is not None:
+                            if direct_attempt is not None or interactive:
                                 run.exit_code = process.wait(timeout=5)
                                 if run.exit_code != 0:
-                                    run.status, run.error = TaskStatus.FAILED, 'Shared Direct API worker failed.'
-                                elif run.status == TaskStatus.COMPLETED:
+                                    run.status, run.error = TaskStatus.FAILED, 'Direct API worker failed.'
+                                elif run.status == TaskStatus.COMPLETED and direct_attempt is not None:
                                     direct_attempt.authorize()
+                            if interactive and run.status == TaskStatus.COMPLETED:
+                                authorize_worker(db, run_id, interactive['execution_id'], session_id)
                             break
                     elif event.get("type") == "error":
                         # Task failed
@@ -390,4 +449,7 @@ class TaskExecutor:
                     "_timestamp": time.time(), "_run_id": run_id})
                 if run.status == TaskStatus.FAILED:
                     run.error = (run.error or "Runtime failed") + "\n" + "\n".join(stderr_tail)
-            finalize_run(adapter, run, playground=playground_workspace is not None)
+            finalize_run(adapter, run, playground=playground_workspace is not None,
+                         private_session=interactive is not None, session_turn=session_turn,
+                         hosted_session_clean=hosted_session_clean,
+                         personal_hosted=personal_hosted is not None)

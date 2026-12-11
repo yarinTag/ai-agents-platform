@@ -1,5 +1,10 @@
 # AGENTS.md - Interactive Agent Mini-Chat Service
 
+Personal Claude Hosted uses the existing task-bound chat admission and
+continuation. The runtime resumes only the owning task's saved native session
+ID and writes results only to a unique conversation already linked to that
+task, agent and project. The raw checkpoint stays on the host.
+
 ## Authenticated chat task identity
 GET /{agent_id}/messages synchronizes and returns only the selected conversation's
 task, not every recent task for that agent. Opening a fresh tab cannot copy unrelated

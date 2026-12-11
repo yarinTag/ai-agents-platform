@@ -6,6 +6,45 @@ using the API-only connector tools (`docs/connector-execution.md`) and never clo
 
 ## Declaring a workspace step
 
+### Deterministic scripts
+
+Save a `type: script.run` step with a read-only repository workspace. The
+`params.script` object requires `interpreter: bash|python` and a relative `path`.
+It also accepts literal `args` and `success_exit_codes`, which defaults to `[0]`.
+A script writes a UTF-8 JSON object to `$PLATFORM_OUTPUT_FILE`. The workflow
+receives `{"exit_code": 0, "data": {…}}` after validation and container cleanup.
+Downstream conditions can check `outputs.verify.exit_code` or fields under
+`outputs.verify.data`. Include a nonzero status in `success_exit_codes` when that
+observed exit is meant to choose a branch instead of failing the run.
+
+```yaml
+steps:
+  - key: verify
+    type: script.run
+    agent_id: release-verifier
+    params:
+      workspace:
+        connector_id: github-main
+        repository: acme/payments
+        mode: read
+      script:
+        interpreter: python
+        path: tools/check_release.py
+        args: [--json]
+        success_exit_codes: [0, 1]
+```
+
+The pinned sandbox image needs Python 3 and `sleep`, plus Bash for Bash steps.
+The department must grant both `clone_repository` and `run_repository_script`
+explicitly for the selected connector, with current policy allowing the repository.
+The per-step container mounts the authorized checkout read-only, disables network
+and ignores workflow secret injection. It accepts at most 24,000 bytes from a
+regular output file in temporary storage. There is no model inference for a script
+step. Repository and actor authority are checked before dispatch, while waiting
+and before publishing the result. Live Docker acceptance remains a separate check.
+
+### Agent workspace steps
+
 ```yaml
 steps:
   - key: fix-lint
@@ -121,6 +160,29 @@ The backend edits in an isolated workspace and publishes a draft PR only after e
 Governed connector-only model steps now return a final completed/blocked envelope. Invalid or blocked outcomes fail instead of treating explanatory prose as task completion. This is separate from actual connector receipt validation. No historical results or previously sent notifications are rewritten or resent.
 
 ## Visual editing
+
+### Branch selection and in-app PR diffs
+
+The per-step and shared workspace editors request GitHub branches for their
+selected connector, exact repository and workflow department. Suggestions
+include up to 200 valid names that pass current workspace read policy. Branch
+discovery requires repository-level workspace read authorization. Manual branch
+or tag entry also supports refs outside the returned pages. An empty ref keeps
+the workspace's default-branch behavior. Changing the connector or repository
+clears the previously selected ref.
+
+Run logs, the execution drawer and terminal approval subjects open authorized
+GitHub patches in the dashboard. A completed audit or saved approval must record
+both commit SHAs and the base branch. The service checks current and captured
+capabilities, then compares GitHub's PR revisions with the recorded evidence
+before reading patches. It checks the PR again after collection and discards
+patches on any observed revision, update timestamp or file count change. Patches
+may be missing for binary or large files. The dialog identifies partial results
+and stale revisions. Existing GitHub links remain available for older evidence.
+
+Branch suggestions use GitHub App `Contents: read`. The PR viewer uses
+`Pull requests: read`. [GitHub branch API](https://docs.github.com/en/rest/branches/branches#list-branches)
+and [GitHub PR files API](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files).
 Open Workflows → Edit → Visual Step & Skill Builder. Under Step execution choose Read files or Code changes → draft PR, then select the authorized GitHub connector and repository, optional base branch/tag and optional draft PR title. Write mode sets params.required_outcome=pull_request and removes incompatible per-step connector/channel scopes. The MCP selector is disabled for workspace steps. Save Changes uses the existing optimistic workflow revision contract; no run is started by the editor.
 
 The editor shares one department-authorized catalog fetch across all step controls. Missing explicit workspace permissions disable unavailable mode choices; failed permission reads do not invent repository options. Sandbox setup warnings are configuration-only (Docker binary and pinned image syntax); no daemon, container, provider or token permissions are tested by viewing this form. Actual run-time checks remain mandatory. AI preview shows the same setup warning. No existing workflow, grant or host environment was automatically modified during implementation.
@@ -143,3 +205,140 @@ A per-entry cross-process lock serializes refresh/materialization. Each run rece
 
 ## Sandbox startup failures
 The UI previously hid all Docker run errors behind a generic startup sentence. New failures now include a fixed diagnostic category, Docker exit code and a short correlation reference. The classifier distinguishes image access, architecture, workspace mounts, resources, storage, daemon and registry failures; it never returns raw stderr, secrets or private paths. Unknown failures remain explicit rather than guessing a cause. Server warnings use the same sanitized reference. Historical execution records are unchanged; no automatic retry is introduced. Source diagnostics do not establish that Docker/image startup succeeds.
+
+## GitHub App installation credentials
+
+Choose **GitHub App** in the connector settings and enter exact `owner/name`
+repositories. The connector API stores `github_auth_mode: app` and
+the selected repositories in `allowed_repos`. The server reads
+`PLATFORM_GITHUB_APP_PRIVATE_PROFILES` as a JSON object keyed by organization
+ID, with a nested profile per connector ID. Each profile contains a numeric
+`app_id`, numeric `installation_id`, the RSA private PEM string in
+`private_key`, and `repositories` mapping canonical `owner/name` strings
+to numeric GitHub repository IDs. The secret belongs in deployment
+configuration. The default `pat` mode continues to use the connector PAT.
+
+The platform signs an RS256 JWT and requests an installation token from
+`api.github.com` for a single numeric repository ID and only the
+permissions needed by the operation. It checks the returned repository,
+permissions and lifetime before dispatch. Tokens use an opaque format and
+expire within one hour. A selected App mode requires a valid profile and a
+confirmed token. [GitHub token documentation](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+
+| Operation | Requested App permissions |
+| --- | --- |
+| Governed checkout or remote ref read | Contents read |
+| Commit, release, issue and PR activity | Contents, Issues or Pull requests read, according to the requested activity |
+| PR review evidence | Pull requests, Contents, Administration, Commit statuses and Checks read |
+| PR comment, review or draft publication | Pull requests write, after the platform's existing checks |
+| Governed push or human-approved merge | Contents write, after the platform's existing checks |
+
+The platform rechecks credential ownership and workflow authority around
+issuance. Read clients keep a token in memory within the authorized action.
+Checkout mints after acquiring the cache lock and supplies its token only to
+network Git commands. App private keys stay outside workers and sandboxes.
+GitHub App webhook signing is configured independently.
+Live GitHub App issuance and provider actions require deployment verification.
+
+## Multi-repository checkout steps
+
+A deterministic `git.clone` step accepts `params.repos` with one to eight
+sources. Each GitHub source specifies `alias`, `connector_id`, and
+`repository` in `owner/name` form. Optional `ref` selects an exact branch or
+tag. `depth` defaults to 1 and accepts 1–128. Set `single_branch: false` to
+include up to 32 advertised branch heads in the host fetch. `sparse_paths`
+selects literal files and directories for materialization. [Git fetch reference](https://git-scm.com/docs/git-fetch)
+
+The engine authorizes every declared repository before work starts. Up to
+four checkouts run in parallel. A successful step records a JSON receipt
+under `repositories`, keyed by alias and containing the repository name,
+requested ref, resolved branch and commit. Temporary source trees are
+removed after the step. Git metadata and credentials stay outside the
+sandbox. Selected symlinks, undeclared Git links, ambiguous paths and
+oversized trees fail the step. Sparse materialization includes only the
+selected paths.
+
+A dependent `script.run` step can use
+`checkout_sources: {step: checkout, repository: app}` in place of its
+single-repository `workspace`. The script path is relative to that alias.
+The backend rechecks both steps and materializes the saved commits in
+`/workspace/<alias>`. The mount is read-only and the script receives its
+usual `PLATFORM_OUTPUT_FILE`. Its container has no network or workflow
+secrets. Cleanup uses the existing container receipt.
+
+GitHub checkout requires a POSIX host for the object cache. Script
+execution requires Docker.
+
+### Governed submodules
+
+Set `submodules: true` on the parent and map each selected Git link path to
+a separate entry in `params.repos` through `submodule_paths`. For example, use
+`submodule_paths: {"vendor/library": library}` to bind `vendor/library` to
+the declared `library` alias. Each child uses its own configured connector
+and repository permissions. The child takes its exact commit from the parent
+tree. Nested bindings are allowed and must form a forest within the eight-source
+limit. A child alias has one parent and no separate branch or tag.
+
+The server uses the workflow's declared destinations. Remote URLs and commands
+in `.gitmodules` have no role in checkout. An undeclared selected link,
+overlapping path, missing binding, cycle or changed commit aborts the checkout.
+Receipts preserve the path and commit of each link and verify it on replay.
+Scripts address a top-level repository alias and see the children at their
+declared relative paths. [Git submodule reference](https://git-scm.com/docs/gitsubmodules)
+
+### GitLab project snapshots
+
+Set `PLATFORM_WORKFLOW_GITLAB_CHECKOUTS=1` to admit GitLab sources. Set
+`PLATFORM_GITLAB_CHECKOUT_PROFILES` to a JSON object keyed by organization ID,
+then connector ID. Each profile has `connection` with root HTTPS `server`
+and explicit `ca_pem`, and `projects` keyed by decimal project ID. A project
+entry contains the canonical `repository` namespace and a `token` authorized
+to read it. List the exact namespaces in the connector's `allowed_repos`.
+Deployment credentials stay on the host.
+
+Use `provider: gitlab`, `project_id`, the full `repository` namespace and an
+explicit `ref` in the source. GitLab supplies an API snapshot of one pinned
+tree using depth 1. `sparse_paths` selects the blobs retrieved from that tree.
+GitLab and GitHub sources can share one checkout step. The department must
+explicitly grant `clone_repository` and, for script consumers,
+`run_repository_script`. Each operation also applies the captured and
+current capability policies.
+
+The server verifies the numeric project and namespace, resolves the ref to a
+commit, checks the bounded tree and verifies each selected blob against its
+Git object ID. Consumer receipts bind the commit to the configured connector,
+project, origin and CA. During replay the provider must resolve the same
+commit. A changed origin or CA invalidates the receipt.
+[GitLab repository API](https://docs.gitlab.com/api/repositories/)
+
+### Encrypted dependency cache
+
+Set the host's `PLATFORM_REPO_DEPS_CACHE_KEY` to base64-encoded 32 random
+bytes. Opt in on a `script.run` step with
+`dependency_cache: {kind: npm}` or `dependency_cache: {kind: python}` under
+`params.script`. The default lockfile is `package-lock.json` for npm and
+`requirements.txt` for Python. Set `lockfile` to an ordinary relative
+path for a different lockfile in the script's selected repository.
+
+The script receives `PLATFORM_DEPENDENCIES_DIR` under
+`/tmp/platform-dependencies/` and `PLATFORM_DEPENDENCY_CACHE_HIT` as
+`0` or `1`. npm uses the `node_modules` directory and receives a
+`NODE_PATH` pointing to it. Python uses `.venv`. Scripts that create a
+virtual environment should use `python -m venv --copies` and invoke its
+interpreter by the supplied path. The script owns dependency installation
+on a miss and can use packages available in its pinned image or checked
+out sources. The script container runs without network or workflow secrets.
+
+The cache is scoped to the organization, department, workflow revision and
+step, with the saved source commits, image digest, script configuration,
+host architecture and lockfile SHA-256 in the identity. Records use
+AES-256-GCM. Entries expire after seven days. Publication prunes expired
+entries and keeps up to eight per workflow.
+Each archive is limited to 128 MiB and 25,000 entries. Ciphertext is stored
+beside the platform database under `repo_dependency_cache/`. Restore
+validates archive paths and link targets inside the container. Publication
+requires a successful task receipt, confirmed container cleanup and current
+authority. [Authenticated encryption reference](https://cryptography.io/en/stable/hazmat/primitives/aead/)
+
+Docker deployment verification and dependency cache speed measurements
+are tracked separately from the local contract tests.

@@ -68,6 +68,19 @@ class GitLabSnapshotFile(FrozenContract):
         return self
 
 
+class GitLabGitlink(FrozenContract):
+    path: str
+    kind: Literal['commit']
+    mode: Literal['160000']
+    oid: str = Field(pattern=OBJECT_PATTERN)
+
+    @field_validator('path')
+    @classmethod
+    def safe_path(cls, value):
+        path_identity(value)
+        return value
+
+
 def validate_tree(nodes, commit):
     paths, aliases = {}, set()
     for node in nodes:
@@ -121,7 +134,7 @@ class GitLabSnapshot(FrozenContract):
         return encoded
 
 
-def decode_tree_page(body, headers, page):
+def decode_tree_page(body, headers, page, *, allow_gitlinks=False):
     if (not isinstance(body, list) or len(body) > 100 or headers.get('x-page') != str(page)
             or headers.get('x-per-page') != '100' or 'x-next-page' not in headers):
         raise GitLabReadError('INVALID_GITLAB_TREE_PAGE')
@@ -129,7 +142,8 @@ def decode_tree_page(body, headers, page):
     if next_page not in {'', str(page + 1)} or next_page and (not body or page >= MAX_PAGES):
         raise GitLabReadError('GITLAB_TREE_PAGINATION_LIMIT')
     try:
-        nodes = tuple(GitLabTreeNode(path=x['path'], kind=x['type'], mode=x['mode'], oid=x['id']) for x in body)
+        nodes = tuple((GitLabGitlink if allow_gitlinks and x['type'] == 'commit' else GitLabTreeNode)(
+            path=x['path'], kind=x['type'], mode=x['mode'], oid=x['id']) for x in body)
     except (ValueError, KeyError, TypeError):
         raise GitLabReadError('INVALID_GITLAB_TREE_ENTRY') from None
     return nodes, int(next_page) if next_page else None

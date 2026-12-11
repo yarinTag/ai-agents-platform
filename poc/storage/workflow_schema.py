@@ -82,6 +82,14 @@ def initialize(conn, insert_revision):
     except Exception:
         pass
     conn.execute("CREATE INDEX IF NOT EXISTS idx_wf_exec_hash ON workflow_executions(workflow_id, payload_hash, status)")
+    from .workflow_schedule import initialize as initialize_schedules
+    initialize_schedules(conn)
+    from .workflow_impact import initialize as initialize_impact
+    initialize_impact(conn)
+    from .workflow_impact_scans import initialize as initialize_impact_scans
+    initialize_impact_scans(conn)
+    from .workflow_resource_locks import initialize as initialize_resource_locks
+    initialize_resource_locks(conn)
 
     # 4. Workflow step runs table
     conn.execute("""
@@ -121,6 +129,10 @@ def initialize(conn, insert_revision):
         )
     """)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_eval_wf ON run_evaluations(workflow_id)")
+    from .workflow_online_evaluations import initialize as initialize_online_evaluations
+    initialize_online_evaluations(conn)
+    from .workflow_evaluation_jobs import initialize as initialize_evaluation_jobs
+    initialize_evaluation_jobs(conn)
 
 
 
@@ -166,3 +178,5 @@ def initialize(conn, insert_revision):
     initialize_approvals(conn)
     from .dag_approvals import initialize as initialize_dag_approvals
     initialize_dag_approvals(conn)
+    from .workflow_agent_sessions import initialize as initialize_agent_sessions
+    initialize_agent_sessions(conn)

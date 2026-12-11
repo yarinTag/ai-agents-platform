@@ -6,6 +6,7 @@ import re
 import uuid
 from pathlib import Path
 from contextlib import contextmanager
+from .file_lock import file_lease
 
 
 class DirectSession:
@@ -59,18 +60,10 @@ def session_lease(resume):
     if not resume:
         yield
         return
-    import fcntl
     if not re.fullmatch(r'api_[0-9a-f]{32}', resume):
         raise ValueError('Invalid direct API session.')
     scope = hashlib.sha256(os.environ.get('PLATFORM_API_SESSION_SCOPE', '').encode()).hexdigest()
     directory = Path(os.environ.get('PLATFORM_API_SESSION_DIR', '.runtime_sessions')) / scope
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-    descriptor = os.open(directory / (resume + '.lock'), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    try:
-        try:
-            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise ValueError('This session is already running. Wait before resuming.') from None
+    with file_lease(directory / (resume + '.lock')):
         yield
-    finally:
-        os.close(descriptor)

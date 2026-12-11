@@ -1,0 +1,145 @@
+"""Encrypted dependency reuse and deterministic script integration without Docker."""
+import base64
+import io
+import json
+import os
+import tarfile
+import time
+from types import SimpleNamespace
+
+import pytest
+from integrations.repo_deps_cache import DependencyCache
+from poc.tests.test_generic_governance_api import auth, baseline
+from runtime.env_hygiene import strip_secrets
+from workflows import dependency_cache_worker, script_dependencies, script_runner
+from workflows.engine import WorkflowEngine
+from workflows.parser import WorkflowParser
+from workflows.sandbox import SandboxManager
+
+KEY_ENV = 'PLATFORM_REPO_DEPS_CACHE_KEY'
+IMAGE = 'example.invalid/test@sha256:' + 'a' * 64
+
+
+@pytest.fixture
+def deployment(monkeypatch):
+    monkeypatch.setenv(KEY_ENV, base64.b64encode(b'k' * 32).decode())
+    monkeypatch.setenv('PLATFORM_SANDBOX_IMAGE', IMAGE)
+
+
+def test_encrypted_entries_expire_and_cannot_cross_workflow_or_lockfile(tmp_path, deployment, monkeypatch):
+    db = SimpleNamespace(db_path=tmp_path / 'platform.sqlite')
+    workflow = SimpleNamespace(organization_id='org', department_id='dept', id='one', revision=3)
+    cache = DependencyCache.for_step(db, workflow, 'test', {'lock': 'a'})
+    changed = DependencyCache.for_step(db, workflow, 'test', {'lock': 'b'})
+    value = b'private installed dependency bytes'
+    assert cache.restore() is None
+    assert cache.save(value)
+    assert value not in cache.path.read_bytes()
+    assert cache.restore() == value
+    assert changed.restore() is None
+    changed.path.write_bytes(cache.path.read_bytes())
+    assert changed.restore() is None
+    workflow.id = 'two'
+    other = DependencyCache.for_step(db, workflow, 'test', {'lock': 'a'})
+    assert other.restore() is None
+    other.path.write_bytes(cache.path.read_bytes())
+    assert other.restore() is None
+    old = time.time() - 8 * 86400
+    os.utime(cache.path, (old, old))
+    assert cache.restore() is None
+    monkeypatch.setenv('PLATFORM_AGENT_ENV_PASSTHROUGH', KEY_ENV)
+    assert strip_secrets({KEY_ENV: 'key'}, keep={KEY_ENV}) == {}
+
+
+def test_python_dependency_cache_accepts_explicit_lockfiles():
+    from workflows.script_config import DependencyCacheConfig
+
+    assert DependencyCacheConfig(kind='python').selected_lockfile == 'requirements.txt'
+    assert DependencyCacheConfig(kind='python', lockfile='python/requirements.lock').selected_lockfile == 'python/requirements.lock'
+    with pytest.raises(ValueError, match='ordinary relative file'):
+        DependencyCacheConfig(kind='python', lockfile='../external.lock')
+
+def test_dependency_archive_round_trip_owns_its_files(tmp_path):
+    source = tmp_path / 'source'
+    source.mkdir()
+    (source / '@org').mkdir()
+    (source / '@org' / 'fixture').write_bytes(b'dependency')
+    raw = dependency_cache_worker.pack(source)
+    target = tmp_path / 'clone'
+    dependency_cache_worker.restore(raw, target)
+    (target / '@org' / 'fixture').write_bytes(b'changed')
+    assert (source / '@org' / 'fixture').read_bytes() == b'dependency'
+
+
+@pytest.mark.parametrize('name,kind,link', [
+    ('../escape', tarfile.REGTYPE, ''), ('C:/escape', tarfile.REGTYPE, ''),
+    ('outside', tarfile.SYMTYPE, '../../escape'), ('outside', tarfile.SYMTYPE, '/etc/passwd'),
+    ('hard', tarfile.LNKTYPE, 'path'), ('device', tarfile.FIFOTYPE, ''),
+])
+def test_dependency_archive_rejects_unsafe_members_before_release(tmp_path, name, kind, link):
+    buffer = io.BytesIO()
+    entry = tarfile.TarInfo(name)
+    entry.type, entry.linkname = kind, link
+    with tarfile.open(fileobj=buffer, mode='w') as archive:
+        archive.addfile(entry)
+    target = tmp_path / 'clone'
+    with pytest.raises(ValueError):
+        dependency_cache_worker.restore(buffer.getvalue(), target)
+    assert not target.exists()
+
+
+def test_dependency_cache_used_by_script_then_invalidated_by_lockfile(baseline, tmp_path, deployment, monkeypatch):
+    db, client = baseline
+    connector_id = 'atlas_github'
+    db.grant_department_mcp_access('atlas_engineering', connector_id, ['clone_repository', 'run_repository_script'])
+    raw = {'steps': [{'key': 'check', 'type': 'script.run', 'agent_id': 'atlas_engineering',
+        'params': {'workspace': {'connector_id': connector_id, 'repository': 'owner/repository'},
+                   'script': {'interpreter': 'bash', 'path': 'ci/check.sh', 'dependency_cache': {'kind': 'npm'}}}}]}
+    parsed = WorkflowParser.from_dict(raw)
+    assert WorkflowParser.from_yaml(parsed.to_yaml()).steps[0].params['script']['dependency_cache'] == {'kind': 'npm'}
+    workflow = db.create_workflow(id='cached-script', name='Dependency cache', organization_id='atlas',
+                                  department_id='atlas_engineering', definition_json=json.dumps(raw))
+    sandbox = SandboxManager(str(tmp_path / 'sandboxes'))
+    sandbox._docker_available = False
+    engine = WorkflowEngine(db, sandbox_manager=sandbox)
+    lock = b'a' * 64
+    issued = []
+    hits = []
+    exit_code = 0
+    workspace = {'container': 'offline-fixture', 'commit': 'b' * 40, 'image': IMAGE}
+
+    def dependency_io(container, argv, *, authorize, stdin_data=None, **kwargs):
+        authorize()
+        assert container == 'offline-fixture'
+        if argv[-1] == 'package-lock.json':
+            return lock + b'\n'
+        if argv[-2:] == ['restore', 'npm']:
+            assert stdin_data == b'isolated dependency archive'
+            issued.append('restore')
+            return b''
+        assert argv[-2:] == ['export', 'npm']
+        issued.append('export')
+        return b'isolated dependency archive'
+
+    def script_io(container, argv, *, authorize, **kwargs):
+        authorize()
+        hits.append(json.loads(argv[-1])['dependency_cache_hit'])
+        return json.dumps({'exit_code': exit_code, 'data': {'checked': exit_code == 0}}).encode()
+
+    monkeypatch.setattr(script_runner, 'open_workspace', lambda *args: workspace)
+    monkeypatch.setattr(script_runner, 'close_workspace', lambda *args: True)
+    monkeypatch.setattr(script_runner, 'capture_container_output', script_io)
+    monkeypatch.setattr(script_dependencies, 'capture_container_output', dependency_io)
+    for attempt in (1, 2):
+        run = engine.execute_workflow(workflow.id, trigger_payload={'attempt': attempt},
+                                      user_context={'sub': 'atlas_ORG_ADMIN'})
+        assert run.status == 'COMPLETED', run.error_message
+    lock = b'b' * 64
+    exit_code = 1
+    run = engine.execute_workflow(workflow.id, trigger_payload={'attempt': 3},
+                                  user_context={'sub': 'atlas_ORG_ADMIN'})
+    assert run.status == 'FAILED'
+    assert issued == ['export', 'restore', 'export'] and hits == [False, True, False]
+    assert len(list((tmp_path / 'repo_dependency_cache').rglob('*.enc'))) == 1
+    response = client.get(f'/api/v1/workflows/executions/{run.id}', headers=auth())
+    assert response.status_code == 200 and 'isolated dependency archive' not in response.text

@@ -23,4 +23,7 @@ def _passthrough() -> set:
 def strip_secrets(env: Dict[str, str], keep: Iterable[str] = ()) -> Dict[str, str]:
     """Return a copy of env without secret-looking variables except those in keep."""
     allowed = set(keep) | _passthrough()
-    return {k: v for k, v in env.items() if k in allowed or not _SECRET_NAME.search(k)}
+    host_only = {'PLATFORM_GITHUB_SESSION_SIGNING_SECRETS', 'PLATFORM_GITHUB_APP_PRIVATE_PROFILES',
+                 'PLATFORM_GITLAB_CHECKOUT_PROFILES', 'PLATFORM_REPO_DEPS_CACHE_KEY'}
+    return {k: v for k, v in env.items() if k.upper() not in host_only
+            and (k in allowed or not _SECRET_NAME.search(k))}

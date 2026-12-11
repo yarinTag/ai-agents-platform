@@ -1,0 +1,105 @@
+"""Resource locking and webhook coalescing with real SQLite and FastAPI."""
+import json
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+from backend.dependencies import get_workflow_engine
+from poc.tests.test_access_policy import access_lab, headers
+from storage.workflow_resource_locks import claim_webhook, confirm_offer, lease_webhook_offers
+from workflows.engine import WorkflowEngine
+from workflows.parser import WorkflowParser
+from workflows.resource_locks import parse_lock_policy
+from workflows.sandbox import SandboxManager
+
+
+def test_workflow_resource_locks_validate_key_and_preserve_yaml():
+    definition = {'lock_key': '{{trigger.resource}}:pr:{{trigger.number}}', 'debounce_seconds': 30}
+    parsed = WorkflowParser.from_yaml(WorkflowParser.from_dict(definition).to_yaml())
+    assert (parsed.lock_key, parsed.debounce_seconds) == (definition['lock_key'], 30)
+    policy = parse_lock_policy(definition)
+    assert policy.resource_key({'resource': 'team/project', 'number': 1}) == policy.resource_key({'resource': 'team/project', 'number': '1'})
+    assert policy.resource_key({'resource': 'team/project', 'number': 1}) == parse_lock_policy(
+        {'lock_key': 'team/project:pr:1'}).resource_key({})
+    assert policy.resource_key({'resource': 'a', 'number': 'b:pr:c'}) != policy.resource_key({'resource': 'a:pr:b', 'number': 'c'})
+    with pytest.raises(ValueError):
+        policy.resource_key({'resource': 'team/project', 'number': None})
+    with pytest.raises(ValueError):
+        parse_lock_policy({'lock_key': '{{trigger.__dict__}}'})
+
+
+def _workflow_engine(access_lab, tmp_path):
+    db, client, _ = access_lab
+    sandbox = SandboxManager(str(tmp_path / 'sandbox'))
+    sandbox._docker_available = False
+    engine = WorkflowEngine(db, sandbox_manager=sandbox)
+    client.app.dependency_overrides[get_workflow_engine] = lambda: engine
+    return engine
+
+
+def test_workflow_resource_locks_hold_approval_and_merge_webhook_inputs(access_lab, tmp_path):
+    db, client, actors = access_lab
+    engine = _workflow_engine(access_lab, tmp_path)
+    actor = actors['atlas', 'ORG_ADMIN']
+    definition = {'lock_key': '{{trigger.resource}}', 'debounce_seconds': 30, 'steps': []}
+    queued = db.update_workflow('atlas_engineering_workflow', is_active=True, definition_json=json.dumps(definition))
+    owner = db.create_workflow(id='approval-owner', name='Owner', organization_id='atlas',
+        department_id=queued.department_id, definition_json=json.dumps({**definition, 'steps': [{
+            'key': 'approve', 'agent_id': 'atlas_engineering_agent', 'params': {'dag_approval': {'mode': 'CONTINUATION'}}}]}))
+    actor_context = {'sub': actor.id, 'org_id': 'atlas'}
+    run = engine.execute_workflow(owner.id, trigger_payload={'resource': 'same'}, user_context=actor_context)
+    assert run.status == 'WAITING_APPROVAL'
+    busy = client.post(f'/api/v1/workflows/{queued.id}/execute?use_queue=false', headers=headers(actor), json={'resource': 'same'})
+    assert busy.status_code == 409
+    url = f'/api/v1/workflows/webhook/{queued.webhook_token}'
+    authentication = headers(actor)
+    assert client.post(url, headers=authentication, json={'missing': 1}).status_code == 422
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        requests = [pool.submit(client.post, url, headers=authentication,
+                                json={'resource': 'same', 'version': version}) for version in (1, 2)]
+        calls = [request.result(timeout=10) for request in requests]
+    assert all(call.status_code == 202 for call in calls)
+    execution_id = calls[0].json()['id']
+    assert calls[1].json()['id'] == execution_id
+    latest = client.post(url, headers=authentication, json={'resource': 'same', 'version': 3})
+    assert latest.json()['id'] == execution_id
+    assert latest.json()['is_deduplicated'] is True
+    assert json.loads(db.get_workflow_execution(execution_id).trigger_payload)['version'] == 3
+    due = time.time() + 31
+    assert lease_webhook_offers(db, now=due) == []
+
+    scope = {'department_id': queued.department_id, 'execution_id': run.id}
+    approvals = '/api/v1/workflows/dag-approvals'
+    pending, = client.get(approvals, headers=headers(actor), params=scope).json()['items']
+    decision = client.post(f"{approvals}/{pending['id']}/decision", headers=headers(actor), params=scope, json={'approve': False})
+    assert decision.status_code == 200
+    offer, = lease_webhook_offers(db, now=due)
+    assert offer['execution_id'] == execution_id
+    assert lease_webhook_offers(db, now=due) == []
+    confirm_offer(db, offer)
+    assert lease_webhook_offers(db, now=due + 90) == []
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        claims = [pool.submit(claim_webhook, db, queued, execution_id, now=due) for _ in range(2)]
+        payloads = [claim.result(timeout=10) for claim in claims]
+    assert payloads.count(None) == 1
+    assert {'resource': 'same', 'version': 3} in payloads
+
+
+def test_workflow_resource_locks_run_webhook_once_with_authoritative_input(access_lab, tmp_path):
+    db, client, actors = access_lab
+    engine = _workflow_engine(access_lab, tmp_path)
+    definition = {'lock_key': '{{trigger.resource}}', 'steps': [{'key': 'guard', 'condition': 'trigger.allowed == false'}]}
+    workflow = db.update_workflow('atlas_engineering_workflow', is_active=True, definition_json=json.dumps(definition))
+    queued = client.post(f'/api/v1/workflows/webhook/{workflow.webhook_token}',
+                         headers=headers(actors['atlas', 'ORG_ADMIN']), json={'resource': 'repo', 'allowed': True})
+    assert queued.status_code == 202
+    execution_id = queued.json()['id']
+    run = engine.execute_workflow(workflow.id, execution_id=execution_id, trigger_type='WEBHOOK',
+                                  trigger_payload={'resource': 'repo', 'allowed': False})
+    assert run.status == 'COMPLETED'
+    assert engine.execute_workflow(workflow.id, execution_id=execution_id, trigger_type='WEBHOOK').status == 'COMPLETED'
+    with db._get_connection() as connection:
+        step, = connection.execute('SELECT status,task_run_id FROM workflow_step_runs WHERE execution_id=?', (execution_id,)).fetchall()
+        assert (step['status'], step['task_run_id']) == ('SKIPPED', None)
+        assert connection.execute('SELECT count(*) FROM workflow_resource_locks').fetchone()[0] == 0

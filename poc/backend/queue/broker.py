@@ -208,11 +208,13 @@ class MessageBroker:
 
         return stats
 
-    async def publish_payload(self, payload, queue_name, routing_key):
+    async def publish_payload(self, payload, queue_name, routing_key, *, require_durable=False):
         """Confirm acceptance or raise; a missing destination is never QUEUED."""
         await self.connect()
         priority = max(1, min(10, int(payload.get("priority", 5))))
         if self.is_fallback:
+            if require_durable:
+                raise QueueUnavailableError("Durable queue is unavailable")
             destination = self._fallback_queues.get(queue_name)
             if destination is None:
                 raise QueueUnavailableError("Queue destination is unavailable")

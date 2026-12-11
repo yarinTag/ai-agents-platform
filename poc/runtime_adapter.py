@@ -26,6 +26,8 @@ from runtime import playground
 from runtime.processes import terminate_process
 from runtime.services import RuntimeServices
 from runtime.subscriptions import RuntimeSubscriptions, subscribe_to_events
+from runtime.tool_activity import retain_tool_activity
+from runtime.workflow_stop import stop_owned_workflow_task
 
 RUNTIME_PROVIDER_SETTING_KEY = providers.SETTING_PROVIDER
 RUNTIME_GATEWAY_URL_SETTING_KEY = providers.SETTING_GATEWAY_URL
@@ -201,26 +203,22 @@ class ClaudeCodeRuntimeAdapter:
         prompt: Optional[str] = None,
         session_id: Optional[str] = None,
         fork_session: bool = False,
-        task_id: Optional[str] = None
+        task_id: Optional[str] = None,
+        *, _session_claim: str | None = None,
     ) -> str:
-        """
-        Start a new agent task, or launch execution of an existing task run by ID.
-
-        Args:
-            agent_id: ID of the agent to use (or run_id if prompt is omitted)
-            project_id: ID of the project context (optional)
-            prompt: The task prompt to execute (optional if existing run ID provided)
-            session_id: Optional session ID to resume
-            fork_session: Whether to fork a new session
-            task_id: Optional specific task/run ID to reuse or assign (1 Session == 1 Task)
-
-        Returns:
-            Run ID for tracking the task
-        """
+        """Start an agent task or launch execution of an existing task by ID."""
         if self._shutting_down:
             raise RuntimeError("Runtime is shutting down")
         if (task_id and task_id.startswith("pg_task_")) or agent_id.startswith("pg_task_"):
             raise ValueError("Use a fresh playground run for playground tasks")
+        from runtime.workflow_session_context import validate_interactive_launch
+        validate_interactive_launch(self, task_id or (agent_id if prompt is None else None),
+                                    session_id, _session_claim, fork=fork_session, explicit_prompt=prompt is not None)
+        from runtime.claude_hosted.personal_dispatch import launch_personal, uses_personal_hosted
+        target = task_id or (agent_id if prompt is None else None)
+        if uses_personal_hosted(self.services.database(), target, agent_id):
+            return launch_personal(self, target, agent_id if prompt is not None else None,
+                                   project_id, prompt, session_id, fork=fork_session)
         # Import here to avoid circular imports
         config_manager = self.services.configuration()
 
@@ -321,7 +319,7 @@ class ClaudeCodeRuntimeAdapter:
             existing_run.result = None
             existing_run.error = None
             existing_run.ended_at = None
-            existing_run.events = []
+            existing_run.events = retain_tool_activity(existing_run.events)
             if session_id:
                 existing_run.session_id = session_id
             self._runs[run_id] = existing_run
@@ -367,6 +365,10 @@ class ClaudeCodeRuntimeAdapter:
         """
         if run_id.startswith("pg_task_"):
             raise ValueError("Playground tasks cannot be resumed; start a fresh playground run")
+        if run_id.startswith('wf_task_'):
+            from runtime.workflow_session_context import interactive_task
+            if interactive_task(self.services.database(), run_id):
+                raise ValueError('Interactive workflow input requires a verified thread claim.')
         if self._shutting_down:
             raise RuntimeError("Runtime is shutting down")
         run = self._runs.get(run_id)
@@ -466,6 +468,9 @@ class ClaudeCodeRuntimeAdapter:
 
         return True
 
+
+    def stop_workflow_task(self, run_id: str) -> bool:
+        return stop_owned_workflow_task(self, run_id)
 
     def shutdown(self):
         """Stop accepting runs and release this runtime's processes/subscribers."""

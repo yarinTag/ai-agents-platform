@@ -35,7 +35,7 @@ def group_steps_into_stages(steps: List[WorkflowStepDefinition]) -> List[List[Wo
 def isolate_approval_barriers(stages):
     """Serialize each ready approval before other work in the same dependency stage."""
     for stage in stages:
-        barriers = [step for step in stage if "dag_approval" in (step.params or {})]
+        barriers = [step for step in stage if "dag_approval" in (step.params or {}) or step.type == 'agent.session']
         for step in barriers:
             yield [step]
         remaining = [step for step in stage if step not in barriers]

@@ -42,7 +42,8 @@ class BackendDescriptor:
                 configured, configuration_error = False, str(exc)
         return {**asdict(self), 'id': self.id.value, 'configured': configured,
                 'configuration_error': configuration_error,
-                'supports_session_resume': self.id == ExecutionBackend.DIRECT_API, 'verification': 'source_contract_only'}
+                'supports_session_resume': self.id in (ExecutionBackend.DIRECT_API, ExecutionBackend.CLAUDE_CODE),
+                'verification': 'source_contract_only'}
 
 
 _CLI_BLOCKED = ('Isolated agent hosting, credential proxy, per-call policy enforcement '
@@ -53,7 +54,7 @@ BACKENDS = MappingProxyType({
         True, True, None),
     ExecutionBackend.CLAUDE_CODE: BackendDescriptor(
         ExecutionBackend.CLAUDE_CODE, 'Claude Code (Agent SDK)', 'claude_agent_sdk', True, True,
-        False, False, 'direct_anthropic'),
+        False, True, 'direct_anthropic'),
     ExecutionBackend.CODEX_CLI: BackendDescriptor(
         ExecutionBackend.CODEX_CLI, 'Codex CLI', 'codex_exec', False, True,
         False, False, 'direct_openai', _CLI_BLOCKED),

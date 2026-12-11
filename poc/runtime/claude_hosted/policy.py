@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from integrations.repo_workspace import authorize_workspace, load_workspace, workspace_configuration
 from integrations.tool_scopes import execution_context
+from runtime.mcp_bridge import MCPBridge
 from storage.runtime_settings import OrganizationRuntimeSettings
 from .shared_policy import SharedHostedBinding, shared_workspace
 
@@ -33,6 +34,16 @@ def require_read_workspace(step, settings):
     if (step.params or {}).get('reviewerAgentId'):
         raise ValueError('Claude Agent SDK does not yet support automatic reviewer sessions.')
     return config
+
+
+def connector_only_step(step, settings):
+    if not step.mcp_servers:
+        return False
+    params = step.params or {}
+    if (params.get('workspace') is not None or params.get('shared_workspace') is not None
+            or params.get('reviewerAgentId') or settings.network_allowlist):
+        raise ValueError('Hosted connector tasks cannot combine repository tools, reviewers or network egress.')
+    return True
 
 
 def read_tools(agent, *, editing=False):
@@ -69,6 +80,7 @@ class HostedContext:
     tools: tuple
     max_tokens: int
     shared: SharedHostedBinding | None = None
+    connector_only: bool = False
 
     def authorize(self, db):
         if time.monotonic() >= self.deadline:
@@ -97,6 +109,12 @@ class HostedContext:
         editing = self.shared is not None and self.shared.role == 'edit'
         if self.shared is not None:
             workspace = shared_workspace(db, self, definition, step, settings)
+        elif self.connector_only:
+            binding = execution_context(db, self.execution_id)
+            if (not connector_only_step(step, settings) or not binding
+                    or binding.get('workflow_revision') != workflow.revision):
+                raise ValueError('Hosted connector workflow revision or mode changed.')
+            workspace = None
         else:
             config = require_read_workspace(step, settings)
             authorize_workspace(db, self.execution_id, step, config)
@@ -107,12 +125,24 @@ class HostedContext:
                 raise ValueError('Hosted repository workspace is no longer active.')
         if db.list_workflow_secrets(workflow.id):
             raise ValueError('Claude Agent SDK does not accept workflow secrets in this release.')
-        if not set(self.tools) <= set(read_tools(agent, editing=editing)):
+        if self.connector_only:
+            if tuple(tool['name'] for tool in self.connector_inventory(db)) != self.tools:
+                raise ValueError('Hosted connector inventory changed.')
+        elif not set(self.tools) <= set(read_tools(agent, editing=editing)):
             raise ValueError('Hosted agent tool grants were revoked.')
         credentials = OrganizationRuntimeSettings(db, self.organization_id)
         if credentials.credential_version('direct_anthropic') != self.credential_version:
             raise ValueError('Organization Anthropic key was revoked or replaced.')
         return workspace, credentials
+
+    def connector_inventory(self, db):
+        if not self.connector_only:
+            return []
+        bridge = MCPBridge(db, self.task_id, hosted=True)
+        for field in ('execution_id', 'workflow_id', 'organization_id', 'department_id', 'agent_id'):
+            if bridge.scope.get(field) != getattr(self, field):
+                raise ValueError('Hosted connector scope differs from the run identity.')
+        return bridge.inventory()
 
 
 def context_for_task(db, run, agent, model, *, shared=None):
@@ -136,11 +166,14 @@ def context_for_task(db, run, agent, model, *, shared=None):
     version = credentials.credential_version('direct_anthropic')
     if version is None:
         raise ValueError('Configure an Anthropic API key for this organization.')
+    from workflows.settings import settings_for_workflow
+    connector_only = shared is None and connector_only_step(step, settings_for_workflow(workflow))
+    tools = (tuple(tool['name'] for tool in MCPBridge(db, run.run_id, hosted=True).inventory()) if connector_only
+             else read_tools(agent, editing=shared is not None and shared.role == 'edit'))
     context = HostedContext(run.run_id, execution.id, workflow.id, workflow.organization_id,
         workflow.department_id, step.key, agent.id, version,
         time.monotonic() + min(max(step.timeout_seconds, 1), 1800), model,
-        read_tools(agent, editing=shared is not None and shared.role == 'edit'),
-        min(max(agent.max_tokens, 1), 32000), shared)
+        tools, min(max(agent.max_tokens, 1), 32000), shared, connector_only)
     context.authorize(db)
     return context
 
@@ -164,7 +197,8 @@ def preflight_hosted(db, workflow, step, settings, *, editing=False):
     agent = db.get_agent(step.agent_id)
     if not agent or agent.organization_id != workflow.organization_id:
         raise ValueError('Hosted agent must exist in the workflow organization.')
-    read_tools(agent, editing=editing)
+    if not connector_only_step(step, settings):
+        read_tools(agent, editing=editing)
     if db.list_workflow_secrets(workflow.id):
         raise ValueError('Hosted SDK read-only steps do not accept workflow secrets.')
     credentials = OrganizationRuntimeSettings(db, workflow.organization_id)

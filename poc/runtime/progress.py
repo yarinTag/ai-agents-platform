@@ -11,6 +11,8 @@ def summarize_runtime_event(event: Optional[Dict[str, Any]]) -> Optional[str]:
     event_type = event.get("type", "event")
     if event_type == 'usage':
         return f"Model usage: {event.get('input_tokens', 0)} input / {event.get('output_tokens', 0)} output tokens"
+    if event_type == 'model_progress':
+        return 'Generating a model response' if event.get('phase') == 'generating' else 'Model response started'
     if event_type == 'reasoning_summary':
         content = (event.get('content') or '').strip()
         return ('Reasoning summary: ' + content[:120]) if content else 'Provider did not return a reasoning summary'
@@ -26,8 +28,10 @@ def summarize_runtime_event(event: Optional[Dict[str, Any]]) -> Optional[str]:
                     if text:
                         return text[:120] + ("..." if len(text) > 120 else "")
         return "Assistant response"
-    if event_type == "tool_use":
+    if event_type in ("tool_use", "tool_started"):
         return f"Using tool: {event.get('name', 'unknown')}"
+    if event_type == "tool_finished":
+        return f"Tool {event.get('name', 'unknown')}: {event.get('outcome', 'finished').replace('_', ' ')}"
     if event_type == "tool_result":
         return "Tool result received"
     if event_type == "result":

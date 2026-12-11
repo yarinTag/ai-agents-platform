@@ -1,5 +1,10 @@
 """Real SQLite/FastAPI permission boundaries; no workers, providers or live sends."""
+import asyncio
 import json
+from argparse import Namespace
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from threading import Event
 
 import pytest
 from fastapi import FastAPI
@@ -13,7 +18,10 @@ from backend.security.tokens import create_access_token
 from backend.security.identity import load_actor
 from backend.security.resource_access import Resources
 from backend.security.response_policy import filter_payload
+from runtime.direct_tools import DirectTools
+from runtime.models import AgentRun, TaskStatus
 from runtime.tenant_workspace import tenant_workspace
+from runtime.tool_activity import observe_tool_call
 
 
 @pytest.fixture
@@ -79,6 +87,242 @@ def test_stale_admin_claims_and_disabled_users_cannot_restore_rights(access_lab)
     token = headers(admin)
     db.update_user(admin.id, status='DISABLED')
     assert client.get('/api/v1/auth/me', headers=token).status_code == 401
+
+
+def test_workflow_activity_cursor_recovers_latest_state_and_requires_current_scope(access_lab):
+    db, client, actors = access_lab
+    execution = db.create_workflow_execution(
+        'activity-run', 'atlas_engineering_workflow', 'MANUAL',
+        trigger_payload='private-input', department_id='atlas_engineering',
+    )
+    path = f'/api/v1/workflows/executions/{execution.id}/activity'
+    member_headers = headers(actors['atlas', 'MEMBER'])
+    first = client.get(path, headers=member_headers)
+    assert first.status_code == 200
+    assert first.headers['cache-control'] == 'no-store'
+    assert set(first.json()) == {'cursor', 'active'}
+    assert first.json()['active'] is True
+    cursor = first.json()['cursor']
+    assert client.get(path, headers=headers(actors['boreal', 'ORG_ADMIN'])).status_code == 404
+    assert client.get(path, headers=member_headers, params={'after': 'invalid'}).status_code == 422
+
+    db.save_workflow_step_run({
+        'id': 'activity-step', 'execution_id': execution.id, 'step_key': 'review',
+        'agent_id': 'atlas_engineering_agent', 'status': 'COMPLETED', 'task_run_id': None,
+        'input_data': 'private-step-input', 'output_data': 'private-step-output',
+        'input_tokens': 4, 'output_tokens': 8, 'cost_usd': 0.01,
+        'started_at': execution.started_at, 'completed_at': execution.started_at,
+    })
+    changed = client.get(path, headers=member_headers, params={'after': cursor})
+    assert changed.status_code == 200
+    assert set(changed.json()) == {'cursor', 'active'}
+    assert changed.json()['cursor'] != cursor
+    assert changed.json()['active'] is True
+
+    db.update_workflow_execution(execution.id, status='COMPLETED')
+    terminal = client.get(path, headers=member_headers, params={'after': changed.json()['cursor']})
+    assert terminal.status_code == 200
+    assert terminal.json()['cursor'] != changed.json()['cursor']
+    assert terminal.json()['active'] is False
+    assert client.get(path, headers=member_headers,
+                      params={'after': terminal.json()['cursor']}).json() == terminal.json()
+
+    db.remove_user_from_department('atlas_engineering', actors['atlas', 'MEMBER'].id)
+    denied = client.get(path, headers=member_headers, params={'after': cursor})
+    assert denied.status_code in (403, 404)
+    assert 'cursor' not in denied.json()
+
+
+def test_workflow_activity_rechecks_access_while_waiting(access_lab):
+    db, client, actors = access_lab
+    execution = db.create_workflow_execution(
+        'waiting-activity-run', 'atlas_engineering_workflow', 'MANUAL',
+        department_id='atlas_engineering',
+    )
+    path = f'/api/v1/workflows/executions/{execution.id}/activity'
+    member = actors['atlas', 'MEMBER']
+    member_headers = headers(member)
+    first = client.get(path, headers=member_headers)
+    assert first.status_code == 200
+
+    waiting = Event()
+
+    async def observe_wait(scope, receive, send):
+        async def observe_receive():
+            # A GET reads from ASGI here only when the authorized route checks for disconnect.
+            if scope['type'] == 'http':
+                waiting.set()
+            return await receive()
+
+        await client.app(scope, observe_receive, send)
+
+    with TestClient(observe_wait) as watcher, ThreadPoolExecutor(max_workers=1) as worker:
+        pending = worker.submit(watcher.get, path, headers=member_headers,
+                                params={'after': first.json()['cursor']})
+        assert waiting.wait(timeout=5)
+        assert not pending.done()
+        db.remove_user_from_department('atlas_engineering', member.id)
+        denied = pending.result(timeout=10)
+
+    assert denied.status_code in (403, 404)
+    assert 'cursor' not in denied.json()
+
+
+def test_workflow_activity_stream_rechecks_revocation_after_headers(access_lab):
+    db, client, actors = access_lab
+    member = actors['atlas', 'MEMBER']
+    execution = db.create_workflow_execution(
+        'streamed-activity', 'atlas_engineering_workflow', 'MANUAL', department_id='atlas_engineering',
+    )
+    path = f'/api/v1/workflows/executions/{execution.id}/stream'
+    first_frame = Event()
+
+    async def observe_stream(scope, receive, send):
+        async def observe_send(message):
+            await send(message)
+            if message['type'] == 'http.response.body' and b'event: activity' in message.get('body', b''):
+                first_frame.set()
+        await client.app(scope, receive, observe_send)
+
+    with TestClient(observe_stream) as watcher, ThreadPoolExecutor(max_workers=1) as worker:
+        pending = worker.submit(watcher.get, path, headers=headers(member))
+        assert first_frame.wait(timeout=5)
+        assert not pending.done()
+        db.remove_user_from_department('atlas_engineering', member.id)
+        response = pending.result(timeout=10)
+    assert response.status_code == 200
+    assert response.headers['content-type'].startswith('text/event-stream')
+    assert response.text.count('event: activity') == 1
+    assert 'event: access_revoked' in response.text
+
+
+def test_workflow_activity_stream_returns_durable_terminal_snapshot_on_reconnect(access_lab):
+    db, client, actors = access_lab
+    execution = db.create_workflow_execution(
+        'finished-stream', 'atlas_engineering_workflow', 'MANUAL',
+        department_id='atlas_engineering', status='COMPLETED',
+    )
+    path = f'/api/v1/workflows/executions/{execution.id}'
+    member_headers = headers(actors['atlas', 'MEMBER'])
+    cursor = client.get(f'{path}/activity', headers=member_headers).json()['cursor']
+    response = client.get(f'{path}/stream', headers={**member_headers, 'Last-Event-ID': cursor})
+    assert response.status_code == 200
+    assert response.headers['cache-control'] == 'no-store'
+    assert response.text.startswith(f'id: {cursor}\nevent: activity\ndata: ')
+    assert '"active":false' in response.text
+    assert client.get(f'{path}/stream', headers=headers(actors['boreal', 'ORG_ADMIN'])).status_code == 404
+    assert client.get(f'{path}/stream', headers={**member_headers, 'Last-Event-ID': 'bad'}).status_code == 422
+
+
+def test_run_graph_reads_captured_revision_and_never_substitutes_current_definition(access_lab):
+    from integrations.tool_scopes import prepare_execution_context
+    from workflows.parser import WorkflowParser
+
+    db, client, actors = access_lab
+    member = actors['atlas', 'MEMBER']
+    definition = json.dumps({'steps': [
+        {'key': 'review', 'agent_id': 'atlas_engineering_agent', 'prompt': 'private prompt'},
+        {'key': 'report', 'agent_id': 'atlas_engineering_agent', 'depends_on': ['review']},
+    ]})
+    workflow = db.update_workflow('atlas_engineering_workflow', definition_json=definition)
+    run = db.create_workflow_execution('captured-graph', workflow.id, 'MANUAL',
+                                       department_id=workflow.department_id)
+    prepare_execution_context(db, run, workflow, WorkflowParser.from_json(definition),
+                              {'sub': actors['atlas', 'OPERATOR'].id})
+    db.update_workflow(workflow.id, definition_json=json.dumps({'steps': [{'key': 'replacement'}]}))
+
+    path = f'/api/v1/workflows/executions/{run.id}'
+    response = client.get(path, headers=headers(member))
+    assert response.status_code == 200
+    assert response.json()['run_graph'] == {'revision': workflow.revision, 'stages': [
+        [{'key': 'review', 'depends_on': [], 'conditional_dependencies': None, 'has_condition': None}],
+        [{'key': 'report', 'depends_on': ['review'], 'conditional_dependencies': None, 'has_condition': None}],
+    ]}
+    assert 'private prompt' not in response.text
+    assert client.get(path, headers=headers(actors['boreal', 'ORG_ADMIN'])).status_code == 404
+
+    unknown = db.create_workflow_execution('unknown-graph', workflow.id, 'MANUAL',
+                                           department_id=workflow.department_id)
+    legacy = client.get(f'/api/v1/workflows/executions/{unknown.id}', headers=headers(member))
+    assert legacy.status_code == 200
+    assert legacy.json()['run_graph'] is None
+
+
+def test_workflow_activity_recovers_tool_events_without_tool_content(access_lab, tmp_path):
+    db, client, actors = access_lab
+    execution = db.create_workflow_execution(
+        'tool-activity-run', 'atlas_engineering_workflow', 'MANUAL',
+        department_id='atlas_engineering',
+    )
+    task = AgentRun('tool-task', 'atlas_engineering_agent', None, 'Read a file.',
+                    TaskStatus.RUNNING, datetime.now(), organization_id='atlas')
+    db.save_task_run(task)
+    db.save_workflow_step_run({
+        'id': 'tool-activity-step', 'execution_id': execution.id, 'step_key': 'review',
+        'agent_id': task.agent_id, 'status': 'RUNNING', 'task_run_id': task.run_id,
+        'input_data': None, 'output_data': None, 'input_tokens': 0, 'output_tokens': 0,
+        'cost_usd': 0, 'started_at': execution.started_at, 'completed_at': None,
+    })
+    path = f'/api/v1/workflows/executions/{execution.id}'
+    member_headers = headers(actors['atlas', 'MEMBER'])
+    initial = client.get(f'{path}/activity', headers=member_headers)
+    assert initial.status_code == 200
+    (tmp_path / 'private-path.txt').write_text('private file contents')
+    args = Namespace(add_dir=str(tmp_path), mcp_config=None, restricted=False,
+                     tools=None, allowedTools='Read')
+
+    def record(event):
+        task.events.append(event)
+        db.save_task_run(task)
+
+    async def read_files():
+        async with DirectTools(args) as tools:
+            async with observe_tool_call('Read', 1, record):
+                assert db.get_task_run(task.run_id).events[-1]['type'] == 'tool_started'
+                assert await tools.call('Read', {'file_path': 'private-path.txt'}) == 'private file contents'
+            with pytest.raises(FileNotFoundError):
+                async with observe_tool_call('Read', 1, record):
+                    await tools.call('Read', {'file_path': 'missing-path.txt'})
+
+    asyncio.run(read_files())
+    activity = client.get(f'{path}/activity', headers=member_headers,
+                          params={'after': initial.json()['cursor']})
+    assert activity.status_code == 200
+    assert activity.json()['cursor'] != initial.json()['cursor']
+    response = client.get(path, headers=member_headers)
+    assert response.status_code == 200
+    started, returned, second_started, failed = response.json()['step_runs'][0]['events']
+    assert started['type'] == second_started['type'] == 'tool_started'
+    assert returned['type'] == failed['type'] == 'tool_finished'
+    assert returned['outcome'] == 'returned'
+    assert failed['outcome'] == 'failed'
+    assert started['tool_call_id'] == returned['tool_call_id']
+    assert second_started['tool_call_id'] == failed['tool_call_id'] != started['tool_call_id']
+    assert returned['duration_ms'] >= 0 and failed['duration_ms'] >= 0
+    assert 'private-path.txt' not in response.text
+    assert 'private file contents' not in response.text
+    assert 'missing-path.txt' not in response.text
+
+    task.events[0]['input'] = 'unsafe historical field'
+    task.events.extend({'type': 'usage', 'turn': turn} for turn in range(501))
+    db.save_task_run(task)
+    detail = client.get(path, headers=member_headers).json()['step_runs'][0]
+    assert detail['has_earlier_tool_activity'] is True
+    assert len(detail['events']) == 500
+    replay = f'{path}/steps/tool-activity-step/tool-activity'
+    first = client.get(replay, headers=member_headers, params={'after': 0, 'limit': 2})
+    assert first.status_code == 200
+    assert 'unsafe historical field' not in first.text
+    assert [event['seq'] for event in first.json()['events']] == [1, 2]
+    assert first.json()['after'] == 2
+    last = client.get(replay, headers=member_headers, params={'limit': 2}).json()
+    assert [event['seq'] for event in last['events']] == [3, 4]
+    assert last['before'] == 3
+    assert last['after'] is None
+    previous = client.get(replay, headers=member_headers, params={'before': last['before']}).json()
+    assert previous['events'] == first.json()['events']
+    assert client.get(replay, headers=member_headers, params={'after': 5}).status_code == 409
+    assert client.get(replay, headers=headers(actors['boreal', 'ORG_ADMIN'])).status_code == 404
 
 
 def test_membership_role_limits_global_manager_and_revocation_takes_effect(access_lab):

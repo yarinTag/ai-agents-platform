@@ -2,11 +2,13 @@ import { Alert, Input, Select, Space, Typography } from 'antd';
 import type { WorkflowChatContext } from '../../types/workflowChat';
 import type { RepositoryWorkspaceConfig, WorkflowStep } from './workflowBuilderTypes';
 import { useWorkflowChatText } from '../../i18n/workflowChat';
+import { RepositoryBranchSelect } from './RepositoryBranchSelect';
 
 type Catalog = NonNullable<WorkflowChatContext['catalog']>;
 
-export function WorkflowRepositoryFields({ step, catalog, error, loading, onChange }: {
+export function WorkflowRepositoryFields({ step, catalog, departmentId, error, loading, onChange }: {
   step: WorkflowStep; catalog: Catalog | null; error: string | null; loading: boolean;
+  departmentId?: string | null;
   onChange: (value: Partial<WorkflowStep>) => void;
 }) {
   const text = useWorkflowChatText();
@@ -42,15 +44,16 @@ export function WorkflowRepositoryFields({ step, catalog, error, loading, onChan
     {workspace && <>
       <Alert type="info" message={text.workspaceIsolation} />
       <Select style={{ width: '100%' }} value={workspace.connector_id || undefined} placeholder={text.workspaceConnector}
-        onChange={connector_id => updateWorkspace({ connector_id, repository: '' })}
+        onChange={connector_id => updateWorkspace({ connector_id, repository: '', ref: null })}
         options={connectors.filter(item => item.workspace_operations?.includes('clone_repository') &&
           (mode !== 'write' || item.workspace_operations?.includes('open_pull_request')))
           .map(item => ({ value: item.id, label: item.name }))} />
       <Select style={{ width: '100%' }} value={workspace.repository || undefined} placeholder={text.repositories}
-        onChange={repository => updateWorkspace({ repository })}
+        onChange={repository => updateWorkspace({ repository, ref: null })}
         options={(selected?.repositories || []).map(value => ({ value, label: value }))} />
-      <Input value={workspace.ref || ''} placeholder={text.workspaceRef}
-        onChange={event => updateWorkspace({ ref: event.target.value || null })} />
+      <RepositoryBranchSelect key={JSON.stringify([departmentId, workspace.connector_id, workspace.repository])}
+        connectorId={workspace.connector_id} repository={workspace.repository} departmentId={departmentId}
+        label={text.workspaceRef} value={workspace.ref} onChange={ref => updateWorkspace({ ref })} />
       {workspace.mode === 'write' && <Input value={workspace.pr_title || ''} placeholder={text.workspacePrTitle}
         onChange={event => updateWorkspace({ pr_title: event.target.value || null })} />}
       {catalog?.workspace_readiness && !catalog.workspace_readiness.configured &&

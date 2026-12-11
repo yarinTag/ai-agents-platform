@@ -1,6 +1,8 @@
 """HTTP wire formats for Anthropic Messages and OpenAI-compatible chat APIs."""
 import json
 import httpx
+from .anthropic_stream import AnthropicStreamError, assemble_anthropic_message
+from .chat_completion_stream import ChatCompletionStreamError, assemble_chat_completion
 from .direct_config import configuration
 from .completion_validation import tool_input
 from .direct_reasoning import (anthropic_thinking, compatible_reasoning,
@@ -11,7 +13,26 @@ class DirectAPIError(ValueError):
     pass
 
 
-def request(provider, model, system, messages, tools, max_tokens, session=None, guard=None):
+class DirectStreamError(DirectAPIError):
+    """A stream transport failed after dispatch and may have incurred usage."""
+
+
+def _stream_response(client, url, headers, body, decoder, progress, on_text):
+    try:
+        with client.stream('POST', url, headers={**headers, 'Accept-Encoding': 'identity'},
+                           json={**body, 'stream': True}) as response:
+            if response.status_code >= 300:
+                return response, None
+            content_type = response.headers.get('Content-Type', '').split(';', 1)[0].strip().lower()
+            encoding = response.headers.get('Content-Encoding', 'identity').strip().lower()
+            if content_type != 'text/event-stream' or encoding != 'identity':
+                raise DirectStreamError('The API returned an unexpected stream format.')
+            return response, decoder(response.iter_raw(), progress, on_text)
+    except (AnthropicStreamError, ChatCompletionStreamError, httpx.HTTPError) as exc:
+        raise DirectStreamError('Model streaming ended before usage could be confirmed.') from exc
+
+
+def request(provider, model, system, messages, tools, max_tokens, session=None, guard=None, progress=None, on_text=None):
     _, key, base = configuration(provider)
     anthropic = provider == 'direct_anthropic'
     responses = provider == 'direct_openai' and openai_reasoning_model(model)
@@ -50,13 +71,20 @@ def request(provider, model, system, messages, tools, max_tokens, session=None, 
                 transport = {'type': 'conversation_transport', 'mode': 'unthreaded',
                              'reason': 'thread_unsupported_request', 'messages_sent': len(messages),
                              'request_bytes': len(json.dumps(body, ensure_ascii=False).encode())}
+    streamed_data = None
     try:
         # No implicit retries: retries can duplicate paid work or external actions.
         with httpx.Client(timeout=httpx.Timeout(120, connect=15), follow_redirects=False) as client:
             if guard:
                 guard()
             configuration(provider)  # Recheck revocation/rotation before every HTTP attempt.
-            response = client.post(base + endpoint, headers=headers, json=body)
+            if not threaded and not responses and progress is not None:
+                decoder = assemble_anthropic_message if anthropic else assemble_chat_completion
+                stream_body = body if anthropic else {**body, 'stream_options': {'include_usage': True}}
+                response, streamed_data = _stream_response(client, base + endpoint, headers, stream_body,
+                                                           decoder, progress, on_text)
+            else:
+                response = client.post(base + endpoint, headers=headers, json=body)
             if threaded and response.status_code in (400, 404):
                 from .anthropic_threads import recovery, prepare, enabled
                 try:
@@ -104,7 +132,7 @@ def request(provider, model, system, messages, tools, max_tokens, session=None, 
             404: 'The model or API endpoint was not found.', 429: 'Rate limit or API quota exceeded.'}
         # Never persist a provider body which may echo credentials or request content.
         raise DirectAPIError(f'API HTTP {response.status_code}: ' + reasons.get(response.status_code, 'Provider request failed.'))
-    data = response.json()
+    data = streamed_data if streamed_data is not None else response.json()
     if responses:
         return responses_result(data, model)
     if threaded:
@@ -119,18 +147,20 @@ def request(provider, model, system, messages, tools, max_tokens, session=None, 
         text = '\n'.join(b.get('text', '') for b in blocks if b.get('type') == 'text')
         reasoning = [b['thinking'] for b in blocks if b.get('type') == 'thinking' and b.get('thinking')]
         message = {'role': 'assistant', 'content': blocks}
-        truncated = stop_reason == 'max_tokens'
+        truncated = stop_reason in ('max_tokens', 'model_context_window_exceeded')
     else:
         choice = data['choices'][0]
         raw = choice['message']
-        message = {k: raw[k] for k in ('role', 'content', 'tool_calls', 'reasoning_content', 'reasoning_details') if k in raw}
+        message = {k: raw[k] for k in ('role', 'content', 'tool_calls', 'reasoning', 'reasoning_content',
+                                      'reasoning_details', 'refusal') if k in raw}
         text = raw.get('content') or ''
         reasoning = compatible_reasoning(raw)
         calls = [{'id': c['id'], 'name': c['function']['name'],
             'input': tool_input(c['function']['name'], c['function']['arguments']), 'type': 'tool_use'} for c in raw.get('tool_calls') or []]
         stop_reason = choice.get('finish_reason')
         truncated = stop_reason in ('length', 'content_filter')
-    return {'stop_reason': stop_reason, 'transport': transport, 'response_id': data.get('id'), 'text': text, 'calls': calls, 'message': message, 'truncated': truncated, 'reasoning': reasoning,
+    return {'stop_reason': stop_reason, 'transport': transport, 'streamed': streamed_data is not None,
+        'response_id': data.get('id'), 'text': text, 'calls': calls, 'message': message, 'truncated': truncated, 'reasoning': reasoning,
         'provider_cost_usd': usage.get('cost') if provider == 'direct_openrouter' else None,
         'model': data.get('model', model),
         'input_tokens': int(usage.get('input_tokens', usage.get('prompt_tokens', 0))),

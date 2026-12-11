@@ -28,6 +28,13 @@ export interface WorkflowSettingsValues {
   machine_size: WorkflowMachineSize;
   /** Exact HTTPS hostnames reachable through the egress proxy; empty = no network. */
   network_allowlist: string[];
+  online_evaluation?: WorkflowEvaluationRubric | null;
+}
+
+export interface WorkflowEvaluationRubric {
+  output_steps: string[];
+  criteria: Array<{ id: string; instruction: string; weight: number }>;
+  automatic_sample_percent?: number;
 }
 
 export interface WorkflowMachineSizeSpec {
@@ -60,14 +67,19 @@ export interface WorkflowSettingsResponse {
 }
 
 export interface WorkflowSettingsUpdateRequest {
-  settings: {
-    execution_backend?: ExecutionBackend;
-    model?: string | null;
-    machine_size: WorkflowMachineSize;
-    network_allowlist: string[];
-  };
+  settings: Omit<WorkflowSettingsValues, 'model'> & { model?: string | null };
   expected_revision: number;
   change_summary?: string;
+}
+
+export interface WorkflowSchedule {
+  revision: number;
+  cron_expression: string | null;
+  eligible: boolean;
+  enabled: boolean;
+  next_run_at: string | null;
+  last_slot: string | null;
+  last_status: 'QUEUED' | 'SKIPPED_BUSY' | 'SKIPPED_DUPLICATE' | 'BLOCKED' | null;
 }
 
 /** Exactly one of an encrypted value or an external secret-manager reference. */

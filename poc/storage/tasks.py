@@ -71,11 +71,12 @@ class TasksRepository:
             organization_id=row['organization_id'] if 'organization_id' in keys else None
         )
 
-    def save_task_run(self, run: AgentRun):
+    def save_task_run(self, run: AgentRun, *, connection=None):
         """Save or update a task run."""
         deps_json = json.dumps(run.dependencies) if getattr(run, "dependencies", None) else None
         sr_json = json.dumps(run.structured_result) if getattr(run, "structured_result", None) else None
-        with self._get_connection() as conn:
+        from contextlib import nullcontext
+        with (self._get_connection() if connection is None else nullcontext(connection)) as conn:
             conn.execute("""
                 INSERT INTO task_runs
                 (run_id, agent_id, project_id, prompt, status, created_at, started_at, ended_at,
@@ -141,7 +142,8 @@ class TasksRepository:
                 getattr(run, "model", None),
                 getattr(run, "organization_id", None)
             ))
-            conn.commit()
+            if connection is None:
+                conn.commit()
 
     def get_task_run(self, run_id: str) -> Optional[AgentRun]:
         """Get a task run by ID."""
