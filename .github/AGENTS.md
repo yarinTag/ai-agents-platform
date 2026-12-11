@@ -1,5 +1,11 @@
 # GitHub automation
 
+The required Workflow Cron check runs the schedule policy cases and uses a
+disposable RabbitMQ service in the `cron_acceptance` virtual host. The test
+waits for a real UTC Cron slot, observes the confirmed queue delivery and
+sends a duplicate before starting the worker. Both messages drain with one
+terminal execution and no dead letter. Only the CI service credentials are used.
+
 The isolated security suite exercises task SSE replay, stream authorization
 and checkpoint fencing through signed HTTP requests and temporary SQLite.
 It also checks the global runtime activity stream with real EventBus delivery

@@ -1,5 +1,12 @@
 # Test source organization
 
+`test_workflow_schedule.py` covers scoped schedule changes and SQLite overlap,
+leases and stale authority. `test_workflow_cron_rabbitmq.py` follows an enabled
+UTC slot through the actual scheduler and disposable broker to the workflow
+worker. It checks deduplication, terminal status and one skipped conditional
+step without inference. The broker test requires an explicit loopback
+`WORKFLOW_CRON_TEST_AMQP_URL` with an empty `cron_acceptance` virtual host.
+
 Direct trace acceptance also checks a confirmed first-request 429 retry
 with two task identities, rejection of disallowed retry configuration,
 optional dependency skips and cancellation during the backoff interval.

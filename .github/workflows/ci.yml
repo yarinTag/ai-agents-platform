@@ -157,6 +157,45 @@ jobs:
             ${{ runner.temp }}/ai13-api-audit/api-audit-summary.json
           if-no-files-found: ignore
           retention-days: 14
+  workflow-cron:
+    name: Workflow Cron through RabbitMQ
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      rabbitmq:
+        image: rabbitmq:4.1.8-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: cron_ci
+          RABBITMQ_DEFAULT_PASS: disposable-cron-ci
+          RABBITMQ_DEFAULT_VHOST: cron_acceptance
+        ports:
+          - 5672/tcp
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q check_port_connectivity"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      PLATFORM_DEV_MODE: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: true
+      - name: Install locked dependencies
+        run: uv sync --frozen --extra dev --no-install-project
+      - name: Verify Cron admission and the durable broker lifecycle
+        env:
+          WORKFLOW_CRON_TEST_AMQP_URL: amqp://cron_ci:disposable-cron-ci@127.0.0.1:${{ job.services.rabbitmq.ports[5672] }}/cron_acceptance
+        run: |
+          : "${WORKFLOW_CRON_TEST_AMQP_URL:?Disposable broker required}"
+          uv run --no-sync python -m pytest --noconftest -q poc/tests/test_workflow_schedule.py poc/tests/test_workflow_cron_rabbitmq.py
   postgres:
     name: PostgreSQL persistence contracts
     runs-on: ubuntu-latest
@@ -369,7 +408,7 @@ jobs:
   gate:
     name: CI required
     if: always()
-    needs: [plan, backend, postgres, frontend, containers, hosted-sdk]
+    needs: [plan, backend, workflow-cron, postgres, frontend, containers, hosted-sdk]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -378,6 +417,7 @@ jobs:
           PLAN: ${{ needs.plan.result }}
           PUBLISH: ${{ needs.plan.outputs.publish }}
           BACKEND: ${{ needs.backend.result }}
+          WORKFLOW_CRON: ${{ needs.workflow-cron.result }}
           POSTGRES: ${{ needs.postgres.result }}
           FRONTEND: ${{ needs.frontend.result }}
           CONTAINERS: ${{ needs.containers.result }}
@@ -385,6 +425,7 @@ jobs:
         run: |
           test "$PLAN" = success
           test "$BACKEND" = success
+          test "$WORKFLOW_CRON" = success
           test "$POSTGRES" = success
           test "$FRONTEND" = success
           test "$HOSTED_SDK" = success

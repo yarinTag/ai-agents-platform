@@ -1,5 +1,10 @@
 # SQLite storage components
 
+`workflow_schedule.reserve_due` treats a production execution in
+`WAITING_INPUT` as busy alongside queued, running, approval and cancelling
+states. It advances the slot with `SKIPPED_BUSY` and creates no delivery row,
+so an interactive checkpoint retains its existing execution until settlement.
+
 `EventsRepository.save_event` assigns an automatic global sequence under
 `BEGIN IMMEDIATE` and commits it with the event row. The event bus publishes
 after commit. Explicit sequences must also advance the log.

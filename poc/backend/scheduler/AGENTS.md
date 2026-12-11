@@ -17,11 +17,14 @@ The existing Cron loop also polls explicitly enabled workflow schedules while th
 workflows capability and durable RabbitMQ publisher are ready. Workflow schedules
 use UTC and the saved five-field expression. They coalesce missed intervals into
 one due occurrence, then advance to a time strictly after the poll. A nonterminal
-production execution of the same workflow causes `SKIPPED_BUSY`. A repeated
+production execution of the same workflow causes `SKIPPED_BUSY`, including
+an interactive run in `WAITING_INPUT`. A repeated
 historical slot causes `SKIPPED_DUPLICATE`. Revoked authority yields `BLOCKED`.
 `QUEUED` records a durable local reservation. The publisher leases a bounded
 batch for 60 seconds, submits `trigger_type=CRON` and clears the lease only after
 broker confirmation. An interrupted or ambiguous publish retries the same ID.
+The isolated Cron acceptance check exercises a real UTC occurrence and a
+duplicate delivery using the actual worker and a disposable RabbitMQ service.
 
 ## 1. Service Identity & Mission
 The **Scheduler & Cron Engine Service** (`poc/backend/scheduler/engine.py` & `poc/backend/scheduler/router.py`) provides headless, autonomous time-based task triggering. It enables agents to run routine maintenance, audits, security sweeps, and data syncing according to standard 5-part Cron expressions.

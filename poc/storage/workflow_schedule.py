@@ -108,7 +108,8 @@ def reserve_due(db, now, next_after):
                               (workflow_id, slot)).fetchone():
                 status = 'SKIPPED_DUPLICATE'
             elif conn.execute("""SELECT 1 FROM workflow_executions WHERE workflow_id=?
-                AND trigger_type<>'PLAYGROUND' AND status IN ('PENDING','QUEUED','RUNNING','WAITING_APPROVAL','CANCELLING')
+                AND trigger_type<>'PLAYGROUND'
+                AND status IN ('PENDING','QUEUED','RUNNING','WAITING_APPROVAL','WAITING_INPUT','CANCELLING')
                 LIMIT 1""", (workflow_id,)).fetchone():
                 status = 'SKIPPED_BUSY'
             else:

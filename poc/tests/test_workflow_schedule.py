@@ -53,6 +53,23 @@ def test_workflow_schedule_reserves_once_and_retries_same_delivery(access_lab):
     assert db.get_workflow_execution(delivery.execution_id).status == 'RUNNING'
 
 
+def test_workflow_schedule_skips_while_an_execution_waits_for_input(access_lab):
+    db, client, _ = access_lab
+    workflow, path, manager, slot = _enable_schedule(access_lab)
+    execution = db.create_workflow_execution(
+        'waiting-execution', workflow.id, 'MANUAL', department_id=workflow.department_id,
+        status='WAITING_INPUT',
+    )
+
+    reserve_due(db, slot, calculate_next_run)
+
+    schedule = client.get(path, headers=headers(manager)).json()
+    assert schedule['last_status'] == 'SKIPPED_BUSY'
+    assert schedule['last_slot'] == slot.isoformat()
+    assert lease_publications(db, slot) == []
+    assert [row.id for row in db.list_workflow_executions(workflow_id=workflow.id)] == [execution.id]
+
+
 @pytest.mark.parametrize('invalidate', ['revision', 'principal', 'disable'])
 def test_workflow_schedule_refuses_stale_authority(access_lab, tmp_path, invalidate):
     db, client, _ = access_lab
