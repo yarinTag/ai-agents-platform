@@ -21,6 +21,9 @@ locked SDK's Streamable HTTP and SSE transports.
 The required backend matrix includes `windows-resume` for Direct Chat resume,
 cross-process session locking, and persisted Anthropic thread state. The Linux
 runtime suite also runs the Chat resume acceptance.
+The Linux runtime suite preloads the pinned Python image for the repository
+script acceptance. It uses temporary Git history, a real Docker container
+and the saved DAG through approval. The core suite runs branch contracts.
 
 Isolated API CI exercises the Workflow Impact contracts with real temporary
 SQLite and FastAPI and locally signed GitHub App payloads.

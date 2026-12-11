@@ -53,6 +53,7 @@ jobs:
             files: >-
               poc/tests/test_portable_configuration.py
               poc/tests/test_workflow_revisions.py
+              poc/tests/test_workflow_branches.py
               poc/tests/test_shared_workspace_contract.py
               poc/tests/test_shared_workspace_authoring_api.py
               poc/tests/test_shared_workspace_pilot_preparation.py
@@ -118,6 +119,8 @@ jobs:
               poc/tests/test_direct_mcp_acceptance.py
               poc/tests/test_mcp_profiles.py
               poc/tests/test_mcp_https_acceptance.py
+              poc/tests/test_workflow_script.py
+              poc/tests/test_workflow_script_docker.py
               poc/tests/test_workflow_notification_modes.py
           - suite: windows-resume
             runner: windows-latest
@@ -153,8 +156,10 @@ jobs:
         shell: bash
         env:
           TEST_FILES: ${{ matrix.files }}
+          WORKFLOW_SCRIPT_TEST_IMAGE: ${{ matrix.suite == 'runtime' && 'docker.io/library/python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64' || '' }}
         run: |
           read -r -a files <<< "$TEST_FILES"
+          if [[ -n "$WORKFLOW_SCRIPT_TEST_IMAGE" ]]; then docker pull "$WORKFLOW_SCRIPT_TEST_IMAGE"; fi
           uv run --no-sync python -m pytest --noconftest -q "${files[@]}" --junitxml=reports/backend.xml
       - name: Upload test report
         if: always()
