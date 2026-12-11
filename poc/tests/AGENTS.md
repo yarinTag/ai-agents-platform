@@ -760,6 +760,8 @@ AI-81 contract coverage in test_shared_workspace_contract.py checks JSON/YAML pr
 
 The real Kubernetes cleanup TLS rejection test supplies a temporary certificate from an unrelated authority. It satisfies the bounded explicit-CA configuration and asserts that the TLS handshake fails against the disposable cluster with a credential-free diagnostic.
 
+The Direct API session reload contract saves non-ASCII content and checks UTF-8 at the scoped transcript path. It checks POSIX mode bits only on POSIX hosts.
+
 AI-83 test_shared_workspace_tree.py covers path, mode, base and deletion identity, independent verification copies, and rejection of links/tampered content. The tests were not executed.
 
 AI-83 test_shared_workspace_verifications.py adds real SQLite source coverage for latest receipt, missing required receipts and generation change. Unexecuted.

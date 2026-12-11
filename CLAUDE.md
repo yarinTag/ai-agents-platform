@@ -364,6 +364,8 @@ Master 523913e was merged into codex/platform-modular-refactor by explicit user 
 ## Direct API runtime configuration
 The platform default can use CLI backends or direct Anthropic/OpenAI/NVIDIA NIM HTTP inference. Runtime settings remain server-wide; authenticated non-admin users cannot change the default. API credentials and token prices come from the server environment; model IDs are non-secret saved settings. See [setup instructions](docs/runtime-provider-setup.md). Do not run tests, builds, lint, type checking, application startup or paid inference under the current task restriction.
 
+Direct API session resume uses private scoped transcript files and a host-local lease. The transcript store uses atomic UTF-8 writes with short temporary names on Windows and POSIX. See the [runtime contract](poc/runtime/AGENTS.md).
+
 ## New workflow chat
 Workflows → Create with AI opens a friendly chat/preview dialog powered by the configured runtime model. It is a new implementation, independent of the removed assistant. It uses current DB permissions and credential-free allowlists, offers no model tools, and creates inactive workflows only after an explicit click. See docs/workflow-chat.md for lifecycle and verification limits. No tests, builds, type checking, application startup or live inference were run.
 
