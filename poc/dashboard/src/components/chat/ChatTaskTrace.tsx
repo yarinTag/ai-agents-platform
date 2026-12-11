@@ -73,7 +73,8 @@ export function ChatTaskTrace({ taskId, conversationId, onTerminal }: {
       {statusText[status]}
     </Typography.Text>
     {entries.length > 0 && <StepEventTimeline
-      events={entries.map(entry => entry.event)} eventKeys={entries.map(entry => entry.cursor)} showRaw={false}
+      events={entries.map(entry => entry.event)} eventKeys={entries.map(entry => entry.cursor)}
+      showRaw={false} active={status === 'live'}
     />}
   </section>;
 }

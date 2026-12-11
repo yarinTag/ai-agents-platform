@@ -4,6 +4,9 @@ Workflow Logs renders text output and assistant previews as Markdown and
 preserves raw JSON objects and arrays. Inputs, errors and raw event JSON
 keep literal formatting.
 
+The selected running step can show an in-progress tool card. Saved or
+partial traces show a completion only when the tool recorded one.
+
 The GitHub connector modal switches between PAT and deployment-managed App
 configuration. App mode saves exact `owner/name` repositories entered by the user.
 

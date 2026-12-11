@@ -8,6 +8,10 @@ Use the shared `RuntimeMarkdown` view for assistant prose. Preserve its
 scoped footnotes, explicit HTTP(S) links and literal JSON rendering.
 Model-supplied raw HTML is discarded and image descriptions are text only.
 
+Use the tool observation ID to join Direct call details in Workflow Logs and
+Mini-Chat. Hosted calls use their explicit provider IDs. Background and
+historical views must represent unknown outcomes without showing a live state.
+
 Keep named runtime activity subscribed through the shared `eventStream`
 client so it participates in existing reconnect sequence tracking.
 

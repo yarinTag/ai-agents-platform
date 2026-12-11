@@ -4,6 +4,8 @@ The isolated security suite exercises task SSE replay, stream authorization
 and checkpoint fencing through signed HTTP requests and temporary SQLite.
 It also checks the global runtime activity stream with real EventBus delivery
 and concurrent persistence.
+The isolated security suite checks tool redaction, byte limits and diff
+capture using temporary workspace files.
 
 Isolated API CI exercises the Workflow Impact contracts with real temporary
 SQLite and FastAPI and locally signed GitHub App payloads.

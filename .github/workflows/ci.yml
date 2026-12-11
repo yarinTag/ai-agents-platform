@@ -85,6 +85,7 @@ jobs:
               poc/tests/test_access_policy.py
               poc/tests/test_task_event_replay.py
               poc/tests/test_runtime_activity_stream.py
+              poc/tests/test_tool_diff.py
               poc/tests/test_events_engine.py
               poc/tests/test_memory_source_access.py
               poc/tests/test_runtime_context_access.py

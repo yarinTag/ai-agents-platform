@@ -472,7 +472,7 @@ export const WorkflowLogsPage: React.FC = () => {
                                 {runText.events} ({step.events?.length || 0})
                               </summary>
                               <div style={{ marginTop: 8 }}>
-                                <StepEventTimeline events={step.events || []} />
+                                <StepEventTimeline events={step.events || []} active={step.status === 'RUNNING'} />
                                 {step.has_earlier_tool_activity && (
                                   <ToolActivityHistory executionId={execution.id} stepId={step.id} />
                                 )}

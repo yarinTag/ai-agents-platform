@@ -3,6 +3,9 @@
 `workflowRun.ts` supplies the localized connection and access status used
 by the shared runtime timeline in Mini-Chat.
 
+English and Hebrew tool cards share localized execution state,
+parameter, output and truncation labels.
+
 `workflowRun.ts` defines English and Hebrew labels for conditional dependencies,
 conditional steps and skipped steps.
 

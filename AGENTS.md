@@ -16,6 +16,10 @@ Workflow Logs and Mini-Chat render assistant prose and previews with a shared
 Markdown view. Its links, images and HTML follow the
 [dashboard rendering contract](poc/dashboard/src/components/AGENTS.md).
 
+The shared timeline groups each tool invocation by ID and shows bounded
+trace details, outcome and diffs together. Global and paged activity stay
+metadata-only. See the [runtime guide](poc/runtime/AGENTS.md).
+
 Workflows can opt into tool-free model evaluation of selected completed step
 outputs. Scores pin the actual run revision and compare by rubric and judge.
 Managers can opt into deterministic background sampling against the department budget.

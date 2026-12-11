@@ -104,6 +104,19 @@ class DirectTools:
             raise ValueError('File access is limited to the assigned workspace.')
         return path
 
+    def can_preview_output(self, name, inputs):
+        if name != 'Read':
+            return True
+        path = preview_path(inputs.get('file_path'))
+        if not path:
+            return False
+        if self.sandbox is not None:
+            return True
+        try:
+            return preview_path(self.path(path).relative_to(self.root).as_posix()) is not None
+        except (OSError, ValueError):
+            return False
+
     async def call(self, name, inputs, observe_diff=None):
         if name not in {t['name'] for t in self.inventory}:
             raise ValueError('Tool is not in this run’s authorized inventory.')
@@ -135,7 +148,7 @@ class DirectTools:
             for file in ([root] if root.is_file() else root.rglob('*')):
                 if not file.is_file() or not file.resolve().is_relative_to(self.root) or file.stat().st_size > 1_000_000:
                     continue
-                for number, line in enumerate(file.read_text(errors='replace').splitlines(), 1):
+                for number, line in enumerate(file.read_text(encoding='utf-8', errors='replace').splitlines(), 1):
                     if pattern.search(line):
                         matches.append(f'{file.relative_to(self.root)}:{number}:{line[:500]}')
                     if len(matches) >= 100:
@@ -148,22 +161,22 @@ class DirectTools:
         if name == 'Read':
             if path.stat().st_size > 1_000_000:
                 raise ValueError('File exceeds the 1 MB read limit.')
-            return path.read_text()[:30000]
+            return path.read_text(encoding='utf-8')[:30000]
         if name == 'Write':
             display = preview_path(path.relative_to(self.root).as_posix()) if observe_diff else None
             before = _snapshot(path) if display else None
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(inputs['content'])
+            path.write_text(inputs['content'], encoding='utf-8')
             if before is not None:
                 observe_diff(text_diff(display, before, _snapshot(path)))
             return 'File written.'
         if name == 'Edit':
             display = preview_path(path.relative_to(self.root).as_posix()) if observe_diff else None
             before = _snapshot(path) if display else None
-            text = path.read_text()
+            text = path.read_text(encoding='utf-8')
             if not inputs['old_string'] or text.count(inputs['old_string']) != 1:
                 raise ValueError('old_string must match exactly once.')
-            path.write_text(text.replace(inputs['old_string'], inputs['new_string'], 1))
+            path.write_text(text.replace(inputs['old_string'], inputs['new_string'], 1), encoding='utf-8')
             if before is not None:
                 observe_diff(text_diff(display, before, _snapshot(path)))
             return 'File edited.'

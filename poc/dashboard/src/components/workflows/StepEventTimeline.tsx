@@ -1,6 +1,8 @@
 import { PrResultEvidence } from './PrEvidence';
 import { UnifiedDiffView } from './UnifiedDiffView';
 import { RuntimeMarkdown } from '../common/RuntimeMarkdown';
+import { ToolCallCard } from './ToolCallCard';
+import { groupToolTimeline, type RuntimeEvent } from './toolTimeline';
 import React, { useState } from 'react';
 import { Button, Space, Tag, Typography } from 'antd';
 import { asCostSummary, formatCost } from '../../services/workflowCosts';
@@ -8,7 +10,6 @@ import { useWorkflowRunText } from '../../i18n/workflowRun';
 import { useTranslation } from '../../i18n';
 
 const { Text } = Typography;
-type RuntimeEvent = Record<string, unknown>;
 
 const preStyle: React.CSSProperties = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 320, overflow: 'auto', fontSize: 12, margin: '4px 0 0' };
 const asRecord = (value: unknown): RuntimeEvent => (value && typeof value === 'object' ? value as RuntimeEvent : {});
@@ -187,22 +188,30 @@ const EventRow: React.FC<{ event: RuntimeEvent; showRaw: boolean }> = ({ event, 
   </div>;
 };
 
-export const StepEventTimeline: React.FC<{ events: RuntimeEvent[]; eventKeys?: string[]; showRaw?: boolean }> = ({
-  events, eventKeys, showRaw = true,
+export const StepEventTimeline: React.FC<{
+  events: RuntimeEvent[]; eventKeys?: string[]; showRaw?: boolean; active?: boolean;
+}> = ({
+  events, eventKeys, showRaw = true, active = false,
 }) => {
   const copy = useWorkflowRunText();
   if (!events.length) return <Text type="secondary">{copy.noEvents}</Text>;
-  const previews = new Map<unknown, number>();
-  events.forEach((event, index) => {
-    if (event.type === EventKind.AssistantPreview) previews.set(event.preview_id, index);
+  const timeline = groupToolTimeline(events, eventKeys);
+  const previews = new Map<string, string | number>();
+  timeline.forEach(entry => {
+    if (entry.kind === 'event' && entry.event.type === EventKind.AssistantPreview
+      && typeof entry.event.preview_id === 'string') previews.set(entry.event.preview_id, entry.key);
   });
   return <div style={{ maxHeight: 420, overflow: 'auto' }}>
-    {events.map((event, index) => {
-      if (event.type === EventKind.AssistantPreview) {
-        return previews.get(event.preview_id) === index
-          ? <EventRow key={`preview-${String(event.preview_id)}`} event={event} showRaw={showRaw} /> : null;
+    {timeline.map(entry => {
+      if (entry.kind === 'tool') {
+        return <ToolCallCard key={entry.key} call={entry.call} active={active} showRaw={showRaw} />;
       }
-      return <EventRow key={eventKeys?.[index] ?? index} event={event} showRaw={showRaw} />;
+      const { event, key } = entry;
+      if (event.type === EventKind.AssistantPreview && typeof event.preview_id === 'string') {
+        return previews.get(event.preview_id) === key
+          ? <EventRow key={`preview-${event.preview_id}`} event={event} showRaw={showRaw} /> : null;
+      }
+      return <EventRow key={key} event={event} showRaw={showRaw} />;
     })}
   </div>;
 };

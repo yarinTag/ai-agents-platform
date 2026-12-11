@@ -1,5 +1,9 @@
 # Test source organization
 
+Tool diff tests use actual temporary UTF-8 files to verify redacted
+parameter/output samples, byte limits, private-path suppression and exclusion
+of detail from metadata-only replay and global activity.
+
 Task replay cases verify a conversation-bound cursor, denial for a mismatched
 conversation, revocation after relinking, and that reading chat history does
 not write a stale task snapshot.

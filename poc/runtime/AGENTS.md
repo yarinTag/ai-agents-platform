@@ -13,6 +13,15 @@ checkpoints into `execution.started`, `execution.thought`,
 metadata. Text, reasoning content, tool parameters, results and diffs stay in
 the task trace. Hosted tool call references are hashed before publication.
 
+Direct tool start and finish events share a generated call ID. The start
+event can carry a bounded diagnostic input preview. Write and Edit bodies
+stay out of parameter previews. The finish event can carry up to 30,000
+UTF-8 bytes of redacted local tool output, its truncation flag, and the
+existing diff. Read previews omit paths rejected by the workspace preview
+policy. Local file tools use UTF-8 on every host. Connector use/result
+events keep their provider call IDs and add the same observation ID.
+Global activity, paged history and same-task resume retain metadata only.
+
 Explicit `claude_code_native` personal tasks dispatch through the existing
 isolated Claude Hosted broker. A same-task lease covers launch through
 finalization. Hosted chat responses are recorded only against a uniquely

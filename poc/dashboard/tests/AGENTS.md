@@ -1,5 +1,8 @@
 # Dashboard logic tests
 
+`toolTimeline.test.mjs` checks exact IDs for interleaved same-name tools,
+attachment of connector evidence, and partial or ambiguous history.
+
 `runtimeMarkdown.test.mjs` renders real React markup to exercise GitHub-flavored
 Markdown, right-to-left text, credential-free links, raw HTML rejection,
 image alt text, scoped footnotes and literal structured output detection.

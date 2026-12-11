@@ -16,6 +16,13 @@ its own footnote anchors. External links open with `noopener noreferrer`.
 Raw HTML is skipped. Images render alt text without requesting the source.
 Available reasoning summaries appear when their timeline row is expanded.
 
+`StepEventTimeline` groups tool observations and connector details by the
+exact observation ID. Legacy SDK records use their explicit provider call
+ID. Ambiguous records stay separate. A card can expose parameters, output,
+elapsed time, outcome, PR evidence and the unified diff. It only shows a
+running state when a start is visible and the enclosing execution is live.
+History pages can display an incomplete call without inventing its outcome.
+
 Workflow builder types preserve `git.clone` source arrays and
 `script.run` references to their producing step and repository alias.
 GitLab sources accept `provider: gitlab` and a numeric `project_id`.

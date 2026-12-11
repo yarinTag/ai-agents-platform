@@ -208,12 +208,17 @@ async def run_session(args, session):
                     results.append((call, 'Not executed while awaiting supervisor response.', True))
                     continue
                 try:
-                    async with observe_tool_call(call['name'], turn, emit) as observe_diff:
-                        output = await tools.call(call['name'], call['input'], observe_diff)
+                    redact = tools.sandbox.redact if tools.sandbox is not None else str
+                    local_inputs = call['input'] if tools.connector is None else None
+                    async with observe_tool_call(call['name'], turn, emit, inputs=local_inputs, redact=redact) as observation:
+                        output = await tools.call(call['name'], call['input'], observation)
+                        if tools.connector is None and tools.can_preview_output(call['name'], call['input']):
+                            observation.record_output(output, redact)
                     results.append((call, output, False))
                     if tools.connector is not None:
-                        emit({'type': 'tool_use', **call})
-                        emit({'type': 'tool_result', 'tool_use_id': call['id'], 'content': output})
+                        emit({'type': 'tool_use', **call, 'tool_call_id': observation.call_id})
+                        emit({'type': 'tool_result', 'tool_use_id': call['id'], 'content': output,
+                              'tool_call_id': observation.call_id})
                 except PermissionError:
                     question = 'Permission required to execute tool: ' + call['name']
                     results.append((call, question, True))
