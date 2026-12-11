@@ -114,6 +114,8 @@ jobs:
               poc/tests/test_sandbox_diagnostics.py
               poc/tests/test_direct_runtime.py
               poc/tests/test_direct_trace_acceptance.py
+              poc/tests/test_direct_mcp_acceptance.py
+              poc/tests/test_mcp_profiles.py
               poc/tests/test_workflow_notification_modes.py
     runs-on: ubuntu-latest
     timeout-minutes: 20

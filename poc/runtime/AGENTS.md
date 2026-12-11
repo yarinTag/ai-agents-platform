@@ -61,6 +61,9 @@ and hosted Claude. Direct retains its existing model tool and audit names, bound
 awaiting a call to 45 seconds and redacts connector credentials from returned JSON.
 The executor retains ownership of its durable receipt when awaiting a result times
 out. CLI-style command and URL configuration cannot authorize a worker connector.
+Direct stdio acceptance follows a signed workflow run through the actual worker
+and SDK subprocess. It exercises a successful audited read, redaction before
+model delivery, provider credential isolation and rejection before transport.
 
 Workflow task launch checks the durable cancellation state before dispatch.
 `stop_workflow_task` targets owned tasks and waits for thread and process

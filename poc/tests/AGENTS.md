@@ -1,5 +1,11 @@
 # Test source organization
 
+`test_direct_mcp_acceptance.py` runs signed Workflow HTTP routes, the actual
+Direct worker, a scripted loopback model endpoint and a real stdio MCP server.
+It checks the department's exact resource inventory and durable read receipt,
+redaction, credential isolation and denial before transport for an unknown
+tool, a different resource and a grant revoked during inference.
+
 `test_workflow_schedule.py` covers scoped schedule changes and SQLite overlap,
 leases and stale authority. `test_workflow_cron_rabbitmq.py` follows an enabled
 UTC slot through the actual scheduler and disposable broker to the workflow

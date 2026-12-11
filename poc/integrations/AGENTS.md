@@ -63,6 +63,11 @@ existing audited budget and policy path. The read session is bounded to 30 secon
 and the projected output is limited to 24 KB of UTF-8 JSON with text and structured
 content. The API's configuration validation is independent of transport availability.
 
+The isolated Direct stdio test observes the server receive only the fixed
+recipe arguments and verifies the successful audited receipt. An undeclared
+tool, a resource outside the step and a revoked department grant do not
+reach the server.
+
 Connector-only hosted Claude and Direct API retain the same `WorkflowToolExecutor`
 authorization, resource contracts and receipts. Hosted preflight rejects model
 steps whose prepared scope contains writes. Deterministic approval-gated actions

@@ -14,6 +14,8 @@ The isolated security suite checks tool redaction, byte limits and diff
 capture using temporary workspace files.
 The runtime suite executes Direct API chat and workflow trace acceptance
 against a scripted loopback HTTP provider and disposable tenant storage.
+It also runs the Direct MCP acceptance and deployment profile cases. The
+stdio server is a disposable subprocess using the locked MCP SDK.
 
 Isolated API CI exercises the Workflow Impact contracts with real temporary
 SQLite and FastAPI and locally signed GitHub App payloads.
