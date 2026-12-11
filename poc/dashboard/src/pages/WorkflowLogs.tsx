@@ -413,6 +413,7 @@ export const WorkflowLogsPage: React.FC = () => {
                                 {step.task_status || step.status}
                               </Tag>
                               <strong style={{ color: '#f0f6fc', fontSize: 13 }}>{step.step_key}</strong>
+                              {(step.attempt ?? 0) > 1 && <Tag>{runText.stepAttempt.replace('{number}', String(step.attempt))}</Tag>}
                               {(step.events || []).some(event => event.type === 'reasoning_summary' && event.status === 'available') && (
                                 <Tag color="geekblue">{runText.reasoning} ({(step.events || []).filter(event => event.type === 'reasoning_summary' && event.status === 'available').length})</Tag>
                               )}

@@ -1,5 +1,7 @@
 # AGENTS.md - Internationalization (i18n) Engine
 
+Workflow Logs uses the English and Hebrew attempt ordinal from `workflowRun.ts`.
+
 `workflowRun.ts` supplies the localized connection and access status used
 by the shared runtime timeline in Mini-Chat.
 

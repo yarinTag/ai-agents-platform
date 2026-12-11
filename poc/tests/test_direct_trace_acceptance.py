@@ -11,7 +11,7 @@ import httpx
 import pytest
 import uvicorn
 from fastapi import Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from backend.dependencies import get_config_manager, get_runtime_adapter, get_workflow_engine
 from backend.runtime_wiring import configure_runtime
@@ -138,11 +138,15 @@ def through(iterator, predicate):
     raise AssertionError(f'Stream closed before the expected event: {captured!r}')
 
 
-def start_workflow(client, db, runtime, app, agent, member_headers):
+def configure_workflow_engine(db, runtime, app):
     sandbox = SandboxManager(str(db.db_path.parent / 'workflow-sandboxes'))
     sandbox._docker_available = False
     engine = WorkflowEngine(db, runtime_adapter=runtime, sandbox_manager=sandbox)
     app.dependency_overrides[get_workflow_engine] = lambda: engine
+
+
+def start_workflow(client, db, runtime, app, agent, member_headers):
+    configure_workflow_engine(db, runtime, app)
     db.create_workflow(
         id='trace-acceptance', name='Trace acceptance', organization_id=agent.organization_id,
         department_id=agent.department_id, is_active=True,
@@ -169,16 +173,11 @@ def start_workflow(client, db, runtime, app, agent, member_headers):
     raise AssertionError('The workflow did not publish a task-backed step.')
 
 
-@pytest.mark.parametrize('entrypoint', ['chat', 'workflow'])
-def test_direct_read_edit_replays_after_a_real_disconnect(access_lab, monkeypatch, entrypoint):
-    db, api, actors = access_lab
-    config = api.app.dependency_overrides[get_config_manager]()
+def configure_direct_provider(db, operator, monkeypatch):
     monkeypatch.setenv('PLATFORM_SECRETS_KEY', base64.b64encode(b't' * 32).decode())
     monkeypatch.setenv('PLATFORM_STREAM_ANTHROPIC', 'true')
     monkeypatch.setenv('NO_PROXY', '127.0.0.1')
-    org, department = 'atlas', 'atlas_engineering'
-    operator = actors[org, 'OPERATOR']
-    OrganizationRuntimeSettings(db, org).save(
+    OrganizationRuntimeSettings(db, operator.organization_id).save(
         {'runtime_provider': 'direct_anthropic'}, {'direct_anthropic': 'isolated-provider-fixture'}, operator.id,
     )
     agent = db.get_agent('atlas_engineering_agent')
@@ -186,6 +185,16 @@ def test_direct_read_edit_replays_after_a_real_disconnect(access_lab, monkeypatc
     agent.model = 'claude-sonnet-4-6'
     agent.allowed_tools = ['Read', 'Edit']
     db.save_agent(agent)
+    return agent
+
+
+@pytest.mark.parametrize('entrypoint', ['chat', 'workflow'])
+def test_direct_read_edit_replays_after_a_real_disconnect(access_lab, monkeypatch, entrypoint):
+    db, api, actors = access_lab
+    config = api.app.dependency_overrides[get_config_manager]()
+    org, department = 'atlas', 'atlas_engineering'
+    operator = actors[org, 'OPERATOR']
+    agent = configure_direct_provider(db, operator, monkeypatch)
     conversation = db.create_agent_session(agent.id)
     workspace = tenant_workspace(org, department, create=True)
     document = workspace / 'notes.txt'
@@ -276,4 +285,122 @@ def test_direct_read_edit_replays_after_a_real_disconnect(access_lab, monkeypatc
         finally:
             for gate in gates:
                 gate.set()
+            runtime.shutdown()
+
+
+def test_workflow_retries_a_rejected_first_request_and_skips_optional_dependents(access_lab, monkeypatch):
+    from collections import Counter
+    from workflows.parser import WorkflowParser, validate_workflow_definition
+
+    db, api, actors = access_lab
+    operator = actors['atlas', 'OPERATOR']
+    agent = configure_direct_provider(db, operator, monkeypatch)
+    config = api.app.dependency_overrides[get_config_manager]()
+    counts = Counter()
+    steps = [
+        {'key': 'retry', 'prompt_template': 'Retry once', 'max_retries': 1},
+        {'key': 'optional', 'prompt_template': 'Optional request', 'max_retries': 1, 'allow_failure': True},
+        {'key': 'continue', 'prompt_template': 'Independent downstream', 'depends_on': ['retry']},
+        {'key': 'blocked', 'prompt_template': 'Blocked downstream', 'depends_on': ['optional']},
+    ]
+    definition = {'steps': [dict(step, agent_id=agent.id) for step in steps]}
+    validate_workflow_definition(definition)
+    roundtrip = WorkflowParser.from_yaml(WorkflowParser.from_dict(definition).to_yaml())
+    assert roundtrip.steps[1].allow_failure and roundtrip.steps[1].max_retries == 1
+    for invalid in ({'mcp_servers': ['example']}, {'params': {'workspace': {}}}, {'max_retries': True}):
+        with pytest.raises(ValueError, match='retry|retries'):
+            validate_workflow_definition({'steps': [dict(definition['steps'][0], **invalid)]})
+
+    @api.app.post('/fixture-provider/v1/messages')
+    async def messages(request: Request):
+        body = await request.json()
+        text = body['messages'][-1]['content']
+        counts[text] += 1
+        if text == 'Retry once' and counts[text] == 1:
+            return JSONResponse({'error': {'type': 'rate_limit_error'}}, status_code=429)
+        if text == 'Optional request':
+            return JSONResponse({'error': {'type': 'invalid_request_error'}}, status_code=400)
+        assert text in ('Retry once', 'Independent downstream')
+        return StreamingResponse(iter([
+            sse('message_start', message=dict(role='assistant', id='msg_ok', content=[],
+                                             usage=dict(input_tokens=2, output_tokens=0))),
+            sse('content_block_start', index=0, content_block=dict(type='text', text='Done')),
+            sse('content_block_stop', index=0),
+            sse('message_delta', delta=dict(stop_reason='end_turn'), usage=dict(output_tokens=1)),
+            sse('message_stop'),
+        ]), media_type='text/event-stream')
+
+    db.create_workflow(id='attempt-acceptance', name='Attempt acceptance', organization_id=agent.organization_id,
+                       department_id=agent.department_id, definition_json=json.dumps(definition), is_active=True)
+    with listen_on_loopback(api.app) as endpoint:
+        runtime = LoopbackDirectRuntime(endpoint + '/fixture-provider/v1')
+        bus = EventBus()
+        configure_runtime(runtime, db, config, EventService(db, bus), bus)
+        configure_workflow_engine(db, runtime, api.app)
+        try:
+            with httpx.Client(base_url=endpoint, timeout=20, trust_env=False) as client:
+                auth = headers(operator, department=agent.department_id)
+                response = client.post('/api/v1/workflows/attempt-acceptance/execute?use_queue=false',
+                                       json={}, headers=auth)
+                assert response.status_code == 200, response.text
+                execution = client.get(f'/api/v1/workflows/executions/{response.json()["id"]}', headers=auth).json()
+                assert execution['status'] == 'COMPLETED', execution
+                rows = execution['step_runs']
+                retries = [row for row in rows if row['step_key'] == 'retry']
+                assert [row['status'] for row in retries] == ['FAILED', 'COMPLETED']
+                assert [row['attempt'] for row in retries] == [1, 2]
+                assert len({row['task_run_id'] for row in retries}) == 2
+                assert [db.get_task_run(row['task_run_id']).retry_count for row in retries] == [0, 1]
+                assert {row['step_key']: row['status'] for row in rows} == {
+                    'retry': 'COMPLETED', 'optional': 'FAILED', 'continue': 'COMPLETED', 'blocked': 'SKIPPED',
+                }
+                assert counts == {'Retry once': 2, 'Optional request': 1, 'Independent downstream': 1}
+        finally:
+            runtime.shutdown()
+
+
+def test_workflow_cancellation_fences_the_retry_during_backoff(access_lab, monkeypatch):
+    db, api, actors = access_lab
+    operator = actors['atlas', 'OPERATOR']
+    agent = configure_direct_provider(db, operator, monkeypatch)
+    config = api.app.dependency_overrides[get_config_manager]()
+    calls = []
+
+    @api.app.post('/fixture-provider/v1/messages')
+    async def throttle():
+        calls.append(True)
+        return JSONResponse({'error': {'type': 'rate_limit_error'}}, status_code=429)
+
+    definition = {'steps': [{'key': 'backoff', 'agent_id': agent.id, 'prompt_template': 'Wait to retry',
+                             'max_retries': 1, 'retry_backoff_seconds': 15}]}
+    db.create_workflow(id='cancel-backoff', name='Cancel backoff', organization_id=agent.organization_id,
+                       department_id=agent.department_id, definition_json=json.dumps(definition), is_active=True)
+    with listen_on_loopback(api.app) as endpoint:
+        runtime = LoopbackDirectRuntime(endpoint + '/fixture-provider/v1')
+        bus = EventBus()
+        configure_runtime(runtime, db, config, EventService(db, bus), bus)
+        configure_workflow_engine(db, runtime, api.app)
+        try:
+            with httpx.Client(base_url=endpoint, timeout=12, trust_env=False) as client:
+                auth = headers(operator, department=agent.department_id)
+                response = client.post('/api/v1/workflows/cancel-backoff/execute?use_queue=false&background=true',
+                                       json={}, headers=auth)
+                assert response.status_code == 200, response.text
+                path = f'/api/v1/workflows/executions/{response.json()["id"]}'
+                deadline = time.monotonic() + 10
+                while time.monotonic() < deadline:
+                    detail = client.get(path, headers=auth).json()
+                    if any(row['status'] == 'FAILED' for row in detail['step_runs']):
+                        break
+                    time.sleep(0.1)
+                else:
+                    pytest.fail('The first rejected attempt did not settle.')
+                assert client.post(path + '/cancel', headers=auth).status_code == 202
+                with client.stream('GET', path + '/stream', headers=auth) as stream:
+                    through(frames(stream), lambda frame: frame[2].get('active') is False)
+                detail = client.get(path, headers=auth).json()
+                assert detail['status'] == 'CANCELLED', detail
+                assert [row['status'] for row in detail['step_runs']] == ['FAILED']
+                assert calls == [True]
+        finally:
             runtime.shutdown()

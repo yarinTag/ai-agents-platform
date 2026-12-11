@@ -51,11 +51,11 @@ class BranchRouting:
 
     def eligible(self, stage, outputs, db, execution_id):
         pending = [step for step in stage if step.key not in outputs and step.key not in self.skipped]
-        if not self.plan:
+        if not self.plan and not self.skipped:
             return pending
         ready = []
         for step in pending:
-            condition, edges = self.plan[step.key]
+            condition, edges = self.plan.get(step.key, (None, {}))
             if any(parent not in outputs for parent in step.depends_on if parent not in edges):
                 reason = 'Required dependency did not run.'
             elif edges and not any(parent in outputs and matches(tree, self.trigger, outputs) for parent, tree in edges.items()):
@@ -67,6 +67,13 @@ class BranchRouting:
                 continue
             self._skip(db, execution_id, step.key, reason)
         return ready
+
+    def record_result(self, step, result, outputs):
+        if step.allow_failure and result.status == 'FAILED':
+            self.skipped.add(step.key)
+            return True
+        outputs[result.step_key] = result.output or ''
+        return result.status == 'COMPLETED'
 
     def _skip(self, db, execution_id, key, reason):
         with db._get_connection() as connection:

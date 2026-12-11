@@ -1,5 +1,9 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Workflow step retries use the saved opt-in policy and fresh task identities.
+Only a clean worker exit after a first-request HTTP 429 qualifies for replay.
+See the [workflow engine guide](poc/workflows/AGENTS.md).
+
 Task SSE resumes checkpointed event delivery with `Last-Event-ID` or
 `after_seq`. The API rechecks current task scope while delivering events.
 The isolated replay suite uses temporary SQLite and signed HTTP requests.

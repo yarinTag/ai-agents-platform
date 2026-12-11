@@ -12,6 +12,7 @@ from .cancellation import admit_step, cancellation_requested, stopped_before_sta
 from .script_config import script_configuration
 from .git_clone_config import clone_configuration
 from .agent_session_config import session_configuration
+from .step_attempts import execute_attempts
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +36,16 @@ class WorkflowStepRunner:
         playground_workspace: Optional[str] = None,
         *, shared_controller=None,
     ) -> WorkflowStepResult:
-        """Execute a single workflow step with dynamic substitutions, skill injection, and agent reuse."""
+        """Execute the saved step and any explicitly eligible fresh attempts."""
+        if step.max_retries:
+            return execute_attempts(self.db, step, execution_id, lambda attempt: self._execute_attempt(
+                step, execution_id, step_outputs, trigger_payload, dept_id, playground_workspace,
+                shared_controller=shared_controller, attempt=attempt))
+        return self._execute_attempt(step, execution_id, step_outputs, trigger_payload, dept_id,
+                                     playground_workspace, shared_controller=shared_controller)
+
+    def _execute_attempt(self, step, execution_id, step_outputs, trigger_payload, dept_id,
+                         playground_workspace, *, shared_controller=None, attempt=0):
         if cancellation_requested(self.db, execution_id):
             return stopped_before_start(step)
         script = script_configuration(step)
@@ -160,7 +170,7 @@ class WorkflowStepRunner:
             created_at=now_dt,
             started_at=now_dt,
             acceptance_criteria=step.acceptance_criteria,
-            retry_count=step.retry_count,
+            retry_count=step.retry_count + attempt,
             organization_id=getattr(agent, "organization_id", None)
         )
         step_record_id = f"step_run_{uuid.uuid4().hex[:8]}"

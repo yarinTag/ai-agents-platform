@@ -1,5 +1,8 @@
 # AGENTS.md - UI Component Library & Design System
 
+Workflow step definitions preserve `max_retries`, `retry_backoff_seconds`
+and `allow_failure` on the YAML and JSON authoring paths.
+
 Mini-Chat only mounts `ChatTaskTrace` for the task confirmed by the current
 conversation response. The reader resumes with its last cursor after a
 transport failure, clears replaced or revoked activity, and shows up to

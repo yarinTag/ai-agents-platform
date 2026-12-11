@@ -381,14 +381,14 @@ class WorkflowEngine:
                             'output_tokens': total_output_tokens, 'cost_usd': total_cost_usd})
                         suspended = True
                         return self.db.get_workflow_execution(execution_id)
-                    step_outputs[res.step_key] = res.output or ""
+                    can_continue = routing.record_result(stage[0], res, step_outputs)
                     total_input_tokens += res.input_tokens
                     total_output_tokens += res.output_tokens
                     total_cost_usd += res.cost_usd
                     if not playground:
                         self._notify_lifecycle(workflow_id, execution_id, trigger_type, res.status,
                                                step_outputs, error=res.error, event=f'step:{res.step_key}')
-                    if res.status != "COMPLETED":
+                    if not can_continue:
                         final_status = res.status
                         failure_error = res.error
                         break
@@ -407,14 +407,14 @@ class WorkflowEngine:
                         }
                         for fut in concurrent.futures.as_completed(future_map):
                             res = fut.result()
-                            step_outputs[res.step_key] = res.output or ""
+                            can_continue = routing.record_result(future_map[fut], res, step_outputs)
                             total_input_tokens += res.input_tokens
                             total_output_tokens += res.output_tokens
                             total_cost_usd += res.cost_usd
                             if not playground:
                                 self._notify_lifecycle(workflow_id, execution_id, trigger_type, res.status,
                                                        step_outputs, error=res.error, event=f'step:{res.step_key}')
-                            if res.status != "COMPLETED" and final_status == "COMPLETED":
+                            if not can_continue and final_status == "COMPLETED":
                                 final_status = res.status
                                 failure_error = res.error
 

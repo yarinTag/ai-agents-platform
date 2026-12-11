@@ -36,6 +36,9 @@ export interface WorkflowStep {
   condition?: string | null;
   type?: 'script.run' | 'agent.session' | 'git.clone';
   timeout_seconds?: number;
+  max_retries?: number;
+  retry_backoff_seconds?: number;
+  allow_failure?: boolean;
   mcp_servers?: string[];
   skills?: string[];
   params?: { workspace?: RepositoryWorkspaceConfig; required_outcome?: 'pull_request';

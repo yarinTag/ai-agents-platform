@@ -1,5 +1,8 @@
 # AGENTS.md - Pages & Application Routes
 
+Workflow Logs labels later attempts using the persisted ordinal. Each
+attempt keeps its own timeline, and the graph follows the latest attempt.
+
 Workflow Logs renders text output and assistant previews as Markdown and
 preserves raw JSON objects and arrays. Inputs, errors and raw event JSON
 keep literal formatting.

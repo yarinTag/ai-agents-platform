@@ -187,6 +187,7 @@ export interface WorkflowExecution {
   can_rerun?: boolean;
   cost_summary?: CostSummary | null;
   step_runs?: Array<{
+    attempt?: number;
     id: string;
     step_key: string;
     status: string;

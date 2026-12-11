@@ -111,11 +111,16 @@ def get_execution_status(
         raise HTTPException(status_code=404, detail="Workflow not found")
     with db._get_connection() as conn:
         step_runs = [dict(row) for row in conn.execute(
-            "SELECT * FROM workflow_step_runs WHERE execution_id = ? ORDER BY started_at, step_key",
+            "SELECT * FROM workflow_step_runs WHERE execution_id = ? ORDER BY started_at, step_key, id",
             (execution_id,)
         ).fetchall()]
+    attempts = {}
     for step in step_runs:
         task = db.get_task_run(step["task_run_id"]) if step.get("task_run_id") else None
+        if task:
+            key = step["step_key"]
+            attempts[key] = attempts.get(key, 0) + 1
+            step["attempt"] = attempts[key]
         from .workflow_pr_evidence import step_pr_evidence
         step["pr_evidence"] = step_pr_evidence(db, step, wf.organization_id)
         step["events"] = task.events[-500:] if task else []

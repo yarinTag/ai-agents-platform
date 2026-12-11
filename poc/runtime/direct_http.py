@@ -17,6 +17,10 @@ class DirectStreamError(DirectAPIError):
     """A stream transport failed after dispatch and may have incurred usage."""
 
 
+class DirectRateLimitError(DirectAPIError):
+    """The provider explicitly rejected the request with HTTP 429."""
+
+
 def _stream_response(client, url, headers, body, decoder, progress, on_text):
     try:
         with client.stream('POST', url, headers={**headers, 'Accept-Encoding': 'identity'},
@@ -131,7 +135,8 @@ def request(provider, model, system, messages, tools, max_tokens, session=None, 
             401: 'API credentials are invalid or expired.', 403: 'Access to this model is denied.',
             404: 'The model or API endpoint was not found.', 429: 'Rate limit or API quota exceeded.'}
         # Never persist a provider body which may echo credentials or request content.
-        raise DirectAPIError(f'API HTTP {response.status_code}: ' + reasons.get(response.status_code, 'Provider request failed.'))
+        error = DirectRateLimitError if response.status_code == 429 else DirectAPIError
+        raise error(f'API HTTP {response.status_code}: ' + reasons.get(response.status_code, 'Provider request failed.'))
     data = streamed_data if streamed_data is not None else response.json()
     if responses:
         return responses_result(data, model)

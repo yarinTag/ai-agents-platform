@@ -1,5 +1,9 @@
 # Test source organization
 
+Direct trace acceptance also checks a confirmed first-request 429 retry
+with two task identities, rejection of disallowed retry configuration,
+optional dependency skips and cancellation during the backoff interval.
+
 `test_direct_trace_acceptance.py` drives signed Chat and Workflow HTTP routes,
 the actual Direct subprocess, SQLite checkpoints and a disposable UTF-8 file.
 A scripted loopback provider holds the response open while the test observes

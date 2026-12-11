@@ -37,6 +37,9 @@ class WorkflowStepDefinition:
     timeout_seconds: int = 300
     acceptance_criteria: Optional[str] = None
     retry_count: int = 0
+    max_retries: int = 0
+    retry_backoff_seconds: int = 0
+    allow_failure: bool = False
     estimated_cost_usd: float = 0.0
     mcp_servers: List[str] = field(default_factory=list)
     skills: List[str] = field(default_factory=list)
@@ -45,6 +48,9 @@ class WorkflowStepDefinition:
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
+        for field_name in ('max_retries', 'retry_backoff_seconds', 'allow_failure'):
+            if not d[field_name]:
+                d.pop(field_name)
         if not self.mcp_servers:
             d.pop("mcp_servers", None)
         if not self.skills:
@@ -130,6 +136,7 @@ class WorkflowParser:
     @staticmethod
     def from_dict(data: Dict[str, Any]) -> WorkflowDefinition:
         """Parse raw dictionary into WorkflowDefinition with flow resolution."""
+        from .step_attempts import attempt_options, validate_attempt_scope
         steps_raw = data.get("steps", [])
         parsed_steps: List[WorkflowStepDefinition] = []
 
@@ -193,6 +200,7 @@ class WorkflowParser:
                     timeout_seconds=timeout_sec,
                     acceptance_criteria=s.get("acceptance_criteria"),
                     retry_count=int(s.get("retry_count", 0)),
+                    **attempt_options(s),
                     estimated_cost_usd=float(s.get("estimated_cost_usd", 0.0)),
                     mcp_servers=s.get("mcp_servers", []),
                     skills=s.get("skills", []),
@@ -219,6 +227,7 @@ class WorkflowParser:
         from .agent_session_config import session_configuration
         by_key = {step.key: step for step in parsed_steps}
         for step in parsed_steps:
+            validate_attempt_scope(step, data.get('settings'), shared_workspace, data.get('mcp_servers'))
             if clone_configuration(step) and shared_workspace is not None:
                 raise ValueError('git.clone cannot use a shared workspace workflow.')
             if script_configuration(step):

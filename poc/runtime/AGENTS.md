@@ -1,5 +1,12 @@
 # AGENTS.md - Runtime & Execution Service
 
+Direct API workers mark a first provider request rejected with HTTP 429
+as `retryable_failure=first_request_rate_limit`. The executor waits for
+the original process to exit, and workflow retry requires exit code zero.
+Stream interruption, unknown usage, non-429 errors and later model turns
+provide no retry marker. A failed task can satisfy cancellation cleanup
+once its process and thread have fully stopped.
+
 TaskExecutor persists designated tool, reasoning, usage and preview events
 immediately. Other pending subprocess events are checkpointed at roughly
 half-second intervals, including during an idle read. The HTTP task stream

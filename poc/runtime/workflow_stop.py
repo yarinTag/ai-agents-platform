@@ -25,7 +25,7 @@ def stop_owned_workflow_task(adapter, task_id, timeout=12):
         if owned_task == task_id:
             thread.join(timeout=max(0, deadline - time.monotonic()))
     return (
-        run.status in (TaskStatus.CANCELLED, TaskStatus.COMPLETED)
+        run.status in (TaskStatus.CANCELLED, TaskStatus.COMPLETED, TaskStatus.FAILED)
         and task_id not in adapter._processes
         and task_id not in list(adapter._execution_threads.values())
         and (process is None or process.poll() is not None)

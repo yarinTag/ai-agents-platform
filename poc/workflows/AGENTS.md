@@ -1,5 +1,16 @@
 # AGENTS.md - Workflows Engine & Playbooks Service
 
+Ordinary Direct API steps may set `max_retries` (0–3),
+`retry_backoff_seconds` (0–60) and `allow_failure` in YAML or JSON.
+Defaults are zero and false. The parser rejects these options for scoped
+connectors, repository workspaces, shared runs, approvals and other
+specialized actions. Automatic retry requires a first-request HTTP 429
+and a clean exit of the original worker. The new task has its own trace
+and the execution sums usage across attempts. Cancellation interrupts the
+backoff. Retry rechecks the captured revision, current initiator and budget.
+An allowed failure stays FAILED. Its output is excluded and required
+dependents are skipped. Independent branches may continue.
+
 `git.clone` is a model-free step. `params.repos` declares 1–8 authorized
 sources and their depth, branch and sparse options. The step stores JSON
 commit receipts, scoped to the same run and saved workflow revision.

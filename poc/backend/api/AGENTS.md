@@ -1,5 +1,9 @@
 # AGENTS.md - REST API Routers Architecture & Contracts
 
+Workflow execution details include a one-based `step_runs[].attempt`
+for persisted task-backed attempts. Failed and successful attempts retain
+distinct step and task identifiers. Skipped steps without a task omit it.
+
 `GET /api/v1/tasks/{run_id}/events` replays the currently retained checkpointed
 task log from `after_seq=0` by default, then reads new checkpoints about every
 half second. `after_seq` is the last consumed one-based position.

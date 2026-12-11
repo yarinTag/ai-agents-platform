@@ -400,7 +400,9 @@ class TaskExecutor:
                                 run.status = TaskStatus.FAILED
                             else:
                                 run.status = TaskStatus.COMPLETED
-                            if direct_attempt is not None or interactive:
+                            confirmed_rate_limit = (chosen_prov_id in DIRECT_PROVIDERS and event.get('is_error') is True
+                                                    and event.get('retryable_failure') == 'first_request_rate_limit')
+                            if direct_attempt is not None or interactive or confirmed_rate_limit:
                                 run.exit_code = process.wait(timeout=5)
                                 if run.exit_code != 0:
                                     run.status, run.error = TaskStatus.FAILED, 'Direct API worker failed.'

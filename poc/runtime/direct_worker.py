@@ -9,7 +9,7 @@ import json
 import os
 from .direct_config import validate_model
 from .direct_pricing import call_cost, pricing, totals
-from .direct_http import DirectAPIError, DirectStreamError, add_tool_results, request
+from .direct_http import DirectAPIError, DirectRateLimitError, DirectStreamError, add_tool_results, request
 from .direct_sessions import DirectSession, session_lease
 from .direct_reasoning import reasoning_event
 from .direct_tools import DirectTools
@@ -118,7 +118,8 @@ async def run_session(args, session):
                 result(str(exc), is_error=True)
                 return
             except DirectAPIError as exc:
-                result(str(exc), is_error=True)
+                retry = {'retryable_failure': 'first_request_rate_limit'} if turn == 1 and isinstance(exc, DirectRateLimitError) else {}
+                result(str(exc), is_error=True, **retry)
                 return
             if response.get('transport'):
                 emit(response['transport'])
