@@ -252,6 +252,8 @@ class TaskExecutor:
                 env=env,
                 cwd=work_dir,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 bufsize=1,
                 start_new_session=(chosen_prov_id in DIRECT_PROVIDERS and os.name == "posix"),
                 universal_newlines=True

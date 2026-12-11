@@ -87,7 +87,7 @@ class RuntimeCommandBuilder:
         })
         poc_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         existing_pythonpath = env.get("PYTHONPATH", "")
-        env["PYTHONPATH"] = f"{poc_dir}:{existing_pythonpath}" if existing_pythonpath else poc_dir
+        env["PYTHONPATH"] = os.pathsep.join(filter(None, (poc_dir, existing_pythonpath)))
         if run_id:
             env["PLATFORM_PARENT_TASK_ID"] = run_id
         if project_id:

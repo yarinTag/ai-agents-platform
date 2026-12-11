@@ -5,6 +5,10 @@ Task SSE resumes checkpointed event delivery with `Last-Event-ID` or
 The isolated replay suite uses temporary SQLite and signed HTTP requests.
 [Task stream contract](poc/backend/api/AGENTS.md)
 
+The isolated Direct trace acceptance suite exercises the real worker through
+Chat and Workflow routes using a scripted loopback inference endpoint.
+It covers UTF-8 previews, file changes and reconnects over HTTP.
+
 The global dashboard stream uses SQLite event order for replay and live
 catch-up. Runtime activity frames carry scoped metadata, while the task
 trace owns the detailed execution content.

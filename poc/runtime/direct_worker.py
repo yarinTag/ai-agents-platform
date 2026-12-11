@@ -105,7 +105,7 @@ async def run_session(args, session):
             def progress(phase):
                 emit({'type': 'model_progress', 'phase': phase, 'turn': turn})
 
-            preview = StreamTextPreview(tools.sandbox, turn, emit) if streaming and tools.sandbox else None
+            preview = StreamTextPreview(tools.sandbox, turn, emit) if streaming and tools.connector is None else None
             try:
                 request_attempted = True
                 response = await asyncio.to_thread(request, provider, model, system, messages,

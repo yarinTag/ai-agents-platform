@@ -6,6 +6,8 @@ It also checks the global runtime activity stream with real EventBus delivery
 and concurrent persistence.
 The isolated security suite checks tool redaction, byte limits and diff
 capture using temporary workspace files.
+The runtime suite executes Direct API chat and workflow trace acceptance
+against a scripted loopback HTTP provider and disposable tenant storage.
 
 Isolated API CI exercises the Workflow Impact contracts with real temporary
 SQLite and FastAPI and locally signed GitHub App payloads.

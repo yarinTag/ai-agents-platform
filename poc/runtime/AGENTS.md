@@ -99,12 +99,16 @@ For repository sandbox turns with tool calls, `assistant_note` preserves
 completed assistant text before dispatch, after sandbox secret redaction and a
 6,000-character limit. The diagnostic uses `text` and is separate from task
 answers and supervisor instructions.
-For opted-in repository sandbox streams, `assistant_preview` carries `preview_id`,
+For opted-in Direct streams without a connector scope, `assistant_preview` carries `preview_id`,
 `turn`, `text`, `complete` and `truncated`. The worker publishes at most eight
 partial updates, each after a completed line and local redaction, and one
 complete update after a valid response. Preview text is limited to 6,000
 characters. Known multiline secrets suppress partial updates. Thinking,
 signatures and tool-input deltas stay outside this preview.
+
+Subprocess stdout and stderr are decoded as UTF-8 to match the worker's
+encoding. The worker import path uses the host path separator when it
+preserves an existing `PYTHONPATH`.
 
 Successful local or repository sandbox `Write` and `Edit` can attach
 `diff: {path, patch, added_lines, removed_lines, truncated}` to
