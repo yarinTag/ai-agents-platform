@@ -311,7 +311,11 @@ def test_channel_action_requires_explicit_output_dependency_and_preserves_long_r
     assert text == 'x' * 5000
 
 
-@pytest.mark.parametrize('text', ['עברית 🚀\n' * 1200, 'x' * 60000, 'a\n\nb ' * 2000])
+@pytest.mark.parametrize('text', [
+    pytest.param('עברית 🚀\n' * 1200, id='utf16'),
+    pytest.param('x' * 60000, id='maximum-size'),
+    pytest.param('a\n\nb ' * 2000, id='line-breaks'),
+])
 def test_report_parts_preserve_all_text_within_telegram_limits(text):
     from integrations.message_parts import message_parts
     parts = message_parts(text)
