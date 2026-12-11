@@ -19,6 +19,7 @@ from .containers import HostedContainers
 from .policy import context_for_task, resolve_sdk_model
 from .worker import CLI_VERSION, SDK_VERSION
 from .session_wire import CHUNK_EVENT, END_EVENT, CheckpointReceiver, encode_invocation, require_session_id
+from ..event_bridge import publish_runtime_activity
 
 MAX_EVENTS = 5000
 MAX_LOG_BYTES = 4_000_000
@@ -203,7 +204,9 @@ def _run_hosted(adapter, db, run, agent, prompt, context, workspace, shared, hos
                     if (run.status == TaskStatus.RUNNING and len(run.events) != checkpoint_length
                             and (immediate or now - checkpoint >= 1)):
                         apply_usage(db, run)
-                        db.checkpoint_task_run(run)
+                        if db.checkpoint_task_run(run):
+                            for event in run.events[checkpoint_length:]:
+                                publish_runtime_activity(adapter.services.emit, run, event, hosted=True)
                         checkpoint, checkpoint_length = now, len(run.events)
 
                 try:
@@ -277,7 +280,9 @@ def _run_hosted(adapter, db, run, agent, prompt, context, workspace, shared, hos
                             if event.get('is_error'):
                                 run.error = run.result
                             # Wait for process exit; a result cannot hide a later failure.
-                        checkpoint_events(event['type'] in ('model_progress', 'reasoning_summary'))
+                        checkpoint_events(event['type'] in (
+                            'model_progress', 'reasoning_summary', 'tool_use', 'tool_result', 'assistant',
+                        ))
                     if run.status != TaskStatus.CANCELLED:
                         context.authorize(db)
                         usage = apply_usage(db, run)

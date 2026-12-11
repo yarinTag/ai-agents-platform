@@ -6,6 +6,13 @@ half-second intervals, including during an idle read. The HTTP task stream
 tails these checkpoints across workers. Runtime callback subscriptions still
 deliver transient events for existing internal consumers.
 
+`event_bridge.publish_runtime_activity` projects committed Direct and hosted
+checkpoints into `execution.started`, `execution.thought`,
+`execution.tool.start`, `execution.tool.end`, `execution.output` and
+`agent.thinking`. It sends task/agent/project attribution and bounded activity
+metadata. Text, reasoning content, tool parameters, results and diffs stay in
+the task trace. Hosted tool call references are hashed before publication.
+
 Explicit `claude_code_native` personal tasks dispatch through the existing
 isolated Claude Hosted broker. A same-task lease covers launch through
 finalization. Hosted chat responses are recorded only against a uniquely

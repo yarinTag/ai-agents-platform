@@ -15,6 +15,7 @@ import runtime_providers as providers
 from .models import AgentRun, TaskStatus
 from .questions import extract_supervisor_question
 from .finalization import finalize_run
+from .event_bridge import publish_runtime_activity
 from .tool_activity import TOOL_ACTIVITY_EVENTS
 from .workflow_stop import workflow_stop_requested
 
@@ -149,6 +150,7 @@ class TaskExecutor:
             try:
                 db_manager = adapter.services.database()
                 db_manager.save_task_run(run)
+                publish_runtime_activity(adapter.services.emit, run, run.events[-1])
             except Exception:
                 pass
 
@@ -288,7 +290,9 @@ class TaskExecutor:
                 nonlocal last_checkpoint, checkpoint_length
                 now = time.monotonic()
                 if len(run.events) != checkpoint_length and (immediate or now - last_checkpoint >= 0.5):
-                    db.checkpoint_task_run(run)
+                    if db.checkpoint_task_run(run):
+                        for event in run.events[checkpoint_length:]:
+                            publish_runtime_activity(adapter.services.emit, run, event)
                     last_checkpoint, checkpoint_length = now, len(run.events)
 
             while True:

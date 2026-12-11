@@ -1,5 +1,10 @@
 # AGENTS.md - Networking & Real-Time Event Services
 
+`eventStream` subscribes to the named `execution.*` activity events,
+`agent.thinking`, `agent.blocked`, `task.progress` and approval events.
+These frames use the existing sequence tracking and wildcard/specific
+subscriptions. Detailed execution text stays on the task and workflow routes.
+
 `workflowSettingsApi` reads and writes `/api/v1/workflows/{workflow_id}/schedule`
 with `enabled` and `expected_revision` on writes and the typed schedule DTO on reads.
 

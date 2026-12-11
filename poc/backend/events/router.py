@@ -2,7 +2,7 @@
 System events and monitoring API endpoints.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status, Request
 from fastapi.responses import StreamingResponse
 from typing import List, Optional, Any
 import asyncio
@@ -27,103 +27,103 @@ async def stream_events(
     agent_id: Optional[str] = None,
     task_id: Optional[str] = None,
     project_id: Optional[str] = None,
-    after_sequence: Optional[int] = None,
+    after_sequence: Optional[int] = Query(None, ge=0),
+    last_event_id: Optional[int] = Header(None, alias="Last-Event-ID", ge=0),
     since: Optional[str] = None,
     live: bool = True,
-    limit: Optional[int] = None,
+    limit: Optional[int] = Query(None, ge=1),
     event_bus: EventBus = Depends(get_event_bus),
-    event_service: EventService = Depends(get_event_service)
+    event_service: EventService = Depends(get_event_service),
 ):
-    """
-    Global Server-Sent Events (SSE) stream endpoint.
-    Streams real-time platform events with support for filtering and historical replay.
-    Only events owned by the caller's organization (and departments) are streamed.
-    """
+    """Replay and tail authorized SQLite events. The bus wakes the live reader."""
     from ..security import get_authorized_scope
     from .scope import EventScope
-    tenant = EventScope(event_service.db_manager, get_authorized_scope(request, event_service.db_manager))
-    def stream_data(event):
+
+    db = event_service.db_manager
+    tenant = EventScope(db, get_authorized_scope(request, db))
+    filters = {key: value for key, value in (
+        ("agent_id", agent_id), ("task_id", task_id), ("project_id", project_id),
+    ) if value is not None}
+    cursor = last_event_id if last_event_id is not None else after_sequence
+
+    def event_frame(event):
+        if not tenant.allows(event):
+            return None
         data = event.to_dict()
         if event.task_id and not (data.get("payload") or {}).get("workflow_execution_id"):
-            data["payload"] = {**(data.get("payload") or {}),
-                **event_service.db_manager.get_task_workflow_context(event.task_id)}
-        return data
+            data["payload"] = {**(data.get("payload") or {}), **db.get_task_workflow_context(event.task_id)}
+        event_id = f"id: {event.sequence_number}\n" if event.sequence_number else ""
+        return f"{event_id}event: {event.event_type}\ndata: {json.dumps(data)}\n\n"
+
+    async def high_watermark():
+        return await asyncio.to_thread(db.get_next_sequence_number) - 1
 
     async def event_generator():
-        # Match filter for live events
-        def matches_filter(event: PlatformEvent) -> bool:
-            if agent_id and event.agent_id != agent_id:
-                return False
-            if task_id and event.task_id != task_id:
-                return False
-            if project_id and event.project_id != project_id:
-                return False
-            return True
-
-        # Subscribe first to capture events while replay occurs
-        queue, unsubscribe = event_bus.subscribe(filter_fn=matches_filter)
-        last_seq = 0
+        queue, unsubscribe = event_bus.subscribe(
+            filter_fn=lambda event: all(getattr(event, key) == value for key, value in filters.items())
+        )
         sent_count = 0
+        last_seq = cursor if cursor is not None else 0
+
+        async def replay(through, since_filter=None):
+            nonlocal last_seq, sent_count
+            while last_seq < through:
+                page = await asyncio.to_thread(event_service.get_events, **filters,
+                                              after_sequence=last_seq, since=since_filter, limit=100)
+                for event in page:
+                    if event.sequence_number > through:
+                        break
+                    last_seq = event.sequence_number
+                    frame = await asyncio.to_thread(event_frame, event)
+                    if frame:
+                        yield frame
+                        sent_count += 1
+                        if limit is not None and sent_count >= limit:
+                            return
+                if len(page) < 100 or page[-1].sequence_number >= through:
+                    break
+            last_seq = max(last_seq, through)
 
         try:
-            # 0. Send immediate connected event to commit response headers
+            ceiling = await high_watermark()
             yield f"event: connected\ndata: {json.dumps({'status': 'connected', 'timestamp': datetime.now().isoformat()})}\n\n"
 
-            # 1. Historical replay if requested
-            if after_sequence is not None or since is not None:
-                historical_events = event_service.get_events(
-                    agent_id=agent_id,
-                    task_id=task_id,
-                    project_id=project_id,
-                    after_sequence=after_sequence,
-                    since=since,
-                    limit=limit or 500
-                )
-                for e in historical_events:
-                    if e.sequence_number and e.sequence_number > last_seq:
-                        last_seq = e.sequence_number
-                    if not await asyncio.to_thread(tenant.allows, e):
-                        continue
-                    yield f"event: {e.event_type}\ndata: {json.dumps(stream_data(e))}\n\n"
-                    sent_count += 1
-                    if limit and sent_count >= limit:
-                        return
+            if cursor is not None or since is not None:
+                async for frame in replay(ceiling, since):
+                    yield frame
+                if limit is not None and sent_count >= limit:
+                    return
+            else:
+                last_seq = ceiling
 
-            # If client only requested historical replay (live=False), finish stream cleanly
             if not live:
                 return
 
-            # 2. Live event streaming with 2s heartbeat
-            while True:
+            while not await request.is_disconnected():
                 try:
                     event = await asyncio.wait_for(queue.get(), timeout=2.0)
-                    # Deduplicate if event was already yielded in historical replay
-                    if last_seq and event.sequence_number and event.sequence_number <= last_seq:
-                        continue
-                    if not await asyncio.to_thread(tenant.allows, event):
-                        continue
-                    yield f"event: {event.event_type}\ndata: {json.dumps(stream_data(event))}\n\n"
-                    sent_count += 1
-                    if limit and sent_count >= limit:
-                        break
                 except asyncio.TimeoutError:
-                    heartbeat_payload = json.dumps({"timestamp": datetime.now().isoformat()})
-                    yield f"event: heartbeat\ndata: {heartbeat_payload}\n\n"
+                    async for frame in replay(await high_watermark()):
+                        yield frame
+                    if limit is not None and sent_count >= limit:
+                        return
+                    yield f"event: heartbeat\ndata: {json.dumps({'timestamp': datetime.now().isoformat()})}\n\n"
+                    continue
 
-        except asyncio.CancelledError:
-            # Client disconnected
-            pass
+                if event.sequence_number:
+                    async for frame in replay(event.sequence_number):
+                        yield frame
+                elif frame := await asyncio.to_thread(event_frame, event):
+                    yield frame
+                    sent_count += 1
+                if limit is not None and sent_count >= limit:
+                    return
         finally:
             unsubscribe()
 
     return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        }
+        event_generator(), media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
 
 

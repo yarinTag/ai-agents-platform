@@ -2,8 +2,10 @@
 
 The hosted executor checkpoints public activity and usage roughly once per
 second, including when the SDK becomes idle. Model progress and reasoning
-summaries trigger an immediate checkpoint. Native transcript pipe frames
-remain private, and terminal events are reconciled against saved task status.
+summaries, authorized tool activity and assistant messages trigger an immediate
+checkpoint. The global EventService receives only scoped activity metadata.
+Native transcript pipe frames remain private, and terminal events are
+reconciled against saved task status.
 
 ## Personal native checkpoints
 

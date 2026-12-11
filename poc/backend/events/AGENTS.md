@@ -48,7 +48,13 @@ event_bus.publish(PlatformEvent(
 ```
 
 ### SSE Stream Endpoint
-* `GET /api/v1/events/stream` - Persistent SSE stream with 15s keepalive ping and historical replay.
+* `GET /api/v1/events/stream` reads from the current position for live clients
+  and replays after `after_sequence` or the numeric `Last-Event-ID` header.
+  The header takes precedence. Persisted frames carry their SQLite sequence as
+  the SSE ID. Replay pages in groups of 100 and applies `limit` to authorized
+  frames. A live reader catches up from storage on bus notification or at the
+  two-second heartbeat interval, including events persisted by other workers.
+  Existing sequence-zero broadcasts remain live and have no replay ID.
 * `GET /api/v1/events/system/stats` - Platform health and task execution metrics.
 
 ---
@@ -69,10 +75,15 @@ event_bus.publish(PlatformEvent(
 System statistics and health use an optional runtime dependency. When inference is unavailable they still return stored information; stats includes runtime_available=false and recorded recent active tasks, while health reports the unavailable runtime component. Monitoring uses the RuntimeAdapter.list_runs contract rather than the private _runs dictionary. This is separate from /health liveness and /health/ready required-core database readiness. No monitoring endpoint was executed during this refactor.
 
 ## Execution origin in event feeds
-EventService.emit enriches task event payloads with workflow_execution_id/workflow_id resolved from persisted step and ancestor records. SSE serialization also enriches historical or direct EventBus publications lacking that context, so filtering does not depend on a producer. Existing event names and global stream subscription remain unchanged. `GET /api/v1/events/system/recent-activity` accepts execution_scope=all|office|workflow (422 for invalid values), filters before LIMIT and scopes task queries to the authenticated organization. Office/Live Flow clients request office; other clients default to all.
+EventService.emit enriches task event payloads with workflow_execution_id/workflow_id resolved from persisted step and ancestor records. SSE serialization also enriches historical or direct EventBus publications lacking that context, so filtering does not depend on a producer. `GET /api/v1/events/system/recent-activity` accepts execution_scope=all|office|workflow (422 for invalid values), filters before LIMIT and scopes task queries to the authenticated organization. Office/Live Flow clients request office; other clients default to all.
 
 ## Tenant-scoped streaming
-GET /api/v1/events/stream builds events/scope.EventScope from get_authorized_scope. Each replayed and live event resolves its owner with storage get_event_owner(task_id, agent_id, project_id), checking the task first (org plus its agent's department), then the agent, then the project, cached per connection. It streams only owner.organization_id == caller org, and for non-admins only when the department is null or among their departments. Unattributable events are dropped. Lookups run via asyncio.to_thread in the consumer, never in the publisher's filter. /system/stats requires an org and filters agents, projects, task runs and active runs by organization; skills are global or belong to the org's projects. /system/health messages carry no cross-tenant counts.
+GET /api/v1/events/stream builds events/scope.EventScope from get_authorized_scope. Generic events resolve current ownership through storage get_event_owner(task_id, agent_id, project_id). Runtime `execution.*` activity and `agent.thinking` require current task resource access, including project and workflow scope, and exact task agent/project attribution. Unattributable events are dropped. Lookups run via asyncio.to_thread in the consumer. /system/stats requires an org and filters agents, projects, task runs and active runs by organization. Skills are global or belong to the org's projects. /system/health messages carry no cross-tenant counts.
+
+EventBus schedules thread-originated publications on the subscriber's asyncio
+loop. Its queues retain drop protection while the SSE reader recovers durable
+events in SQLite order. SQLite assigns an automatic sequence inside the
+insertion transaction so concurrent worker publishers cannot reuse it.
 
 
 ## Current stream and department boundaries (2026-11-05)

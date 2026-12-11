@@ -1,5 +1,9 @@
 # SQLite storage components
 
+`EventsRepository.save_event` assigns an automatic global sequence under
+`BEGIN IMMEDIATE` and commits it with the event row. The event bus publishes
+after commit. Explicit sequences must also advance the log.
+
 `checkpoint_task_run(run)` updates the retained event log, usage counters
 and captured session ID only on a running row matching task, organization,
 creation time and start time. It returns whether a row was updated.

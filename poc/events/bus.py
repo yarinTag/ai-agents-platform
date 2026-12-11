@@ -6,6 +6,7 @@ and unsubscription callbacks.
 
 import asyncio
 import logging
+from threading import Lock
 from typing import Callable, Optional, Set, Tuple
 
 try:
@@ -26,6 +27,11 @@ class _Subscription:
     ) -> None:
         self.queue = queue
         self.filter_fn = filter_fn
+        try:
+            self.loop = asyncio.get_running_loop()
+        except RuntimeError:
+            self.loop = None
+        self.closed = False
 
     def matches(self, event: PlatformEvent) -> bool:
         """Check if this subscription is interested in the event."""
@@ -47,11 +53,13 @@ class EventBus:
     def __init__(self, default_queue_size: int = 1000) -> None:
         self._default_queue_size = default_queue_size
         self._subscriptions: Set[_Subscription] = set()
+        self._lock = Lock()
 
     @property
     def subscriber_count(self) -> int:
         """Return the number of currently active subscribers."""
-        return len(self._subscriptions)
+        with self._lock:
+            return len(self._subscriptions)
 
     def subscribe(
         self,
@@ -69,10 +77,13 @@ class EventBus:
         """
         queue: asyncio.Queue = asyncio.Queue(maxsize=self._default_queue_size)
         sub = _Subscription(queue=queue, filter_fn=filter_fn)
-        self._subscriptions.add(sub)
+        with self._lock:
+            self._subscriptions.add(sub)
 
         def unsubscribe() -> None:
-            self._subscriptions.discard(sub)
+            with self._lock:
+                sub.closed = True
+                self._subscriptions.discard(sub)
 
         return queue, unsubscribe
 
@@ -82,27 +93,33 @@ class EventBus:
         Uses non-blocking put_nowait with queue drop protection to prevent slow
         consumers from blocking the bus or exhausting memory.
         """
-        for sub in list(self._subscriptions):
+        with self._lock:
+            subscriptions = tuple(self._subscriptions)
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
+        for sub in subscriptions:
             if not sub.matches(event):
                 continue
+            if sub.loop is not None and sub.loop is not loop:
+                try:
+                    sub.loop.call_soon_threadsafe(self._enqueue, sub, event)
+                except RuntimeError:
+                    continue  # The request loop has already shut down.
+            else:
+                self._enqueue(sub, event)
 
+    @staticmethod
+    def _enqueue(sub, event):
+        if sub.closed:
+            return
+        try:
+            sub.queue.put_nowait(event)
+        except asyncio.QueueFull:
             try:
+                sub.queue.get_nowait()
                 sub.queue.put_nowait(event)
-            except asyncio.QueueFull:
-                # Queue drop protection: discard oldest item to make room for newest
-                try:
-                    sub.queue.get_nowait()
-                except asyncio.QueueEmpty:
-                    pass
-
-                try:
-                    sub.queue.put_nowait(event)
-                    logger.warning(
-                        "Subscriber queue was full; dropped oldest event to deliver event_id=%s, seq=%s",
-                        event.event_id,
-                        event.sequence_number
-                    )
-                except asyncio.QueueFull:
-                    logger.error(
-                        "Failed to enqueue event into subscriber queue despite drop protection attempt"
-                    )
+            except (asyncio.QueueEmpty, asyncio.QueueFull):
+                return
+            logger.warning("Subscriber queue was full; dropped oldest event before seq=%s", event.sequence_number)

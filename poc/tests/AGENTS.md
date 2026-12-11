@@ -1,5 +1,9 @@
 # Test source organization
 
+`test_runtime_activity_stream.py` uses signed HTTP, real EventBus and temporary
+SQLite to verify metadata projection, scoped replay, concurrent sequencing,
+bounded-queue recovery and catch-up for events stored without a local wakeup.
+
 `test_task_event_replay.py` uses signed HTTP requests and temporary SQLite to
 check replay after duplicate event payloads, active checkpoint delivery,
 stale cursors, stream reset, membership revocation and cancellation fencing.

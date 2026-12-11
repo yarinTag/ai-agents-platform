@@ -4,6 +4,10 @@ Task SSE reconnects to the retained SQLite trace with a task-bound cursor and
 checks current access throughout delivery. Direct and hosted runtime checkpoints
 update only the current running attempt. See the [REST API guide](poc/backend/api/AGENTS.md).
 
+Direct and hosted runs publish scoped activity metadata through the global
+event stream. The stream resumes persisted events in SQLite sequence order
+and uses EventBus notifications to wake readers. See the [events guide](poc/backend/events/AGENTS.md).
+
 Workflows can opt into tool-free model evaluation of selected completed step
 outputs. Scores pin the actual run revision and compare by rubric and judge.
 Managers can opt into deterministic background sampling against the department budget.

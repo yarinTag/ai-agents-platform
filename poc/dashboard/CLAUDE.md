@@ -1,5 +1,8 @@
 # CLAUDE.md - Frontend Guidelines (Dashboard)
 
+Keep named runtime activity subscribed through the shared `eventStream`
+client so it participates in existing reconnect sequence tracking.
+
 Keep `git.clone` repository and script checkout-source fields in workflow
 YAML conversions.
 Preserve the numeric GitLab project ID in the saved source.
