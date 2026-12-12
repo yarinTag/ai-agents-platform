@@ -387,6 +387,18 @@ def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_cha
     assert len(caches) == 2
     assert all(b'verify_dep.py' not in cache.read_bytes() for cache in caches)
 
+    restore = script_dependencies.DependencyCache.restore
+
+    def change_lock(cache):
+        mounted, = (tmp_path / 'workspaces').glob('ws_*/repo/requirements.txt')
+        mounted.write_text('changed after host hashing\n', encoding='utf-8')
+        return restore(cache)
+
+    monkeypatch.setattr(script_dependencies.DependencyCache, 'restore', change_lock)
+    raced = api.post(f'/api/v1/workflows/{workflow.id}/execute?use_queue=false&force_rerun=true', json={}, headers=auth)
+    assert raced.status_code == 200 and raced.json()['status'] == 'FAILED', raced.text
+    assert not any((tmp_path / 'workspaces').iterdir())
+
 
 def _commit(root, message):
     git(root, 'add', '--all')

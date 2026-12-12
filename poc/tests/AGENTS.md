@@ -32,7 +32,8 @@ in the virtual environment's package directory using the image's interpreter,
 and switches fixture versions after a lockfile change. JUnit reports timings
 for three runs with caching disabled and three cold/warm pairs. The test times
 the original checkout, container, script, cache and cleanup calls. Writes to
-the restored copy leave the stored archive intact.
+the restored copy leave the stored archive intact. A lockfile change between
+host hashing and container restore fails the run and releases its workspace.
 
 `test_direct_session_resume.py` uses signed Chat routes, SQLite and two real
 Direct subprocesses against a loopback model endpoint. It checks that a tab
