@@ -1,19 +1,16 @@
-"""Workflow authorization and GitLab snapshot protocol replay in isolated services."""
+"""Workflow authorization and pinned GitLab snapshots over disposable loopback TLS."""
 import hashlib
 import json
 import shutil
 
-import httpx
 import pytest
-from cryptography.hazmat.primitives import serialization
 from fastapi import FastAPI, Request, Response
-from fastapi.testclient import TestClient
 
 from governance.registry import capability
 from integrations.gitlab_checkout import stage_gitlab_checkout
-from integrations.gitlab_read import GitLabProjectTransport
 from integrations.tool_definitions import ToolAccessError
-from poc.tests.kubernetes_https_support import authority_certificate
+from poc.tests.kubernetes_https_support import loopback_tls
+from poc.tests.test_direct_trace_acceptance import listen_on_loopback
 from poc.tests.test_generic_governance_api import auth, baseline
 from runtime.env_hygiene import strip_secrets
 from workflows.engine import WorkflowEngine
@@ -34,12 +31,10 @@ BLOB = hashlib.sha1(f'blob {len(CONTENT)}\0'.encode() + CONTENT).hexdigest()
 
 
 @pytest.fixture
-def gitlab_workspace(baseline, monkeypatch, tmp_path):
+def gitlab_workspace(baseline, monkeypatch, tmp_path, gitlab_replay):
     db, client = baseline
     monkeypatch.setenv(FLAG, '1')
-    _, certificate = authority_certificate()
-    profile = {'connection': {'server': 'https://gitlab.example.test',
-                              'ca_pem': certificate.public_bytes(serialization.Encoding.PEM).decode()},
+    profile = {'connection': gitlab_replay[2],
                'projects': {'17': {'repository': REPOSITORY, 'token': TOKEN}}}
     monkeypatch.setenv(PROFILES, json.dumps({'atlas': {CONNECTOR: profile}}))
     db.save_mcp_connector({'id': CONNECTOR, 'provider': 'gitlab', 'status': 'CONNECTED',
@@ -57,7 +52,7 @@ def gitlab_workspace(baseline, monkeypatch, tmp_path):
 
 
 @pytest.fixture
-def gitlab_replay(monkeypatch):
+def gitlab_replay(tmp_path):
     provider = FastAPI()
     observed = []
     change = {}
@@ -93,30 +88,18 @@ def gitlab_replay(monkeypatch):
             return Response(change.get('blob', CONTENT), media_type='application/octet-stream')
         pytest.fail(f'Unexpected GitLab request: {operation}')
 
-    original_init = GitLabProjectTransport.__init__
-    with TestClient(provider) as http:
-        def connect(self, connection, project_id, token_provider):
-            original_init(self, connection, project_id, token_provider)
-            self.client.close()
-
-            def replay(request):
-                assert request.url.host == 'gitlab.example.test'
-                result = http.get(request.url.raw_path.decode(), headers=dict(request.headers))
-                return httpx.Response(result.status_code, headers=result.headers, stream=httpx.ByteStream(result.content))
-
-            self.client = httpx.Client(base_url=connection.server, transport=httpx.MockTransport(replay))
-
-        monkeypatch.setattr(GitLabProjectTransport, '__init__', connect)
-        yield observed, change
+    ca_pem, certificate, key = loopback_tls(tmp_path)
+    with listen_on_loopback(provider, tls=(str(certificate), str(key))) as endpoint:
+        yield observed, change, {'server': endpoint, 'ca_pem': ca_pem}
 
 
 def test_gitlab_workflow_checks_pinned_content_and_replays_its_own_receipt(gitlab_workspace, gitlab_replay, tmp_path):
     db, client, _, workflow, engine = gitlab_workspace
-    observed, _ = gitlab_replay
+    observed, _, connection = gitlab_replay
     run = engine.execute_workflow(workflow.id, user_context={'sub': 'atlas_ORG_ADMIN'})
     assert run.status == 'COMPLETED', run.error_message
     response = client.get(f'/api/v1/workflows/executions/{run.id}', headers=auth())
-    assert response.status_code == 200 and TOKEN not in response.text and 'gitlab.example.test' not in response.text
+    assert response.status_code == 200 and TOKEN not in response.text and connection['server'] not in response.text
     db.update_workflow_execution(run.id, status='RUNNING')
     step, configuration, pins = read_checkout(db, run.id, 'checkout')
     assert pins['app']['commit'] == COMMIT
@@ -148,7 +131,7 @@ def test_gitlab_submodule_uses_parent_commit_and_its_own_credentials(
     from integrations.git_clone_step import prepare_repositories
 
     db, _, profile, workflow, engine = gitlab_workspace
-    observed, change = gitlab_replay
+    observed, change, _ = gitlab_replay
     change['submodule'] = True
     child_repository = REPOSITORY + '-child'
     profile['projects']['18'] = {'repository': child_repository, 'token': TOKEN + '-child'}
@@ -201,7 +184,7 @@ def test_gitlab_workflow_denies_unconfigured_scope_before_transport(gitlab_works
 @pytest.mark.parametrize('failure', ['namespace', 'blob', 'revocation'])
 def test_gitlab_workflow_never_completes_on_changed_authority_or_data(gitlab_workspace, gitlab_replay, failure):
     db, _, _, workflow, engine = gitlab_workspace
-    observed, change = gitlab_replay
+    observed, change, _ = gitlab_replay
     if failure == 'namespace':
         change['repository'] = 'other/project'
     elif failure == 'blob':

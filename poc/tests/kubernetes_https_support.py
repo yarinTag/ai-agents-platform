@@ -1,4 +1,4 @@
-"""Actual local TLS error/redirect endpoint, never a fake successful Kubernetes API."""
+"""Disposable loopback TLS certificates and Kubernetes error responses."""
 import ipaddress
 import json
 import ssl
@@ -25,8 +25,7 @@ def authority_certificate():
     return key, certificate
 
 
-@pytest.fixture
-def tls_error_server(tmp_path):
+def loopback_tls(tmp_path):
     ca_key, ca = authority_certificate()
     leaf_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     now = datetime.now(timezone.utc)
@@ -42,6 +41,12 @@ def tls_error_server(tmp_path):
     key_path.write_bytes(leaf_key.private_bytes(serialization.Encoding.PEM,
         serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
     key_path.chmod(0o600)
+    return ca.public_bytes(serialization.Encoding.PEM).decode(), certificate_path, key_path
+
+
+@pytest.fixture
+def tls_error_server(tmp_path):
+    ca_pem, certificate_path, key_path = loopback_tls(tmp_path)
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -77,7 +82,7 @@ def tls_error_server(tmp_path):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield server, ca.public_bytes(serialization.Encoding.PEM).decode()
+        yield server, ca_pem
     finally:
         server.shutdown()
         server.server_close()

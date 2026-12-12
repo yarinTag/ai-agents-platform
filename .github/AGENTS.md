@@ -37,6 +37,9 @@ hash-pinned Python dependency set in Docker. JUnit records three runs with
 caching disabled and three cold/warm pairs with timings for each workflow phase.
 Runtime CI runs the interactive session contracts and exercises signed Slack
 and GitHub thread ingress, Direct worker resume and DAG restoration.
+Runtime CI also exercises governed GitLab checkout through the actual HTTPS
+client against a loopback provider. Security CI selects the GitHub App token
+scope and rotation contracts using local signed fixtures.
 Security CI checks scoped branch discovery and PR diff reads against recorded
 provider responses, including revocation and head changes during a read.
 

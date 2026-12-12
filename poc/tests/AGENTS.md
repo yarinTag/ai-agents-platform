@@ -147,7 +147,8 @@ validation and same-run consumer pins with isolated SQLite and FastAPI.
 Its local Git test materializes selected files from a temporary fixture.
 `test_workflow_gitlab_checkout.py` covers the workflow flag, explicit grants,
 project and blob integrity, origin fencing and pinned replay. It uses SQLite
-and an in-process GitLab protocol replay with FastAPI.
+and the production HTTPS client with an explicit CA against a loopback FastAPI
+endpoint. Both parent and submodule reads exercise the fixed project paths.
 Clone tests cover the gitlink graph, nested mount placement and exact child
 commit and credential selection. A temporary local Git fixture checks real
 gitlink parsing.
