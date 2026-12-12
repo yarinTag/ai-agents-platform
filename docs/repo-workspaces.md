@@ -338,6 +338,9 @@ AES-256-GCM. Entries expire seven days after publication. Publication prunes
 expired entries and keeps up to eight per workflow. A cache hit restores a
 private copy and skips re-exporting it. Script changes to that copy last only
 for that run.
+The host hashes the selected lockfile through the owned checkout. The container
+rechecks the digest on its read-only mount before restoring the archive and
+before launching repository code. The check runs within those operations.
 Each archive is limited to 128 MiB and 25,000 entries. Ciphertext is stored
 beside the platform database under `repo_dependency_cache/`. Restore
 validates archive paths and link targets inside the container. Publication

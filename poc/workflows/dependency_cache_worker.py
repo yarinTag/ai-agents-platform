@@ -4,6 +4,7 @@ import io
 import os
 from pathlib import Path, PurePosixPath
 import posixpath
+import re
 import stat
 import sys
 import tarfile
@@ -40,18 +41,30 @@ def _validate_link(base, name, target):
         raise ValueError('Dependency link escapes its directory or has no target.')
 
 
-def lock_digest(repository, selected):
-    root = Path('/workspace') / repository
-    lockfile = root / _path(selected)
-    if lockfile.resolve(strict=True) != lockfile:
-        raise ValueError('Lockfile must be an ordinary source file.')
-    with os.fdopen(os.open(lockfile, READ_FILE), 'rb') as handle:
-        if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
-            raise ValueError('Invalid lockfile.')
-        value = handle.read(MAX_LOCKFILE + 1)
+def lock_digest_at(root, selected):
+    *directories, name = _path(selected).parts
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    descriptor = os.open(root, flags)
+    try:
+        for directory in directories:
+            child = os.open(directory, flags, dir_fd=descriptor)
+            os.close(descriptor)
+            descriptor = child
+        with os.fdopen(os.open(name, READ_FILE, dir_fd=descriptor), 'rb') as handle:
+            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                raise ValueError('Invalid lockfile.')
+            value = handle.read(MAX_LOCKFILE + 1)
+    finally:
+        os.close(descriptor)
     if not 0 < len(value) <= MAX_LOCKFILE:
         raise ValueError('Invalid lockfile length.')
     return hashlib.sha256(value).hexdigest()
+
+
+def verify_lock(repository, selected, digest):
+    if (not re.fullmatch(r'[a-z][a-z0-9_-]{0,47}', repository)
+            or lock_digest_at(Path('/workspace') / repository, selected) != digest):
+        raise ValueError('Dependency lockfile changed during preparation.')
 
 
 def pack(directory):
@@ -144,14 +157,12 @@ def restore(raw, directory):
 
 
 def main(operation, *args):
-    if operation == 'hash':
-        print(lock_digest(*args))
-        return
     ROOT.mkdir(mode=0o700, exist_ok=True)
     if ROOT.is_symlink() or ROOT.resolve() != ROOT:
         raise ValueError('Invalid dependency cache directory.')
     directory = ROOT / DIRECTORIES[args[0]]
     if operation == 'restore':
+        verify_lock(*args[1:])
         restore(sys.stdin.buffer.read(MAX_BYTES + 1), directory)
     elif operation == 'export':
         sys.stdout.buffer.write(pack(directory))
@@ -159,7 +170,7 @@ def main(operation, *args):
         raise ValueError('Unknown dependency operation.')
 
 
-if __name__ == '__main__':
+if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] in {'restore', 'export'}:
     try:
         main(*sys.argv[1:])
     except (OSError, RuntimeError, ValueError, TypeError, tarfile.TarError):

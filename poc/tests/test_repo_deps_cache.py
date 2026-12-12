@@ -1,5 +1,6 @@
 """Encrypted dependency reuse and deterministic script integration without Docker."""
 import base64
+import hashlib
 import io
 import json
 import os
@@ -59,6 +60,22 @@ def test_python_dependency_cache_accepts_explicit_lockfiles():
     with pytest.raises(ValueError, match='ordinary relative file'):
         DependencyCacheConfig(kind='python', lockfile='../external.lock')
 
+
+@pytest.mark.skipif(os.name != 'posix', reason='Descriptor-relative lockfile hashing requires POSIX.')
+def test_lock_digest_stays_inside_the_worktree_and_rejects_links(tmp_path):
+    root = tmp_path / 'worktree'
+    (root / 'nested').mkdir(parents=True)
+    (root / 'nested' / 'requirements.txt').write_bytes(b'pinned dependency\n')
+    assert dependency_cache_worker.lock_digest_at(root, 'nested/requirements.txt') == hashlib.sha256(
+        b'pinned dependency\n').hexdigest()
+    (root / 'alias').symlink_to(root / 'nested', target_is_directory=True)
+    (root / 'lock.txt').symlink_to(root / 'nested' / 'requirements.txt')
+    for lockfile in ['alias/requirements.txt', 'lock.txt']:
+        with pytest.raises(OSError):
+            dependency_cache_worker.lock_digest_at(root, lockfile)
+    with pytest.raises(ValueError):
+        dependency_cache_worker.lock_digest_at(root, '../outside')
+
 def test_dependency_archive_round_trip_owns_its_files(tmp_path):
     source = tmp_path / 'source'
     source.mkdir()
@@ -102,18 +119,16 @@ def test_dependency_cache_used_by_script_then_invalidated_by_lockfile(baseline, 
     sandbox = SandboxManager(str(tmp_path / 'sandboxes'))
     sandbox._docker_available = False
     engine = WorkflowEngine(db, sandbox_manager=sandbox)
-    lock = b'a' * 64
+    lock = 'a' * 64
     issued = []
     hits = []
     exit_code = 0
-    workspace = {'container': 'offline-fixture', 'commit': 'b' * 40, 'image': IMAGE}
+    workspace = {'container': 'offline-fixture', 'commit': 'b' * 40, 'image': IMAGE, 'worktree': str(tmp_path)}
 
     def dependency_io(container, argv, *, authorize, stdin_data=None, **kwargs):
         authorize()
         assert container == 'offline-fixture'
-        if argv[-1] == 'package-lock.json':
-            return lock + b'\n'
-        if argv[-2:] == ['restore', 'npm']:
+        if argv[-5:] == ['restore', 'npm', 'repo', 'package-lock.json', lock]:
             assert stdin_data == b'isolated dependency archive'
             issued.append('restore')
             return b''
@@ -123,18 +138,21 @@ def test_dependency_cache_used_by_script_then_invalidated_by_lockfile(baseline, 
 
     def script_io(container, argv, *, authorize, **kwargs):
         authorize()
-        hits.append(json.loads(argv[-1])['dependency_cache_hit'])
+        options = json.loads(argv[-1])
+        assert options['dependency_lock'] == ['package-lock.json', lock]
+        hits.append(options['dependency_cache_hit'])
         return json.dumps({'exit_code': exit_code, 'data': {'checked': exit_code == 0}}).encode()
 
     monkeypatch.setattr(script_runner, 'open_workspace', lambda *args: workspace)
     monkeypatch.setattr(script_runner, 'close_workspace', lambda *args: True)
     monkeypatch.setattr(script_runner, 'capture_container_output', script_io)
     monkeypatch.setattr(script_dependencies, 'capture_container_output', dependency_io)
+    monkeypatch.setattr(script_dependencies, 'lock_digest_at', lambda root, path: lock)
     for attempt in (1, 2):
         run = engine.execute_workflow(workflow.id, trigger_payload={'attempt': attempt},
                                       user_context={'sub': 'atlas_ORG_ADMIN'})
         assert run.status == 'COMPLETED', run.error_message
-    lock = b'b' * 64
+    lock = 'b' * 64
     exit_code = 1
     run = engine.execute_workflow(workflow.id, trigger_payload={'attempt': 3},
                                   user_context={'sub': 'atlas_ORG_ADMIN'})

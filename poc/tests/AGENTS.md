@@ -156,7 +156,8 @@ commit and credential selection. A temporary local Git fixture checks real
 gitlink parsing.
 `test_repo_deps_cache.py` checks encryption, scope isolation, expiry,
 archive validation and cold/warm dependency flows through the workflow engine
-with an isolated sandbox protocol fixture.
+with an isolated sandbox protocol fixture. The POSIX lockfile test uses real
+files and rejects symbolic links in the selected path.
 
 `test_github_app_auth.py` uses real SQLite connector configuration and
 an offline FastAPI replay to verify the RS256 signature, exact requested

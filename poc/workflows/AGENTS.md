@@ -25,8 +25,10 @@ the same project, and receipts bind the provider origin and CA.
 supplies each child commit from its saved Git link. The graph rejects cycles
 and multiple parents. Scripts address a top-level alias.
 `script.run` accepts opt-in `params.script.dependency_cache` with
-`kind: npm|python` and optional relative `lockfile`. The sandbox hashes an
-ordinary lockfile on the read-only source mount and stores dependency files
+`kind: npm|python` and optional relative `lockfile`. The host hashes an ordinary
+file in the owned checkout without following links. The container verifies the
+expected hash on its read-only mount before archive restore and before running
+repository code. The sandbox stores dependency files
 in its private tmpfs. A successful, settled cache miss can publish the
 archive. A cache hit uses a private restored copy and skips export, keeping
 its data and expiry tied to publication.

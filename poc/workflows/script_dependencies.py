@@ -2,15 +2,14 @@
 from pathlib import Path
 import logging
 import os
-import re
 
 from integrations.repo_deps_cache import DependencyCache, MAX_ARCHIVE_BYTES
 from integrations.tool_definitions import ToolAccessError
+from .dependency_cache_worker import lock_digest_at
 from .repo_sandbox import capture_container_output
 
 logger = logging.getLogger(__name__)
 _WORKER = Path(__file__).with_name('dependency_cache_worker.py')
-_SHA256 = re.compile(b'[a-f0-9]{64}\n')
 
 
 def prepare_dependencies(db, execution_id, step, config, options, workspace, inputs, *, deadline, authorize):
@@ -19,12 +18,17 @@ def prepare_dependencies(db, execution_id, step, config, options, workspace, inp
     command = ['python3', '-I', '-B', '-c', _WORKER.read_text(encoding='utf-8')]
     container = workspace['container']
     kind = config.kind
-    digest = capture_container_output(container, [*command, 'hash', options.get('repository', 'repo'), config.selected_lockfile],
-                                      deadline=deadline, authorize=authorize, max_bytes=65)
-    if not _SHA256.fullmatch(digest):
-        raise ToolAccessError('Dependency lockfile did not produce a valid digest.')
+    repository = options.get('repository', 'repo')
+    lockfile = config.selected_lockfile
+    worktree = Path(workspace['worktree'])
+    source = worktree / repository if 'repository' in options else worktree
+    authorize()
+    try:
+        digest = lock_digest_at(source, lockfile)
+    except (OSError, ValueError):
+        raise ToolAccessError('Dependency lockfile must be an ordinary non-empty source file within the size limit.') from None
     cache = DependencyCache.for_step(db, workflow, step.key, {
-        'lock_sha256': digest.strip().decode(), 'inputs': inputs, 'image': workspace['image'],
+        'lock_sha256': digest, 'inputs': inputs, 'image': workspace['image'],
         'machine': os.uname().machine if hasattr(os, 'uname') else os.environ.get('PROCESSOR_ARCHITECTURE'),
         'options': options,
     })
@@ -33,13 +37,14 @@ def prepare_dependencies(db, execution_id, step, config, options, workspace, inp
     hit = False
     if payload is not None:
         try:
-            capture_container_output(container, [*command, 'restore', kind], deadline=deadline, authorize=authorize,
-                                     max_bytes=32, stdin_data=payload)
+            capture_container_output(container, [*command, 'restore', kind, repository, lockfile, digest],
+                                     deadline=deadline, authorize=authorize, max_bytes=32, stdin_data=payload)
             hit = True
         except ToolAccessError:
             authorize()
             logger.info('Dependency restore discarded for workflow %s step %s.', workflow.id, step.key)
     authorize()
+    options['dependency_lock'] = [lockfile, digest]
     return cache, command, hit
 
 

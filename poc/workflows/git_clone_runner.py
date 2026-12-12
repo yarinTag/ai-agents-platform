@@ -121,12 +121,12 @@ def open_checkout_workspace(db, execution_id, task, step, configuration, commits
     execution = db.get_workflow_execution(execution_id)
     settings = settings_for_workflow(db.get_workflow(execution.workflow_id))
     root = Path(mkdtemp(prefix='platform-source-script-'))
+    checkout = root / 'checkout'
     recorded = False
     workspace = {'task_id': task.run_id, 'execution_id': execution_id, 'step_key': step.key,
-                 'root': str(root), 'mode': 'read', 'execution_backend': 'script.run',
+                 'root': str(root), 'worktree': str(checkout / 'sources'), 'mode': 'read', 'execution_backend': 'script.run',
                  'container': 'repo_sbx_' + uuid.uuid4().hex[:24], 'state': 'ACTIVE', 'image': image}
     try:
-        checkout = root / 'checkout'
         prepare_repositories(db, execution_id, step, configuration, checkout, require_active=require_active, pinned=commits)
         require_active()
         with db._get_connection() as conn:

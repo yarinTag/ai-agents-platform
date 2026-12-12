@@ -40,6 +40,8 @@ def run_script(config):
     repository = config.get('repository', 'repo')
     if not re.fullmatch(r'[a-z][a-z0-9_-]{0,47}', repository):
         raise ValueError('Unknown script repository.')
+    if config.get('dependency_cache'):
+        verify_lock(repository, *config['dependency_lock'])
     root = Path('/workspace') / repository
     path = root / config['path']
     resolved = path.resolve(strict=True)

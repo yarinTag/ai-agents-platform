@@ -80,7 +80,10 @@ def execute_script(db, step, run, execution_id, config, *, output_sanitizer=None
             cache, command, hit = prepare_dependencies(db, execution_id, step, config.dependency_cache, options,
                 workspace, cache_inputs, deadline=deadline, authorize=authorize)
             options['dependency_cache_hit'] = hit
-        argv = ['python3', '-I', '-B', '-c', _WRAPPER.read_text(encoding='utf-8'), json.dumps(options)]
+        wrapper = _WRAPPER.read_text(encoding='utf-8')
+        if config.dependency_cache:
+            wrapper = command[-1] + '\n' + wrapper
+        argv = ['python3', '-I', '-B', '-c', wrapper, json.dumps(options)]
         raw = capture_container_output(workspace['container'], argv, deadline=deadline, authorize=authorize,
                                        max_bytes=WIRE_BYTES)
         result, encoded = decode_script_result(raw)
