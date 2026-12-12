@@ -49,6 +49,8 @@ provider responses, including revocation and head changes during a read.
 
 Isolated API CI exercises the Workflow Impact contracts with real temporary
 SQLite and FastAPI and locally signed GitHub App payloads.
+The Impact publication case also creates an actual Git branch, merge and revert
+in a temporary repository and reads their objects through a local provider.
 The repository suite verifies revert proof against real disposable local Git history.
 The isolated API suite also covers impact scan leases and Cron integration.
 It checks online evaluation revision provenance, scope, score validation and

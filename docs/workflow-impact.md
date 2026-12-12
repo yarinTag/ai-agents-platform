@@ -31,6 +31,11 @@ The read route is `GET /api/v1/workflows/metrics/impact?window=7d`.
 Operational-history v4 explicitly blocks export for tenants with populated
 impact receipts pending an impact migration inventory.
 
+The isolated acceptance case uses the workflow publisher with a disposable Git
+repository and a local provider. It verifies that a signed merge event updates
+the metric and that the reconciliation API counts an exact Git revert once.
+Live GitHub delivery and reconciliation remain separate acceptance checks.
+
 ## Reconcile a publication
 
 From confirmed PR evidence, operators can refresh missing observations.

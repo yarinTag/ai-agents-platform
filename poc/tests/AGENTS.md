@@ -925,6 +925,10 @@ provider reads, evidence binding, omitted patches and changed PR revisions.
 `test_workflow_impact.py` uses real FastAPI and temporary SQLite to check signed
 delivery, arrival before publication settlement, merge timing, review dedup,
 tenant isolation and unanchored provider identities.
+The publication acceptance case pushes a draft branch through the workflow
+publisher to a disposable Git repository and uses a local FastAPI provider.
+It delivers a signed event from the real merge, then reconciles a real revert
+through the scoped API. Duplicate deliveries and scans preserve single counts.
 
 `test_github_revert_evidence.py` compares actual local Git objects across
 merge, off-branch revert, and exact inverse history. The FastAPI impact tests
