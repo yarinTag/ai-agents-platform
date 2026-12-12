@@ -81,6 +81,9 @@ streaming flag unset and verifies the selected default Sonnet sends summarized
 adaptive thinking. A real HTTP disconnect after Read
 verifies replay continuity through Edit and terminal closure. The workflow
 case verifies that the execution stream and step detail reach completion.
+The loopback provider also pauses between a complete reasoning preview line
+and the signed block's final frames. Both entry points observe the preview
+before the model can finish and match it to the final summary's identity.
 The harness uses no vendor credentials, Docker or external inference.
 `test_chat_completions_trace_acceptance.py` runs the HTTP disconnect and replay
 path with a loopback OpenAI-compatible provider. It assembles split tool

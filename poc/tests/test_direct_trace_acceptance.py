@@ -82,7 +82,7 @@ def tool_request(index, name, arguments):
     yield sse('content_block_stop', index=index)
 
 
-def register_provider(app, gates, prompts):
+def register_provider(app, gates, prompts, reasoning_gate):
     @app.post('/fixture-provider/v1/messages')
     async def messages(request: Request):
         body = await request.json()
@@ -105,7 +105,8 @@ def register_provider(app, gates, prompts):
             assert await asyncio.to_thread(gates[ordinal].wait, 20)
             if ordinal == 0:
                 yield sse('content_block_start', index=1, content_block=dict(type='thinking', thinking=''))
-                yield sse('content_block_delta', index=1, delta=dict(type='thinking_delta', thinking='בודק את הקובץ'))
+                yield sse('content_block_delta', index=1, delta=dict(type='thinking_delta', thinking='בודק את הקובץ\n'))
+                assert await asyncio.to_thread(reasoning_gate.wait, 20)
                 yield sse('content_block_delta', index=1, delta=dict(type='signature_delta', signature='fixture-private-signature'))
                 yield sse('content_block_stop', index=1)
                 for frame in tool_request(2, 'Read', {'file_path': 'notes.txt'}):
@@ -209,8 +210,9 @@ def test_direct_read_edit_replays_after_a_real_disconnect(access_lab, monkeypatc
     document = workspace / 'notes.txt'
     document.write_text('מצב לפני\n', encoding='utf-8')
     gates = [Event(), Event(), Event()]
+    reasoning_gate = Event()
     prompts = []
-    register_provider(api.app, gates, prompts)
+    register_provider(api.app, gates, prompts, reasoning_gate)
     with listen_on_loopback(api.app) as endpoint:
         runtime = LoopbackDirectRuntime(endpoint + '/fixture-provider/v1')
         bus = EventBus()
@@ -239,12 +241,19 @@ def test_direct_read_edit_replays_after_a_real_disconnect(access_lab, monkeypatc
                     first += through(events, lambda frame: frame[2].get('type') == 'assistant_preview')
                     assert first[-1][2]['text'] == 'קורא את הקובץ.\n' and first[-1][2]['complete'] is False
                     gates[0].set()
+                    first += through(events, lambda frame: frame[2].get('type') == 'reasoning_summary'
+                                     and frame[2].get('status') == 'streaming')
+                    assert first[-1][2]['content'] == 'בודק את הקובץ\n'
+                    preview_id = first[-1][2]['preview_id']
+                    assert db.get_task_run(task_id).status == TaskStatus.RUNNING
+                    reasoning_gate.set()
                     first += through(events, lambda frame: frame[2].get('type') == 'tool_finished')
                 cursor, _, read = first[-1]
                 assert read['name'] == 'Read' and read['output_preview'] == 'מצב לפני\n'
                 assert document.read_text(encoding='utf-8') == 'מצב לפני\n'
                 assert db.get_task_run(task_id).status == TaskStatus.RUNNING
-                assert any(frame[2].get('content') == 'בודק את הקובץ' for frame in first)
+                assert any(frame[2].get('status') == 'available' and frame[2].get('preview_id') == preview_id
+                           for frame in first)
                 assert 'fixture-private-signature' not in str(first)
 
                 with client.stream('GET', path, params=params,
@@ -292,6 +301,7 @@ def test_direct_read_edit_replays_after_a_real_disconnect(access_lab, monkeypatc
                     assert step['task_run_id'] == task_id and step['output_data'] == 'הקובץ עודכן.'
                     assert [event['name'] for event in step['events'] if event['type'] == 'tool_finished'] == ['Read', 'Edit']
         finally:
+            reasoning_gate.set()
             for gate in gates:
                 gate.set()
             runtime.shutdown()

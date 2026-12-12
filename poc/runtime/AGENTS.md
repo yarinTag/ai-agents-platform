@@ -104,6 +104,14 @@ thinking with provider-summarized display. Saved defaults and explicit IDs keep
 their existing resolution rules, including explicit historical IDs. Price and
 budget enforcement still use configured model or provider rates.
 
+Direct streaming can project `reasoning_summary` with `status: streaming` and a
+`preview_id`. It uses bounded complete-line snapshots with the same workspace
+and credential redaction as assistant previews. Anthropic thinking text and
+Chat Completions visible reasoning fields feed the preview. Signatures and
+opaque reasoning details remain in the provider transcript. A validated final
+summary reuses the preview ID. Connector-scoped turns keep final summaries only.
+The platform event bus carries only the existing final reasoning metadata.
+
 Unthreaded Direct Anthropic Messages uses SSE by default. Set
 `PLATFORM_STREAM_ANTHROPIC=false` to select the JSON transport. The decoder
 assembles the private message, including signed

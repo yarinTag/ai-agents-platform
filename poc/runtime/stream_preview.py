@@ -54,3 +54,19 @@ class StreamTextPreview:
         safe = self.redact(text)
         if safe or self.displayed:
             self._show(safe[:_DISPLAY_LIMIT], complete=True, truncated=len(safe) > _DISPLAY_LIMIT)
+
+
+class StreamReasoningPreview(StreamTextPreview):
+    """Use the same bounded redaction for provisional provider-visible reasoning."""
+
+    def _show(self, text, *, complete, truncated):
+        self.displayed = text
+        self.emit({'type': 'reasoning_summary', 'status': 'streaming', 'preview_id': self.id,
+                   'turn': self.turn, 'content': text, 'truncated': truncated})
+
+    def finalize(self, event):
+        safe = self.redact(event['content'])
+        event = {**event, 'content': safe[:_DISPLAY_LIMIT], 'truncated': len(safe) > _DISPLAY_LIMIT}
+        if self.displayed:
+            event['preview_id'] = self.id
+        return event

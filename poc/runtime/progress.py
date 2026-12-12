@@ -14,6 +14,8 @@ def summarize_runtime_event(event: Optional[Dict[str, Any]]) -> Optional[str]:
     if event_type == 'model_progress':
         return 'Generating a model response' if event.get('phase') == 'generating' else 'Model response started'
     if event_type == 'reasoning_summary':
+        if event.get('status') == 'streaming':
+            return 'Provider is streaming a reasoning summary'
         content = (event.get('content') or '').strip()
         return ('Reasoning summary: ' + content[:120]) if content else 'Provider did not return a reasoning summary'
     if event_type == "assistant":

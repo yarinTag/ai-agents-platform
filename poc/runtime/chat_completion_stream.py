@@ -16,8 +16,9 @@ def _invalid():
 
 
 class _Completion:
-    def __init__(self, progress, on_text):
+    def __init__(self, progress, on_text, on_reasoning):
         self.progress, self.on_text = progress, on_text
+        self.on_reasoning = on_reasoning
         self.fragments = {}
         self.tools = {}
         self.reasoning = []
@@ -87,6 +88,9 @@ class _Completion:
             self.fragments.setdefault(field, []).append(value)
             if field == 'content' and self.on_text and value:
                 self.on_text(value)
+        visible = delta.get('reasoning_content') or delta.get('reasoning')
+        if self.on_reasoning and visible:
+            self.on_reasoning(visible)
         for field, observe in (('tool_calls', self._tool), ('reasoning_details', self._reasoning_detail)):
             values = delta.get(field)
             if values is not None:
@@ -166,8 +170,8 @@ class _Completion:
                 'choices': [{'message': raw, 'finish_reason': finish_reason}]}
 
 
-def assemble_chat_completion(chunks, progress=None, on_text=None):
-    completion = _Completion(progress, on_text)
+def assemble_chat_completion(chunks, progress=None, on_text=None, on_reasoning=None):
+    completion = _Completion(progress, on_text, on_reasoning)
     try:
         for payload in sse_payloads(chunks):
             if payload == b'[DONE]':

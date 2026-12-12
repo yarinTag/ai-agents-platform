@@ -5,6 +5,7 @@ import { ToolCallCard } from './ToolCallCard';
 import { groupToolTimeline, type RuntimeEvent } from './toolTimeline';
 import React, { useState } from 'react';
 import { Button, Space, Tag, Typography } from 'antd';
+import { LoadingOutlined } from '@ant-design/icons';
 import { asCostSummary, formatCost } from '../../services/workflowCosts';
 import { useWorkflowRunText } from '../../i18n/workflowRun';
 import { useTranslation } from '../../i18n';
@@ -90,7 +91,7 @@ export const describeEvent = (event: RuntimeEvent, locale = 'en'): EventDescript
         `Call ${text(event.turn)}: ${text(event.input_tokens)} input / ${text(event.output_tokens)} output tokens · ${event.cost_usd == null ? 'Price unavailable' : '$' + Number(event.cost_usd).toFixed(6)} (${text(event.source)})\n` +
         `Run: ${formatCost(asCostSummary(event.cost_summary), 0, locale)}\nSession total: ${formatCost(asCostSummary(event.session_cost_summary), 0, locale)}`);
     case EventKind.ReasoningSummary:
-      return event.status === 'available'
+      return event.status === 'available' || event.status === 'streaming'
         ? { kind, label, summary: '', detail: text(event.content) }
         : withDetail(kind, label, 'The provider did not return a visible reasoning summary for this turn.');
     case EventKind.ModelProgress:
@@ -146,7 +147,7 @@ export const describeEvent = (event: RuntimeEvent, locale = 'en'): EventDescript
   }
 };
 
-const EventRow: React.FC<{ event: RuntimeEvent; showRaw: boolean }> = ({ event, showRaw }) => {
+const EventRow: React.FC<{ event: RuntimeEvent; showRaw: boolean; active: boolean }> = ({ event, showRaw, active }) => {
   const copy = useWorkflowRunText();
   const { locale } = useTranslation();
   const [open, setOpen] = useState<'none' | 'detail' | 'raw'>('none');
@@ -168,11 +169,12 @@ const EventRow: React.FC<{ event: RuntimeEvent; showRaw: boolean }> = ({ event, 
       && Object.prototype.hasOwnProperty.call(toolLabels, outcome)
       ? toolLabels[outcome as keyof typeof toolLabels] : label;
   const color = kind === EventKind.ToolFinished && outcome === 'failed' ? 'error' : COLORS[kind] || 'default';
+  const reasoningLive = active && kind === EventKind.ReasoningSummary && event.status === 'streaming';
   const time = typeof event._timestamp === 'number' ? new Date(event._timestamp * 1000).toLocaleTimeString(locale) : '';
   return <div style={{ padding: '4px 0', borderBottom: '1px solid rgba(128,128,128,0.15)' }}>
     <Space size={6} align="start" style={{ width: '100%' }}>
       <Text type="secondary" style={{ fontFamily: 'monospace', fontSize: 11, minWidth: 72, display: 'inline-block' }}>{time}</Text>
-      <Tag color={color} style={{ marginInlineEnd: 0 }}>{displayLabel}</Tag>
+      <Tag color={color} icon={reasoningLive ? <LoadingOutlined spin /> : undefined} style={{ marginInlineEnd: 0 }}>{displayLabel}</Tag>
       {!assistantText && <Text style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{summary}</Text>}
       {detail && !assistantText && <Button size="small" type="link" onClick={() => setOpen(open === 'detail' ? 'none' : 'detail')}>{open === 'detail' ? copy.less : copy.more}</Button>}
       {showRaw && <Button size="small" type="link" onClick={() => setOpen(open === 'raw' ? 'none' : 'raw')}>{open === 'raw' ? copy.hideJson : 'JSON'}</Button>}
@@ -198,7 +200,7 @@ export const StepEventTimeline: React.FC<{
   const timeline = groupToolTimeline(events, eventKeys);
   const previews = new Map<string, string | number>();
   timeline.forEach(entry => {
-    if (entry.kind === 'event' && entry.event.type === EventKind.AssistantPreview
+    if (entry.kind === 'event' && (entry.event.type === EventKind.AssistantPreview || entry.event.type === EventKind.ReasoningSummary)
       && typeof entry.event.preview_id === 'string') previews.set(entry.event.preview_id, entry.key);
   });
   return <div style={{ maxHeight: 420, overflow: 'auto' }}>
@@ -207,11 +209,12 @@ export const StepEventTimeline: React.FC<{
         return <ToolCallCard key={entry.key} call={entry.call} active={active} showRaw={showRaw} />;
       }
       const { event, key } = entry;
-      if (event.type === EventKind.AssistantPreview && typeof event.preview_id === 'string') {
+      if ((event.type === EventKind.AssistantPreview || event.type === EventKind.ReasoningSummary)
+        && typeof event.preview_id === 'string') {
         return previews.get(event.preview_id) === key
-          ? <EventRow key={`preview-${event.preview_id}`} event={event} showRaw={showRaw} /> : null;
+          ? <EventRow key={`preview-${event.preview_id}`} event={event} showRaw={showRaw} active={active} /> : null;
       }
-      return <EventRow key={key} event={event} showRaw={showRaw} />;
+      return <EventRow key={key} event={event} showRaw={showRaw} active={active} />;
     })}
   </div>;
 };

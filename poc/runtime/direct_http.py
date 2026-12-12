@@ -21,7 +21,7 @@ class DirectRateLimitError(DirectAPIError):
     """The provider explicitly rejected the request with HTTP 429."""
 
 
-def _stream_response(client, url, headers, body, decoder, progress, on_text):
+def _stream_response(client, url, headers, body, decoder, progress, on_text, on_reasoning):
     try:
         with client.stream('POST', url, headers={**headers, 'Accept-Encoding': 'identity'},
                            json={**body, 'stream': True}) as response:
@@ -31,12 +31,13 @@ def _stream_response(client, url, headers, body, decoder, progress, on_text):
             encoding = response.headers.get('Content-Encoding', 'identity').strip().lower()
             if content_type != 'text/event-stream' or encoding != 'identity':
                 raise DirectStreamError('The API returned an unexpected stream format.')
-            return response, decoder(response.iter_raw(), progress, on_text)
+            return response, decoder(response.iter_raw(), progress, on_text, on_reasoning)
     except (AnthropicStreamError, ChatCompletionStreamError, httpx.HTTPError) as exc:
         raise DirectStreamError('Model streaming ended before usage could be confirmed.') from exc
 
 
-def request(provider, model, system, messages, tools, max_tokens, session=None, guard=None, progress=None, on_text=None):
+def request(provider, model, system, messages, tools, max_tokens, session=None, guard=None, progress=None,
+            on_text=None, on_reasoning=None):
     _, key, base = configuration(provider)
     anthropic = provider == 'direct_anthropic'
     responses = provider == 'direct_openai' and openai_reasoning_model(model)
@@ -86,7 +87,7 @@ def request(provider, model, system, messages, tools, max_tokens, session=None, 
                 decoder = assemble_anthropic_message if anthropic else assemble_chat_completion
                 stream_body = body if anthropic else {**body, 'stream_options': {'include_usage': True}}
                 response, streamed_data = _stream_response(client, base + endpoint, headers, stream_body,
-                                                           decoder, progress, on_text)
+                                                           decoder, progress, on_text, on_reasoning)
             else:
                 response = client.post(base + endpoint, headers=headers, json=body)
             if threaded and response.status_code in (400, 404):

@@ -54,7 +54,7 @@ def test_chat_completions_replays_and_keeps_incomplete_usage_unknown(access_lab,
             if ordinal == 0:
                 yield frame({'role': 'assistant', 'content': 'I will read the notes.\n'})
                 assert await asyncio.to_thread(resume.wait, 15)
-                yield frame({'reasoning_content': 'Checking the owned workspace.'})
+                yield frame({'reasoning_content': 'Checking the owned workspace.\n'})
                 yield frame({'tool_calls': [{'index': 0, 'id': 'read-notes', 'type': 'function',
                                              'function': {'name': 'Read', 'arguments': '{"file_path":'}}]})
                 yield frame({'tool_calls': [{'index': 0, 'function': {'arguments': '"notes.txt"}'}}]})
@@ -91,7 +91,10 @@ def test_chat_completions_replays_and_keeps_incomplete_usage_unknown(access_lab,
                 with client.stream('GET', path, headers={**auth, 'Last-Event-ID': first[-1][0]}) as stream:
                     replay = list(frames(stream))
                 assert replay[-1][1] == 'close'
-                assert any(frame[2].get('content') == 'Checking the owned workspace.' for frame in replay)
+                thinking = [frame[2] for frame in replay if frame[2].get('type') == 'reasoning_summary'
+                            and frame[2].get('content') == 'Checking the owned workspace.\n']
+                assert [event['status'] for event in thinking] == ['streaming', 'available']
+                assert thinking[0]['preview_id'] == thinking[1]['preview_id']
                 reads = [frame[2] for frame in replay if frame[2].get('type') == 'tool_finished']
                 assert [(call['name'], call['output_preview']) for call in reads] == [('Read', 'exact read result\n')]
                 assert sum(frame[2].get('type') == 'tool_started' for frame in replay) == 1

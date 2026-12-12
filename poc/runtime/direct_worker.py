@@ -14,7 +14,7 @@ from .direct_sessions import DirectSession, session_lease
 from .direct_reasoning import reasoning_event
 from .direct_tools import DirectTools
 from .tool_activity import observe_tool_call
-from .stream_preview import StreamTextPreview
+from .stream_preview import StreamReasoningPreview, StreamTextPreview
 from .direct_outcomes import OUTCOME_PROMPT
 from .completion_validation import ConnectorFinalizer, FINISH_PROMPT, REPAIR_PROMPT
 
@@ -106,12 +106,14 @@ async def run_session(args, session):
                 emit({'type': 'model_progress', 'phase': phase, 'turn': turn})
 
             preview = StreamTextPreview(tools.sandbox, turn, emit) if streaming and tools.connector is None else None
+            reasoning = StreamReasoningPreview(tools.sandbox, turn, emit) if preview else None
             try:
                 request_attempted = True
                 response = await asyncio.to_thread(request, provider, model, system, messages,
                                                   inventory, args.max_tokens, session, guard,
                                                   progress if streaming else None,
-                                                  preview.accept if preview else None)
+                                                  preview.accept if preview else None,
+                                                  reasoning.accept if reasoning else None)
             except DirectStreamError as exc:
                 usage_unknown = session.prior_usage_unknown = True
                 session.save()
@@ -133,7 +135,9 @@ async def run_session(args, session):
                       session.usage_calls, prior_unknown=session.prior_usage_unknown)})
             messages.append(response['message'])
             event = reasoning_event(response, provider, turn)
-            if tools.sandbox is not None:
+            if reasoning and response.get('streamed'):
+                event = reasoning.finalize(event)
+            elif tools.sandbox is not None:
                 event['content'] = tools.sandbox.redact(event['content'])
             emit(event)
             session.save()

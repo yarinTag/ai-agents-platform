@@ -290,7 +290,10 @@ agent fallback. Changing department/workflow reloads the source. No live checks.
 Renders persisted runtime events (`Array<Record<string, unknown>>`) as compact rows: local time, kind tag and a one-line summary from `describeEvent`. Kinds are the exported string enum `EventKind`, and `describeEvent` switches over it exhaustively (a `never` check), so a new kind fails type checking until it has a branch. Unrecognized runtime types map to `EventKind.Unknown` but keep their original label. That function covers stderr/raw content, error.message, result text plus reported cost, direct tool_use/tool_result, CLI assistant/user message parts (text, tool_use, tool_result), system session IDs and end_of_output. Unknown shapes fall back to clipped JSON. Each row toggles full text (More) or the raw event (JSON). Event content is rendered as React text, never HTML. Used by `pages/WorkflowLogs.tsx`.
 
 ## Reasoning runtime events (2026-11-01)
-StepEventTimeline recognizes reasoning_summary with a separate geekblue Reasoning summary label, preview, full text expansion and JSON control. status=not_returned explains missing provider-visible reasoning. Existing authorized Workflow Logs data and export apply; no component API/route changed. Events arrive per completed response, not token-by-token. No build/typecheck/runtime checks executed.
+StepEventTimeline recognizes reasoning_summary with a separate geekblue Reasoning summary label, preview, full text expansion and JSON control. status=not_returned explains missing provider-visible reasoning. Existing authorized Workflow Logs data and export apply.
+Direct `reasoning_summary` events with `status: streaming` render in the same
+expandable row as their final summary. Snapshots sharing `preview_id` replace
+the visible row while keeping the persisted replay intact.
 
 
 StepEventTimeline recognizes usage events as Usage & cost: per-call tokens, price/source, run total and cumulative session total with full-text expansion. Result rows use cost_summary when present. Unknown price remains explicit, and known zero remains visible. Existing reasoning/tool chronological ordering is retained. No runtime checks performed.

@@ -34,9 +34,10 @@ def _events(chunks):
 
 
 class _Message:
-    def __init__(self, notify, on_text):
+    def __init__(self, notify, on_text, on_reasoning):
         self.notify = notify
         self.on_text = on_text
+        self.on_reasoning = on_reasoning
         self.message = None
         self.blocks = []
         self.open_index = None
@@ -112,6 +113,8 @@ class _Message:
         self._progress('generating')
         if self.on_text is not None and name == 'text':
             self.on_text(value)
+        if self.on_reasoning is not None and name == 'thinking':
+            self.on_reasoning(value)
 
     def _block_stop(self, event):
         block = self._current_block(event)
@@ -167,8 +170,8 @@ class _Message:
         return None
 
 
-def assemble_anthropic_message(chunks, notify=None, on_text=None):
-    message = _Message(notify, on_text)
+def assemble_anthropic_message(chunks, notify=None, on_text=None, on_reasoning=None):
+    message = _Message(notify, on_text, on_reasoning)
     for event in _events(chunks):
         result = message.consume(event)
         if result is not None:
