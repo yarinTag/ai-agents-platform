@@ -1,5 +1,7 @@
 """Run an actual repository script and route its output on a disposable Docker host."""
+from collections import defaultdict
 import base64
+from functools import wraps
 import hashlib
 import json
 import os
@@ -18,6 +20,7 @@ from backend.dependencies import get_workflow_engine
 from integrations import git_clone_step, repo_workspace
 from poc.tests.test_access_policy import access_lab, headers
 from poc.tests.test_repo_cache import git
+from workflows import repo_sandbox, script_dependencies, script_runner
 from workflows.engine import WorkflowEngine
 from workflows.repo_sandbox import require_docker
 from workflows.sandbox import SandboxManager
@@ -196,6 +199,32 @@ def _locked_dependency_wheels(directory):
     return ''.join(requirements[name] for name in sorted(names))
 
 
+def _benchmark_phases(monkeypatch):
+    elapsed = defaultdict(int)
+
+    def measure(module, name, phase):
+        original = getattr(module, name)
+
+        @wraps(original)
+        def timed(*args, **kwargs):
+            start = perf_counter_ns()
+            try:
+                return original(*args, **kwargs)
+            finally:
+                elapsed[phase] += perf_counter_ns() - start
+
+        monkeypatch.setattr(module, name, timed)
+
+    measure(script_runner, 'open_workspace', 'workspace_open')
+    measure(repo_sandbox, 'start_container', 'container_start')
+    measure(script_dependencies, 'prepare_dependencies', 'cache_prepare')
+    measure(script_runner, 'capture_container_output', 'script')
+    measure(script_dependencies, 'collect_dependencies', 'cache_export')
+    measure(script_runner, 'close_workspace', 'workspace_close')
+    measure(script_dependencies, 'save_dependencies', 'cache_publish')
+    return elapsed
+
+
 def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_change(
     docker_image, access_lab, tmp_path, monkeypatch, record_property, caplog,
 ):
@@ -223,9 +252,9 @@ def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_cha
         import time
         from pathlib import Path
 
-        directory = Path(os.environ["PLATFORM_DEPENDENCIES_DIR"])
+        directory = Path(os.environ.get("PLATFORM_DEPENDENCIES_DIR", "/tmp/uncached-dependencies/.venv"))
         result = Path(os.environ["PLATFORM_OUTPUT_FILE"])
-        hit = os.environ["PLATFORM_DEPENDENCY_CACHE_HIT"] == "1"
+        hit = os.environ.get("PLATFORM_DEPENDENCY_CACHE_HIT") == "1"
         install_ns = 0
         python_version = f"python{sys.version_info.major}.{sys.version_info.minor}"
         packages = directory / "lib" / python_version / "site-packages"
@@ -275,10 +304,11 @@ def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_cha
         'configuration': {'token': 'unused-local-fixture', 'allowed_repos': [REPOSITORY]}})
     db.grant_department_mcp_access(department, 'script-fixture', ['clone_repository', 'run_repository_script'],
                                   organization_id=actor.organization_id)
+    script = {'interpreter': 'python', 'path': 'verify.py'}
     raw = {'steps': [{'key': 'verify', 'type': 'script.run', 'agent_id': 'atlas_engineering_agent',
         'timeout_seconds': 45, 'params': {
             'workspace': {'connector_id': 'script-fixture', 'repository': REPOSITORY, 'ref': 'main', 'mode': 'read'},
-            'script': {'interpreter': 'python', 'path': 'verify.py', 'dependency_cache': {'kind': 'python'}},
+            'script': script,
         }}]}
     workflow = db.update_workflow('atlas_engineering_workflow', definition_json=json.dumps(raw), is_active=True)
     sandbox = SandboxManager(str(tmp_path / 'dag-sandbox'))
@@ -286,8 +316,10 @@ def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_cha
     engine = WorkflowEngine(db, sandbox_manager=sandbox)
     api.app.dependency_overrides[get_workflow_engine] = lambda: engine
     auth = headers(actor, department=department)
+    phases = _benchmark_phases(monkeypatch)
 
-    def execute():
+    def execute(label):
+        phases.clear()
         start = perf_counter_ns()
         created = api.post(f'/api/v1/workflows/{workflow.id}/execute?use_queue=false&force_rerun=true',
                            json={}, headers=auth)
@@ -302,12 +334,29 @@ def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_cha
         assert workspace['state'] == 'RELEASED' and not Path(workspace['root']).exists()
         data = json.loads(step['output_data'])['data']
         assert 'failure_stage' not in data, data
+        container_ns = phases.pop('container_start')
+        checkout_ns = phases.pop('workspace_open') - container_ns
+        stages = {**phases, 'checkout_and_policy': checkout_ns, 'container_start': container_ns}
+        for phase, duration in stages.items():
+            record_property(f'{label}_{phase}_ms', round(duration / 1_000_000, 2))
+        record_property(f'{label}_install_ms', round(data['install_ns'] / 1_000_000, 2))
+        record_property(f'{label}_workflow_ms', round(elapsed / 1_000_000, 2))
         return workspace['commit'], data, elapsed
 
     cache_root = db.db_path.parent / 'repo_dependency_cache'
+    baseline_times = []
+    for index in range(1, 4):
+        commit, uncached, total = execute(f'uncached_{index}')
+        assert commit == original_commit and uncached['version'] == '1.0'
+        assert not uncached['cache_hit'] and uncached['install_ns'] > 0
+        baseline_times.append(total)
+    assert not cache_root.exists()
+
+    script['dependency_cache'] = {'kind': 'python'}
+    workflow = db.update_workflow(workflow.id, definition_json=json.dumps(raw), expected_revision=workflow.revision)
     cold_times, warm_times = [], []
-    for index in range(3):
-        cold_commit, cold, cold_ns = execute()
+    for index in range(1, 4):
+        cold_commit, cold, cold_ns = execute(f'cold_{index}')
         assert cold_commit == original_commit and cold['version'] == '1.0'
         assert not cold['cache_hit'] and cold['install_ns'] > 0
         entries = list(cache_root.rglob('*.enc'))
@@ -315,30 +364,27 @@ def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_cha
         cache_file, = entries
         with cache_file.open('rb') as encrypted:
             ciphertext = hashlib.file_digest(encrypted, 'sha256').hexdigest()
-        warm_commit, warm, warm_ns = execute()
+        warm_commit, warm, warm_ns = execute(f'warm_{index}')
         assert warm_commit == original_commit and warm['version'] == '1.0'
         assert warm['cache_hit'] and warm['install_ns'] == 0
         with cache_file.open('rb') as encrypted:
             assert hashlib.file_digest(encrypted, 'sha256').hexdigest() == ciphertext
         cold_times.append(cold_ns)
         warm_times.append(warm_ns)
-        record_property(f'cold_install_ms_{index + 1}', round(cold['install_ns'] / 1_000_000, 2))
-        record_property(f'cold_workflow_ms_{index + 1}', round(cold_ns / 1_000_000, 2))
-        record_property(f'warm_workflow_ms_{index + 1}', round(warm_ns / 1_000_000, 2))
-        if index < 2:
+        assert 'cache_export' not in phases and 'cache_publish' not in phases
+        if index < 3:
             cache_file.unlink()
     record_property('median_workflow_reduction_pct', round(100 * (1 - median(warm_times) / median(cold_times)), 2))
+    record_property('median_reduction_vs_uncached_pct', round(100 * (1 - median(warm_times) / median(baseline_times)), 2))
 
     lock_version('2.0')
     changed_commit = _commit(source, 'Update the dependency lockfile')
-    next_commit, refreshed, refreshed_ns = execute()
+    next_commit, refreshed, _ = execute('changed')
     assert next_commit == changed_commit != original_commit
     assert refreshed['version'] == '2.0' and not refreshed['cache_hit'] and refreshed['install_ns'] > 0
     caches = list(cache_root.rglob('*.enc'))
     assert len(caches) == 2
     assert all(b'verify_dep.py' not in cache.read_bytes() for cache in caches)
-    record_property('changed_install_ms', round(refreshed['install_ns'] / 1_000_000, 2))
-    record_property('changed_workflow_ms', round(refreshed_ns / 1_000_000, 2))
 
 
 def _commit(root, message):

@@ -33,8 +33,8 @@ The Linux runtime suite preloads the pinned Python image for the repository
 script acceptance. It uses temporary Git history, a real Docker container
 and the saved DAG through approval. The core suite runs branch contracts.
 Runtime CI checks encryption and cache isolation, then installs and restores a
-hash-pinned Python dependency set in Docker. JUnit records three cold/warm
-pairs, with separate installation time and full workflow time.
+hash-pinned Python dependency set in Docker. JUnit records three runs with
+caching disabled and three cold/warm pairs with timings for each workflow phase.
 Runtime CI runs the interactive session contracts and exercises signed Slack
 and GitHub thread ingress, Direct worker resume and DAG restoration.
 Security CI checks scoped branch discovery and PR diff reads against recorded

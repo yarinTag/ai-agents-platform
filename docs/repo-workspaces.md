@@ -345,5 +345,8 @@ requires a successful task receipt, confirmed container cleanup and current
 authority. [Authenticated encryption reference](https://cryptography.io/en/stable/hazmat/primitives/aead/)
 
 The Docker CI benchmark installs a pinned Python application dependency set
-into a virtual environment. The JUnit report distinguishes cold installation
-time from full workflow time and compares the medians of three cold/warm pairs.
+into a virtual environment. The JUnit report compares three runs with caching
+disabled and three cold/warm cache pairs. It records checkout and policy,
+container start, installation, script execution, cache preparation and export,
+cleanup, publication and total workflow time. Installation is included in the
+script duration. A cold cache run also includes publishing the initial archive.

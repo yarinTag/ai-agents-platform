@@ -27,9 +27,10 @@ contents from both receipts and respects the selected sparse path.
 The dependency cache case stages hash-verified pure Python wheels from `uv.lock`
 before starting the networkless container. It installs and imports dependencies
 in the virtual environment's package directory using the image's interpreter,
-and switches fixture versions after a lockfile change. Three cold/warm pairs
-report install and full workflow timings and median
-reduction in JUnit. Writes to the restored copy leave the stored archive intact.
+and switches fixture versions after a lockfile change. JUnit reports timings
+for three runs with caching disabled and three cold/warm pairs. The test times
+the original checkout, container, script, cache and cleanup calls. Writes to
+the restored copy leave the stored archive intact.
 
 `test_direct_session_resume.py` uses signed Chat routes, SQLite and two real
 Direct subprocesses against a loopback model endpoint. It checks that a tab
