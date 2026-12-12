@@ -180,14 +180,14 @@ def start_workflow(client, db, runtime, app, agent, member_headers):
 
 def configure_direct_provider(db, operator, monkeypatch):
     monkeypatch.setenv('PLATFORM_SECRETS_KEY', base64.b64encode(b't' * 32).decode())
-    monkeypatch.delenv('PLATFORM_STREAM_ANTHROPIC', raising=False)
+    monkeypatch.setenv('PLATFORM_STREAM_ANTHROPIC', 'true')
     monkeypatch.setenv('NO_PROXY', '127.0.0.1')
     OrganizationRuntimeSettings(db, operator.organization_id).save(
         {'runtime_provider': 'direct_anthropic'}, {'direct_anthropic': 'isolated-provider-fixture'}, operator.id,
     )
     agent = db.get_agent('atlas_engineering_agent')
     agent.runtime_provider = 'direct_anthropic'
-    agent.model = 'default'
+    agent.model = 'claude-sonnet-4-6'
     agent.allowed_tools = ['Read', 'Edit']
     db.save_agent(agent)
     return agent
@@ -200,6 +200,9 @@ def test_direct_read_edit_replays_after_a_real_disconnect(access_lab, monkeypatc
     org, department = 'atlas', 'atlas_engineering'
     operator = actors[org, 'OPERATOR']
     agent = configure_direct_provider(db, operator, monkeypatch)
+    monkeypatch.delenv('PLATFORM_STREAM_ANTHROPIC', raising=False)
+    agent.model = 'default'
+    db.save_agent(agent)
     conversation = db.create_agent_session(agent.id)
     workspace = tenant_workspace(org, department, create=True)
     document = workspace / 'notes.txt'
