@@ -330,18 +330,27 @@ class WorkflowStepRunner:
                     self.db.save_task_run(finished)
                     updated_run = finished
         except Exception as error:
-            if cancellation_requested(self.db, execution_id) and (runtime_started or opening_workspace):
+            stopping = cancellation_requested(self.db, execution_id)
+            script_workspace = None
+            if stopping and script:
+                from integrations.repo_workspace import load_workspace
+                script_workspace = load_workspace(self.db, task_id)
+            script_released = script_workspace is not None and script_workspace.get('state') == 'RELEASED'
+            script_cleanup_pending = script_workspace is not None and not script_released
+            if stopping and (runtime_started or opening_workspace or script_cleanup_pending):
                 stop_unconfirmed = True
             if shared_controller is not None and 'shared_workspace' in step.params:
                 from storage.shared_workflow_runs import finish_shared_task
                 updated_run = finish_shared_task(self.db, step_run, error=str(error))
             else:
                 updated_run = self.db.get_task_run(task_id) or step_run
-                updated_run.status = TaskStatus.FAILED
-                updated_run.error = str(error)
-                updated_run.ended_at = datetime.now()
-                self.db.save_task_run(updated_run)
-            logger.warning("Workflow step %s did not complete: %s", step.key, error)
+                if not script_cleanup_pending:
+                    updated_run.status = TaskStatus.CANCELLED if script_released else TaskStatus.FAILED
+                    updated_run.error = 'Script task cancelled.' if script_released else str(error)
+                    updated_run.ended_at = datetime.now()
+                    self.db.save_task_run(updated_run)
+            if not script_released:
+                logger.warning("Workflow step %s did not complete: %s", step.key, error)
         finally:
             if workspace is not None:
                 from integrations.repo_workspace import close_workspace

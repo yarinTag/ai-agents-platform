@@ -267,6 +267,10 @@ while cancelling a real Direct worker through FastAPI. It checks process
 exit, sandbox removal, terminal activity and a taskless cancelled successor.
 The Chromium harness also clicks Stop on an active row and checks the two
 cancelled DAG nodes after the owner acknowledges cleanup.
+`test_workflow_script_stop_docker.py` waits for a live script's marker inside
+its disposable container, requests a stop through FastAPI, then verifies the
+container is absent, the repository workspace is released and the successor
+was cancelled without a task.
 All three activity cases passed in a disposable Windows source snapshot. The local
 audit allowed only the standard library's internal loopback socket pair and
 used the available cached HTTPX 0.28.1. Live browser and provider paths were

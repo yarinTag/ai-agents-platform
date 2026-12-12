@@ -44,6 +44,8 @@ runtime suite also runs the Chat resume acceptance.
 The Linux runtime suite preloads the pinned Python image for the repository
 script acceptance. It uses temporary Git history, a real Docker container
 and the saved DAG through approval. The core suite runs branch contracts.
+The Docker stop case verifies a running script via an in-container marker, then
+checks container absence, workspace release and cancellation of the successor.
 The parallel repository case uses two repository-scoped tokens from a local
 GitHub App fixture and verifies token isolation during pinned replay.
 Runtime CI checks encryption and cache isolation, then installs and restores a

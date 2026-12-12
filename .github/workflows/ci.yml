@@ -124,7 +124,7 @@ jobs:
               poc/tests/test_mcp_profiles.py
               poc/tests/test_mcp_https_acceptance.py
               poc/tests/test_workflow_script.py
-              poc/tests/test_workflow_script_docker.py
+              poc/tests/test_workflow_script_docker.py poc/tests/test_workflow_script_stop_docker.py
               poc/tests/test_workflow_npm_cache_docker.py
               poc/tests/test_repo_deps_cache.py
               poc/tests/test_workflow_agent_sessions.py

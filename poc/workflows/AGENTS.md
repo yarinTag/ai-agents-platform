@@ -139,6 +139,9 @@ runtime. It acknowledges only after task exit and sandbox cleanup are confirmed.
 At acknowledgement, the run's admitted definition supplies unstarted step keys.
 Those steps are recorded as `CANCELLED` without assigning a task.
 Unresolved cleanup leaves the cancellation request pending.
+For `script.run`, confirmed cancellation uses the owned workspace's `RELEASED`
+receipt. A present receipt without release keeps the step `CANCELLING` and
+retains the current task state while the execution awaits cleanup.
 
 ## 1. Service Identity & Mission
 The **Workflows Engine & Playbooks Service** (`poc/workflows/` and `poc/backend/api/workflows.py`) is the autonomous workflow automation engine of the AI Agents Platform. It compiles declarative multi-agent playbooks into directed acyclic graph (DAG) executions, enforces department budget caps (`HARD_STOP`), manages ephemeral sandboxes, coordinates parallel stages, and delivers real-time notifications to communication channels.
