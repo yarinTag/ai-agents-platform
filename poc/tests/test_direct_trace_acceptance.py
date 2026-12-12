@@ -52,17 +52,18 @@ def listen_on_loopback(app, *, tls=None, lifespan='off'):
 
 class LoopbackDirectRuntime(ClaudeCodeRuntimeAdapter):
     """Keep normal worker arguments and credentials, replace only this test's destination."""
-    def __init__(self, endpoint):
+    def __init__(self, endpoint, provider='direct_anthropic'):
         super().__init__()
         self.endpoint = endpoint
+        self.provider = provider
 
     def _build_claude_command(self, *args, **kwargs):
         command = super()._build_claude_command(*args, **kwargs)
         assert command[1:3] == ['-m', 'runtime.direct_worker']
         source = (
             'from runtime.direct_config import DIRECT_PROVIDERS\n'
-            "name, key, _ = DIRECT_PROVIDERS['direct_anthropic']\n"
-            f"DIRECT_PROVIDERS['direct_anthropic'] = (name, key, {self.endpoint!r})\n"
+            f'name, key, _ = DIRECT_PROVIDERS[{self.provider!r}]\n'
+            f'DIRECT_PROVIDERS[{self.provider!r}] = (name, key, {self.endpoint!r})\n'
             'from runtime.direct_worker import main\n'
             'main()\n'
         )
@@ -411,4 +412,84 @@ def test_workflow_cancellation_fences_the_retry_during_backoff(access_lab, monke
                 assert [row['status'] for row in detail['step_runs']] == ['FAILED']
                 assert calls == [True]
         finally:
+            runtime.shutdown()
+
+
+def test_chat_completions_stream_replays_and_delivers_fragmented_tool_arguments(access_lab, monkeypatch):
+    db, api, actors = access_lab
+    operator = actors['atlas', 'OPERATOR']
+    agent = configure_direct_provider(db, operator, monkeypatch)
+    monkeypatch.setenv('PLATFORM_STREAM_CHAT_COMPLETIONS', 'true')
+    OrganizationRuntimeSettings(db, 'atlas').save({'runtime_provider': 'direct_openai'},
+                                                 {'direct_openai': 'isolated-openai-fixture'}, operator.id)
+    agent.runtime_provider, agent.model, agent.allowed_tools = 'direct_openai', 'gpt-4o', ['Read']
+    db.save_agent(agent)
+    workspace = tenant_workspace('atlas', agent.department_id, create=True)
+    (workspace / 'notes.txt').write_text('exact read result\n', encoding='utf-8')
+    conversation_id = db.create_agent_session(agent.id)['id']
+    resume = Event()
+    calls = []
+
+    @api.app.post('/fixture-provider/v1/chat/completions')
+    async def completions(request: Request):
+        body = await request.json()
+        assert request.headers['authorization'] == 'Bearer isolated-openai-fixture'
+        assert body['model'] == 'gpt-4o' and body['stream'] is True
+        assert body['stream_options'] == {'include_usage': True}
+        assert [tool['function']['name'] for tool in body['tools']] == ['Read']
+        ordinal = len(calls)
+        calls.append(body['messages'])
+
+        def frame(delta=None, reason=None, *, usage=None):
+            choices = [] if usage else [{'index': 0, 'delta': delta, 'finish_reason': reason}]
+            return 'data: ' + json.dumps({'id': f'completion-{ordinal}', 'choices': choices, 'usage': usage}) + '\n\n'
+
+        async def respond():
+            if ordinal == 0:
+                yield frame({'role': 'assistant', 'content': 'I will read the notes.\n'})
+                assert await asyncio.to_thread(resume.wait, 15)
+                yield frame({'reasoning_content': 'Checking the owned workspace.'})
+                yield frame({'tool_calls': [{'index': 0, 'id': 'read-notes', 'type': 'function',
+                                             'function': {'name': 'Read', 'arguments': '{"file_path":'}}]})
+                yield frame({'tool_calls': [{'index': 0, 'function': {'arguments': '"notes.txt"}'}}]})
+                yield frame({}, 'tool_calls')
+            else:
+                assert ordinal == 1 and body['messages'][-1]['tool_call_id'] == 'read-notes'
+                assert body['messages'][-1]['content'] == 'exact read result\n'
+                yield frame({'content': 'Notes checked.'}, 'stop')
+            yield frame(usage={'prompt_tokens': 12, 'completion_tokens': 5})
+            yield 'data: [DONE]\n\n'
+
+        return StreamingResponse(respond(), media_type='text/event-stream')
+
+    with listen_on_loopback(api.app) as endpoint:
+        runtime = LoopbackDirectRuntime(endpoint + '/fixture-provider/v1', 'direct_openai')
+        config = api.app.dependency_overrides[get_config_manager]()
+        bus = EventBus()
+        configure_runtime(runtime, db, config, EventService(db, bus), bus)
+        api.app.dependency_overrides[get_runtime_adapter] = lambda: runtime
+        try:
+            with httpx.Client(base_url=endpoint, timeout=12, trust_env=False) as client:
+                auth = headers(operator, department=agent.department_id)
+                started = client.post(f'/api/v1/chat/{agent.id}/messages', headers=auth,
+                                      json={'content': 'Read the notes.', 'conversation_id': conversation_id})
+                assert started.status_code == 200, started.text
+                task_id = started.json()['task_id']
+                path = f'/api/v1/tasks/{task_id}/events'
+                params = {'conversation_id': conversation_id}
+                with client.stream('GET', path, headers=auth, params=params) as stream:
+                    first = through(frames(stream), lambda frame: frame[2].get('type') == 'assistant_preview')
+                assert first[-1][2]['text'] == 'I will read the notes.\n'
+                resume.set()
+                with client.stream('GET', path, headers={**auth, 'Last-Event-ID': first[-1][0]}, params=params) as stream:
+                    replay = list(frames(stream))
+                assert replay[-1][1] == 'close'
+                assert any(frame[2].get('content') == 'Checking the owned workspace.' for frame in replay)
+                reads = [frame[2] for frame in replay if frame[2].get('type') == 'tool_finished']
+                assert [(call['name'], call['output_preview']) for call in reads] == [('Read', 'exact read result\n')]
+                run = db.get_task_run(task_id)
+                assert run.status == TaskStatus.COMPLETED and run.result == 'Notes checked.'
+                assert (run.input_tokens, run.output_tokens) == (24, 10)
+        finally:
+            resume.set()
             runtime.shutdown()

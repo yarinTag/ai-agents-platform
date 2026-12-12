@@ -41,6 +41,8 @@ Runtime CI also preloads a digest-pinned Node image for offline `npm ci` and
 restored `NODE_PATH` verification using integrity-pinned dashboard packages.
 Runtime CI runs the interactive session contracts and exercises signed Slack
 and GitHub thread ingress, Direct worker resume and DAG restoration.
+Direct trace acceptance includes a loopback Chat Completions stream through
+the real worker, with fragmented tool arguments, cursor replay and token usage.
 Runtime CI also exercises governed GitLab checkout through the actual HTTPS
 client against a loopback provider. Security CI selects the GitHub App token
 scope and rotation contracts using local signed fixtures.
