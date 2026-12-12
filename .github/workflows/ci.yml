@@ -407,23 +407,16 @@ jobs:
         run: |
           docker build --build-arg "BASE_IMAGE=$BASE_IMAGE" \
             --tag hosted-claude-ci poc/runtime/claude_hosted
-      - name: Verify the official bundled CLI with network disabled
+      - name: Exercise the native SDK and connector relay with network disabled
         run: |
           docker run --rm --network none --read-only --cap-drop ALL \
             --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev \
+            --tmpfs /broker:rw,nosuid,nodev,uid=1000,gid=1000,mode=0700 \
             --mount "type=bind,src=$PWD/poc/runtime/claude_hosted/worker.py,dst=/app/worker.py,readonly" \
             --mount "type=bind,src=$PWD/poc/runtime/claude_hosted/session_wire.py,dst=/app/session_wire.py,readonly" \
-            hosted-claude-ci python3 -c '
-          import sys
-          sys.path.insert(0, "/app")
-          from claude_agent_sdk import ClaudeAgentOptions
-          from worker import CLI_VERSION, ROOT, SDK_VERSION, bundled_cli
-
-          options = ClaudeAgentOptions(cwd=str(ROOT), cli_path=str(bundled_cli()))
-          assert options.cwd == "/workspace/repo"
-          assert options.cli_path.endswith("/claude_agent_sdk/_bundled/claude")
-          print(f"Verified SDK {SDK_VERSION} and native CLI {CLI_VERSION}")
-          '
+            --mount "type=bind,src=$PWD/poc/runtime/claude_hosted/relay.py,dst=/app/relay.py,readonly" \
+            --mount "type=bind,src=$PWD/poc/tests/hosted_sdk_container_probe.py,dst=/app/probe.py,readonly" \
+            hosted-claude-ci python3 /app/probe.py
   gate:
     name: CI required
     if: always()

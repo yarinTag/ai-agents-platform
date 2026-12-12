@@ -1,5 +1,9 @@
 # Test source organization
 
+`hosted_sdk_container_probe.py` executes the native CLI and SDK connector
+in CI with the actual private relay. The scripted broker uses a temporary
+Unix socket and returns bounded fixture responses without external inference.
+
 `test_workflow_agent_session_acceptance.py` uses the signed Slack and GitHub
 webhook routes, linked identities, the production session consumer, real
 Direct subprocesses and a loopback model endpoint. It checks duplicate
