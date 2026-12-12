@@ -55,6 +55,8 @@ path, and reports encrypted archive bytes and the same median time comparison.
 `test_repo_deps_cache.py` checks that compressed and legacy tar entries restore
 private files. It also covers separate compressed and expanded bounds and a
 truncated gzip trailer, which must fail before the destination is released.
+The directory-order cases accept implicit parents declared later and reject
+file or link collisions in either order.
 
 `test_direct_session_resume.py` uses signed Chat routes, SQLite and two real
 Direct subprocesses against a loopback model endpoint. It checks that a tab

@@ -35,6 +35,8 @@ internal. New entries use gzip-compressed tar with limits of 128 MiB in transit,
 256 MiB expanded including archive headers and padding, and 25,000 members.
 Restore accepts existing uncompressed tar entries. It verifies the gzip trailer
 and finishes path and link validation before releasing the private directory.
+The extractor records staged directories as it creates them, reuses them for
+siblings and rejects file or link entries that conflict with directory paths.
 An invalid archive leaves the destination absent and the script runs
 with `PLATFORM_DEPENDENCY_CACHE_HIT=0`. A successful, settled miss can publish an
 archive. A hit skips export, keeping its data and expiry tied to publication.

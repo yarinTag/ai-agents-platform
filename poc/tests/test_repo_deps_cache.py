@@ -130,6 +130,28 @@ def test_dependency_archive_rejects_damaged_gzip_trailer_before_release(tmp_path
     assert not target.exists()
 
 
+@pytest.mark.parametrize('parent_type', [tarfile.DIRTYPE, tarfile.REGTYPE, tarfile.SYMTYPE])
+@pytest.mark.parametrize('parent_first', [False, True])
+def test_dependency_archive_resolves_parent_types_independently_of_entry_order(tmp_path, parent_type, parent_first):
+    parent = tarfile.TarInfo('package')
+    parent.type = parent_type
+    if parent_type == tarfile.SYMTYPE:
+        parent.linkname = 'file'
+    entries = (parent, tarfile.TarInfo('package/nested/file'))
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode='w') as archive:
+        for member in entries if parent_first else reversed(entries):
+            archive.addfile(member)
+    target = tmp_path / 'restored'
+    if parent_type == tarfile.DIRTYPE:
+        dependency_cache_worker.restore(buffer.getvalue(), target)
+        assert (target / 'package/nested/file').is_file()
+    else:
+        with pytest.raises(ValueError, match='Invalid dependency archive member|parent is not a directory'):
+            dependency_cache_worker.restore(buffer.getvalue(), target)
+        assert not target.exists()
+
+
 @pytest.mark.parametrize('name,kind,link', [
     ('../escape', tarfile.REGTYPE, ''), ('C:/escape', tarfile.REGTYPE, ''),
     ('outside', tarfile.SYMTYPE, '../../escape'), ('outside', tarfile.SYMTYPE, '/etc/passwd'),

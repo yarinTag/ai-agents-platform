@@ -165,26 +165,37 @@ def restore(raw, directory):
         staging.rename(directory)
 
 
+def ensure_archive_directory(staging, name, directories, visited):
+    missing = []
+    while name not in directories:
+        if name in visited:
+            raise ValueError('Dependency archive parent is not a directory.')
+        missing.append(name)
+        name = name.parent
+    for directory in reversed(missing):
+        (staging / directory).mkdir(mode=0o700)
+        directories.add(directory)
+
+
 def extract_archive(reader, staging):
     links, visited, allocated = {}, set(), 0
+    directories = {PurePosixPath('.')}
     with tarfile.open(fileobj=reader, mode='r:') as archive:
         for entry in archive:
             name = _path(entry.name)
-            target = staging / name
+            is_directory = entry.isdir()
             if (name in visited or len(visited) >= MAX_FILES or entry.size < 0
-                    or any(ancestor in links for ancestor in name.parents)):
+                    or (name in directories and not is_directory)):
                 raise ValueError('Invalid dependency archive member.')
-            visited.add(name)
             allocated += entry.size
             if allocated > MAX_TAR_BYTES or entry.sparse is not None:
                 raise ValueError('Invalid dependency archive allocation.')
-            target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            if entry.isdir():
-                target.mkdir(mode=0o700, exist_ok=True)
-            elif entry.issym():
+            ensure_archive_directory(staging, name if is_directory else name.parent, directories, visited)
+            if entry.issym():
                 _link_target(name, entry.linkname)
                 links[name] = entry.linkname
             elif entry.isreg():
+                target = staging / name
                 with archive.extractfile(entry) as source, target.open('xb') as output:
                     remaining = entry.size
                     while remaining:
@@ -194,8 +205,9 @@ def extract_archive(reader, staging):
                         output.write(chunk)
                         remaining -= len(chunk)
                 target.chmod(0o700 if entry.mode & 0o100 else 0o600)
-            else:
+            elif not is_directory:
                 raise ValueError('Unsupported dependency archive member.')
+            visited.add(name)
     while padding := reader.read(CHUNK_BYTES):
         if padding.strip(b'\0'):
             raise ValueError('Unexpected data after dependency archive.')
