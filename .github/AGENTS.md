@@ -3,6 +3,8 @@
 The Hosted Claude check runs the pinned native CLI, SDK connector and Unix
 relay in a network-disabled container. A disposable broker fixture serves
 the Messages SSE exchange and checks the exact authorization and tool calls.
+The check also restores a private transcript in a fresh CLI config directory,
+where the native worker must resume the same session with tool access disabled.
 
 The required Workflow Cron check runs the schedule policy cases and uses a
 disposable RabbitMQ service in the `cron_acceptance` virtual host. The test

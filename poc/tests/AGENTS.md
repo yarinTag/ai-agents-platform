@@ -3,6 +3,9 @@
 `hosted_sdk_container_probe.py` executes the native CLI and SDK connector
 in CI with the actual private relay. The scripted broker uses a temporary
 Unix socket and returns bounded fixture responses without external inference.
+The same probe captures and verifies the sealed native transcript, restarts
+the CLI with a fresh configuration directory and verifies identical session
+identity, prior messages on the wire and an append-only resumed transcript.
 
 `test_workflow_agent_session_acceptance.py` uses the signed Slack and GitHub
 webhook routes, linked identities, the production session consumer, real
