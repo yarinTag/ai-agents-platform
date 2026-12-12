@@ -1,9 +1,12 @@
 """Run an actual repository script and route its output on a disposable Docker host."""
+import base64
 import json
 import os
 from pathlib import Path
 from textwrap import dedent
 from threading import Barrier
+from time import perf_counter_ns
+from zipfile import ZipFile
 
 import pytest
 
@@ -60,8 +63,13 @@ def _fixture_repository(tmp_path, monkeypatch):
     git(source, '-c', 'user.name=Script fixture', '-c', 'user.email=fixture@example.test',
         'commit', '--no-gpg-sign', '-m', 'Add verification fixture')
     commit = git(source, 'rev-parse', 'HEAD')
-    git_run = repo_workspace._run
+    _use_local_origin(tmp_path, monkeypatch, source)
+    monkeypatch.setenv('WORKFLOW_TEST_HOST_SECRET', 'host-only-fixture')
+    return commit
 
+
+def _use_local_origin(tmp_path, monkeypatch, source):
+    git_run = repo_workspace._run
     def isolated_git(args, env, timeout=180, *, stdin=None):
         return git_run([args[0], '-c', 'protocol.file.allow=always', '-c', 'protocol.https.allow=never',
                         '-c', f'url.{source.as_uri()}.insteadOf=https://github.com/{REPOSITORY}.git',
@@ -70,8 +78,6 @@ def _fixture_repository(tmp_path, monkeypatch):
     monkeypatch.setattr(repo_workspace, '_run', isolated_git)
     monkeypatch.setattr(repo_workspace, '_ROOT', tmp_path / 'workspaces')
     monkeypatch.setenv('PLATFORM_REPO_CACHE_DIR', str(tmp_path / 'cache'))
-    monkeypatch.setenv('WORKFLOW_TEST_HOST_SECRET', 'host-only-fixture')
-    return commit
 
 
 @pytest.mark.parametrize('script_mode', ['valid', 'invalid'])
@@ -119,6 +125,120 @@ def test_script_runs_in_repository_sandbox_and_routes_by_json(
     workspace = repo_workspace.load_workspace(db, verify['task_run_id'])
     assert workspace['image'] == docker_image and workspace['commit'] == commit
     assert workspace['state'] == 'RELEASED' and not Path(workspace['root']).exists()
+
+
+def _wheel(wheels, version):
+    name = f'verify_dep-{version}'
+    dist_info = f'{name}.dist-info'
+    files = {
+        'verify_dep.py': f'VERSION = "{version}"\n',
+        f'{dist_info}/METADATA': f'Metadata-Version: 2.1\nName: verify-dep\nVersion: {version}\n',
+        f'{dist_info}/WHEEL': 'Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n',
+    }
+    record = f'{dist_info}/RECORD'
+    files[record] = ''.join(f'{path},,\n' for path in [*files, record])
+    with ZipFile(wheels / f'{name}-py3-none-any.whl', 'w') as wheel:
+        for path, data in files.items():
+            wheel.writestr(path, data)
+
+
+def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_change(
+    docker_image, access_lab, tmp_path, monkeypatch, record_property,
+):
+    source = tmp_path / 'origin'
+    repo_workspace._run(['git', 'init', '--template=', '--initial-branch=main', str(source)],
+                        repo_workspace._git_env(source))
+    wheels = source / 'wheels'
+    wheels.mkdir()
+    for version in ('1.0', '2.0'):
+        _wheel(wheels, version)
+    lockfile = source / 'requirements.txt'
+    lockfile.write_text('verify-dep==1.0\n', encoding='utf-8')
+    (source / 'verify.py').write_text(dedent('''
+        import json
+        import os
+        import subprocess
+        import sys
+        import time
+        from pathlib import Path
+
+        directory = Path(os.environ["PLATFORM_DEPENDENCIES_DIR"])
+        hit = os.environ["PLATFORM_DEPENDENCY_CACHE_HIT"] == "1"
+        install_ns = 0
+        if hit:
+            assert (directory / "verify_dep.py").is_file()
+        else:
+            assert not directory.exists()
+            start = time.perf_counter_ns()
+            subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
+                            "--no-index", "--no-deps", "--no-compile", "--find-links=wheels",
+                            "--target", str(directory), "-r", "requirements.txt"], check=True,
+                           capture_output=True)
+            install_ns = time.perf_counter_ns() - start
+        sys.path.insert(0, str(directory))
+        import verify_dep
+        Path(os.environ["PLATFORM_OUTPUT_FILE"]).write_text(
+            json.dumps({"version": verify_dep.VERSION, "cache_hit": hit, "install_ns": install_ns}), encoding="utf-8")
+    '''), encoding='utf-8')
+    original_commit = _commit(source, 'Add wheel fixtures')
+    _use_local_origin(tmp_path, monkeypatch, source)
+    monkeypatch.setenv('PLATFORM_REPO_DEPS_CACHE_KEY', base64.b64encode(b'k' * 32).decode('ascii'))
+
+    db, api, actors = access_lab
+    actor = actors['atlas', 'ORG_ADMIN']
+    department = 'atlas_engineering'
+    db.save_mcp_connector({'id': 'script-fixture', 'name': 'Script fixture', 'organization_id': actor.organization_id,
+        'provider': 'github', 'status': 'CONNECTED',
+        'configuration': {'token': 'unused-local-fixture', 'allowed_repos': [REPOSITORY]}})
+    db.grant_department_mcp_access(department, 'script-fixture', ['clone_repository', 'run_repository_script'],
+                                  organization_id=actor.organization_id)
+    raw = {'steps': [{'key': 'verify', 'type': 'script.run', 'agent_id': 'atlas_engineering_agent',
+        'timeout_seconds': 45, 'params': {
+            'workspace': {'connector_id': 'script-fixture', 'repository': REPOSITORY, 'ref': 'main', 'mode': 'read'},
+            'script': {'interpreter': 'python', 'path': 'verify.py', 'dependency_cache': {'kind': 'python'}},
+        }}]}
+    workflow = db.update_workflow('atlas_engineering_workflow', definition_json=json.dumps(raw), is_active=True)
+    sandbox = SandboxManager(str(tmp_path / 'dag-sandbox'))
+    sandbox._docker_available = False
+    engine = WorkflowEngine(db, sandbox_manager=sandbox)
+    api.app.dependency_overrides[get_workflow_engine] = lambda: engine
+    auth = headers(actor, department=department)
+
+    def execute():
+        start = perf_counter_ns()
+        created = api.post(f'/api/v1/workflows/{workflow.id}/execute?use_queue=false&force_rerun=true',
+                           json={}, headers=auth)
+        elapsed = perf_counter_ns() - start
+        assert created.status_code == 200, created.text
+        response = api.get(f"/api/v1/workflows/executions/{created.json()['id']}", headers=auth)
+        assert response.status_code == 200, response.text
+        detail = response.json()
+        assert detail['status'] == 'COMPLETED', detail
+        step, = detail['step_runs']
+        workspace = repo_workspace.load_workspace(db, step['task_run_id'])
+        assert workspace['state'] == 'RELEASED' and not Path(workspace['root']).exists()
+        return workspace['commit'], json.loads(step['output_data'])['data'], elapsed
+
+    cold_commit, cold, cold_ns = execute()
+    warm_commit, warm, warm_ns = execute()
+    assert cold_commit == warm_commit == original_commit
+    assert cold['version'] == warm['version'] == '1.0'
+    assert not cold['cache_hit'] and cold['install_ns'] > 0
+    assert warm['cache_hit'] and warm['install_ns'] == 0
+
+    lockfile.write_text('verify-dep==2.0\n', encoding='utf-8')
+    changed_commit = _commit(source, 'Update the dependency lockfile')
+    next_commit, refreshed, refreshed_ns = execute()
+    assert next_commit == changed_commit != original_commit
+    assert refreshed['version'] == '2.0' and not refreshed['cache_hit'] and refreshed['install_ns'] > 0
+    caches = list((db.db_path.parent / 'repo_dependency_cache').rglob('*.enc'))
+    assert len(caches) == 2
+    assert all(b'verify_dep.py' not in cache.read_bytes() for cache in caches)
+    for label, measurement in [('cold', (cold, cold_ns)), ('warm', (warm, warm_ns)),
+                                ('changed', (refreshed, refreshed_ns))]:
+        script, elapsed = measurement
+        record_property(f'{label}_install_ms', round(script['install_ns'] / 1_000_000, 2))
+        record_property(f'{label}_workflow_ms', round(elapsed / 1_000_000, 2))
     if script_mode == 'invalid':
         assert result['status'] == verify['status'] == 'FAILED'
         assert 'successful script result' in verify['error_message']
