@@ -197,8 +197,9 @@ def _locked_dependency_wheels(directory):
 
 
 def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_change(
-    docker_image, access_lab, tmp_path, monkeypatch, record_property,
+    docker_image, access_lab, tmp_path, monkeypatch, record_property, caplog,
 ):
+    caplog.set_level('INFO', logger='workflows.script_dependencies')
     source = tmp_path / 'origin'
     repo_workspace._run(['git', 'init', '--template=', '--initial-branch=main', str(source)],
                         repo_workspace._git_env(source))
@@ -309,7 +310,9 @@ def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_cha
         cold_commit, cold, cold_ns = execute()
         assert cold_commit == original_commit and cold['version'] == '1.0'
         assert not cold['cache_hit'] and cold['install_ns'] > 0
-        cache_file, = cache_root.rglob('*.enc')
+        entries = list(cache_root.rglob('*.enc'))
+        assert len(entries) == 1, {'cold_workflow_ms': cold_ns / 1_000_000, 'cache_events': caplog.messages}
+        cache_file, = entries
         with cache_file.open('rb') as encrypted:
             ciphertext = hashlib.file_digest(encrypted, 'sha256').hexdigest()
         warm_commit, warm, warm_ns = execute()

@@ -195,6 +195,7 @@ def capture_container_output(name, argv, *, deadline, authorize, max_bytes, stdi
     process._process_group = True
     try:
         captured = bytearray()
+        recheck_at = time.monotonic()
         with selectors.DefaultSelector() as selector:
             selector.register(process.stdout, selectors.EVENT_READ)
             position = 0
@@ -205,8 +206,11 @@ def capture_container_output(name, argv, *, deadline, authorize, max_bytes, stdi
                 else:
                     process.stdin.close()
             while time.monotonic() < deadline:
-                authorize()
-                for key, _ in selector.select(min(0.5, max(0, deadline - time.monotonic()))):
+                if time.monotonic() >= recheck_at:
+                    authorize()
+                    recheck_at = time.monotonic() + 0.1
+                wait = max(0, min(deadline, recheck_at) - time.monotonic())
+                for key, _ in selector.select(wait):
                     if key.fileobj is process.stdin:
                         try:
                             position += os.write(key.fd, stdin_data[position:position + 16_384])

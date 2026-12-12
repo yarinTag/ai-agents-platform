@@ -30,6 +30,9 @@ ordinary lockfile on the read-only source mount and stores dependency files
 in its private tmpfs. A successful, settled cache miss can publish the
 archive. A cache hit uses a private restored copy and skips export, keeping
 its data and expiry tied to publication.
+The bounded Docker pipe transfer checks current authority before launch,
+between intervals of at most 100 milliseconds of I/O, and before returning
+completed output.
 
 Repository checkout, publication and human-approved PR merge accept a
 host-managed GitHub App profile. The scoped token is acquired by the host
