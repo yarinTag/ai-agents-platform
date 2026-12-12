@@ -1,7 +1,8 @@
 # GitHub automation
 
 Required Dashboard checks run the Chromium workflow trace case after the Vite
-production build. The local composite action installs Python dependencies from
+production build on Ubuntu 24.04, supported by the pinned browser package.
+The local composite action installs Python dependencies from
 `uv.lock` and Playwright 1.59.1 in runner-owned temporary storage. It starts a
 loopback preview, runs the real FastAPI/SQLite and Direct worker fixture with
 temporary data, and fails if the test is skipped. The preview is stopped on exit.

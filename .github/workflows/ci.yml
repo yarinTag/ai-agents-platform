@@ -342,7 +342,7 @@ jobs:
           fi
   frontend:
     name: Dashboard checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
