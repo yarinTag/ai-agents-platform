@@ -70,6 +70,9 @@ overlapping the recent window. The case also cancels a queued run from a table
 row, opens the fresh rerun's logs and stops a live worker from the history
 table before checking both cancelled DAG nodes. Required Dashboard checks execute the harness after the
 production build. See the [browser verification guide](../../../docs/governed-workflow-browser-verification.md#workflow-trace-replay).
+The same harness opens the saved step editor as an administrator, verifies that
+the approval step has no retry controls, saves the Direct step's retry and
+optional-failure options through YAML conversion, and checks the reopened draft.
 
 ## Determinism
 Use explicit expected outputs, frozen/serialized inputs to check non-mutation, deferred

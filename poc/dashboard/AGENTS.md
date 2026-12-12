@@ -42,6 +42,8 @@ Execution detail may also show the dependency graph from the captured revision
 and link observed nodes to the corresponding step logs.
 Execution History rows and the selected execution expose operator actions for
 queued cancellation, active stop requests and eligible manual reruns.
+The visual workflow builder exposes retry count, retry delay and optional
+failure under Step settings for eligible Direct API steps.
 The dashboard's fallback model menu lists Anthropic Sonnet, Opus and Haiku 5.5
 alongside the configured API default. The backend catalog remains authoritative
 when the configured-provider model request succeeds.

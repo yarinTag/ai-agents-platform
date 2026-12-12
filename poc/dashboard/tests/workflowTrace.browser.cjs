@@ -2,23 +2,67 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { chromium } = require(process.env.WORKFLOW_TRACE_PLAYWRIGHT_MODULE);
 
-async function verify({ appOrigin, apiOrigin, path, gateUrl, token, stopWorkflowId }) {
+async function openContext(browser, appOrigin, apiOrigin, token) {
+  const context = await browser.newContext();
+  await context.addInitScript(({ appOrigin, token }) => {
+    if (location.origin !== appOrigin) return;
+    localStorage.setItem('agents_platform_auth_token', token);
+    localStorage.setItem('i18n_locale', 'en');
+  }, { appOrigin, token });
+  await context.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin === appOrigin) return route.continue();
+    if (url.origin === 'http://localhost:8000' && url.pathname.startsWith('/api/v1/')) {
+      return route.continue({ url: apiOrigin + url.pathname + url.search });
+    }
+    return route.abort();
+  });
+  return context;
+}
+
+async function verifyAttemptEditor(browser, appOrigin, apiOrigin, token, workflowId) {
+  const context = await openContext(browser, appOrigin, apiOrigin, token);
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    const route = appOrigin + '/workflows?' + new URLSearchParams({ edit: workflowId });
+    await page.goto(route);
+    const settings = page.getByText('Step settings', { exact: true });
+    await settings.first().click();
+    await settings.nth(1).click();
+    const retries = page.getByRole('combobox', { name: 'Maximum retries', exact: true });
+    assert.equal(await retries.count(), 1);
+    const backoff = page.getByRole('spinbutton', { name: 'Delay between retries (seconds)', exact: true });
+    assert.equal(await backoff.isEnabled(), false);
+    await retries.click();
+    await page.locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)').getByText('2', { exact: true }).click();
+    await backoff.fill('12');
+    const allowFailure = page.getByRole('checkbox', { name: 'Allow failure', exact: true });
+    await allowFailure.check();
+    await page.locator('button:not([disabled])').filter({ hasText: /^Save changes$/ }).waitFor();
+    await page.getByText('Advanced · YAML', { exact: true }).click();
+    const yaml = await page.getByRole('textbox', { name: 'Workflow YAML' }).inputValue();
+    assert.match(yaml, /max_retries: 2/);
+    assert.match(yaml, /retry_backoff_seconds: 12/);
+    assert.match(yaml, /allow_failure: true/);
+    const saved = page.waitForResponse(response => response.request().method() === 'PUT'
+      && new URL(response.url()).pathname === '/api/v1/workflows/' + workflowId);
+    await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+    assert.equal((await saved).status(), 200);
+    await page.goto(route);
+    await settings.first().click();
+    await backoff.waitFor();
+    assert.equal(await backoff.inputValue(), '12');
+    assert.equal(await allowFailure.isChecked(), true);
+  } finally {
+    await context.close();
+  }
+}
+
+async function verify({ appOrigin, apiOrigin, path, gateUrl, token, stopWorkflowId, retryWorkflowId, authorToken }) {
   const browser = await chromium.launch();
   try {
-    const context = await browser.newContext();
-    await context.addInitScript(({ appOrigin, token }) => {
-      if (location.origin !== appOrigin) return;
-      localStorage.setItem('agents_platform_auth_token', token);
-      localStorage.setItem('i18n_locale', 'en');
-    }, { appOrigin, token });
-    await context.route('**/*', async route => {
-      const url = new URL(route.request().url());
-      if (url.origin === appOrigin) return route.continue();
-      if (url.origin === 'http://localhost:8000' && url.pathname.startsWith('/api/v1/')) {
-        return route.continue({ url: apiOrigin + url.pathname + url.search });
-      }
-      return route.abort();
-    });
+    const context = await openContext(browser, appOrigin, apiOrigin, token);
 
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
@@ -126,7 +170,9 @@ async function verify({ appOrigin, apiOrigin, path, gateUrl, token, stopWorkflow
     await graph.getByText('CANCELLED', { exact: true }).first().waitFor();
     assert.equal(await graph.getByText('CANCELLED', { exact: true }).count(), 2);
     assert.deepEqual(errors, []);
-    process.stdout.write('Verified workflow history, queued cancellation, and rerun in Chromium.\n');
+    await context.close();
+    await verifyAttemptEditor(browser, appOrigin, apiOrigin, authorToken, retryWorkflowId);
+    process.stdout.write('Verified workflow history, run controls, and retry authoring in Chromium.\n');
   } finally {
     await browser.close();
   }

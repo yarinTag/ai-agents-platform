@@ -20,6 +20,8 @@ labels, and the four scheduler dispositions.
 `workflowRun.ts` owns the English and Hebrew tool activity labels and the hint
 that the selected active execution updates automatically.
 The same dictionary supplies the earlier-event toggle, loading and page-navigation labels.
+`workflowChat.ts` supplies the visual builder's retry, delay, optional failure
+and scope-conflict labels in English and Hebrew.
 It also translates model response, generation phase and assistant message labels.
 It supplies the live assistant preview, file change and diff truncation labels.
 The dictionary also supplies the run graph's stage, revision and status labels.

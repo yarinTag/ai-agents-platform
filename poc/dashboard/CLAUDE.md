@@ -48,6 +48,8 @@ output does not establish that its command achieved its intended effect.
 Page older persisted events separately from the recent 500-event diagnostics window.
 Use the shared workflow run controls in the history table and logs. Rerun must
 confirm the displayed revision and open the returned execution's log route.
+Preserve configured step retry and optional-failure values through the visual
+and YAML editor. Offer an explicit reset when a scope change conflicts.
 Keep fallback Anthropic model IDs aligned with the Direct API provider catalog.
 Render stream previews and unified diffs as escaped text. Superseded snapshots
 from the same preview ID should collapse to the latest visible update.

@@ -105,6 +105,8 @@ newer pages to recover the original tool calls and diff.
 The browser also stops a separate active Direct workflow from its history row
 while the fixture's SSE response is held open. Both the running node and its
 unadmitted successor show `CANCELLED` after the worker and sandbox are gone.
+An administrator then edits retry settings on a Direct API step, checks the
+generated YAML, saves the next revision and reloads it in the visual builder.
 
 Run from the repository root in the isolated Python test environment.
 

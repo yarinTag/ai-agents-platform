@@ -8,6 +8,7 @@ import { useWorkflowBuilder } from './useWorkflowBuilder';
 import { WorkflowRepositoryFields } from './WorkflowRepositoryFields';
 import { DagApprovalFields } from './DagApprovalFields';
 import { SharedWorkspaceFields } from './SharedWorkspaceFields';
+import { WorkflowStepAttemptFields } from './WorkflowStepAttemptFields';
 
 export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWorkflowBuilder> }) {
   const {
@@ -19,6 +20,8 @@ export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWork
     handleDeleteStep, handleAttachExistingSkill, handleRemoveSkill,
   } = model;
   const text = useWorkflowChatText();
+  const workflowRestricted = Boolean(model.sharedWorkspace || allowedMcps.length
+    || steps.some(step => step.params?.workspace?.connector_id));
   return (
 <div>
                 {/* Basic Meta */}
@@ -416,6 +419,8 @@ export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWork
                           />
                         </Col>
                         </Row>
+                      <WorkflowStepAttemptFields step={st} workflowRestricted={workflowRestricted}
+                        workflowBackend={model.executionBackend} onChange={changes => handleUpdateStep(idx, changes)} />
                       <PrPermissionSummary step={st} />
                       {/* MCP and Skill assignment per step */}
                       {!st.params?.shared_workspace && <DagApprovalFields department={model.effectiveDepartmentId} step={st} onChange={changes => handleUpdateStep(idx, changes)} />}

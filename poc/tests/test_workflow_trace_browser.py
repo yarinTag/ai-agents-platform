@@ -59,6 +59,13 @@ def test_chromium_recovers_workflow_trace_during_direct_run(access_lab, monkeypa
             {'key': 'running', 'agent_id': agent.id, 'prompt_template': 'Wait for stop.', 'timeout_seconds': 45},
             {'key': 'later', 'agent_id': agent.id, 'prompt_template': 'Do not run.', 'depends_on': ['running']},
         ]}))
+    author = actors[organization, 'ORG_ADMIN']
+    retry_workflow = db.create_workflow(id='attempt-editor', name='Retry editor', organization_id=organization,
+        department_id=department, definition_json=json.dumps({'steps': [
+            {'key': 'analyze', 'name': 'Analyze', 'agent_id': agent.id, 'prompt_template': 'Analyze the input.'},
+            {'key': 'approval', 'name': 'Approval', 'agent_id': agent.id, 'depends_on': ['analyze'],
+             'params': {'dag_approval': {'mode': 'CONTINUATION'}}},
+        ]}))
 
     @api.app.post('/fixture-provider/browser-release/{stage}')
     def release(stage: str, request: Request, execution_id: str | None = None):
@@ -100,6 +107,7 @@ def test_chromium_recovers_workflow_trace_during_direct_run(access_lab, monkeypa
                 'gateUrl': endpoint + '/fixture-provider/browser-release',
                 'path': '/workflows/trace-acceptance/logs?execution=' + execution.rsplit('/', 1)[1],
                 'stopWorkflowId': stop_workflow.id,
+                'retryWorkflowId': retry_workflow.id, 'authorToken': headers(author)['Authorization'].removeprefix('Bearer '),
             }), capture_output=True, text=True, encoding='utf-8', timeout=60, check=False)
             assert result.returncode == 0, result.stderr
             assert len(observed) == 3
@@ -110,6 +118,10 @@ def test_chromium_recovers_workflow_trace_during_direct_run(access_lab, monkeypa
             assert db.get_workflow_execution(stopped_id).status == 'CANCELLED'
             assert process.poll() is not None and not sandbox.exists()
             assert len(stop_requests) == 1 and not stop_provider.is_set()
+            saved = db.get_workflow(retry_workflow.id)
+            first_step = json.loads(saved.definition_json)['steps'][0]
+            assert saved.revision == retry_workflow.revision + 1
+            assert (first_step['max_retries'], first_step['retry_backoff_seconds'], first_step['allow_failure']) == (2, 12, True)
         finally:
             stop_provider.set()
             for gate in gates.values():
