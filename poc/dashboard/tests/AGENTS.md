@@ -61,6 +61,11 @@ administrator and narrow Hebrew as a member. See the [browser verification guide
 The browser check also verifies localized known subtotals for interrupted runs
 in execution history and the desktop inspection drawer.
 
+`workflowTrace.browser.cjs` drives the built Workflow Logs page against a
+disposable real API. It waits for the live reasoning summary, reloads during a
+running step, checks the recovered `Read` event and colored `Edit` diff, and
+observes DAG completion. See the [browser verification guide](../../../docs/governed-workflow-browser-verification.md#workflow-trace-replay).
+
 ## Determinism
 Use explicit expected outputs, frozen/serialized inputs to check non-mutation, deferred
 Promises for races and direct scene ticks for animation. No arbitrary sleeps or wall-clock

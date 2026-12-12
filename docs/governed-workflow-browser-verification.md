@@ -87,3 +87,24 @@ npm --prefix .pytest_cache/metrics-browser exec -- playwright install chromium
 $env:WORKFLOW_PLAYWRIGHT_MODULE = (Resolve-Path .pytest_cache/metrics-browser/node_modules/playwright).Path
 node poc/dashboard/tests/workflowMetrics.browser.cjs
 ```
+
+## Workflow trace replay
+
+Use the preview and installed Chromium above with
+[the trace acceptance test](../poc/tests/test_workflow_trace_browser.py). It uses
+the built Workflow Logs route, a temporary FastAPI/SQLite instance and a real
+Direct worker. Only the model responses come from a loopback fixture. A response
+remains open until Chromium sees the live preview. The browser reloads between
+the `Read` and `Edit` calls, sees one recovered `Read` event, opens the colored
+diff before completion and observes the DAG transition to `COMPLETED`.
+
+Run from the repository root in the isolated Python test environment.
+
+```powershell
+$env:WORKFLOW_TRACE_DASHBOARD_ORIGIN = 'http://127.0.0.1:4178'
+$env:WORKFLOW_TRACE_PLAYWRIGHT_MODULE = (Resolve-Path .pytest_cache/metrics-browser/node_modules/playwright).Path
+$env:PLATFORM_DEV_MODE = '1'
+$tempRoot = Join-Path $PWD ('.pytest_cache/workflow-trace-' + [guid]::NewGuid().ToString('N'))
+$env:PLATFORM_WORKSPACE_ROOTS = $tempRoot
+python -m pytest --noconftest --basetemp $tempRoot -p no:cacheprovider -q poc/tests/test_workflow_trace_browser.py
+```
