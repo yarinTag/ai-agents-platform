@@ -14,6 +14,9 @@ and JSON to select one approval branch, then records the other as skipped
 by completion. Malformed output fails the script and releases its workspace.
 Run on a disposable POSIX Docker host with the explicit pinned image
 in `WORKFLOW_SCRIPT_TEST_IMAGE`.
+The multi-repository case synchronizes both real Git ref lookups and moves one
+origin branch during restoration. The Docker script receives the pinned
+contents from both receipts and respects the selected sparse path.
 
 `test_direct_session_resume.py` uses signed Chat routes, SQLite and two real
 Direct subprocesses against a loopback model endpoint. It checks that a tab

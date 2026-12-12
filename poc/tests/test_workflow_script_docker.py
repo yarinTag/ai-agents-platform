@@ -3,11 +3,12 @@ import json
 import os
 from pathlib import Path
 from textwrap import dedent
+from threading import Barrier
 
 import pytest
 
 from backend.dependencies import get_workflow_engine
-from integrations import repo_workspace
+from integrations import git_clone_step, repo_workspace
 from poc.tests.test_access_policy import access_lab, headers
 from poc.tests.test_repo_cache import git
 from workflows.engine import WorkflowEngine
@@ -145,3 +146,93 @@ def test_script_runs_in_repository_sandbox_and_routes_by_json(
         'verify': 'COMPLETED', 'checked': 'COMPLETED', 'unchecked': 'SKIPPED',
     }
     assert final_steps['unchecked']['task_run_id'] is None
+
+
+def _commit(root, message):
+    git(root, 'add', '--all')
+    git(root, '-c', 'user.name=Script fixture', '-c', 'user.email=fixture@example.test',
+        'commit', '--no-gpg-sign', '-m', message)
+    return git(root, 'rev-parse', 'HEAD')
+
+
+def test_multi_repo_script_uses_saved_commits_after_branch_moves(docker_image, access_lab, tmp_path, monkeypatch):
+    origins = {alias: tmp_path / alias for alias in ('app', 'library')}
+    for root in origins.values():
+        repo_workspace._run(['git', 'init', '--template=', '--initial-branch=main', str(root)],
+                            repo_workspace._git_env(root))
+    (origins['app'] / 'checks').mkdir()
+    (origins['app'] / 'omit.txt').write_text('excluded', encoding='utf-8')
+    (origins['app'] / 'checks/verify.py').write_text(dedent('''
+        import json
+        import os
+        from pathlib import Path
+
+        library = Path("/workspace/library")
+        assert not (library / ".git").exists()
+        assert not Path(".git").exists()
+        assert not Path("omit.txt").exists()
+        value = (library / "version.txt").read_text(encoding="utf-8")
+        Path(os.environ["PLATFORM_OUTPUT_FILE"]).write_text(json.dumps({"library_version": value}), encoding="utf-8")
+    '''), encoding='utf-8')
+    version = origins['library'] / 'version.txt'
+    version.write_text('pinned', encoding='utf-8')
+    commits = {alias: _commit(root, 'Initial fixture') for alias, root in origins.items()}
+
+    run_git = git_clone_step._run
+    rendezvous = Barrier(2, timeout=12)
+    advanced = []
+    urls = {alias: f'https://github.com/team/{alias}.git' for alias in origins}
+    local = ['-c', 'protocol.file.allow=always', '-c', 'protocol.https.allow=never']
+    for alias, root in origins.items():
+        local.extend(['-c', f'url.{root.as_uri()}.insteadOf={urls[alias]}'])
+
+    def isolated_git(args, env, timeout=180, *, stdin=None):
+        if 'ls-remote' in args and any(url in args for url in urls.values()):
+            rendezvous.wait()
+        if 'fetch' in args and urls['library'] in args and f"+{commits['library']}:refs/cache/tip" in args:
+            version.write_text('latest', encoding='utf-8')
+            advanced.append(_commit(origins['library'], 'Move the branch before restoring sources'))
+        return run_git([args[0], *local, *args[1:]], env, timeout, stdin=stdin)
+
+    monkeypatch.setattr(git_clone_step, '_run', isolated_git)
+    monkeypatch.setenv('PLATFORM_REPO_CACHE_DIR', str(tmp_path / 'cache'))
+
+    db, api, actors = access_lab
+    actor = actors['atlas', 'ORG_ADMIN']
+    agent_id, department, connector = 'atlas_engineering_agent', 'atlas_engineering', 'script-multirepo'
+    db.save_mcp_connector({'id': connector, 'name': 'Local source fixture', 'organization_id': actor.organization_id,
+        'provider': 'github', 'status': 'CONNECTED',
+        'configuration': {'token': 'unused-local-fixture', 'allowed_repos': ['team/app', 'team/library']}})
+    db.grant_department_mcp_access(department, connector, ['clone_repository', 'run_repository_script'],
+                                  organization_id=actor.organization_id)
+    repositories = [
+        {'alias': alias, 'connector_id': connector, 'repository': f'team/{alias}', 'ref': 'main'}
+        for alias in origins
+    ]
+    repositories[0]['sparse_paths'] = ['checks']
+    raw = {'steps': [
+        {'key': 'checkout', 'type': 'git.clone', 'agent_id': agent_id, 'params': {'repos': repositories}},
+        {'key': 'verify', 'type': 'script.run', 'agent_id': agent_id, 'depends_on': ['checkout'],
+         'timeout_seconds': 45, 'params': {'checkout_sources': {'step': 'checkout', 'repository': 'app'},
+                                         'script': {'interpreter': 'python', 'path': 'checks/verify.py'}}},
+    ]}
+    workflow = db.update_workflow('atlas_engineering_workflow', definition_json=json.dumps(raw), is_active=True)
+    sandbox = SandboxManager(str(tmp_path / 'dag-sandbox'))
+    sandbox._docker_available = False
+    engine = WorkflowEngine(db, sandbox_manager=sandbox)
+    api.app.dependency_overrides[get_workflow_engine] = lambda: engine
+    auth = headers(actor, department=department)
+    created = api.post(f'/api/v1/workflows/{workflow.id}/execute?use_queue=false', json={}, headers=auth)
+    assert created.status_code == 200, created.text
+    result = api.get(f"/api/v1/workflows/executions/{created.json()['id']}", headers=auth)
+    assert result.status_code == 200, result.text
+    detail = result.json()
+    assert detail['status'] == 'COMPLETED', detail
+    steps = {row['step_key']: row for row in detail['step_runs']}
+    receipt = json.loads(steps['checkout']['output_data'])['repositories']
+    assert {alias: row['commit'] for alias, row in receipt.items()} == commits
+    new_commit, = advanced
+    assert new_commit == git(origins['library'], 'rev-parse', 'HEAD') and new_commit != commits['library']
+    assert json.loads(steps['verify']['output_data']) == {'exit_code': 0, 'data': {'library_version': 'pinned'}}
+    workspace = repo_workspace.load_workspace(db, steps['verify']['task_run_id'])
+    assert workspace['state'] == 'RELEASED' and not Path(workspace['root']).exists()
