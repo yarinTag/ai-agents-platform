@@ -73,7 +73,7 @@ def execute_script(db, step, run, execution_id, config, *, output_sanitizer=None
         authorize()
         workspace = open_workspace(db, run.run_id, execution_id, step, target)
         cache_inputs = {'repository': target.repository, 'commit': workspace.get('commit')}
-    archive = b''
+    archive, hit = b'', False
     try:
         if config.dependency_cache:
             from .script_dependencies import collect_dependencies, prepare_dependencies, save_dependencies
@@ -86,7 +86,7 @@ def execute_script(db, step, run, execution_id, config, *, output_sanitizer=None
         result, encoded = decode_script_result(raw)
         if output_sanitizer is not None and output_sanitizer(step.key, encoded) != encoded:
             raise ToolAccessError('Script output did not pass the workflow security filter.')
-        if config.dependency_cache and result['exit_code'] in config.success_exit_codes:
+        if config.dependency_cache and not hit and result['exit_code'] in config.success_exit_codes:
             archive = collect_dependencies(workspace['container'], command, config.dependency_cache.kind,
                                            deadline=deadline, authorize=authorize)
     finally:

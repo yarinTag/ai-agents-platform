@@ -139,7 +139,7 @@ def test_dependency_cache_used_by_script_then_invalidated_by_lockfile(baseline, 
     run = engine.execute_workflow(workflow.id, trigger_payload={'attempt': 3},
                                   user_context={'sub': 'atlas_ORG_ADMIN'})
     assert run.status == 'FAILED'
-    assert issued == ['export', 'restore', 'export'] and hits == [False, True, False]
+    assert issued == ['export', 'restore'] and hits == [False, True, False]
     assert len(list((tmp_path / 'repo_dependency_cache').rglob('*.enc'))) == 1
     response = client.get(f'/api/v1/workflows/executions/{run.id}', headers=auth())
     assert response.status_code == 200 and 'isolated dependency archive' not in response.text

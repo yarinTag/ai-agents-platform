@@ -27,7 +27,9 @@ and multiple parents. Scripts address a top-level alias.
 `script.run` accepts opt-in `params.script.dependency_cache` with
 `kind: npm|python` and optional relative `lockfile`. The sandbox hashes an
 ordinary lockfile on the read-only source mount and stores dependency files
-in its private tmpfs. A successful, settled script can publish the archive.
+in its private tmpfs. A successful, settled cache miss can publish the
+archive. A cache hit uses a private restored copy and skips export, keeping
+its data and expiry tied to publication.
 
 Repository checkout, publication and human-approved PR merge accept a
 host-managed GitHub App profile. The scoped token is acquired by the host

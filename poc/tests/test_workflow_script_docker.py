@@ -1,13 +1,17 @@
 """Run an actual repository script and route its output on a disposable Docker host."""
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
+from statistics import median
 from textwrap import dedent
 from threading import Barrier
 from time import perf_counter_ns
+import tomllib
 from zipfile import ZipFile
 
+import httpx
 import pytest
 
 from backend.dependencies import get_workflow_engine
@@ -169,6 +173,29 @@ def _wheel(wheels, version):
             wheel.writestr(path, data)
 
 
+def _locked_dependency_wheels(directory):
+    names = set('anyio certifi charset-normalizer h11 httpcore httpx idna markdown-it-py mdurl '
+                'pygments requests rich sniffio typing-extensions urllib3'.split())
+    lockfile = Path(__file__).resolve().parents[2] / 'uv.lock'
+    packages = tomllib.loads(lockfile.read_text(encoding='utf-8'))['package']
+    requirements = {}
+    with httpx.Client(timeout=15, trust_env=False, follow_redirects=False) as client:
+        for package in packages:
+            name = package['name']
+            if name not in names:
+                continue
+            wheel, = (item for item in package['wheels'] if item['url'].endswith('-none-any.whl'))
+            assert wheel['url'].startswith('https://files.pythonhosted.org/packages/')
+            response = client.get(wheel['url'])
+            response.raise_for_status()
+            digest = hashlib.sha256(response.content).hexdigest()
+            assert (len(response.content), f'sha256:{digest}') == (wheel['size'], wheel['hash'])
+            (directory / wheel['url'].rsplit('/', 1)[1]).write_bytes(response.content)
+            requirements[name] = f"{name}=={package['version']} --hash={wheel['hash']}\n"
+    assert requirements.keys() == names
+    return ''.join(requirements[name] for name in sorted(names))
+
+
 def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_change(
     docker_image, access_lab, tmp_path, monkeypatch, record_property,
 ):
@@ -179,8 +206,14 @@ def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_cha
     wheels.mkdir()
     for version in ('1.0', '2.0'):
         _wheel(wheels, version)
+    requirements = _locked_dependency_wheels(wheels)
     lockfile = source / 'requirements.txt'
-    lockfile.write_text('verify-dep==1.0\n', encoding='utf-8')
+
+    def lock_version(version):
+        digest = hashlib.sha256((wheels / f'verify_dep-{version}-py3-none-any.whl').read_bytes()).hexdigest()
+        lockfile.write_text(requirements + f'verify-dep=={version} --hash=sha256:{digest}\n', encoding='utf-8')
+
+    lock_version('1.0')
     (source / 'verify.py').write_text(dedent('''
         import json
         import os
@@ -192,20 +225,29 @@ def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_cha
         directory = Path(os.environ["PLATFORM_DEPENDENCIES_DIR"])
         hit = os.environ["PLATFORM_DEPENDENCY_CACHE_HIT"] == "1"
         install_ns = 0
+        interpreter = directory / "bin/python"
         if hit:
-            assert (directory / "verify_dep.py").is_file()
+            assert interpreter.is_file() and not (directory / "warm-marker").exists()
         else:
             assert not directory.exists()
             start = time.perf_counter_ns()
-            subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
-                            "--no-index", "--no-deps", "--no-compile", "--find-links=wheels",
-                            "--target", str(directory), "-r", "requirements.txt"], check=True,
-                           capture_output=True)
+            subprocess.run([sys.executable, "-m", "venv", "--copies", str(directory)], check=True)
+            subprocess.run([interpreter, "-m", "pip", "install", "--disable-pip-version-check",
+                            "--no-index", "--require-hashes", "--no-compile", "--find-links=wheels",
+                            "-r", "requirements.txt"], check=True, capture_output=True)
             install_ns = time.perf_counter_ns() - start
-        sys.path.insert(0, str(directory))
-        import verify_dep
+        version = subprocess.check_output([interpreter, "-c", """
+        import httpx, requests, verify_dep
+        from rich.markdown import Markdown
+        assert httpx.URL('https://example.test').host == 'example.test'
+        assert requests.Request('GET', 'https://example.test').prepare().method == 'GET'
+        assert Markdown('# Dependency check')
+        print(verify_dep.VERSION)
+        """], text=True).strip()
+        if hit:
+            (directory / "warm-marker").write_text("script-local change", encoding="utf-8")
         Path(os.environ["PLATFORM_OUTPUT_FILE"]).write_text(
-            json.dumps({"version": verify_dep.VERSION, "cache_hit": hit, "install_ns": install_ns}), encoding="utf-8")
+            json.dumps({"version": version, "cache_hit": hit, "install_ns": install_ns}), encoding="utf-8")
     '''), encoding='utf-8')
     original_commit = _commit(source, 'Add wheel fixtures')
     _use_local_origin(tmp_path, monkeypatch, source)
@@ -246,26 +288,39 @@ def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_cha
         assert workspace['state'] == 'RELEASED' and not Path(workspace['root']).exists()
         return workspace['commit'], json.loads(step['output_data'])['data'], elapsed
 
-    cold_commit, cold, cold_ns = execute()
-    warm_commit, warm, warm_ns = execute()
-    assert cold_commit == warm_commit == original_commit
-    assert cold['version'] == warm['version'] == '1.0'
-    assert not cold['cache_hit'] and cold['install_ns'] > 0
-    assert warm['cache_hit'] and warm['install_ns'] == 0
+    cache_root = db.db_path.parent / 'repo_dependency_cache'
+    cold_times, warm_times = [], []
+    for index in range(3):
+        cold_commit, cold, cold_ns = execute()
+        assert cold_commit == original_commit and cold['version'] == '1.0'
+        assert not cold['cache_hit'] and cold['install_ns'] > 0
+        cache_file, = cache_root.rglob('*.enc')
+        with cache_file.open('rb') as encrypted:
+            ciphertext = hashlib.file_digest(encrypted, 'sha256').hexdigest()
+        warm_commit, warm, warm_ns = execute()
+        assert warm_commit == original_commit and warm['version'] == '1.0'
+        assert warm['cache_hit'] and warm['install_ns'] == 0
+        with cache_file.open('rb') as encrypted:
+            assert hashlib.file_digest(encrypted, 'sha256').hexdigest() == ciphertext
+        cold_times.append(cold_ns)
+        warm_times.append(warm_ns)
+        record_property(f'cold_install_ms_{index + 1}', round(cold['install_ns'] / 1_000_000, 2))
+        record_property(f'cold_workflow_ms_{index + 1}', round(cold_ns / 1_000_000, 2))
+        record_property(f'warm_workflow_ms_{index + 1}', round(warm_ns / 1_000_000, 2))
+        if index < 2:
+            cache_file.unlink()
+    record_property('median_workflow_reduction_pct', round(100 * (1 - median(warm_times) / median(cold_times)), 2))
 
-    lockfile.write_text('verify-dep==2.0\n', encoding='utf-8')
+    lock_version('2.0')
     changed_commit = _commit(source, 'Update the dependency lockfile')
     next_commit, refreshed, refreshed_ns = execute()
     assert next_commit == changed_commit != original_commit
     assert refreshed['version'] == '2.0' and not refreshed['cache_hit'] and refreshed['install_ns'] > 0
-    caches = list((db.db_path.parent / 'repo_dependency_cache').rglob('*.enc'))
+    caches = list(cache_root.rglob('*.enc'))
     assert len(caches) == 2
     assert all(b'verify_dep.py' not in cache.read_bytes() for cache in caches)
-    for label, measurement in [('cold', (cold, cold_ns)), ('warm', (warm, warm_ns)),
-                                ('changed', (refreshed, refreshed_ns))]:
-        script, elapsed = measurement
-        record_property(f'{label}_install_ms', round(script['install_ns'] / 1_000_000, 2))
-        record_property(f'{label}_workflow_ms', round(elapsed / 1_000_000, 2))
+    record_property('changed_install_ms', round(refreshed['install_ns'] / 1_000_000, 2))
+    record_property('changed_workflow_ms', round(refreshed_ns / 1_000_000, 2))
 
 
 def _commit(root, message):

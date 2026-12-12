@@ -332,13 +332,16 @@ out sources. The script container runs without network or workflow secrets.
 The cache is scoped to the organization, department, workflow revision and
 step, with the saved source commits, image digest, script configuration,
 host architecture and lockfile SHA-256 in the identity. Records use
-AES-256-GCM. Entries expire after seven days. Publication prunes expired
-entries and keeps up to eight per workflow.
+AES-256-GCM. Entries expire seven days after publication. Publication prunes
+expired entries and keeps up to eight per workflow. A cache hit restores a
+private copy and skips re-exporting it. Script changes to that copy last only
+for that run.
 Each archive is limited to 128 MiB and 25,000 entries. Ciphertext is stored
 beside the platform database under `repo_dependency_cache/`. Restore
 validates archive paths and link targets inside the container. Publication
 requires a successful task receipt, confirmed container cleanup and current
 authority. [Authenticated encryption reference](https://cryptography.io/en/stable/hazmat/primitives/aead/)
 
-Docker deployment verification and dependency cache speed measurements
-are tracked separately from the local contract tests.
+The Docker CI benchmark installs a pinned Python application dependency set
+into a virtual environment. The JUnit report distinguishes cold installation
+time from full workflow time and compares the medians of three cold/warm pairs.
