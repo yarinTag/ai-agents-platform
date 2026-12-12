@@ -40,13 +40,23 @@ def test_chromium_recovers_workflow_trace_during_direct_run(access_lab, monkeypa
     thinking, read, edit, finish = Event(), Event(), Event(), Event()
     gates = {'thinking': thinking, 'read': read, 'edit': edit, 'finish': finish}
     observed = []
+    task_id = None
     register_provider(api.app, [thinking, edit, finish], observed, read)
 
     @api.app.post('/fixture-provider/browser-release/{stage}')
     def release(stage: str, request: Request):
-        if request.headers.get('authorization') != auth['Authorization'] or stage not in gates:
+        if request.headers.get('authorization') != auth['Authorization']:
             raise HTTPException(404)
-        gates[stage].set()
+        if stage == 'history' and task_id:
+            task = db.get_task_run(task_id)
+            assert task.status == TaskStatus.COMPLETED
+            task.events.extend({'type': 'assistant_note', 'text': f'Archive checkpoint {index}'}
+                               for index in range(1, 556))
+            db.save_task_run(task)
+        elif stage in gates:
+            gates[stage].set()
+        else:
+            raise HTTPException(404)
         return Response(status_code=204)
 
     cors = CORSMiddleware(api.app, allow_origins=[origin], allow_methods=['GET'], allow_headers=['*'])

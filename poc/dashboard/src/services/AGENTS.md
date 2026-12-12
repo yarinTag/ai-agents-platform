@@ -20,8 +20,8 @@ validates bounded SSE activity frames and cancels superseded readers.
 `cancelWorkflowExecution` and `rerunWorkflowExecution` use the same authenticated
 client and accept AbortSignals. The dashboard rerun helper sends the displayed
 revision and requests server-local background dispatch.
-`getWorkflowToolActivity` sends exclusive before/after positions through the
-same authenticated client and accepts a page-specific AbortSignal.
+`getWorkflowStepEvents` sends an exclusive `before` position to the scoped step
+events endpoint and accepts a page-specific AbortSignal.
 
 ## 1. Overview & Directory Mission
 The `src/services/` directory is the single source of truth for all network communication between the React frontend and the FastAPI backend. It contains the central Axios HTTP client with multi-tenant interceptors ([`api.ts`](api.ts)) and the real-time Server-Sent Events client ([`eventStream.ts`](eventStream.ts)).

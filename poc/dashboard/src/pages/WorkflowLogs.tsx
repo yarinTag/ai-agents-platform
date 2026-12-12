@@ -25,7 +25,7 @@ import { DagApprovalsInbox } from '../components/workflows/DagApprovalsInbox';
 import { useDagApprovalsText } from '../i18n/dagApprovals';
 import { StepEventTimeline } from '../components/workflows/StepEventTimeline';
 import { RuntimeMarkdown } from '../components/common/RuntimeMarkdown';
-import { ToolActivityHistory } from '../components/workflows/ToolActivityHistory';
+import { StepEventHistory } from '../components/workflows/StepEventHistory';
 import { WorkflowExecutionGraph } from '../components/workflows/WorkflowExecutionGraph';
 import { WorkflowRunControls } from '../components/workflows/WorkflowRunControls';
 
@@ -466,7 +466,7 @@ export const WorkflowLogsPage: React.FC = () => {
                               </summary>
                               <pre style={preStyle}>{step.input_data || '—'}</pre>
                             </details>
-                            <details open={step.status === 'FAILED' || (step.events || []).some(event =>
+                            <details open={step.status === 'FAILED' || step.earlier_event_cursor != null || (step.events || []).some(event =>
                               ['reasoning_summary', 'model_progress', 'assistant_note', 'assistant_preview',
                                 'tool_started', 'tool_finished'].includes(String(event.type)))} style={detailsStyle}>
                               <summary style={{ cursor: 'pointer', fontSize: 12, color: '#8b949e', fontWeight: 600 }}>
@@ -474,8 +474,8 @@ export const WorkflowLogsPage: React.FC = () => {
                               </summary>
                               <div style={{ marginTop: 8 }}>
                                 <StepEventTimeline events={step.events || []} active={step.status === 'RUNNING'} />
-                                {step.has_earlier_tool_activity && (
-                                  <ToolActivityHistory executionId={execution.id} stepId={step.id} />
+                                {step.earlier_event_cursor != null && (
+                                  <StepEventHistory executionId={execution.id} stepId={step.id} initialBefore={step.earlier_event_cursor} />
                                 )}
                               </div>
                             </details>

@@ -36,7 +36,8 @@ enable/disable for managers and the next occurrence and last scheduling decision
 
 Workflow Logs refreshes the selected active execution via authenticated SSE and
 retains periodic detail fallback and history refresh. See [the page contract](src/pages/AGENTS.md).
-Steps with older saved tool activity offer an independently paged history.
+Steps with older saved events offer an independently paged history starting
+immediately before the recent 500-event window.
 Execution detail may also show the dependency graph from the captured revision
 and link observed nodes to the corresponding step logs.
 The selected execution exposes operator actions for queued cancellation, active

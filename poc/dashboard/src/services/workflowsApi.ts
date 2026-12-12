@@ -79,17 +79,16 @@ export const rerunWorkflowExecution = (executionId: string, revision: number, si
   api.post<WorkflowExecution>(`/api/v1/workflows/executions/${encodeURIComponent(executionId)}/rerun`,
     { expected_revision: revision, use_queue: false }, { signal });
 
-export interface WorkflowToolActivityPage {
+export interface WorkflowStepEventPage {
   events: Array<Record<string, unknown>>;
   before: number | null;
-  after: number | null;
 }
 
-export const getWorkflowToolActivity = (
-  executionId: string, stepId: string, cursor: { before?: number; after?: number }, signal: AbortSignal,
-) => api.get<WorkflowToolActivityPage>(
-  `/api/v1/workflows/executions/${encodeURIComponent(executionId)}/steps/${encodeURIComponent(stepId)}/tool-activity`,
-  { params: cursor, signal },
+export const getWorkflowStepEvents = (
+  executionId: string, stepId: string, before: number, signal: AbortSignal,
+) => api.get<WorkflowStepEventPage>(
+  `/api/v1/workflows/executions/${encodeURIComponent(executionId)}/steps/${encodeURIComponent(stepId)}/events`,
+  { params: { before }, signal },
 );
 
 export const reconcileSharedPublication = (executionId: string) =>

@@ -129,6 +129,16 @@ exclusive `before` and `after` page backward and forward. `limit` is 1 through
 returns 422. Success uses `Cache-Control: no-store`. Execution details include
 `step_runs[].has_earlier_tool_activity` when the recent window omits tool events.
 
+`GET /api/v1/workflows/executions/{execution_id}/steps/{step_id}/events`
+returns `{events, before}` in ascending persisted order. `before` is required
+and exclusive, `limit` defaults to 50 and accepts 1–100, and each event has a
+server-assigned one-based `seq`. A cursor past the current history returns 409.
+The route checks the current actor's execution and linked task access each time
+and sends `Cache-Control: no-store`. The same event projection serves the recent
+500 events and history. Direct observations expose validated metadata and their
+persisted preview and diff fields. `step_runs[].earlier_event_cursor` is null if
+the entire history fits in detail and otherwise starts the non-overlapping page.
+
 POST /tasks/{run_id}/delegate rejects a mismatched current initiating principal or
 project before orchestration admission. An independently requested scope requires a
 fresh task, rather than inheriting the previous initiator through parent lineage.

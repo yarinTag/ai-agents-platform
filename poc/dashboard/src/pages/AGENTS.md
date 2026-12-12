@@ -29,8 +29,8 @@ Navigation, identity or department changes cancel outstanding requests, and
 `401`, `403` or `404` responses clear the protected view and stop automatic refresh.
 The runtime events section opens when a step contains Direct API tool activity.
 It shows ordered starts and outcomes within the persisted detail response.
-When the recent detail window omits older tool activity, the step also offers
-paged tool history using the same selected execution.
+When the recent detail window omits older saved events, its event section opens
+and offers paged history scoped to the selected execution and step.
 An opt-in Direct Anthropic stream can add model response start and generation
 observations to the runtime events section before the final model response.
 Repository sandbox tool turns can show the assistant's bounded message before

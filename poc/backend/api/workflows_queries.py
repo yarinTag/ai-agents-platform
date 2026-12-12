@@ -16,6 +16,7 @@ from runtime.tool_activity import project_tool_activity
 
 from .workflows_models import WorkflowExecutionResponse, EvaluationRequest, SharedPublicationReconciliation
 from .workflows_mapping import _check_workflow_scope, _execution_to_response
+from .workflows_tool_activity import RECENT_STEP_EVENTS, project_step_event
 from .workflows_controls import RERUN_SOURCE_STATUSES, permits_active_cancellation
 
 logger = logging.getLogger(__name__)
@@ -123,8 +124,11 @@ def get_execution_status(
             step["attempt"] = attempts[key]
         from .workflow_pr_evidence import step_pr_evidence
         step["pr_evidence"] = step_pr_evidence(db, step, wf.organization_id)
-        step["events"] = task.events[-500:] if task else []
-        step["has_earlier_tool_activity"] = bool(task and any(map(project_tool_activity, task.events[:-500])))
+        events = task.events if task else []
+        step["events"] = [project_step_event(event) for event in events[-RECENT_STEP_EVENTS:]]
+        older_count = max(0, len(events) - RECENT_STEP_EVENTS)
+        step["earlier_event_cursor"] = older_count + 1 if older_count else None
+        step["has_earlier_tool_activity"] = bool(older_count and any(map(project_tool_activity, events[:older_count])))
         step["error"] = task.error if task else None
         step["task_status"] = task.status.value if task else None
     from ..security.identity import load_actor

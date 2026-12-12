@@ -14,6 +14,8 @@ The successful response exposes an opaque cursor and an active flag only.
 `stream_execution_activity` uses the same checks before opening the SSE
 response and before subsequent observations. Access failures after opening
 end the stream with a status-only signal.
+`get_workflow_step_events` is a read-level route. Opening or paging a history
+requires current access to the exact execution and the step's linked task.
 The workflow cancellation and rerun routes require operator-level execution
 resource access. Rerun also checks the saved workflow and uses the current
 authenticated principal for the new execution.

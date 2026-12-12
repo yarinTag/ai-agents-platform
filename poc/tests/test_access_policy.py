@@ -304,6 +304,7 @@ def test_workflow_activity_recovers_tool_events_without_tool_content(access_lab,
     assert 'missing-path.txt' not in response.text
 
     task.events[0]['input'] = 'unsafe historical field'
+    task.events.append({'type': 'reasoning_summary', 'status': 'available', 'content': 'Earlier reasoning'})
     task.events.extend({'type': 'usage', 'turn': turn} for turn in range(501))
     db.save_task_run(task)
     detail = client.get(path, headers=member_headers).json()['step_runs'][0]
@@ -323,6 +324,22 @@ def test_workflow_activity_recovers_tool_events_without_tool_content(access_lab,
     assert previous['events'] == first.json()['events']
     assert client.get(replay, headers=member_headers, params={'after': 5}).status_code == 409
     assert client.get(replay, headers=headers(actors['boreal', 'ORG_ADMIN'])).status_code == 404
+
+    history = f'{path}/steps/tool-activity-step/events'
+    assert detail['earlier_event_cursor'] == 7
+    newest = client.get(history, headers=member_headers, params={'before': 7, 'limit': 3})
+    assert newest.status_code == 200 and newest.headers['Cache-Control'] == 'no-store'
+    assert [event['seq'] for event in newest.json()['events']] == [4, 5, 6]
+    assert newest.json()['events'][1]['content'] == 'Earlier reasoning'
+    oldest = client.get(history, headers=member_headers, params={'before': newest.json()['before']})
+    assert [event['seq'] for event in oldest.json()['events']] == [1, 2, 3]
+    assert oldest.json()['before'] is None and 'unsafe historical field' not in oldest.text
+    assert client.get(history, headers=member_headers, params={'before': 508}).status_code == 409
+    assert client.get(history, headers=headers(actors['boreal', 'ORG_ADMIN']), params={'before': 7}).status_code == 404
+    assert client.get(history.replace('tool-activity-step', 'wrong-step'), headers=member_headers,
+                      params={'before': 7}).status_code == 404
+    db.remove_user_from_department('atlas_engineering', actors['atlas', 'MEMBER'].id)
+    assert client.get(history, headers=member_headers, params={'before': 7}).status_code == 403
 
 
 def test_membership_role_limits_global_manager_and_revocation_takes_effect(access_lab):

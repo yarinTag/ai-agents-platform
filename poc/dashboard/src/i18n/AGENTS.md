@@ -19,7 +19,7 @@ labels, and the four scheduler dispositions.
 
 `workflowRun.ts` owns the English and Hebrew tool activity labels and the hint
 that the selected active execution updates automatically.
-The same dictionary supplies the tool history toggle and page-navigation labels.
+The same dictionary supplies the earlier-event toggle, loading and page-navigation labels.
 It also translates model response, generation phase and assistant message labels.
 It supplies the live assistant preview, file change and diff truncation labels.
 The dictionary also supplies the run graph's stage, revision and status labels.

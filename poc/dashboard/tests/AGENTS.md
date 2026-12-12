@@ -64,7 +64,9 @@ in execution history and the desktop inspection drawer.
 `workflowTrace.browser.cjs` drives the built Workflow Logs page against a
 disposable real API. It waits for the live reasoning summary, reloads during a
 running step, checks the recovered `Read` event and colored `Edit` diff, and
-observes DAG completion. Required Dashboard checks execute the harness after the
+observes DAG completion. It then reloads with more than 500 persisted events and
+verifies that navigating older pages recovers the Read and Edit diff without
+overlapping the recent window. Required Dashboard checks execute the harness after the
 production build. See the [browser verification guide](../../../docs/governed-workflow-browser-verification.md#workflow-trace-replay).
 
 ## Determinism

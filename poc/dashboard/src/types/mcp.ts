@@ -199,7 +199,7 @@ export interface WorkflowExecution {
     error_message?: string | null;
     task_status?: string;
     events?: Array<Record<string, unknown>>;
-    has_earlier_tool_activity?: boolean;
+    earlier_event_cursor?: number | null;
     pr_evidence?: Array<Record<string, unknown>>;
     input_data?: string;
     output_data?: string;

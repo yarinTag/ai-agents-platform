@@ -45,6 +45,8 @@ to the cursor and active flag. Use the scoped detail API for logs and outputs.
 Linked task event counts require the same task scope as execution details.
 Step tool replay pages use the same current resource checks and project the
 tool activity fields explicitly before serialization.
+Older step diagnostics use exclusive `before` pages from the same authorized
+task snapshot. Reuse the recent-window event projection and current resource checks.
 Project run dependencies from the authorized execution's captured revision.
 Leave the graph unavailable when provenance is missing or conflicts.
 Keep the selected-run SSE payload limited to activity snapshots. Reuse scoped

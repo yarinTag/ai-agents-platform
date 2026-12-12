@@ -5,7 +5,10 @@ real FastAPI, SQLite and the Direct worker. The loopback model fixture releases
 each turn when the browser has verified the previous event. Dashboard CI sets
 `WORKFLOW_TRACE_DASHBOARD_ORIGIN` (an explicit loopback preview) and
 `WORKFLOW_TRACE_PLAYWRIGHT_MODULE` (an installed Playwright module) and requires
-the test to run. These variables also enable standalone local execution.
+the test to run. These variables also enable standalone local execution. The
+terminal trace fixture appends 555 events to check history after reload.
+`test_access_policy.py` checks the step event cursor boundary, ordered pages,
+older summaries, filtering of unknown observation fields and revocation.
 
 `hosted_sdk_container_probe.py` executes the native CLI and SDK connector
 in CI with the actual private relay. The scripted broker uses a temporary

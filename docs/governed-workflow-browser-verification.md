@@ -99,6 +99,9 @@ Direct worker. Only the model responses come from a loopback fixture. A response
 remains open until Chromium sees the live preview. The browser reloads between
 the `Read` and `Edit` calls, sees one recovered `Read` event, opens the colored
 diff before completion and observes the DAG transition to `COMPLETED`.
+The terminal fixture then extends the saved history beyond 500 events. After
+reloading, the browser checks the recent window boundary and navigates older and
+newer pages to recover the original tool calls and diff.
 
 Run from the repository root in the isolated Python test environment.
 

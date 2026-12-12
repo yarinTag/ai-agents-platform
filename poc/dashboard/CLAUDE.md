@@ -45,7 +45,7 @@ superseded requests. Refresh the existing detail view after activity responses
 and clear protected content when the server rejects access.
 Use the runtime's observed tool outcome for timeline labels. A tool returning
 output does not establish that its command achieved its intended effect.
-Keep older tool activity paged separately from the recent diagnostics window.
+Page older persisted events separately from the recent 500-event diagnostics window.
 Keep fallback Anthropic model IDs aligned with the Direct API provider catalog.
 Render stream previews and unified diffs as escaped text. Superseded snapshots
 from the same preview ID should collapse to the latest visible update.

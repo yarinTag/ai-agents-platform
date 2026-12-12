@@ -80,8 +80,24 @@ async function verify({ appOrigin, apiOrigin, path, gateUrl, token }) {
     await stepPanel.getByText('הקובץ עודכן.', { exact: true }).first().waitFor();
     assert.equal(await timeline.getByText('Edit', { exact: true }).count(), 1);
     assert.equal(await page.getByText('fixture-private-signature', { exact: false }).count(), 0);
+
+    await release('history');
+    await page.reload();
+    await step.click();
+    assert.equal(await timeline.getByText('Read', { exact: true }).count(), 0);
+    await timeline.getByRole('button', { name: 'Show earlier events', exact: true }).click();
+    await timeline.getByText('Archive checkpoint 55', { exact: true }).waitFor();
+    assert.equal(await timeline.getByText('Archive checkpoint 56', { exact: true }).count(), 1);
+    await timeline.getByRole('button', { name: 'Older events', exact: true }).click();
+    await timeline.getByText('Read', { exact: true }).waitFor();
+    await timeline.getByText('Edit', { exact: true }).waitFor();
+    await timeline.locator('summary').filter({ hasText: /File changes/ }).click();
+    await added.waitFor();
+    await timeline.getByRole('button', { name: 'Newer events', exact: true }).click();
+    await timeline.getByText('Archive checkpoint 55', { exact: true }).waitFor();
+    assert.equal(await timeline.getByText('Read', { exact: true }).count(), 0);
     assert.deepEqual(errors, []);
-    process.stdout.write('Verified live reasoning, reload, tool diff, and workflow completion in Chromium.\n');
+    process.stdout.write('Verified live reasoning, reload, tool diff, completion, and paged history in Chromium.\n');
   } finally {
     await browser.close();
   }
