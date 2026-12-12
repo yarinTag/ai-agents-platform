@@ -46,6 +46,8 @@ hash-pinned Python dependency set in Docker. JUnit records three runs with
 caching disabled and three cold/warm pairs with timings for each workflow phase.
 Runtime CI also preloads a digest-pinned Node image for offline `npm ci` and
 restored `NODE_PATH` verification using integrity-pinned dashboard packages.
+The dashboard-scale case measures the full locked Linux x64 install against
+three restored runs and records the encrypted archive size in JUnit.
 Runtime CI runs the interactive session contracts and exercises signed Slack
 and GitHub thread ingress, Direct worker resume and DAG restoration.
 Direct trace acceptance includes a loopback Chat Completions stream through

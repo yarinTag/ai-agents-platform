@@ -1,5 +1,6 @@
 """Install locked npm dependencies in a networkless repository sandbox and restore them."""
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -21,6 +22,8 @@ from workflows.repo_sandbox import require_docker
 from workflows.sandbox import SandboxManager
 from workflows.script_dependencies import DependencyCache
 
+MANIFESTS = Path(__file__).resolve().parents[1] / 'dashboard'
+
 
 @pytest.fixture
 def npm_image(monkeypatch):
@@ -32,24 +35,37 @@ def npm_image(monkeypatch):
 
 
 def _vendor_packages(directory, names):
-    lock = Path(__file__).resolve().parents[1] / 'dashboard' / 'package-lock.json'
-    packages = json.loads(lock.read_text(encoding='utf-8'))['packages']
+    packages = json.loads((MANIFESTS / 'package-lock.json').read_text(encoding='utf-8'))['packages']
+    return _vendor_selected(directory, {name: packages[f'node_modules/{name}'] for name in names})
+
+
+def _vendor_selected(directory, packages):
     vendor = directory / 'vendor'
     vendor.mkdir()
-    locked = {}
     with httpx.Client(timeout=15, follow_redirects=False, trust_env=False) as client:
-        for name in names:
-            package = packages[f'node_modules/{name}']
+        def download(item):
+            name, package = item
             url = urlsplit(package['resolved'])
-            assert (url.scheme, url.netloc) == ('https', 'registry.npmjs.org')
+            assert (url.scheme, url.netloc, url.query, url.fragment) == ('https', 'registry.npmjs.org', '', '')
             response = client.get(package['resolved'])
             response.raise_for_status()
             digest = base64.b64encode(hashlib.sha512(response.content).digest()).decode('ascii')
             assert package['integrity'] == 'sha512-' + digest
-            archive = f'{name}-{package["version"]}.tgz'
+            archive = hashlib.sha256(name.encode()).hexdigest() + '.tgz'
             (vendor / archive).write_bytes(response.content)
-            locked[name] = {**package, 'resolved': f'file:vendor/{archive}'}
-    return locked
+            return name, {**package, 'resolved': f'file:vendor/{archive}'}
+
+        with ThreadPoolExecutor(max_workers=8) as workers:
+            return dict(workers.map(download, packages.items()))
+
+
+def _stage_dashboard(directory):
+    lock = json.loads((MANIFESTS / 'package-lock.json').read_text(encoding='utf-8'))
+    selected = {name: package for name, package in lock['packages'].items() if name
+                and 'linux' in package.get('os', ['linux']) and 'x64' in package.get('cpu', ['x64'])}
+    lock['packages'].update(_vendor_selected(directory, selected))
+    (directory / 'package.json').write_bytes((MANIFESTS / 'package.json').read_bytes())
+    (directory / 'package-lock.json').write_text(json.dumps(lock), encoding='utf-8')
 
 
 def _write_manifest(directory, packages):
@@ -61,12 +77,17 @@ def _write_manifest(directory, packages):
     (directory / 'package-lock.json').write_text(json.dumps(lock), encoding='utf-8')
 
 
-def test_npm_cache_restores_locked_node_modules_in_docker(npm_image, access_lab, tmp_path, monkeypatch, record_property):
+@pytest.mark.parametrize('dependency_set', ['small', 'dashboard'])
+def test_npm_cache_restores_locked_node_modules_in_docker(
+    npm_image, access_lab, tmp_path, monkeypatch, record_property, dependency_set,
+):
     source = tmp_path / 'origin'
     git(tmp_path, 'init', '--template=', '--initial-branch=main', str(source))
-    packages = _vendor_packages(source, ('react', 'react-dom', 'scheduler', 'dayjs', 'react-is'))
-    initial = {name: entry for name, entry in packages.items() if name != 'react-is'}
-    _write_manifest(source, initial)
+    if dependency_set == 'dashboard':
+        _stage_dashboard(source)
+    else:
+        packages = _vendor_packages(source, ('react', 'react-dom', 'scheduler', 'dayjs', 'react-is'))
+        _write_manifest(source, {name: entry for name, entry in packages.items() if name != 'react-is'})
     (source / 'verify.sh').write_text(dedent('''\
         set -eu
         node=/usr/local/bin/node
@@ -82,15 +103,21 @@ def test_npm_cache_restores_locked_node_modules_in_docker(npm_image, access_lab,
             "$node" /usr/local/lib/node_modules/npm/bin/npm-cli.js ci --prefix "$prefix" \
                 --offline --ignore-scripts --no-audit --no-fund
         fi
-        "$node" ./verify.cjs
+        "$node" ./verify.cjs "$1"
     '''), encoding='utf-8')
     (source / 'verify.cjs').write_text(dedent('''\
         const assert = require('node:assert/strict');
-        const {writeFileSync} = require('node:fs');
+        const {lstatSync, writeFileSync} = require('node:fs');
         const modules = process.env.NODE_PATH;
         const {dependencies} = require('./package.json');
         for (const name of Object.keys(dependencies)) {
             assert.ok(require.resolve(name).startsWith(modules + '/'));
+        }
+        if (process.argv[2] === 'dashboard') {
+            assert.equal(process.platform, 'linux');
+            assert.equal(process.arch, 'x64');
+            assert.ok(lstatSync(modules + '/.bin/vite').isSymbolicLink());
+            assert.ok(require.resolve('@rolldown/binding-linux-x64-gnu').startsWith(modules + '/'));
         }
         const {createElement} = require('react');
         const {renderToStaticMarkup} = require('react-dom/server');
@@ -115,9 +142,9 @@ def test_npm_cache_restores_locked_node_modules_in_docker(npm_image, access_lab,
         'configuration': {'token': 'unused-local-fixture', 'allowed_repos': [REPOSITORY]}})
     db.grant_department_mcp_access(department, connector, ['clone_repository', 'run_repository_script'],
                                   organization_id=actor.organization_id)
-    script = {'interpreter': 'bash', 'path': 'verify.sh'}
+    script = {'interpreter': 'bash', 'path': 'verify.sh', 'args': [dependency_set]}
     definition = {'steps': [
-        {'key': 'verify', 'type': 'script.run', 'agent_id': 'atlas_engineering_agent', 'timeout_seconds': 45,
+        {'key': 'verify', 'type': 'script.run', 'agent_id': 'atlas_engineering_agent', 'timeout_seconds': 120,
          'params': {'workspace': {'connector_id': connector, 'repository': REPOSITORY, 'ref': 'main', 'mode': 'read'},
                     'script': script}},
     ]}
@@ -150,6 +177,10 @@ def test_npm_cache_restores_locked_node_modules_in_docker(npm_image, access_lab,
     run('cold', cache_hit=False, updated_manifest=False)
     warm = [run(f'warm_{index}', cache_hit=True, updated_manifest=False) for index in range(1, 4)]
     record_property('median_reduction_vs_uncached_pct', round(100 * (1 - median(warm) / median(baseline)), 2))
+    if dependency_set == 'dashboard':
+        entry, = (db.db_path.parent / 'repo_dependency_cache').rglob('*.enc')
+        record_property('encrypted_archive_bytes', entry.stat().st_size)
+        return
 
     restore = DependencyCache.restore
 

@@ -48,6 +48,10 @@ result with restored `NODE_PATH`. An authenticated invalid archive forces a
 fresh installation in the same container and the next run restores the repaired
 archive. A changed manifest forces a miss. JUnit compares three cache-disabled
 runs with three warm runs and records cold and changed-lock workflow times.
+The full dashboard case stages the locked Linux x64 package set from the npm
+registry after checking each SHA-512 digest. It runs offline with the real
+dashboard manifest, checks Vite's relative bin link and Rolldown's Linux binding
+path, and reports encrypted archive bytes and the same median time comparison.
 `test_repo_deps_cache.py` checks that compressed and legacy tar entries restore
 private files. It also covers separate compressed and expanded bounds and a
 truncated gzip trailer, which must fail before the destination is released.
