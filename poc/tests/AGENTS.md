@@ -41,6 +41,9 @@ result with restored `NODE_PATH`. An authenticated invalid archive forces a
 fresh installation in the same container and the next run restores the repaired
 archive. A changed manifest forces a miss. JUnit compares three cache-disabled
 runs with three warm runs and records cold and changed-lock workflow times.
+`test_repo_deps_cache.py` checks that compressed and legacy tar entries restore
+private files. It also covers separate compressed and expanded bounds and a
+truncated gzip trailer, which must fail before the destination is released.
 
 `test_direct_session_resume.py` uses signed Chat routes, SQLite and two real
 Direct subprocesses against a loopback model endpoint. It checks that a tab

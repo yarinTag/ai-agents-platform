@@ -31,7 +31,11 @@ expected hash on its read-only mount before archive restore and before running
 repository code. One `docker exec` transfers the authenticated archive over stdin,
 restores it into the private tmpfs and runs the script with stdin closed. The
 wrapper reports `hit` or `miss` before the bounded JSON result. This status is
-internal. An invalid archive leaves the destination absent and the script runs
+internal. New entries use gzip-compressed tar with limits of 128 MiB in transit,
+256 MiB expanded including archive headers and padding, and 25,000 members.
+Restore accepts existing uncompressed tar entries. It verifies the gzip trailer
+and finishes path and link validation before releasing the private directory.
+An invalid archive leaves the destination absent and the script runs
 with `PLATFORM_DEPENDENCY_CACHE_HIT=0`. A successful, settled miss can publish an
 archive. A hit skips export, keeping its data and expiry tied to publication.
 The bounded Docker pipe transfer checks current authority before launch,

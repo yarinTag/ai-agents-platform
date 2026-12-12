@@ -1,4 +1,5 @@
 """Pack or restore dependencies wholly inside the script container."""
+import gzip
 import hashlib
 import io
 import os
@@ -9,13 +10,52 @@ import stat
 import sys
 import tarfile
 import tempfile
+import zlib
 
 MAX_BYTES = 128 * 1024 * 1024
+MAX_TAR_BYTES = 256 * 1024 * 1024
+CHUNK_BYTES = 64 * 1024
+GZIP_MAGIC = b'\x1f\x8b'
 MAX_FILES = 25_000
 MAX_LOCKFILE = 8 * 1024 * 1024
 ROOT = Path('/tmp/platform-dependencies')
 DIRECTORIES = {'npm': 'node_modules', 'python': '.venv'}
 READ_FILE = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+
+
+class ArchiveBuffer(io.BytesIO):
+    def write(self, data):
+        if self.tell() + len(data) > MAX_BYTES:
+            raise ValueError('Compressed dependency archive limit reached.')
+        return super().write(data)
+
+
+class BoundedTarReader:
+    def __init__(self, stream):
+        self.stream = stream
+
+    def tell(self):
+        return self.stream.tell()
+
+    def seek(self, position):
+        if not 0 <= position <= MAX_TAR_BYTES:
+            raise ValueError('Expanded dependency archive limit reached.')
+        try:
+            return self.stream.seek(position)
+        except (OSError, EOFError, zlib.error) as exc:
+            raise ValueError('Invalid compressed dependency archive.') from exc
+
+    def read(self, size):
+        if not 0 <= size <= CHUNK_BYTES:
+            raise ValueError('Invalid dependency archive metadata size.')
+        remaining = MAX_TAR_BYTES - self.tell()
+        try:
+            data = self.stream.read(min(size, remaining + 1))
+        except (OSError, EOFError, zlib.error) as exc:
+            raise ValueError('Invalid compressed dependency archive.') from exc
+        if len(data) > remaining:
+            raise ValueError('Expanded dependency archive limit reached.')
+        return data
 
 
 def _path(name):
@@ -72,9 +112,10 @@ def pack(directory):
         return b''
     if directory.is_symlink() or not directory.is_dir() or directory.resolve() != directory:
         raise ValueError('Invalid dependency root.')
-    buffer = io.BytesIO()
+    buffer = ArchiveBuffer()
     count = 0
-    with tarfile.open(fileobj=buffer, mode='w', format=tarfile.PAX_FORMAT) as archive:
+    with gzip.GzipFile(fileobj=buffer, mode='wb', compresslevel=1, mtime=0) as compressed, \
+            tarfile.open(fileobj=compressed, mode='w', format=tarfile.PAX_FORMAT) as archive:
         for root, directories, files in os.walk(directory, followlinks=False):
             for item in sorted(directories + files):
                 path = Path(root) / item
@@ -83,7 +124,7 @@ def pack(directory):
                 info = path.lstat()
                 entry = tarfile.TarInfo(str(name))
                 entry.mode = 0o700 if info.st_mode & stat.S_IXUSR else 0o600
-                if count > MAX_FILES or buffer.tell() + max(info.st_size, 0) + 2048 > MAX_BYTES:
+                if count > MAX_FILES or archive.offset + max(info.st_size, 0) + 2048 > MAX_TAR_BYTES:
                     raise ValueError('Dependency archive limit reached.')
                 if stat.S_ISDIR(info.st_mode):
                     entry.type = tarfile.DIRTYPE
@@ -106,8 +147,9 @@ def pack(directory):
                         archive.addfile(entry, handle)
                 else:
                     raise ValueError('Unsupported dependency file.')
-    if buffer.tell() > MAX_BYTES:
-        raise ValueError('Dependency archive limit reached.')
+        archive.close()
+        if compressed.tell() > MAX_TAR_BYTES:
+            raise ValueError('Expanded dependency archive limit reached.')
     return buffer.getvalue() if count else b''
 
 
@@ -117,43 +159,52 @@ def restore(raw, directory):
     with tempfile.TemporaryDirectory(prefix='cache-restore-', dir=directory.parent) as parent:
         staging = Path(parent) / 'tree'
         staging.mkdir(mode=0o700)
-        links, visited, allocated = {}, set(), 0
-        with tarfile.open(fileobj=io.BytesIO(raw), mode='r:') as archive:
-            for entry in archive:
-                name = _path(entry.name)
-                target = staging / name
-                if (name in visited or len(visited) >= MAX_FILES or entry.size < 0
-                        or any(ancestor in links for ancestor in name.parents)):
-                    raise ValueError('Invalid dependency archive member.')
-                visited.add(name)
-                allocated += entry.size
-                if allocated > MAX_BYTES or entry.sparse is not None:
-                    raise ValueError('Invalid dependency archive allocation.')
-                target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                if entry.isdir():
-                    target.mkdir(mode=0o700, exist_ok=True)
-                elif entry.issym():
-                    _link_target(name, entry.linkname)
-                    links[name] = entry.linkname
-                elif entry.isreg():
-                    with archive.extractfile(entry) as source, target.open('xb') as output:
-                        remaining = entry.size
-                        while remaining:
-                            chunk = source.read(min(remaining, 64 * 1024))
-                            if not chunk:
-                                raise ValueError('Truncated dependency file.')
-                            output.write(chunk)
-                            remaining -= len(chunk)
-                    target.chmod(0o700 if entry.mode & 0o100 else 0o600)
-                else:
-                    raise ValueError('Unsupported dependency archive member.')
-        if not visited:
-            raise ValueError('Empty dependency archive.')
-        for name, link in links.items():
-            (staging / name).symlink_to(link)
-        for name, link in links.items():
-            _validate_link(staging, name, link)
+        binary = io.BytesIO(raw)
+        with (gzip.GzipFile(fileobj=binary) if raw.startswith(GZIP_MAGIC) else binary) as stream:
+            extract_archive(BoundedTarReader(stream), staging)
         staging.rename(directory)
+
+
+def extract_archive(reader, staging):
+    links, visited, allocated = {}, set(), 0
+    with tarfile.open(fileobj=reader, mode='r:') as archive:
+        for entry in archive:
+            name = _path(entry.name)
+            target = staging / name
+            if (name in visited or len(visited) >= MAX_FILES or entry.size < 0
+                    or any(ancestor in links for ancestor in name.parents)):
+                raise ValueError('Invalid dependency archive member.')
+            visited.add(name)
+            allocated += entry.size
+            if allocated > MAX_TAR_BYTES or entry.sparse is not None:
+                raise ValueError('Invalid dependency archive allocation.')
+            target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if entry.isdir():
+                target.mkdir(mode=0o700, exist_ok=True)
+            elif entry.issym():
+                _link_target(name, entry.linkname)
+                links[name] = entry.linkname
+            elif entry.isreg():
+                with archive.extractfile(entry) as source, target.open('xb') as output:
+                    remaining = entry.size
+                    while remaining:
+                        chunk = source.read(min(remaining, CHUNK_BYTES))
+                        if not chunk:
+                            raise ValueError('Truncated dependency file.')
+                        output.write(chunk)
+                        remaining -= len(chunk)
+                target.chmod(0o700 if entry.mode & 0o100 else 0o600)
+            else:
+                raise ValueError('Unsupported dependency archive member.')
+    while padding := reader.read(CHUNK_BYTES):
+        if padding.strip(b'\0'):
+            raise ValueError('Unexpected data after dependency archive.')
+    if not visited:
+        raise ValueError('Empty dependency archive.')
+    for name, link in links.items():
+        (staging / name).symlink_to(link)
+    for name, link in links.items():
+        _validate_link(staging, name, link)
 
 
 def dependency_directory(kind):

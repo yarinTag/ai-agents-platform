@@ -1,5 +1,6 @@
 """Encrypted dependency reuse and deterministic script integration without Docker."""
 import base64
+import gzip
 import hashlib
 import io
 import json
@@ -76,16 +77,57 @@ def test_lock_digest_stays_inside_the_worktree_and_rejects_links(tmp_path):
     with pytest.raises(ValueError):
         dependency_cache_worker.lock_digest_at(root, '../outside')
 
-def test_dependency_archive_round_trip_owns_its_files(tmp_path):
+
+@pytest.mark.parametrize('legacy', [False, True])
+def test_dependency_archive_round_trip_owns_its_files(tmp_path, legacy):
     source = tmp_path / 'source'
     source.mkdir()
     (source / '@org').mkdir()
     (source / '@org' / 'fixture').write_bytes(b'dependency')
     raw = dependency_cache_worker.pack(source)
+    assert raw.startswith(b'\x1f\x8b')
+    if legacy:
+        raw = gzip.decompress(raw)
     target = tmp_path / 'clone'
     dependency_cache_worker.restore(raw, target)
     (target / '@org' / 'fixture').write_bytes(b'changed')
     assert (source / '@org' / 'fixture').read_bytes() == b'dependency'
+
+
+def test_dependency_archive_bounds_wire_size_and_expansion_separately(tmp_path, monkeypatch):
+    source = tmp_path / 'source'
+    source.mkdir()
+    content = b'dependency-data\n' * 16_384
+    (source / 'dependency').write_bytes(content)
+    monkeypatch.setattr(dependency_cache_worker, 'MAX_BYTES', 8_192)
+    raw = dependency_cache_worker.pack(source)
+    assert len(raw) < 8_192 < len(content)
+    target = tmp_path / 'restored'
+    dependency_cache_worker.restore(raw, target)
+    assert (target / 'dependency').read_bytes() == content
+
+    monkeypatch.setattr(dependency_cache_worker, 'MAX_TAR_BYTES', 32_768)
+    with pytest.raises(ValueError, match='limit reached|allocation'):
+        dependency_cache_worker.restore(raw, tmp_path / 'expanded')
+    assert not (tmp_path / 'expanded').exists()
+    with pytest.raises(ValueError, match='limit reached'):
+        dependency_cache_worker.pack(source)
+
+    monkeypatch.setattr(dependency_cache_worker, 'MAX_TAR_BYTES', 1024 * 1024)
+    monkeypatch.setattr(dependency_cache_worker, 'MAX_BYTES', 32)
+    with pytest.raises(ValueError, match='Compressed dependency archive limit'):
+        dependency_cache_worker.pack(source)
+
+
+def test_dependency_archive_rejects_damaged_gzip_trailer_before_release(tmp_path):
+    source = tmp_path / 'source'
+    source.mkdir()
+    (source / 'dependency').write_bytes(b'fixture')
+    raw = dependency_cache_worker.pack(source)
+    target = tmp_path / 'restored'
+    with pytest.raises(ValueError, match='Invalid compressed dependency archive'):
+        dependency_cache_worker.restore(raw[:-1], target)
+    assert not target.exists()
 
 
 @pytest.mark.parametrize('name,kind,link', [
