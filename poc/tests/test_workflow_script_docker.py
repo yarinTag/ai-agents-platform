@@ -223,30 +223,40 @@ def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_cha
         from pathlib import Path
 
         directory = Path(os.environ["PLATFORM_DEPENDENCIES_DIR"])
+        result = Path(os.environ["PLATFORM_OUTPUT_FILE"])
         hit = os.environ["PLATFORM_DEPENDENCY_CACHE_HIT"] == "1"
         install_ns = 0
         interpreter = directory / "bin/python"
+
+        def run_command(stage, command):
+            try:
+                return subprocess.check_output(command, stderr=subprocess.STDOUT, text=True)
+            except (OSError, subprocess.CalledProcessError) as error:
+                detail = error.output if isinstance(error, subprocess.CalledProcessError) else str(error)
+                result.write_text(json.dumps({"failure_stage": stage, "detail": detail[-800:]}), encoding="utf-8")
+                raise SystemExit(0) from None
+
         if hit:
             assert interpreter.is_file() and not (directory / "warm-marker").exists()
         else:
             assert not directory.exists()
             start = time.perf_counter_ns()
-            subprocess.run([sys.executable, "-m", "venv", "--copies", str(directory)], check=True)
-            subprocess.run([interpreter, "-m", "pip", "install", "--disable-pip-version-check",
-                            "--no-index", "--require-hashes", "--no-compile", "--find-links=wheels",
-                            "-r", "requirements.txt"], check=True, capture_output=True)
+            run_command("venv", [sys.executable, "-m", "venv", "--copies", str(directory)])
+            run_command("pip", [interpreter, "-m", "pip", "install", "--disable-pip-version-check",
+                                "--no-index", "--require-hashes", "--no-compile", "--find-links=wheels",
+                                "-r", "requirements.txt"])
             install_ns = time.perf_counter_ns() - start
-        version = subprocess.check_output([interpreter, "-c", """
+        version = run_command("imports", [interpreter, "-c", """
         import httpx, requests, verify_dep
         from rich.markdown import Markdown
         assert httpx.URL('https://example.test').host == 'example.test'
         assert requests.Request('GET', 'https://example.test').prepare().method == 'GET'
         assert Markdown('# Dependency check')
         print(verify_dep.VERSION)
-        """], text=True).strip()
+        """]).strip()
         if hit:
             (directory / "warm-marker").write_text("script-local change", encoding="utf-8")
-        Path(os.environ["PLATFORM_OUTPUT_FILE"]).write_text(
+        result.write_text(
             json.dumps({"version": version, "cache_hit": hit, "install_ns": install_ns}), encoding="utf-8")
     '''), encoding='utf-8')
     original_commit = _commit(source, 'Add wheel fixtures')
@@ -282,11 +292,13 @@ def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_cha
         response = api.get(f"/api/v1/workflows/executions/{created.json()['id']}", headers=auth)
         assert response.status_code == 200, response.text
         detail = response.json()
-        assert detail['status'] == 'COMPLETED', detail
         step, = detail['step_runs']
+        assert detail['status'] == 'COMPLETED', step
         workspace = repo_workspace.load_workspace(db, step['task_run_id'])
         assert workspace['state'] == 'RELEASED' and not Path(workspace['root']).exists()
-        return workspace['commit'], json.loads(step['output_data'])['data'], elapsed
+        data = json.loads(step['output_data'])['data']
+        assert 'failure_stage' not in data, data
+        return workspace['commit'], data, elapsed
 
     cache_root = db.db_path.parent / 'repo_dependency_cache'
     cold_times, warm_times = [], []
