@@ -1,5 +1,16 @@
 # Dashboard logic tests
 
+`toolTimeline.test.mjs` checks exact IDs for interleaved same-name tools,
+attachment of connector evidence, and partial or ambiguous history.
+
+`runtimeMarkdown.test.mjs` renders real React markup to exercise GitHub-flavored
+Markdown, right-to-left text, credential-free links, raw HTML rejection,
+image alt text, scoped footnotes and literal structured output detection.
+
+`taskTraceFrames.test.mjs` verifies cursor continuity across hidden events,
+task identity checks, reset and denial handling, split UTF-8 and CRLF,
+and cancellation while a stream read is pending.
+
 Role cases additionally cover undefined legacy params and verify-to-edit transitions.
 
 sharedWorkspaceDefinition.test.mjs covers saved-role reselection, verifier and
@@ -42,6 +53,11 @@ Each *.test.mjs is auto-discovered by both npm test and master CI's frontend tes
 Tests are split by responsibility and kept under 500 lines. They assert user-facing
 contracts and edge cases; passing does not establish DOM behavior, hook lifecycle, browser
 rendering, live integration connectivity or complete application coverage.
+
+`workflowMetrics.browser.cjs` runs separately from the unit suite. It uses a
+local dashboard build and isolated Playwright API responses to verify Impact and
+Evaluation in Chromium. The scenarios cover desktop English as an organization
+administrator and narrow Hebrew as a member. See the [browser verification guide](../../../docs/governed-workflow-browser-verification.md#workflow-metrics).
 
 ## Determinism
 Use explicit expected outputs, frozen/serialized inputs to check non-mutation, deferred

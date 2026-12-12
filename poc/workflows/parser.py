@@ -37,13 +37,20 @@ class WorkflowStepDefinition:
     timeout_seconds: int = 300
     acceptance_criteria: Optional[str] = None
     retry_count: int = 0
+    max_retries: int = 0
+    retry_backoff_seconds: int = 0
+    allow_failure: bool = False
     estimated_cost_usd: float = 0.0
     mcp_servers: List[str] = field(default_factory=list)
     skills: List[str] = field(default_factory=list)
     params: Dict[str, Any] = field(default_factory=dict)
+    type: Optional[str] = None
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
+        for field_name in ('max_retries', 'retry_backoff_seconds', 'allow_failure'):
+            if not d[field_name]:
+                d.pop(field_name)
         if not self.mcp_servers:
             d.pop("mcp_servers", None)
         if not self.skills:
@@ -54,6 +61,8 @@ class WorkflowStepDefinition:
             d.pop("acceptance_criteria", None)
         if not self.params:
             d.pop("params", None)
+        if self.type is None:
+            d.pop("type", None)
         return d
 
 
@@ -76,6 +85,9 @@ class WorkflowDefinition:
     mcp_servers: List[str] = field(default_factory=list)
     settings: Dict[str, Any] = field(default_factory=dict)
     shared_workspace: Optional["SharedWorkspace"] = None
+    branch_plan: Dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
+    lock_key: Optional[str] = None
+    debounce_seconds: int = 0
 
     def to_dict(self) -> Dict[str, Any]:
         res: Dict[str, Any] = {
@@ -101,6 +113,9 @@ class WorkflowDefinition:
         res["steps"] = [s.to_dict() for s in self.steps]
         if self.flow:
             res["flow"] = self.flow
+        if self.lock_key is not None:
+            res['lock_key'] = self.lock_key
+            res['debounce_seconds'] = self.debounce_seconds
         res["cron_expression"] = self.cron_expression
         res["webhook_enabled"] = self.webhook_enabled
         res["metadata"] = self.metadata
@@ -121,6 +136,7 @@ class WorkflowParser:
     @staticmethod
     def from_dict(data: Dict[str, Any]) -> WorkflowDefinition:
         """Parse raw dictionary into WorkflowDefinition with flow resolution."""
+        from .step_attempts import attempt_options, validate_attempt_scope
         steps_raw = data.get("steps", [])
         parsed_steps: List[WorkflowStepDefinition] = []
 
@@ -184,10 +200,12 @@ class WorkflowParser:
                     timeout_seconds=timeout_sec,
                     acceptance_criteria=s.get("acceptance_criteria"),
                     retry_count=int(s.get("retry_count", 0)),
+                    **attempt_options(s),
                     estimated_cost_usd=float(s.get("estimated_cost_usd", 0.0)),
                     mcp_servers=s.get("mcp_servers", []),
                     skills=s.get("skills", []),
-                    params=params
+                    params=params,
+                    type=s.get('type') if s.get('type') in ('script.run', 'agent.session', 'git.clone') else None,
                 )
             )
 
@@ -201,6 +219,30 @@ class WorkflowParser:
         if "shared_workspace" in data:
             from .shared_workspace import parse_shared_workspace
             shared_workspace = parse_shared_workspace(data["shared_workspace"])
+        from .branch_routing import plan_branches
+        from .resource_locks import parse_lock_policy
+        lock_policy = parse_lock_policy(data)
+        from .script_config import checkout_input, script_configuration
+        from .git_clone_config import clone_configuration
+        from .agent_session_config import session_configuration
+        by_key = {step.key: step for step in parsed_steps}
+        for step in parsed_steps:
+            validate_attempt_scope(step, data.get('settings'), shared_workspace, data.get('mcp_servers'))
+            if clone_configuration(step) and shared_workspace is not None:
+                raise ValueError('git.clone cannot use a shared workspace workflow.')
+            if script_configuration(step):
+                if shared_workspace is not None:
+                    raise ValueError('script.run cannot use a shared workspace workflow.')
+                if source := checkout_input(step):
+                    checkout = clone_configuration(by_key.get(source.step)) if source.step in step.depends_on else None
+                    if (not checkout or source.repository not in
+                            {item.alias for item in checkout.repos} - checkout.submodule_parents().keys()):
+                        raise ValueError('script.run must name a repository from a directly dependent git.clone step.')
+            if session_configuration(step) and shared_workspace is not None:
+                raise ValueError('agent.session cannot use a shared workspace workflow.')
+        branch_plan = plan_branches(parsed_steps, flow_raw)
+        if shared_workspace is not None and branch_plan:
+            raise ValueError('SHARED_WORKSPACE_DAG: shared workspace execution requires a fixed unconditional workflow graph.')
 
         return WorkflowDefinition(
             id=wf_id,
@@ -219,6 +261,9 @@ class WorkflowParser:
             mcp_servers=data.get("mcp_servers", []),
             settings=data.get("settings") or {},
             shared_workspace=shared_workspace,
+            branch_plan=branch_plan,
+            lock_key=lock_policy.template if lock_policy else None,
+            debounce_seconds=lock_policy.debounce_seconds if lock_policy else 0,
         )
 
     @classmethod
@@ -255,7 +300,7 @@ def validate_workflow_definition(data: Any) -> Dict[str, Any]:
         raise ValueError("Workflow definition must be an object with a steps array")
     parsed = WorkflowParser.from_dict(data)
     from .settings import validate_settings
-    validate_settings(data.get("settings"))
+    settings = validate_settings(data.get("settings"))
     from .notification_modes import MODES
     binding = parsed.metadata.get('channel_binding')
     if binding is not None and (not isinstance(binding, dict) or binding.get('notify_mode', 'ON_COMPLETE') not in MODES):
@@ -273,6 +318,8 @@ def validate_workflow_definition(data: Any) -> Dict[str, Any]:
             for step, item in zip(data.get("steps", []), parsed.steps)]
     if len(set(keys)) != len(keys):
         raise ValueError("Workflow step keys must be unique")
+    if settings.online_evaluation and not set(settings.online_evaluation.output_steps) <= set(keys):
+        raise ValueError('Evaluation outputs must reference existing workflow steps.')
     deps = {}
     for key, step in zip(keys, data.get("steps", [])):
         dependencies = step.get("depends_on", [])

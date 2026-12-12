@@ -4,6 +4,36 @@ import json
 from .runner_postgres import RunnerConflict
 
 
+def planned_base(artifacts, cursor, row, plan):
+    """Load the exact promoted base metadata on the owning attempt cursor."""
+    if plan.base_version == 0:
+        return None
+    org = row['organization_id']
+    scope = (org, plan.environment_id, plan.domain_id)
+    cursor.execute('SELECT * FROM agent_environment_heads WHERE organization_id=%s '
+                   'AND environment_id=%s AND domain_id=%s FOR SHARE', scope)
+    head = cursor.fetchone()
+    if (head is None or head['version'] < plan.base_version or
+            (head['installation_id'], head['agent_id']) != (row['installation_id'], plan.agent_id)):
+        raise RunnerConflict('Planned environment base is unavailable.')
+    cursor.execute('SELECT * FROM agent_artifact_promotions WHERE organization_id=%s '
+                   'AND environment_id=%s AND domain_id=%s AND version=%s',
+                   (*scope, plan.base_version))
+    promotion = cursor.fetchone()
+    if promotion is None:
+        raise RunnerConflict('Planned base lacks its exact promotion receipt.')
+    snapshot = promotion['snapshot_id']
+    manifest = artifacts._manifest(cursor, org, snapshot)
+    if ((manifest['organization_id'], manifest['installation_id'], manifest['agent_id'],
+         manifest['environment_id'], manifest['domain_id'], manifest['base_version'] + 1,
+         manifest['owner_epoch'], manifest['recovery_epoch']) !=
+            (org, row['installation_id'], plan.agent_id, plan.environment_id, plan.domain_id,
+             plan.base_version, promotion['owner_epoch'], promotion['recovery_epoch']) or
+            manifest['state_type'] != 'opaque-data' or manifest['trust_level'] != 'untrusted'):
+        raise RunnerConflict('Planned base provenance or state type mismatch.')
+    return snapshot, manifest
+
+
 def read_base(artifacts, org, attempt, token, epoch):
     """Trusted input broker only. An immutable bound parent receipt is mandatory.
 
@@ -15,30 +45,10 @@ def read_base(artifacts, org, attempt, token, epoch):
     j = artifacts.journal
     with j.transaction(org) as cursor:
         row, plan = artifacts._owner(cursor, org, attempt, token, epoch, 'read')
-        if plan.base_version == 0:
+        base = planned_base(artifacts, cursor, row, plan)
+        if base is None:
             return None
-        scope = (org, plan.environment_id, plan.domain_id)
-        cursor.execute('SELECT * FROM agent_environment_heads WHERE organization_id=%s '
-                       'AND environment_id=%s AND domain_id=%s FOR SHARE', scope)
-        head = cursor.fetchone()
-        if (head is None or head['version'] < plan.base_version or
-                (head['installation_id'], head['agent_id']) != (row['installation_id'], plan.agent_id)):
-            raise RunnerConflict('Planned environment base is unavailable.')
-        cursor.execute('SELECT * FROM agent_artifact_promotions WHERE organization_id=%s '
-                       'AND environment_id=%s AND domain_id=%s AND version=%s',
-                       (*scope, plan.base_version))
-        promotion = cursor.fetchone()
-        if promotion is None:
-            raise RunnerConflict('Planned base lacks its exact promotion receipt.')
-        snapshot = promotion['snapshot_id']
-        manifest = artifacts._manifest(cursor, org, snapshot)
-        if ((manifest['organization_id'], manifest['installation_id'], manifest['agent_id'],
-             manifest['environment_id'], manifest['domain_id'], manifest['base_version'] + 1,
-             manifest['owner_epoch'], manifest['recovery_epoch']) !=
-                (org, row['installation_id'], plan.agent_id, plan.environment_id, plan.domain_id,
-                 plan.base_version, promotion['owner_epoch'], promotion['recovery_epoch']) or
-                manifest['state_type'] != 'opaque-data' or manifest['trust_level'] != 'untrusted'):
-            raise RunnerConflict('Planned base provenance or state type mismatch.')
+        snapshot, manifest = base
         cursor.execute('SELECT inputs_json FROM agent_artifact_inputs WHERE '
                        'organization_id=%s AND attempt_id=%s', (org, attempt))
         receipt = cursor.fetchone()

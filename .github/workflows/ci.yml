@@ -53,6 +53,7 @@ jobs:
             files: >-
               poc/tests/test_portable_configuration.py
               poc/tests/test_workflow_revisions.py
+              poc/tests/test_workflow_branches.py
               poc/tests/test_shared_workspace_contract.py
               poc/tests/test_shared_workspace_authoring_api.py
               poc/tests/test_shared_workspace_pilot_preparation.py
@@ -68,16 +69,26 @@ jobs:
               poc/tests/test_direct_reasoning.py
               poc/tests/test_direct_pricing.py
               poc/tests/test_repo_cache.py
+              poc/tests/test_github_revert_evidence.py
           - suite: security
             files: >-
               poc/tests/test_workflow_pr_approvals.py
               poc/tests/test_channel_ingress_api.py
+              poc/tests/test_workflow_impact.py
+              poc/tests/test_workflow_impact_scans.py
+              poc/tests/test_github_app_auth.py
+              poc/tests/test_workflow_online_evaluation.py
+              poc/tests/test_workflow_evaluation_jobs.py
               poc/tests/test_scoped_ingress_claim.py
               poc/tests/test_channel_trigger_relevance.py
               poc/tests/test_approval_modes.py
               poc/tests/test_telegram_acceptance.py
               poc/tests/test_telegram_trigger_acceptance.py
               poc/tests/test_access_policy.py
+              poc/tests/test_task_event_replay.py
+              poc/tests/test_runtime_activity_stream.py
+              poc/tests/test_tool_diff.py
+              poc/tests/test_events_engine.py
               poc/tests/test_memory_source_access.py
               poc/tests/test_runtime_context_access.py
               poc/tests/test_context_file_versions.py
@@ -90,6 +101,7 @@ jobs:
               poc/tests/test_connector_execution_security.py
               poc/tests/test_workflow_chat.py
               poc/tests/test_workflow_pr_authoring.py
+              poc/tests/test_workflow_repository_browsing.py
               poc/tests/test_dependabot_review_policy.py
           - suite: runtime
             files: >-
@@ -98,14 +110,31 @@ jobs:
               poc/tests/test_gitlab_read_contracts.py
               poc/tests/test_gitlab_snapshot_contracts.py
               poc/tests/test_gitlab_read_https.py
+              poc/tests/test_workflow_gitlab_checkout.py
               poc/tests/test_execution_backends.py
               poc/tests/test_claude_hosted.py
               poc/tests/test_hosted_usage_evidence.py
               poc/tests/test_completion_validation.py
               poc/tests/test_sandbox_diagnostics.py
               poc/tests/test_direct_runtime.py
+              poc/tests/test_direct_trace_acceptance.py
+              poc/tests/test_direct_session_resume.py
+              poc/tests/test_direct_mcp_acceptance.py
+              poc/tests/test_mcp_profiles.py
+              poc/tests/test_mcp_https_acceptance.py
+              poc/tests/test_workflow_script.py
+              poc/tests/test_workflow_script_docker.py
+              poc/tests/test_workflow_npm_cache_docker.py
+              poc/tests/test_repo_deps_cache.py
+              poc/tests/test_workflow_agent_sessions.py
+              poc/tests/test_workflow_agent_session_acceptance.py
               poc/tests/test_workflow_notification_modes.py
-    runs-on: ubuntu-latest
+          - suite: windows-resume
+            runner: windows-latest
+            files: >-
+              poc/tests/test_direct_session_resume.py
+              poc/tests/test_anthropic_threads.py
+    runs-on: ${{ matrix.runner || 'ubuntu-latest' }}
     timeout-minutes: 20
     env:
       PLATFORM_DEV_MODE: '1'
@@ -126,15 +155,20 @@ jobs:
         run: uv sync --frozen --extra dev --no-install-project
       - name: Check Python syntax
         run: uv run --no-sync python -m compileall -q poc
-      - name: Run API-only contracts without agents or provider I/O
+      - name: Run contracts with isolated test dependencies
         if: matrix.suite == 'api'
         run: uv run --no-sync python poc/tests/run_api_audit.py --report-dir "$RUNNER_TEMP/ai13-api-audit"
       - name: Run isolated backend tests
         if: matrix.suite != 'api'
+        shell: bash
         env:
           TEST_FILES: ${{ matrix.files }}
+          WORKFLOW_SCRIPT_TEST_IMAGE: ${{ matrix.suite == 'runtime' && 'docker.io/library/python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64' || '' }}
+          WORKFLOW_NPM_TEST_IMAGE: ${{ matrix.suite == 'runtime' && 'docker.io/library/node:22.24.0-bookworm@sha256:d3f9b422a9bdb6b3fd243ea1965f668f136163d2df6c37ae2821302825c94e41' || '' }}
         run: |
           read -r -a files <<< "$TEST_FILES"
+          if [[ -n "$WORKFLOW_SCRIPT_TEST_IMAGE" ]]; then docker pull "$WORKFLOW_SCRIPT_TEST_IMAGE"; fi
+          if [[ -n "$WORKFLOW_NPM_TEST_IMAGE" ]]; then docker pull "$WORKFLOW_NPM_TEST_IMAGE"; fi
           uv run --no-sync python -m pytest --noconftest -q "${files[@]}" --junitxml=reports/backend.xml
       - name: Upload test report
         if: always()
@@ -147,6 +181,45 @@ jobs:
             ${{ runner.temp }}/ai13-api-audit/api-audit-summary.json
           if-no-files-found: ignore
           retention-days: 14
+  workflow-cron:
+    name: Workflow Cron through RabbitMQ
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      rabbitmq:
+        image: rabbitmq:4.1.8-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: cron_ci
+          RABBITMQ_DEFAULT_PASS: disposable-cron-ci
+          RABBITMQ_DEFAULT_VHOST: cron_acceptance
+        ports:
+          - 5672/tcp
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q check_port_connectivity"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      PLATFORM_DEV_MODE: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: true
+      - name: Install locked dependencies
+        run: uv sync --frozen --extra dev --no-install-project
+      - name: Verify Cron and debounced webhooks through the durable broker
+        env:
+          WORKFLOW_CRON_TEST_AMQP_URL: amqp://cron_ci:disposable-cron-ci@127.0.0.1:${{ job.services.rabbitmq.ports[5672] }}/cron_acceptance
+        run: |
+          : "${WORKFLOW_CRON_TEST_AMQP_URL:?Disposable broker required}"
+          uv run --no-sync python -m pytest --noconftest -q poc/tests/test_workflow_schedule.py poc/tests/test_workflow_resource_locks.py poc/tests/test_workflow_cron_rabbitmq.py
   postgres:
     name: PostgreSQL persistence contracts
     runs-on: ubuntu-latest
@@ -213,15 +286,22 @@ jobs:
           poc/tests/test_runner_postgres.py
           poc/tests/test_runner_postgres_operations.py
           poc/tests/test_runner_postgres_cleanup.py
+          poc/tests/test_runner_cleanup_evidence.py
+          poc/tests/test_runner_monitor.py
           poc/tests/test_runner_kubernetes_cleanup.py
           poc/tests/test_runner_cluster_dispatch.py
           poc/tests/test_runner_cluster_receipts.py
           poc/tests/test_runner_cluster_failures.py
           poc/tests/test_runner_provisioning.py
+          poc/tests/test_runner_prerequisites.py
           poc/tests/test_artifact_postgres.py
           poc/tests/test_artifact_access.py
           poc/tests/test_artifact_base.py
           poc/tests/test_runner_input_payload.py
+          poc/tests/test_runner_prepared_input.py
+          poc/tests/test_runner_input_delivery.py
+          poc/tests/test_runner_workload_input.py
+          poc/tests/test_runner_readiness.py
           poc/tests/test_artifact_input_assembly.py
           poc/tests/test_source_copy.py
           poc/tests/test_configuration_migration.py
@@ -332,26 +412,20 @@ jobs:
         run: |
           docker build --build-arg "BASE_IMAGE=$BASE_IMAGE" \
             --tag hosted-claude-ci poc/runtime/claude_hosted
-      - name: Verify the official bundled CLI with network disabled
+      - name: Exercise the native SDK and connector relay with network disabled
         run: |
           docker run --rm --network none --read-only --cap-drop ALL \
             --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev \
+            --tmpfs /broker:rw,nosuid,nodev,uid=1000,gid=1000,mode=0700 \
             --mount "type=bind,src=$PWD/poc/runtime/claude_hosted/worker.py,dst=/app/worker.py,readonly" \
-            hosted-claude-ci python3 -c '
-          import sys
-          sys.path.insert(0, "/app")
-          from claude_agent_sdk import ClaudeAgentOptions
-          from worker import CLI_VERSION, ROOT, SDK_VERSION, bundled_cli
-
-          options = ClaudeAgentOptions(cwd=str(ROOT), cli_path=str(bundled_cli()))
-          assert options.cwd == "/workspace/repo"
-          assert options.cli_path.endswith("/claude_agent_sdk/_bundled/claude")
-          print(f"Verified SDK {SDK_VERSION} and native CLI {CLI_VERSION}")
-          '
+            --mount "type=bind,src=$PWD/poc/runtime/claude_hosted/session_wire.py,dst=/app/session_wire.py,readonly" \
+            --mount "type=bind,src=$PWD/poc/runtime/claude_hosted/relay.py,dst=/app/relay.py,readonly" \
+            --mount "type=bind,src=$PWD/poc/tests/hosted_sdk_container_probe.py,dst=/app/probe.py,readonly" \
+            hosted-claude-ci python3 /app/probe.py
   gate:
     name: CI required
     if: always()
-    needs: [plan, backend, postgres, frontend, containers, hosted-sdk]
+    needs: [plan, backend, workflow-cron, postgres, frontend, containers, hosted-sdk]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -360,6 +434,7 @@ jobs:
           PLAN: ${{ needs.plan.result }}
           PUBLISH: ${{ needs.plan.outputs.publish }}
           BACKEND: ${{ needs.backend.result }}
+          WORKFLOW_CRON: ${{ needs.workflow-cron.result }}
           POSTGRES: ${{ needs.postgres.result }}
           FRONTEND: ${{ needs.frontend.result }}
           CONTAINERS: ${{ needs.containers.result }}
@@ -367,6 +442,7 @@ jobs:
         run: |
           test "$PLAN" = success
           test "$BACKEND" = success
+          test "$WORKFLOW_CRON" = success
           test "$POSTGRES" = success
           test "$FRONTEND" = success
           test "$HOSTED_SDK" = success

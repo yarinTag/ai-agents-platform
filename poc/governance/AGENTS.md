@@ -1,5 +1,9 @@
 # Capability governance
 
+`github.run_repository_script` is an execution capability for an exact repository,
+enforced on the isolated server path. It requires an explicit department grant and
+has no model-callable tool. Existing inherited default GitHub grants omit it.
+
 memory_access.py owns HTTP-independent declared task-source memory read policy.
 visible_memory checks exact project, quarantine and every non-null source_task_id/
 source_run_id through the supplied current resource-policy port. Backend memory
@@ -90,3 +94,18 @@ ownership: ../../docs/architecture/ai-51-deployment-contract.md. Test source add
 no runtime verification performed.
 ## File context primitives
 context_references.py preserves existing memory/task/project reference fingerprints. context_files.py bounds reads to 1 MiB strict UTF-8, rejects NUL, noncanonical relative paths, links and non-regular objects, and verifies descriptor/component identities before returning text. References contain project ID, relative path, root device/inode, project fingerprint and SHA-256 of exact bytes. file_current reopens and compares the strict reference. Documentation discovery inspects at most256 docs entries and returns at most5 regular Markdown children plus four named root docs. This is server-local evidence, not durable replay authority.
+mcp.read_resource is a read capability with resource type `resource`. The
+deployment profile supplies the exact resource inventory. Department access
+requires an explicit `read_resource` grant, and frozen/current policies and agent
+restrictions still apply to each resource. Workflow metadata cannot add capabilities.
+Interactive GitHub PR input evaluates the saved execution policy and the
+current policy for `github.get_pull_request`, using the initiator, agent,
+workflow and configured repository. An approval result blocks automatic input.
+
+GitHub capability admission in App mode requires an exact repository in both
+the approved connector resources and organization-owned deployment profile.
+App credentials do not grant platform capabilities or satisfy approvals.
+
+The GitLab checkout flag exposes the server-only `gitlab.clone_repository`
+and `gitlab.run_repository_script` capabilities. They require explicit
+department grants and current and captured policy for the configured namespace.

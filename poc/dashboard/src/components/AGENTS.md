@@ -1,5 +1,68 @@
 # AGENTS.md - UI Component Library & Design System
 
+Workflow step definitions preserve `max_retries`, `retry_backoff_seconds`
+and `allow_failure` on the YAML and JSON authoring paths.
+
+Mini-Chat only mounts `ChatTaskTrace` for the task confirmed by the current
+conversation response. The reader resumes with its last cursor after a
+transport failure, clears replaced or revoked activity, and shows up to
+160 recent display events using `StepEventTimeline`. The compact chat
+timeline keeps expandable details and diffs and hides raw JSON.
+Session changes, successful sends and new attempt start times reset the view.
+Task banners and approval prompts use the same selected task identity.
+
+`RuntimeMarkdown` shares the locked `react-markdown` and `remark-gfm`
+renderer across assistant messages, previews and workflow output. It renders
+headings, lists, tables and code fences, scopes footnotes per instance,
+and constrains links to absolute HTTP(S) URLs without credentials and
+its own footnote anchors. External links open with `noopener noreferrer`.
+Raw HTML is skipped. Images render alt text without requesting the source.
+Available reasoning summaries appear when their timeline row is expanded.
+
+`StepEventTimeline` groups tool observations and connector details by the
+exact observation ID. Legacy SDK records use their explicit provider call
+ID. Ambiguous records stay separate. A card can expose parameters, output,
+elapsed time, outcome, PR evidence and the unified diff. It only shows a
+running state when a start is visible and the enclosing execution is live.
+History pages can display an incomplete call without inventing its outcome.
+
+Workflow builder types preserve `git.clone` source arrays and
+`script.run` references to their producing step and repository alias.
+GitLab sources accept `provider: gitlab` and a numeric `project_id`.
+`submodule_paths` maps a parent path to a declared child alias.
+The script configuration type includes dependency cache kind and lockfile.
+
+The builder round-trips `agent.session` with Slack binding and root thread or
+GitHub connector and numeric repository and PR IDs. Both support timeout and
+turn limit. Run controls enable Stop for a cancellable `WAITING_INPUT` run.
+Linked Accounts shows the GitHub verification PR and the existing confirmation.
+
+`workflowBuilderTypes.ts` models `script.run` and the script interpreter, path,
+arguments and accepted exit codes for YAML round trips.
+
+`WorkflowExecutionGraph` shows captured required and optional conditional
+dependency labels, plus the persisted status and reason when a step is skipped.
+
+`WorkflowSchedulePanel` renders the Workflow Settings schedule status and uses a
+revision-bound write to enable or disable the saved UTC cron expression. It ignores
+superseded requests and exposes a reload after a revision conflict.
+
+`StepEventTimeline` renders Direct API tool starts and finishes with translated
+outcome labels and duration in milliseconds. Historic tool event shapes and
+connector result evidence still render through their original cases.
+`ToolActivityHistory` renders one scoped replay page at a time and cancels
+superseded page requests with an AbortSignal.
+`model_progress` rows display the stream phase without provider content.
+`assistant_note` displays bounded repository sandbox text as plain text.
+`assistant_preview` keeps the latest update for each preview ID and visibly
+renders its text. `UnifiedDiffView` renders recent file change diagnostics
+with line numbers, add/remove highlighting and an explicit truncation label.
+`WorkflowExecutionGraph` groups captured nodes by dependency stage, then
+overlays persisted step states. Only an observed node opens step logs.
+`WorkflowRunControls` uses confirmed operator actions for queued cancellation and
+active stop requests and rerun. The rerun button uses server-local background execution and confirms the
+saved revision before submitting.
+
 AgentDeskDrawer/useAgentDesk hydrate absent repo_path as ''. Quick paths contain
 only agent.repo_path when present and '.', without an implicit developer workspace.
 Workflow generation/skill attachment examples use example-org/example-repo and
@@ -475,3 +538,23 @@ backend, defaults an absent AI backend to claude_code, and removes the backend f
 server-owned publish. Removing a role or disabling shared mode removes only
 params.shared_workspace and preserves explicit execution_backend configuration.
 Backend validation still decides whether the resulting definition can be saved.
+
+RepositoryBranchSelect loads GitHub branch suggestions when focused and supports
+manual branch/tag entry or an empty ref. A failed read exposes a retry button.
+Changing department, connector or repository resets suggestions and aborts the
+previous read. Repository or connector changes clear the old ref. PrEvidence
+offers an on-demand PrDiffViewer using UnifiedDiffView for recorded audit or
+approval subjects. Changing the evidence target resets the dialog and aborts
+its read, as do close and unmount.
+
+`workflows/WorkflowImpact.tsx` renders the scoped PR impact table, aborts
+obsolete requests and switches publication window without reloading the page.
+
+`PrImpactReconcile` refreshes a recorded publication and can search the
+target branch or validate a full revert SHA. Confirmed per-step and shared
+publications expose the action.
+
+`WorkflowRubricFields` edits selected outputs and weighted criteria.
+It edits the automatic sampling percentage on the same settings revision.
+`WorkflowEvaluations` shows model/rubric cohorts and requests a bounded sample
+for up to two revisions.

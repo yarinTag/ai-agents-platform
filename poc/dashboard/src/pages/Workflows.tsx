@@ -11,6 +11,10 @@ import { WorkflowHistoryDrawer } from '../components/workflows/WorkflowHistoryDr
 import { WorkflowSettingsDrawer } from '../components/workflows/WorkflowSettingsDrawer';
 import { CreateWorkflowModal } from '../components/workflows/CreateWorkflowModal';
 import { WorkflowCanvasGraph } from '../components/workflows/WorkflowCanvasGraph';
+import { WorkflowImpact } from '../components/workflows/WorkflowImpact';
+import { WorkflowEvaluations } from '../components/workflows/WorkflowEvaluations';
+import { useWorkflowImpactText } from '../i18n/workflowImpact';
+import { useWorkflowEvaluationText } from '../i18n/workflowEvaluation';
 import { DagApprovalsInbox } from '../components/workflows/DagApprovalsInbox';
 import { useDagApprovalsText } from '../i18n/dagApprovals';
 const { TextArea } = Input;
@@ -21,12 +25,24 @@ import { createWorkflowExecutionColumns } from './workflowExecutionColumns';
 import { WorkflowExecutionDrawer } from './WorkflowExecutionDrawer';
 
 export const WorkflowsPage: React.FC = () => {
-  const { user, departments } = useAuth();
+  const { user, departments, organization, activeDepartmentId } = useAuth();
   const { canRead, canManage, canOperate } = usePermissions();
-  const model = useWorkflowsPage();
-  const text = useWorkflowHubText();
-  const { locale, dir } = useTranslation();
   const [search, setSearch] = useSearchParams();
+  const requestedTab = search.get('tab');
+  const activeTab = requestedTab === 'executions' || (canRead && (requestedTab === 'impact' || requestedTab === 'evaluations'))
+    ? requestedTab : 'workflows';
+  const selectTab = (tab: string) => setSearch(previous => {
+    const next = new URLSearchParams(previous);
+    if (tab === 'workflows') next.delete('tab');
+    else next.set('tab', tab);
+    return next;
+  });
+  const metricsScope = JSON.stringify([organization?.id, user?.id, activeDepartmentId]);
+  const model = useWorkflowsPage(selectTab);
+  const text = useWorkflowHubText();
+  const impactText = useWorkflowImpactText();
+  const evaluationText = useWorkflowEvaluationText();
+  const { locale, dir } = useTranslation();
   const navigate = useNavigate();
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const approvalText = useDagApprovalsText();
@@ -35,8 +51,6 @@ export const WorkflowsPage: React.FC = () => {
     workflows,
     executions,
     loading,
-    activeTab,
-    setActiveTab,
     editingWorkflow,
     setEditingWorkflow,
     historyWorkflow,
@@ -251,7 +265,7 @@ export const WorkflowsPage: React.FC = () => {
       >
         <Tabs
           activeKey={activeTab}
-          onChange={setActiveTab}
+          onChange={selectTab}
           items={[
             {
               key: 'workflows',
@@ -289,6 +303,10 @@ export const WorkflowsPage: React.FC = () => {
                 />
               ),
             },
+            ...(canRead ? [{ key: 'impact', label: impactText.impact,
+              children: <WorkflowImpact key={metricsScope} /> },
+            { key: 'evaluations', label: evaluationText.title,
+              children: <WorkflowEvaluations key={metricsScope} workflows={workflows} canManage={canManage} /> }] : []),
           ]}
         />
       </Card>

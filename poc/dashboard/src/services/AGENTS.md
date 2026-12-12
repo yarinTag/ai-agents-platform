@@ -1,5 +1,28 @@
 # AGENTS.md - Networking & Real-Time Event Services
 
+`sseFrames` parses bounded UTF-8 frames for workflow activity and task traces.
+`streamConversationTask` uses authenticated Axios with the selected
+`conversation_id` and `Last-Event-ID`. It validates the observed task and
+consecutive positions, resumes through display-filtered events, and reports
+terminal closure, stale history or revoked access to the drawer.
+
+`eventStream` subscribes to the named `execution.*` activity events,
+`agent.thinking`, `agent.blocked`, `task.progress` and approval events.
+These frames use the existing sequence tracking and wildcard/specific
+subscriptions. Detailed execution text stays on the task and workflow routes.
+
+`workflowSettingsApi` reads and writes `/api/v1/workflows/{workflow_id}/schedule`
+with `enabled` and `expected_revision` on writes and the typed schedule DTO on reads.
+
+`streamWorkflowActivity` uses the Axios fetch adapter with the standard
+authentication and department headers. It reconnects via `Last-Event-ID`,
+validates bounded SSE activity frames and cancels superseded readers.
+`cancelWorkflowExecution` and `rerunWorkflowExecution` use the same authenticated
+client and accept AbortSignals. The dashboard rerun helper sends the displayed
+revision and requests server-local background dispatch.
+`getWorkflowToolActivity` sends exclusive before/after positions through the
+same authenticated client and accepts a page-specific AbortSignal.
+
 ## 1. Overview & Directory Mission
 The `src/services/` directory is the single source of truth for all network communication between the React frontend and the FastAPI backend. It contains the central Axios HTTP client with multi-tenant interceptors ([`api.ts`](api.ts)) and the real-time Server-Sent Events client ([`eventStream.ts`](eventStream.ts)).
 
@@ -332,3 +355,18 @@ workflowCosts.formatCost accepts optional locale (default en); Hebrew presentati
 reconcileSharedPublication and recoverSharedWorkspace POST to the execution-scoped shared-publication/reconcile and shared-workspace/recover endpoints.
 
 createWorkflow accepts optional initially_active. The manual editor sends false and clients that omit the field keep the API default.
+The personal identity challenge DTO supports the optional GitHub `proof_url`
+from the existing challenge endpoint.
+
+`getRepositoryBranches` sends the builder's department via `X-Department-ID`.
+`getWorkflowPrDiff` sends one execution-bound audit or approval selector.
+Both calls use cancellable, authenticated HTTP requests.
+
+`getWorkflowImpact(window, signal)` reads `/api/v1/workflows/metrics/impact`
+with cancellation and a typed per-workflow result.
+
+`reconcileWorkflowImpact` submits the exact execution, publication evidence
+and optional revert SHA or discovery flag to the guarded reconciliation route.
+
+`workflowEvaluationApi.ts` reads revision cohorts and requests one bounded
+evaluation sample with a dedicated timeout.

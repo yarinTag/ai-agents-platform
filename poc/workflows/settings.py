@@ -10,6 +10,7 @@ import re
 from typing import Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from runtime.execution_backends import ExecutionBackend
+from .evaluation_rubric import EvaluationRubric
 
 MACHINE_SIZES: Dict[str, Dict[str, str]] = {
     'small': {'cpus': '1', 'memory': '1g', 'pids': '128'},
@@ -27,6 +28,7 @@ class WorkflowSettings(BaseModel):
     model: Optional[str] = Field(default=None, min_length=1, max_length=200)
     machine_size: Literal['small', 'medium', 'large'] = DEFAULT_MACHINE_SIZE
     network_allowlist: List[str] = Field(default_factory=list, max_length=MAX_ALLOWED_HOSTS)
+    online_evaluation: EvaluationRubric | None = None
 
     @field_validator('network_allowlist')
     @classmethod

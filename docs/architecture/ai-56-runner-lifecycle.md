@@ -20,9 +20,120 @@ It implements immutable plans, an opt-in SQLite claim journal and read-only
 Kubernetes reconciliation contract. The later inactive
 [HTTPS transport extension](ai-56-kubernetes-transport.md) supplies concrete
 request/receipt source, without journal/controller wiring or cluster calls.
-No readiness receipt validator or backend wiring is included. This slice cannot
-advance a run to Ready, Running or Released. Those reserved states are defined
-for the later verified adapter, not simulated today.
+The optional PostgreSQL path includes the pre-Job Ready gate, Job dispatch
+and evidence-based Running, termination and release settlement. Backend
+registration and production acceptance remain open.
+
+## Verified preparation and Ready
+
+`PostgresClusterProvisioner.mark_ready` requires the exact staged host input,
+an operator-selected machine profile and unexpired Ed25519 installation
+acceptance. The acceptance pins the tenant, installation, profile, RuntimeClass,
+cluster and recipient HTTPS authorities and CA hashes, and recipient identity
+and signing key. It references acceptance records for VM isolation, admission
+fencing, network enforcement and bootstrap input. The installation signer is
+independent of the recipient signer.
+
+The coordinator verifies current Provision ownership and the settled signed
+input delivery, observes the actual RuntimeClass, guard resources, quota and
+network policy inventory, then asks the private recipient to reopen the sealed
+payload under current authority. The recipient signs the original delivery
+and capsule digests with a fresh controller challenge. The response contains
+only signed metadata. A second locked preparation check requires the same
+revision, signed delivery and prerequisite UIDs before settlement.
+
+The journal inserts `runner-ready:<attempt_id>` as SUCCEEDED and changes
+Preparing/STARTED to Ready/IDLE with `READY_VERIFIED` history atomically.
+The receipt expires at the earliest of the plan deadline, owner lease,
+installation expiry and the installation's observation limit of up to 300
+seconds from the start of observation. Start intent and Job dispatch both
+verify the persisted digest, signatures, exact owned resources, current
+epochs, input binding and current source authority. Job dispatch also matches
+the transport's HTTPS authority and CA against the installation receipt.
+Stale or revoked evidence
+fails before either mutation. This step creates no Job. Cluster admission
+enforcement and production acceptance remain separate requirements.
+
+## Starting the Job and recording Running
+
+`PostgresClusterStarter.start` checks the exact Ready revision, owner, current
+policy and accepted cluster connection. It re-observes the planned prerequisites
+before claiming Start. At dispatch, PostgreSQL rechecks authority and commits the
+Job effect as IN_FLIGHT before the HTTPS request. A validated create reply
+atomically acknowledges the Job UID and settles the effect. The attempt stays
+Ready with Start active while the attested Pod bootstraps. A proven unsent
+failure may clear the Start claim only if the locked journal has no Job effect.
+Ambiguous and rejected dispatches use the existing fences. There is no
+automatic replay or adoption by name.
+
+`mark_running` accepts a private `SignedEngineStart` from a pinned, independent
+monitor that observed consumption of the exact input and engine startup. The
+signature binds the existing workload identity, input digest, exact container ID,
+and start and observation timestamps. The controller observes the exact live
+Namespace, Job and Pod on the pinned cluster, including the matching started
+container with zero restarts. The transaction revalidates the signed observation
+within 30 seconds, the current claim, Job and delivery receipts, and input
+authorization before recording the `runner-engine-start:<attempt_id>` effect
+and changing Ready/Start/STARTED to Running/IDLE. Once settled, the Start-phase
+input broker no longer accepts new reads for that operation.
+
+Installation must supply the trusted monitor and attest its observations
+independently of model output. This source path has no startup registration.
+
+## Verified termination and release
+
+Stop revokes access before requesting exact UID-bound foreground Job deletion.
+The optional PostgreSQL cleanup coordinator can then accept
+`TerminationObservation` signed by the independently pinned cleanup monitor.
+It binds the revoked attempt and current installation recovery epoch, accepted
+HTTPS authority and CA, Namespace UID, Job UID and durable Job request digest.
+The signed statement references evidence that all attempt workloads terminated
+and cannot restart, including across a partition or node recovery. An unreachable
+node without that evidence keeps the guards in place. The initial observation
+must be less than 60 seconds old. Its durable fence remains usable in the same
+recovery epoch. Guard reservation and final dispatch both recheck the receipt and
+block unresolved cluster creation. The HTTPS controller also observes Job
+absence before removing a guard.
+
+The separate `ReleaseObservation` binds the exact current attempt revision,
+owned resources and cleanup receipts. It references proof of runtime and storage
+removal, network teardown and broker credential revocation. The releaser requires
+no unresolved effects or cleanup requests, reads the owned objects and attempt
+Namespace on the pinned cluster, and requires typed NotFound responses. The
+second locked check repeats policy, evidence and revision checks. The release
+receipt, `RELEASE_VERIFIED` history and terminal Released state commit together.
+Recovery rotation preserves Released and the evidence history.
+
+The independent monitor and its partition-safe infrastructure evidence require
+installation-specific integration and acceptance. These explicit entry points
+are unregistered with startup or workflow execution.
+
+## Private lifecycle monitor
+
+`RunnerLifecycleMonitor` reads the current authorized attempt revision and
+requests one engine-start, termination or release observation on
+`POST /internal/runner/monitor/v1/observation`. Mutual TLS uses explicit client
+credentials, a pinned server CA and a fixed HTTPS authority. The private
+ingress supplies the verified peer to the monitor policy. The bounded
+canonical JSON request carries organization, installation, attempt, phase,
+revision, current recovery epoch, plan and cluster digests, and a fresh random
+challenge. The release query also binds the cleanup receipts digest.
+
+The response contains a separately signed engine or cleanup proof and the
+monitor channel's Ed25519 signature over the exact query digest and proof.
+Settlement still checks the underlying signer, evidence age, current policy
+and cluster state. Redirects, retries and inference from provider errors are
+disabled. A missing or mismatched proof leaves lifecycle state unchanged.
+
+The optional POSIX monitor spool holds independently signed canonical JSON
+files, named by SHA-256 of the tenant, installation, attempt and phase tuple
+using `observation_filename`. The deployment-owned collector writes private
+regular files by atomic replacement in the monitor's explicitly configured
+private directory. The monitor uses anchored descriptors and rejects links
+and concurrent file mutation. The release collector can obtain the current
+receipts digest through `PostgresClusterReleaser.receipts_sha256`. Infrastructure
+must supply authentic engine, VM/node, storage and network evidence. Spool
+presence alone supplies no lifecycle authority. Nothing is mounted by default.
 
 ## Plan and authorization boundary
 
@@ -110,6 +221,51 @@ unambiguous Job Complete/Failed; PRESENT does not mean the agent is ready. ABSEN
 does not prove that a partitioned node stopped its process. Neither absence nor
 terminal Job conditions may advance Released or clear UNKNOWN effects.
 
+## Observing preparation
+
+The host supplies a `RunnerMachineProfiles` record with full reviewed
+`SandboxProfile` values for `Standard`, `Large` and `X-Large`. The labels
+have no built-in resource defaults. The selected profile must match the
+entire profile already fingerprinted by the immutable attempt plan.
+
+`PostgresClusterProvisioner.verify_prerequisites` starts from the four
+ordered, acknowledged create receipts in a current Preparing/Provision
+attempt. It rechecks the same revision, scope, lease, policy and effect
+provenance after the reads. The cluster transport uses only the exact named
+resource paths, the plan's named RuntimeClass and a complete list of the
+attempt's namespace NetworkPolicies. The observer checks the following.
+
+- The approved RuntimeClass UID, handler and node scheduling fingerprint
+  match operator-supplied pins. Its CPU and memory overhead match the plan.
+  The scheduling hash binds the map of node selectors and the ordered list of
+  tolerations. [Kubernetes RuntimeClass](https://kubernetes.io/docs/concepts/containers/runtime-class/)
+- The namespace is active, its required labels and dispatch annotations match,
+  and the service account has automount disabled and no named secrets.
+- The namespace contains only the expected deny-all NetworkPolicy. Its
+  name/UID, resource version, empty selector, ingress and egress deny rules
+  match the named GET and list responses. Other cluster-wide policies, CNI
+  behavior and the effective network boundary require separate evidence.
+  [Kubernetes NetworkPolicies](https://kubernetes.io/docs/concepts/services-networking/network-policies/)
+- The exact plan quota appears in both `spec.hard` and `status.hard` with
+  zero usage. The comparison recognizes equivalent CPU and memory quantities.
+  The expected agent Job is absent. [Kubernetes resource quotas](https://kubernetes.io/docs/concepts/policy/resource-quotas/)
+
+The successful result is `OBSERVED/CLUSTER_PREREQUISITES_MATCH`. The method
+performs no mutation and leaves the durable attempt in Preparing.
+The Runner also verifies the encrypted opaque input in a disposable host
+file. [Host input preparation](ai-57-input-assembly.md#disposable-host-preparation)
+The private recipient can acknowledge verified opaque storage independently
+of the host. [Signed recipient delivery](ai-57-input-assembly.md#private-recipient-delivery)
+The workload broker can serve the delivered input only after the exact
+Start Job and its independently attested Pod exist. [Workload input consumption](ai-57-input-assembly.md#workload-input-consumption)
+Workload integration, VM/node attestation, CNI tests, server-side admission fencing,
+and live Runner lifecycle acceptance remain separate gates. The isolated
+local tests compare Kubernetes object shapes and exercise existing SQLite
+contracts. Disposable kind CI also compares real API observations for all three
+machine sizes, including quota status and rejection of a second NetworkPolicy.
+The RuntimeClass fixture exercises API metadata with `runc`. VM execution and
+network enforcement require a separate acceptance cluster.
+
 ## Next implementation gates
 
 1. Complete approved AI-51/53 cluster profile, VM RuntimeClass/overhead/node proof,
@@ -178,7 +334,8 @@ An already accepted or unresolved intent cannot dispatch again through this entr
 
 Namespace/network-policy/quota/service-account removal is restricted to the pre-Start
 path with no recorded Job and no possible Start operation. Removing these protections
-after work may have started requires independent process/VM termination evidence.
+after work may have started uses the independent process/VM termination gate
+above and requires observed Job removal.
 REQUEST_ACCEPTED records only the API acknowledgement. Absence and foreground delete
 acceptance do not establish Released, termination, isolation or staging readiness.
 

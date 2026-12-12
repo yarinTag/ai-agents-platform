@@ -1,16 +1,10 @@
 """Read-only GitHub activity with bounded pagination and explicit partial-result flags."""
 from datetime import datetime, timedelta, timezone
-from .provider_http import request_json
-from .tool_definitions import ToolAccessError, valid_repository
+from .github_prs import GitHubReads
+from .tool_definitions import ToolAccessError
 
 
-def fetch_activity(configuration, operation, repository, days, authorize):
-    if not valid_repository(repository):
-        raise ToolAccessError('Repository must be an exact owner/name identifier.')
-    token = next((configuration.get(key) for key in ('token', 'personal_access_token', 'api_key', 'GITHUB_PERSONAL_ACCESS_TOKEN')
-                  if isinstance(configuration.get(key), str) and configuration[key].strip()), None)
-    if not token:
-        raise ToolAccessError('The GitHub connector has no configured access token.')
+def fetch_activity(operation, repository, days, authorize):
     now = datetime.now(timezone.utc)
     since = (now - timedelta(days=days)).isoformat(timespec='seconds').replace('+00:00', 'Z')
     until = now.isoformat(timespec='seconds').replace('+00:00', 'Z')
@@ -19,12 +13,13 @@ def fetch_activity(configuration, operation, repository, days, authorize):
     result = {'repository': repository, 'since': since, 'until': until, 'untrusted_external_data': True,
         'partial': False, 'limits': 'At most 3 pages of 50 items per category; issues/PRs use updated_at, releases use published_at.'}
     total_chars = 0
-    headers = {'Authorization': 'Bearer ' + token.strip(), 'Accept': 'application/vnd.github+json',
-               'X-GitHub-Api-Version': '2026-03-10'}
+    permissions = {name: 'read' for name, kinds in {
+        'contents': {'commits', 'releases'}, 'issues': {'issues'}, 'pull_requests': {'pulls'},
+    }.items() if set(groups) & kinds}
+    client = GitHubReads(repository, authorize, permissions)
     for group in groups:
         items = []
         for page in range(1, 4):
-            authorize()  # Recheck live scope/permissions before every network request.
             params = {'per_page': 50, 'page': page}
             if group == 'commits':
                 params.update(since=since, until=until)
@@ -32,10 +27,9 @@ def fetch_activity(configuration, operation, repository, days, authorize):
                 params.update(state='all', sort='updated', direction='desc')
                 if group == 'issues':
                     params['since'] = since
-            rows = request_json('api.github.com', f'/repos/{repository}/{group}', headers, params)
+            rows = client.get(group, params)
             if not isinstance(rows, list):
                 raise ToolAccessError('GitHub returned an unexpected response.')
-            authorize()  # Revocation while waiting must not publish newly fetched data.
             for row in rows:
                 if not isinstance(row, dict) or group == 'issues' and 'pull_request' in row:
                     continue

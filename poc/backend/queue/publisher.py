@@ -150,6 +150,7 @@ class TaskQueuePublisher:
         org_id: Optional[str] = None,
         user_context: Optional[Dict[str, Any]] = None,
         priority: int = 5,
+        require_durable: bool = False,
     ) -> Dict[str, Any]:
         """Publishes an entire workflow DAG execution to the RabbitMQ workflow execution queue."""
         await self.broker.connect()
@@ -171,7 +172,10 @@ class TaskQueuePublisher:
             "retry_count": 0,
         }
 
-        await self.broker.publish_payload(payload, QUEUE_WORKFLOW_EXECUTION, routing_key)
+        if trigger_type == 'CRON' or require_durable:
+            await self.broker.publish_payload(payload, QUEUE_WORKFLOW_EXECUTION, routing_key, require_durable=True)
+        else:
+            await self.broker.publish_payload(payload, QUEUE_WORKFLOW_EXECUTION, routing_key)
 
         return {
             "execution_id": execution_id,

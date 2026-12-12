@@ -16,6 +16,8 @@ class Event:
     message_id: str
     sender_id: str | None
     text: str = ""
+    thread_id: str | None = None
+    occurred_at: int | None = None
 
 
 @dataclass(frozen=True)
@@ -26,6 +28,7 @@ class Handshake:
 @dataclass(frozen=True)
 class IdentityProof:
     """Marker for the existing verifier. Never send these messages to the outbox."""
+    evidence: tuple[str, str] | None = None
 
 
 def _integer(value, *, signed=False):
@@ -115,10 +118,26 @@ def _slack_event(envelope, settings):
     user = event.get("user")
     sender = user if (not event.get("bot_id") and isinstance(user, str) and re.fullmatch(r"[UW][A-Z0-9]{2,31}", user)) else None
     text = event.get("text")
-    return Event(event_id, "MESSAGE", channel, message, sender, text if isinstance(text, str) else "")
+    thread = event.get('thread_ts')
+    if thread is not None and (not isinstance(thread, str) or not re.fullmatch(r'[0-9]{1,16}\.[0-9]{1,9}', thread)):
+        raise InvalidProof('INVALID_EVENT')
+    # The root message is handled by ordinary trigger intake. Only replies enter an owned thread.
+    return Event(event_id, "MESSAGE", channel, message, sender, text if isinstance(text, str) else "",
+                 thread_id=thread if thread != message else None)
 
 
-INGRESS_ADAPTERS = {"telegram": _telegram, "slack": _slack}
+def _github(raw, headers, settings, now):
+    from .github_session_webhooks import project
+    comment = project(raw, headers, settings, now)
+    if comment is None:
+        return None
+    if comment.challenge is not None:
+        return IdentityProof((comment.sender_id, comment.challenge))
+    return Event(comment.comment_id, "MESSAGE", comment.repository_id, comment.comment_id, comment.sender_id,
+                 comment.text, thread_id=comment.pull_number, occurred_at=comment.created_at)
+
+
+INGRESS_ADAPTERS = {"telegram": _telegram, "slack": _slack, "github": _github}
 
 
 def verify_event(provider, raw, headers, settings, now):

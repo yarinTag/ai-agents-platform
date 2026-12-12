@@ -12,7 +12,8 @@ from workflows.parser import WorkflowParser
 from workflows.shared_workspace import validate_shared_workspace
 
 from .repo_cache import _lock, _private_directory, checkout_repository
-from .repo_workspace import RepositoryWorkspace, _git_env, _run, _token, authorize_workspace
+from .repo_workspace import RepositoryWorkspace, _git_env, _run, authorize_workspace
+from .github_app_auth import CLONE_ACCESS, credential_for
 from .shared_workspace_checkout import materialize_shared_checkout
 from .shared_workspace_tree import capture_workspace_tree
 from .tool_scopes import execution_context
@@ -104,7 +105,7 @@ class SharedRunWorkspace:
             'editor_step': editor.key,
             'editor_agent_id': editor.agent_id,
             **extra,
-        }, _token(connector)
+        }, credential_for(connector, config.repository)
 
     def _record(self, execution_id, organization_id, path):
         row = self.store.get(execution_id, organization_id)
@@ -121,7 +122,7 @@ class SharedRunWorkspace:
         """Pin one branch checkout. An interrupted reserve is never reused."""
         path, lock = self._paths(execution_id, organization_id)
         with _lock(lock):
-            authority, token = self._authorized(execution_id, organization_id)
+            authority, credential = self._authorized(execution_id, organization_id)
             prior = self.store.get(execution_id, organization_id)
             row = self.store.reserve({**authority, 'host_id': self.host_id, 'local_root': str(path)})
             if row['state'] == 'READY':
@@ -136,13 +137,14 @@ class SharedRunWorkspace:
                 path.mkdir(mode=0o700)
 
                 def authorize():
-                    if self._authorized(execution_id, organization_id) != (authority, token):
+                    if self._authorized(execution_id, organization_id) != (authority, credential):
                         raise ValueError('Shared workspace target or credentials changed.')
 
                 cache = os.environ.get('PLATFORM_REPO_CACHE_DIR') or str(Path(self.db.db_path).resolve().parent / 'repo_cache')
                 result = checkout_repository(
                     cache, organization_id, row['connector_id'], row['repository'], row['requested_ref'],
-                    path / 'repo', path / 'git', run=_run, git_env=_git_env, token=token, authorize=authorize,
+                    path / 'repo', path / 'git', run=_run, git_env=_git_env,
+                    token=lambda: credential.issue(CLONE_ACCESS, authorize)[0], authorize=authorize,
                     materialize=materialize_shared_checkout,
                 )
                 if not result['base_branch']:

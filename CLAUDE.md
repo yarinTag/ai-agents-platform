@@ -1,5 +1,76 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Workflow step retries use the saved opt-in policy and fresh task identities.
+Only a clean worker exit after a first-request HTTP 429 qualifies for replay.
+See the [workflow engine guide](poc/workflows/AGENTS.md).
+
+Task SSE resumes checkpointed event delivery with `Last-Event-ID` or
+`after_seq`. The API rechecks current task scope while delivering events.
+The isolated replay suite uses temporary SQLite and signed HTTP requests.
+[Task stream contract](poc/backend/api/AGENTS.md)
+
+The isolated Direct trace acceptance suite exercises the real worker through
+Chat and Workflow routes using a scripted loopback inference endpoint.
+It covers UTF-8 previews, file changes and reconnects over HTTP.
+
+The global dashboard stream uses SQLite event order for replay and live
+catch-up. Runtime activity frames carry scoped metadata, while the task
+trace owns the detailed execution content.
+[Global event stream contract](poc/backend/events/AGENTS.md)
+
+Online workflow evaluations use a saved rubric, immutable run revision and
+the department's metered tool-free Direct API model. Human feedback remains
+available through its existing review route. [Evaluation](docs/workflow-online-evaluation.md)
+Automatic sampling uses the saved percentage, the original personal initiator,
+and durable evaluation claims shared with manual requests.
+
+Workflow impact metrics require an attributed publication and signed GitHub
+observations or authorized GitHub reads. Operators can search the target
+branch or verify a known candidate by exact ancestry and tree inversion.
+Scheduled reads use durable publication leases and personal execution authority.
+[Impact contract](docs/workflow-impact.md)
+
+The explicit lifecycle monitor fetches independently signed observations over
+mutual TLS. The pinned reply key binds responses to the request challenge and
+the proof still requires the existing lifecycle authority checks.
+[Monitor contract](docs/architecture/ai-56-runner-lifecycle.md#private-lifecycle-monitor)
+
+Runner cleanup treats an accepted delete, verified termination and Released as
+separate journal outcomes. The release path requires a pinned independent
+monitor, live resource absence and current cleanup policy.
+[Release contract](docs/architecture/ai-56-runner-lifecycle.md#verified-termination-and-release)
+
+The explicit Runner Start coordinator observes prerequisites, dispatches one
+Job on the pinned cluster and retains the acknowledged UID. Running requires
+independent engine-start evidence and exact live workload verification.
+[Start contract](docs/architecture/ai-56-runner-lifecycle.md#starting-the-job-and-recording-running)
+
+Runner Ready is an atomic pre-Job transition gated by independently signed
+installation acceptance, live prerequisites and a fresh input read-back.
+Start intent and Job dispatch both require the durable evidence and current
+source authority. [Ready contract](docs/architecture/ai-56-runner-lifecycle.md#verified-preparation-and-ready)
+
+Runner workload input requires a separately signed attestation, the exact
+live Kubernetes workload and current Start/source authority. [Workload input](docs/architecture/ai-57-input-assembly.md#workload-input-consumption)
+
+Private Runner input delivery requires a pinned receiver, current PostgreSQL
+dispatch authorization and a signed destination read-back. Uncertain sends
+stay fenced. [Delivery contract](docs/architecture/ai-57-input-assembly.md#private-recipient-delivery)
+
+Runner input preparation uses only the opaque plan-bound envelope and
+disposable host storage. Current source policy is rechecked on each
+read-back. [Input contract](docs/architecture/ai-57-input-assembly.md#disposable-host-preparation)
+
+Runner size labels resolve only to explicit installation-owned profiles.
+Kubernetes prerequisite observations are read-only while the attempt is
+Preparing. See [the Runner contract](docs/architecture/ai-56-runner-lifecycle.md#observing-preparation).
+
+Native personal Claude checkpoints require an authenticated task binding, an
+explicit native Claude agent, and private hosted storage. The Linux deployment
+gate and per-call tenant budget apply. See [personal task sessions](docs/claude-hosted.md#personal-task-sessions).
+Hosted workflow turns also use the persisted revision, conversation identity,
+input claim and cleanup receipt. [Workflow sessions](docs/claude-hosted.md#interactive-workflow-sessions)
+
 Chat binds fresh task identity before dispatch and checks immutable current principal/
 scope before reuse/resume/link/activation. A model session belongs to its task, not an
 arbitrary conversation reference. Missing legacy identity requires a fresh session.
@@ -310,6 +381,8 @@ Master 523913e was merged into codex/platform-modular-refactor by explicit user 
 
 ## Direct API runtime configuration
 The platform default can use CLI backends or direct Anthropic/OpenAI/NVIDIA NIM HTTP inference. Runtime settings remain server-wide; authenticated non-admin users cannot change the default. API credentials and token prices come from the server environment; model IDs are non-secret saved settings. See [setup instructions](docs/runtime-provider-setup.md). Do not run tests, builds, lint, type checking, application startup or paid inference under the current task restriction.
+
+Direct API session resume uses private scoped transcript files and a host-local lease. The transcript store uses atomic UTF-8 writes with short temporary names on Windows and POSIX. See the [runtime contract](poc/runtime/AGENTS.md).
 
 ## New workflow chat
 Workflows → Create with AI opens a friendly chat/preview dialog powered by the configured runtime model. It is a new implementation, independent of the removed assistant. It uses current DB permissions and credential-free allowlists, offers no model tools, and creates inactive workflows only after an explicit click. See docs/workflow-chat.md for lifecycle and verification limits. No tests, builds, type checking, application startup or live inference were run.

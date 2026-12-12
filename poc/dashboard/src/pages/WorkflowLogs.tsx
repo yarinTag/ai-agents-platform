@@ -24,6 +24,10 @@ import { useWorkflowLogData } from './useWorkflowLogData';
 import { DagApprovalsInbox } from '../components/workflows/DagApprovalsInbox';
 import { useDagApprovalsText } from '../i18n/dagApprovals';
 import { StepEventTimeline } from '../components/workflows/StepEventTimeline';
+import { RuntimeMarkdown } from '../components/common/RuntimeMarkdown';
+import { ToolActivityHistory } from '../components/workflows/ToolActivityHistory';
+import { WorkflowExecutionGraph } from '../components/workflows/WorkflowExecutionGraph';
+import { WorkflowRunControls } from '../components/workflows/WorkflowRunControls';
 
 const { Text, Title } = Typography;
 const active = (status: string) => ['QUEUED', 'RUNNING'].includes(status);
@@ -104,6 +108,7 @@ export const WorkflowLogsPage: React.FC = () => {
   const [mode, setMode] = useState('ALL');
   const [search, setSearch] = useState('');
   const [approvalRunId, setApprovalRunId] = useState<string | null>(null);
+  const [opened, setOpened] = useState<{ runId: string; steps: string[] }>();
 
   const download = () => {
     if (!execution) return;
@@ -113,6 +118,14 @@ export const WorkflowLogsPage: React.FC = () => {
   };
   const visibleRuns = runs.filter(run => mode === 'ALL' || (mode === 'PLAYGROUND' ? run.trigger_type === 'PLAYGROUND' : run.trigger_type !== 'PLAYGROUND'));
   const steps = execution?.step_runs || [];
+  const openedSteps = opened?.runId === execution?.id ? opened?.steps :
+    steps.filter(step => step.status === 'FAILED' || active(step.status)).map(step => step.id);
+  const showStep = (id: string) => {
+    if (!execution) return;
+    setSearch('');
+    setOpened({ runId: execution.id, steps: Array.from(new Set([...(openedSteps || []), id])) });
+    window.requestAnimationFrame(() => document.getElementById(`workflow-log-${id}`)?.scrollIntoView({ block: 'nearest' }));
+  };
 
   return (
     <div dir={dir} style={{ padding: 24, minHeight: '100vh', background: '#0a0d12' }}>
@@ -351,7 +364,7 @@ export const WorkflowLogsPage: React.FC = () => {
                   </Card>
                   <RunAuditTimeline execution={execution} onReview={execution.trigger_type === 'PLAYGROUND'
                     ? undefined : () => setApprovalRunId(execution.id)} />
-                  {execution.shared_workspace && <SharedWorkspaceRunEvidence key={execution.id}
+                  {execution.shared_workspace && <SharedWorkspaceRunEvidence key={execution.id} executionId={execution.id}
                     evidence={execution.shared_workspace} runStatus={execution.status}
                     onReconcile={execution.can_reconcile_shared_publication ? async () => {
                       await reconcileSharedPublication(execution.id);
@@ -380,22 +393,27 @@ export const WorkflowLogsPage: React.FC = () => {
                     />
                   )}
 
-                  {/* Only failed or still-running steps open by default; finished steps stay one line. */}
+                  <WorkflowRunControls key={execution.id} execution={execution} revision={workflow?.revision}
+                    refresh={refresh} onRerun={id => setParams({ execution: id })} />
+                  {execution.status === 'CANCELLING' && <Alert type="info" showIcon message={runText.cancellationPending} />}
+                  <WorkflowExecutionGraph execution={execution} onSelectStep={showStep} />
                   <Collapse
                     key={execution.id}
                     style={{ background: '#161b22', borderColor: '#30363d' }}
-                    defaultActiveKey={steps.filter(step => step.status === 'FAILED' || active(step.status)).map(step => step.id)}
+                    activeKey={openedSteps}
+                    onChange={keys => setOpened({ runId: execution.id, steps: keys })}
                     items={steps
                       .filter(step => JSON.stringify(step).toLowerCase().includes(search.toLowerCase()))
                       .map(step => ({
                         key: step.id,
                         label: (
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, width: '100%' }}>
+                          <div id={`workflow-log-${step.id}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, width: '100%' }}>
                             <Space wrap size={8}>
                               <Tag icon={statusIcon(step.status)} color={statusColor(step.status)} style={{ marginInlineEnd: 0, fontWeight: 600 }}>
                                 {step.task_status || step.status}
                               </Tag>
                               <strong style={{ color: '#f0f6fc', fontSize: 13 }}>{step.step_key}</strong>
+                              {(step.attempt ?? 0) > 1 && <Tag>{runText.stepAttempt.replace('{number}', String(step.attempt))}</Tag>}
                               {(step.events || []).some(event => event.type === 'reasoning_summary' && event.status === 'available') && (
                                 <Tag color="geekblue">{runText.reasoning} ({(step.events || []).filter(event => event.type === 'reasoning_summary' && event.status === 'available').length})</Tag>
                               )}
@@ -422,7 +440,7 @@ export const WorkflowLogsPage: React.FC = () => {
                             <Text type="secondary" style={{ fontSize: 12 }}>
                               {runText.started}: {formatTime(step.started_at)} · {runText.finished}: {formatTime(step.completed_at)}
                             </Text>
-                            <PrAuditEvidence entries={step.pr_evidence || []} />
+                            <PrAuditEvidence entries={step.pr_evidence || []} executionId={execution.id} />
                             {step.session_cost_summary && <Text style={{ fontSize: 12 }}>{runText.sessionTotal}: {formatCost(step.session_cost_summary, 0, locale)}</Text>}
                             {step.error && (
                               <Alert
@@ -436,9 +454,11 @@ export const WorkflowLogsPage: React.FC = () => {
                               <Text strong style={{ fontSize: 12, color: '#8b949e', textTransform: 'uppercase', letterSpacing: 0.4 }}>
                                 {runText.output}
                               </Text>
-                              <pre style={preStyle}>
-                                {step.output_data || (active(step.status) ? runText.running : runText.noOutput)}
-                              </pre>
+                              <div style={{ ...preStyle, whiteSpace: 'normal' }}>
+                                {step.output_data
+                                  ? <RuntimeMarkdown source={step.output_data} preserveStructuredOutput />
+                                  : (active(step.status) ? runText.running : runText.noOutput)}
+                              </div>
                             </div>
                             <details style={detailsStyle}>
                               <summary style={{ cursor: 'pointer', fontSize: 12, color: '#8b949e', fontWeight: 600 }}>
@@ -446,12 +466,17 @@ export const WorkflowLogsPage: React.FC = () => {
                               </summary>
                               <pre style={preStyle}>{step.input_data || '—'}</pre>
                             </details>
-                            <details open={step.status === 'FAILED' || (step.events || []).some(event => event.type === 'reasoning_summary')} style={detailsStyle}>
+                            <details open={step.status === 'FAILED' || (step.events || []).some(event =>
+                              ['reasoning_summary', 'model_progress', 'assistant_note', 'assistant_preview',
+                                'tool_started', 'tool_finished'].includes(String(event.type)))} style={detailsStyle}>
                               <summary style={{ cursor: 'pointer', fontSize: 12, color: '#8b949e', fontWeight: 600 }}>
                                 {runText.events} ({step.events?.length || 0})
                               </summary>
                               <div style={{ marginTop: 8 }}>
-                                <StepEventTimeline events={step.events || []} />
+                                <StepEventTimeline events={step.events || []} active={step.status === 'RUNNING'} />
+                                {step.has_earlier_tool_activity && (
+                                  <ToolActivityHistory executionId={execution.id} stepId={step.id} />
+                                )}
                               </div>
                             </details>
                           </Space>

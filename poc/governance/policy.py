@@ -24,7 +24,7 @@ def _role(db, organization_id, department_id, user_id, service):
     return min(RANK.get(user.role, 0), RANK.get(membership.get('department_role'), 0))
 
 
-def _layer(document, context, when):
+def evaluate_policy_layer(document, context, when):
     policy = PolicyDocument.model_validate(document)
     matched = []
     for rule in policy.rules:
@@ -71,14 +71,19 @@ def decide(db, organization_id, department_id, connector_id, capability_id, reso
         return _result('denied', 'RESOURCE_NOT_CONFIGURED')
     from integrations.tool_definitions import require_credentials, ToolAccessError
     try:
-        require_credentials(connector)
+        if cap.provider == 'github':
+            from integrations.github_app_auth import credential_for
+            credential_for(connector, resource_id)
+        elif cap.provider != 'gitlab':
+            require_credentials(connector)
     except ToolAccessError:
         return _result('denied', 'CREDENTIALS_NOT_CONFIGURED')
     grant = db.get_department_mcp_access(department_id, connector_id)
     if not grant or not grant.is_active or grant.organization_id not in (None, organization_id):
         return _result('denied', 'LEGACY_CEILING_DENIED')
     permission = db.check_department_mcp_permission(department_id, connector_id, cap.operation)
-    if not permission.get('allowed') or (cap.effect != 'read' and '*' in (permission.get('allowed_tools') or [])):
+    if (not permission.get('allowed') or cap.provider in ('mcp', 'gitlab') and cap.operation not in (permission.get('allowed_tools') or [])
+            or (cap.effect != 'read' and '*' in (permission.get('allowed_tools') or []))):
         # Existing channel-send wildcard behavior is not broadened, but remains compatible.
         if not (cap.resource_type == 'channel' and permission.get('allowed')):
             return _result('denied', 'EXPLICIT_CAPABILITY_GRANT_REQUIRED')
@@ -112,7 +117,7 @@ def decide(db, organization_id, department_id, connector_id, capability_id, reso
         when = timestamp(snapshot['captured_at'])
         for record in snapshot['policies']:
             revisions.append({'source': source, 'scope_type': record['scope_type'], 'revision': record['revision']})
-            result = _layer(record['document'], context, when)
+            result = evaluate_policy_layer(record['document'], context, when)
             if result == 'denied':
                 return _result('denied', 'POLICY_DENIED', revisions)
             approval |= result == 'requires_approval'

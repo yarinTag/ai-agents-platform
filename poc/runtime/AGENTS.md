@@ -1,5 +1,140 @@
 # AGENTS.md - Runtime & Execution Service
 
+Direct session resume acquires the saved transcript's cross-process lease
+before reading it. Windows uses `msvcrt.locking` and POSIX uses `fcntl.flock`.
+Session capture and assistant output follow the run's task-linked conversation
+across tab changes. Runtime finalization skips chat publication when multiple
+matching conversations would make the destination ambiguous.
+
+Direct API workers mark a first provider request rejected with HTTP 429
+as `retryable_failure=first_request_rate_limit`. The executor waits for
+the original process to exit, and workflow retry requires exit code zero.
+Stream interruption, unknown usage, non-429 errors and later model turns
+provide no retry marker. A failed task can satisfy cancellation cleanup
+once its process and thread have fully stopped.
+
+TaskExecutor persists designated tool, reasoning, usage and preview events
+immediately. Other pending subprocess events are checkpointed at roughly
+half-second intervals, including during an idle read. The HTTP task stream
+tails these checkpoints across workers. Runtime callback subscriptions still
+deliver transient events for existing internal consumers.
+
+`event_bridge.publish_runtime_activity` projects committed Direct and hosted
+checkpoints into `execution.started`, `execution.thought`,
+`execution.tool.start`, `execution.tool.end`, `execution.output` and
+`agent.thinking`. It sends task/agent/project attribution and bounded activity
+metadata. Text, reasoning content, tool parameters, results and diffs stay in
+the task trace. Hosted tool call references are hashed before publication.
+
+Direct tool start and finish events share a generated call ID. The start
+event can carry a bounded diagnostic input preview. Write and Edit bodies
+stay out of parameter previews. The finish event can carry up to 30,000
+UTF-8 bytes of redacted local tool output, its truncation flag, and the
+existing diff. Read previews omit paths rejected by the workspace preview
+policy. Local file tools use UTF-8 on every host. Connector use/result
+events keep their provider call IDs and add the same observation ID.
+Global activity, paged history and same-task resume retain metadata only.
+
+Explicit `claude_code_native` personal tasks dispatch through the existing
+isolated Claude Hosted broker. A same-task lease covers launch through
+finalization. Hosted chat responses are recorded only against a uniquely
+linked conversation. See [native checkpoint contracts](claude_hosted/AGENTS.md#personal-native-checkpoints).
+
+Deterministic clone tasks require their server-owned checkout path and
+multi-source script containers reject model attachment. The script mount
+contains only materialized files under the declared repository aliases.
+
+Interactive workflow turns admit only the persisted workflow-step task and its
+private Direct API or Claude Hosted session. The runtime checks a one-time mailbox claim before
+resuming, rechecks current authority while the process runs and requires clean
+process exit and exact session identity. Model calls run without tools, fork or
+escalated permissions. Private turns use task-scoped transcripts and bypass
+ordinary chat session capture, supervisor handling and completion callbacks.
+Turn settlement follows process termination. Claude Hosted also requires
+confirmed container/network removal, or proof it stayed undispatched.
+GitHub webhook signing secrets and App private profiles remain on the host
+even when they appear in the agent environment passthrough list.
+GitLab checkout profiles are also excluded from inherited worker environments.
+The repository dependency cache key is host-only, including when it appears
+in the agent environment passthrough list.
+
+The common connector bridge also projects `mcp.read_resource` for deployment
+profiles. Worker input is an exact resource ID and the connector scope binds the
+profile digest. Local shell environments omit the profile pointer.
+
+`MCPBridge` shares run-scoped connector inventory and dispatch between Direct API
+and hosted Claude. Direct retains its existing model tool and audit names, bounds
+awaiting a call to 45 seconds and redacts connector credentials from returned JSON.
+The executor retains ownership of its durable receipt when awaiting a result times
+out. CLI-style command and URL configuration cannot authorize a worker connector.
+Direct stdio acceptance follows a signed workflow run through the actual worker
+and SDK subprocess. It exercises a successful audited read, redaction before
+model delivery, provider credential isolation and rejection before transport.
+
+Workflow task launch checks the durable cancellation state before dispatch.
+`stop_workflow_task` targets owned tasks and waits for thread and process
+cleanup. A cancelled task flag alone does not prove exit. A live process
+handle is retained if finalization cannot confirm process exit.
+
+`PLATFORM_STREAM_CHAT_COMPLETIONS=true` enables the OpenAI-compatible chat
+transport for Direct OpenAI Chat Completions, OpenRouter and NVIDIA NIM.
+The SSE assembler requires one choice, a supported finish reason, final token
+usage and `[DONE]`. It assembles tool arguments and preserves private reasoning
+before the worker can use the response. Stream failure stops the run with
+incomplete usage. Direct OpenAI Responses model routes retain their transport.
+
+Direct API records `tool_started` and `tool_finished` around dispatch to an
+inventory-authorized tool. Both events carry a worker-generated `tool_call_id`,
+tool `name` and model `turn`. Finish also carries monotonic `duration_ms` and
+`outcome` (`returned`, `failed`, `permission_required`, or `interrupted`).
+`returned` means the adapter returned a result. A killed process can leave a
+start without a finish. The executor checkpoints these observations before
+publishing them to subscribers. Local tool inputs and outputs stay out of
+the activity events. Governed connector result evidence keeps its existing path.
+The opt-in Claude Hosted route forwards provisional SSE through its private
+broker and relay, holding the terminal event until accounting and authorization
+are confirmed. See [the Hosted contract](claude_hosted/AGENTS.md).
+The runtime preserves valid projected tool observations when restarting the
+same task ID, so existing one-based tool replay positions stay stable. Other
+diagnostics retain their existing reset behavior on that entry point.
+
+The built-in Direct Anthropic default is `claude-sonnet-5-5`. The curated catalog
+also offers `claude-opus-5-5` and `claude-haiku-5-5`. These models request adaptive
+thinking with provider-summarized display. Saved defaults and explicit IDs keep
+their existing resolution rules, including explicit historical IDs. Price and
+budget enforcement still use configured model or provider rates.
+
+Unthreaded Direct Anthropic Messages uses SSE by default. Set
+`PLATFORM_STREAM_ANTHROPIC=false` to select the JSON transport. The decoder
+assembles the private message, including signed
+thinking and tool arguments, and requires a complete stop and consistent usage
+before the tool loop can consume it. Provider bodies stay out of progress.
+The worker publishes `model_progress` with `turn` and phase `responding` or
+`generating`. Interrupted transport stops the run, flags usage as incomplete
+and does not retry. The existing Message Threads path keeps its transport.
+For repository sandbox turns with tool calls, `assistant_note` preserves
+completed assistant text before dispatch, after sandbox secret redaction and a
+6,000-character limit. The diagnostic uses `text` and is separate from task
+answers and supervisor instructions.
+For Direct streams without a connector scope, `assistant_preview` carries `preview_id`,
+`turn`, `text`, `complete` and `truncated`. The worker publishes at most eight
+partial updates, each after a completed line and local redaction, and one
+complete update after a valid response. Preview text is limited to 6,000
+characters. Known multiline secrets suppress partial updates. Thinking,
+signatures and tool-input deltas stay outside this preview.
+
+Subprocess stdout and stderr are decoded as UTF-8 to match the worker's
+encoding. The worker import path uses the host path separator when it
+preserves an existing `PYTHONPATH`.
+
+Successful local or repository sandbox `Write` and `Edit` can attach
+`diff: {path, patch, added_lines, removed_lines, truncated}` to
+`tool_finished`. Snapshots are bounded to 128 KiB and 2,000 lines, and the
+redacted unified patch is limited to 32 KiB. Binary or oversized snapshots,
+recognized sensitive paths, unsafe sandbox paths and private key content omit
+the preview. The tool's output to the model stays unchanged. The replay
+projection continues to return content-free tool observations.
+
 Legacy supervisor composition now injects the same runtime_project_reads provider
 as backend runtime wiring. Runtime-owned task/agent/project IDs select the persisted
 initiator; model question text cannot select or replace it. Unknown personal
@@ -138,7 +273,7 @@ Required declared agent skills no longer silently disappear on enrichment failur
 `RuntimeCapabilities.supports_playground` defaults to false. `PlaygroundRuntimeAdapter` extends the base protocol with `start_playground_task(agent_id, task_id, prompt, workspace)`; existing adapters retain the base contract. ClaudeCodeAdapter advertises support and delegates to ClaudeCodeRuntimeAdapter. The command uses fresh print-mode inference, `--safe-mode`, an empty `--tools` inventory, `--strict-mcp-config` with empty servers, disabled hooks/skills discovery/Chrome, empty setting sources, `dontAsk`, and no session persistence. Agent system prompts and explicit skill text are retained; inherited hierarchy delegation instructions are omitted. The subprocess cwd is the ephemeral workspace. Permission bypass settings cannot override this command. Playground tasks cannot use ordinary start/resume paths. Model errors and missing-input requests fail locally without supervisor routing. Playground does not modify normal agent conversations or invoke orchestration completion callbacks. This requires a CLI supporting these flags; unsupported CLIs fail rather than retrying with broader permissions. These controls disable agent tools; they do not claim OS-level network isolation of the model provider client.
 
 ### Runtime diagnostics and buffered output
-The stdout reader accepts text or byte streams for buffered output remaining after process exit, without calling decode on text. A dedicated daemon drains stderr into a bounded tail (30 lines, up to 2000 characters each), avoiding stderr pipe deadlocks; terminal task records include a stderr event and diagnostic failure text. The event consumer waits for reader completion/queued events before treating process exit as missing output. Playground task records checkpoint events at one-second intervals for live logs. Real subprocess regression tests exercise buffered text and large stderr streams without model calls.
+The stdout reader accepts text or byte streams for buffered output remaining after process exit, without calling decode on text. A dedicated daemon drains stderr into a bounded tail (30 lines, up to 2000 characters each), avoiding stderr pipe deadlocks; terminal task records include a stderr event and diagnostic failure text. The event consumer waits for reader completion/queued events before treating process exit as missing output. Playground uses the same checkpoint cadence as other subprocess runs. Real subprocess regression tests exercise buffered text and large stderr streams without model calls.
 
 Cancellation errors use neutral wording (Task cancelled) because cancellation can be initiated by timeout handling as well as an operator. Playground timeout errors name the timeout duration and direct the user to runtime events and the provider connection.
 
@@ -224,15 +359,25 @@ Workflow chat generation now uses destination.notify_mode to configure lifecycle
 execution_backends.py defines immutable ExecutionBackend IDs direct_api/claude_code/codex_cli/antigravity_cli, frozen BackendDescriptor and BackendUnavailable. backend_catalog is source-only metadata, not installation/live verification. Direct API is the only implemented engine. Claude Code transport is planned claude_agent_sdk (SDK supervises a Claude CLI subprocess), Codex codex_exec, Antigravity agy_headless. Pending engines fail require_backend without fallback. TaskExecutor resolves persisted workflow/Playground/review lineage through workflows.backend_policy and gates before launching; accepted tasks record execution_backend {backend,transport}. Existing RuntimeAdapter registry, credentials and model selection stay separate. No SDK imports/installations or host-CLI path added. Full next-stage isolation/proxy requirements: docs/execution-backends.md. No runtime checks.
 
 ## Hosted Claude read-only backend
-execution_backends now marks claude_code implemented in source with supports_session_resume=false; public descriptors add configured/configuration_error from static Linux/flag/image checks, not live verification. require_backend enforces that configuration. TaskExecutor routes this engine to claude_hosted.execution before building any Direct API environment, ensuring the real key never enters its container. The composed read-only SDK/relay/Unix-broker path, current-policy guards, usage reservations and ephemeral lifecycle are documented in [claude_hosted/AGENTS.md](claude_hosted/AGENTS.md). No external connectors, shell/writes, PR or resume support. Direct API and pending Codex/Antigravity remain separate. No runtime verification.
+execution_backends marks claude_code implemented in source. Its descriptor
+reports static Linux/flag/image readiness. TaskExecutor routes the engine to
+claude_hosted.execution without building a Direct API environment. The broker
+owns the real provider key. Tool-free personal and interactive workflow
+profiles use native checkpoints. See [hosted runtime contracts](claude_hosted/AGENTS.md).
 
 ## Strict connector completion and diagnostic recovery
 direct_outcomes.WorkflowOutcome requires exactly status (completed/blocked), output (nonempty <=60000) and blocker (required null|string <=8000), strict types/no extras. Text JSON rejects duplicate keys and prose wrappers; one whole JSON fence is allowed. Any non-null completed blocker fails. final_outcome tuple contract is preserved. completion_validation.ConnectorFinalizer advertises server-only platform_workflow_finish; it never enters MCP/connector dispatch or creates receipts. One invalid final may trigger one formatting-only pass with only that tool, bounded by existing usage/budget/deadline/40-turn limits and fresh receipt/policy checks. Mixed internal/external calls fail without execution; external calls during formatting fail; blocked outcomes do not retry. direct_worker closes internal tool turns in private history. completion_validation events preserve a <=4000-character best-effort-redacted candidate preview, validation code/attempt/recovery action, length/hash, never the full provider response. execution.py checkpoints these events immediately. See docs/connector-completion.md. No provider/test/runtime verification executed.
 
 Chat-compatible and Responses wire parsing preserve raw platform_workflow_finish argument JSON for the strict outcome decoder (including duplicate-key checks), while all ordinary tool inputs retain their existing json.loads contract. No provider call executed.
 
+## Direct API session lease
+
+`direct_sessions.session_lease` holds an exclusive nonblocking lease before loading resume or fork history and while updating an active persistent session. The private lock path binds the existing session scope to the session ID. `file_lock.file_lease` uses a one-byte Windows CRT lock or a POSIX advisory file lock. Concurrent access returns the existing busy error, and closing the descriptor releases the lease. The lease is local to the host filesystem.
+
+Direct transcripts are written as UTF-8 through a short, private temporary file in the same directory, then atomically replaced at the existing scoped path. Reads fall back to the host default encoding for legacy transcripts that fail UTF-8 decoding. Short temp names avoid exceeding the Windows path limit when the permanent session path already fits.
+
 ## Opt-in Anthropic Message Threads
-`anthropic_threads.py` reads organization `runtime_message_threads_enabled` (default false) for direct_anthropic only. The existing httpx transport adds message-threads-2026-08-12; create sends full history, continue sends only the suffix and omits system/tools. Private DirectSession JSON adds thread_state (response cursor, acknowledged message count/prefix digest, configuration fingerprint, organization/credential-version binding, timestamp, pending marker); old records remain readable and forks discard cursors. Pending state is saved before network I/O; completed response/history/usage are committed together by the worker. Configuration changes, expiration, edited prefixes and interrupted attempts create anew; changed configuration removes thinking/redacted_thinking from the wire copy only. Resume/fork sources and active persistent sessions use nonblocking POSIX advisory leases acquired before history load. No cross-host locking is claimed.
+`anthropic_threads.py` reads organization `runtime_message_threads_enabled` (default false) for direct_anthropic only. The existing httpx transport adds message-threads-2026-08-12; create sends full history, continue sends only the suffix and omits system/tools. Private DirectSession JSON adds thread_state (response cursor, acknowledged message count/prefix digest, configuration fingerprint, organization/credential-version binding, timestamp, pending marker); old records remain readable and forks discard cursors. Pending state is saved before network I/O; completed response/history/usage are committed together by the worker. Configuration changes, expiration, edited prefixes and interrupted attempts create anew; changed configuration removes thinking/redacted_thinking from the wire copy only.
 Only recognized pre-inference thread_not_found/thread_already_continued/thread_continue_in_flight permits one replay. thread_unsupported_request permits one full unthreaded request and disables threads for the worker lifetime. Generic 404/timeout/auth/rate-limit errors do not retry. Current connector policy and credential version are rechecked for each HTTP attempt. No connector tool is executed by replay. Refusal, truncated output and pause_turn clear cursors; pause_turn automatic continuation is deliberately unsupported. conversation_transport is checkpointed and rendered chronologically. No streaming, prompt caching, SDK transport or pricing change. No runtime verification performed.
 
 

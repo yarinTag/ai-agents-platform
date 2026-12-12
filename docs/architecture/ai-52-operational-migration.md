@@ -1,5 +1,16 @@
 # AI-52 / AI-55 operational persistence migration
 
+The v4 inventory requires the selected tenant to have no interactive workflow
+session or runtime turn records. Mailbox inputs and DAG checkpoints depend on
+their owning session and require a separate migration contract.
+
+Resource lock owners and the debounced webhook outbox require a separate reviewed
+inventory. The v4 profile refuses capture for a tenant with records in these tables.
+
+The v4 operational profile refuses capture for a tenant with workflow Cron
+configuration or delivery records. Cron authority and queue receipts require a
+reviewed migration inventory before those rows can be exported.
+
 The current v4 inventory has 62 tables, including task_read_contexts(task_id,
 context_json) scoped through the owning task. Strict version1 metadata must match
 the root task's agent/project/org; deleted principal IDs are preserved as evidence.

@@ -1,5 +1,93 @@
 # GitHub automation
 
+The Hosted Claude check runs the pinned native CLI, SDK connector and Unix
+relay in a network-disabled container. A disposable broker fixture serves
+the Messages SSE exchange and checks the exact authorization and tool calls.
+The check also restores a private transcript in a fresh CLI config directory,
+where the native worker must resume the same session with tool access disabled.
+
+The required Workflow Cron check runs the schedule policy cases and uses a
+disposable RabbitMQ service in the `cron_acceptance` virtual host. The test
+waits for a real UTC Cron slot, observes the confirmed queue delivery and
+sends a duplicate before starting the worker. Both messages drain with one
+terminal execution and no dead letter. Only the CI service credentials are used.
+The same isolated broker check holds a resource at an approval, lets an
+independent webhook finish, then runs the coalesced input after approval rejection.
+
+The isolated security suite exercises task SSE replay, stream authorization
+and checkpoint fencing through signed HTTP requests and temporary SQLite.
+It also checks the global runtime activity stream with real EventBus delivery
+and concurrent persistence.
+The isolated security suite checks tool redaction, byte limits and diff
+capture using temporary workspace files.
+The runtime suite executes Direct API chat and workflow trace acceptance
+against a scripted loopback HTTP provider and disposable tenant storage.
+It also runs the Direct MCP acceptance and deployment profile cases. The
+stdio server is a disposable subprocess using the locked MCP SDK.
+The remote MCP acceptance cases use a disposable local TLS certificate and the
+locked SDK's Streamable HTTP and SSE transports.
+The required backend matrix includes `windows-resume` for Direct Chat resume,
+cross-process session locking, and persisted Anthropic thread state. The Linux
+runtime suite also runs the Chat resume acceptance.
+The Linux runtime suite preloads the pinned Python image for the repository
+script acceptance. It uses temporary Git history, a real Docker container
+and the saved DAG through approval. The core suite runs branch contracts.
+The parallel repository case uses two repository-scoped tokens from a local
+GitHub App fixture and verifies token isolation during pinned replay.
+Runtime CI checks encryption and cache isolation, then installs and restores a
+hash-pinned Python dependency set in Docker. JUnit records three runs with
+caching disabled and three cold/warm pairs with timings for each workflow phase.
+Runtime CI also preloads a digest-pinned Node image for offline `npm ci` and
+restored `NODE_PATH` verification using integrity-pinned dashboard packages.
+Runtime CI runs the interactive session contracts and exercises signed Slack
+and GitHub thread ingress, Direct worker resume and DAG restoration.
+Direct trace acceptance includes a loopback Chat Completions stream through
+the real worker, with fragmented tool arguments, cursor replay and token usage.
+Runtime CI also exercises governed GitLab checkout through the actual HTTPS
+client against a loopback provider. Security CI selects the GitHub App token
+scope and rotation contracts using local signed fixtures.
+Security CI checks scoped branch discovery and PR diff reads against recorded
+provider responses, including revocation and head changes during a read.
+
+Isolated API CI exercises the Workflow Impact contracts with real temporary
+SQLite and FastAPI and locally signed GitHub App payloads.
+The Impact publication case also creates an actual Git branch, merge and revert
+in a temporary repository and reads their objects through a local provider.
+The repository suite verifies revert proof against real disposable local Git history.
+The isolated API suite also covers impact scan leases and Cron integration.
+It checks online evaluation revision provenance, scope, score validation and
+budget refusal on temporary SQLite. A two-revision test runs the Direct worker
+against a loopback endpoint and checks redacted requests, budget settlement and
+score comparison without external credentials.
+The API suite also checks the automatic evaluation queue and lease fencing.
+
+Runner CI selects the private monitor's loopback mutual TLS, challenge replay
+and POSIX evidence spool contracts without starting a Runner deployment.
+
+Disposable PostgreSQL Runner CI selects the signed termination and release
+contracts, typed TLS absence and atomic cleanup journal settlement.
+
+Disposable PostgreSQL Runner CI selects `test_runner_readiness.py` for
+signed Ready evidence and private endpoint contracts. The selected input
+assembly cases cover atomic settlement and current source authority.
+
+Disposable PostgreSQL Runner CI selects workload proof, Kubernetes
+ownership comparison and POSIX capsule read-back tests. No deployment
+or workload attester is enabled by the tests.
+
+Runner CI selects the signed delivery contracts and the POSIX encrypted
+capsule read-back case in the disposable PostgreSQL job. It also covers the
+destination's current PostgreSQL dispatch authorization. No application
+startup or deployment acceptance depends on a synthetic receiver response.
+
+Runner CI selects `test_runner_prepared_input.py` for real temporary-file
+read-back and existing PostgreSQL input assembly tests for live source policy.
+
+Runner CI selects recorded prerequisite cases and verifies Standard, Large and
+X-Large guard observations through the disposable kind TLS API with a read-only
+service account. An extra NetworkPolicy must fail observation. The cases do not
+start a Job or advance the Runner lifecycle.
+
 Security CI additionally selects test_chat_principal_boundary.py for actual chat HTTP
 creation/reuse/resume/session actions with real SQLite/EventBus and the actual runtime
 stopped at admission. No model, worker or service mocks are used. Existing task context
@@ -250,7 +338,7 @@ The core backend suite runs AI-81 shared workspace definition tests and HTTP aut
 
 Backend core CI runs the shared-workspace real Git, SQLite, POSIX run lock, revision-bound approval and reconciliation admission suites alongside authoring. It requires no live provider or Docker socket.
 
-The required Hosted Claude SDK and CLI job builds the existing hosted Dockerfile from a digest-pinned Python image and runs the production bundled CLI version check with networking disabled. It uses no deployment or provider credentials and publishes no image.
+The required Hosted Claude SDK and CLI job builds the existing hosted Dockerfile from a digest-pinned Python image and runs the production bundled CLI version check with networking disabled. It mounts `worker.py` and its `session_wire.py` dependency read-only under `/app`, matching the production worker import layout. It uses no deployment or provider credentials and publishes no image.
 
 Security CI selects test_memory_source_access.py for AI-58 declared task-source
 memory access using real isolated SQLite/FastAPI, EventBus and EventScope. Membership

@@ -1,5 +1,62 @@
 # CLAUDE.md - Frontend Guidelines (Dashboard)
 
+Abort branch reads when department, connector or repository changes. Abort
+the PR diff read when its execution or evidence target changes.
+
+Use the conversation and linked task returned by chat history to open
+Mini-Chat activity. Reuse the workflow event timeline and the shared SSE
+frame reader. Switching conversation or request scope must abort the reader.
+
+Use the shared `RuntimeMarkdown` view for assistant prose. Preserve its
+scoped footnotes, explicit HTTP(S) links and literal JSON rendering.
+Model-supplied raw HTML is discarded and image descriptions are text only.
+
+Use the tool observation ID to join Direct call details in Workflow Logs and
+Mini-Chat. Hosted calls use their explicit provider IDs. Background and
+historical views must represent unknown outcomes without showing a live state.
+
+Keep named runtime activity subscribed through the shared `eventStream`
+client so it participates in existing reconnect sequence tracking.
+
+Keep `git.clone` repository and script checkout-source fields in workflow
+YAML conversions.
+Preserve the numeric GitLab project ID in the saved source.
+Preserve `submodules` and `submodule_paths` on clone sources.
+Preserve opt-in `dependency_cache` settings on deterministic scripts.
+
+Keep App keys outside connector forms. Preserve saved GitHub connector metadata
+when editing credential mode or the approved repositories.
+
+Preserve the `agent.session` YAML fields and keep workflow log refresh active in
+`WAITING_INPUT`. Use the server's `can_cancel` flag for the Stop control.
+GitHub identity linking posts the challenge to the designated private PR
+and shows the verified numeric account ID for confirmation.
+
+Preserve script parameters when converting workflow YAML to or from builder state.
+
+Use the captured run graph for conditional-edge labels. A skipped step uses its
+persisted `SKIPPED` state and reason, leaving the UI independent of current YAML.
+
+Keep schedule activation explicit in Workflow Settings. Use the schedule DTO's
+server revision on writes and reload on conflict. Display schedule timestamps in UTC.
+
+Keep Workflow Logs activity requests scoped to one selected execution and abort
+superseded requests. Refresh the existing detail view after activity responses
+and clear protected content when the server rejects access.
+Use the runtime's observed tool outcome for timeline labels. A tool returning
+output does not establish that its command achieved its intended effect.
+Keep older tool activity paged separately from the recent diagnostics window.
+Keep fallback Anthropic model IDs aligned with the Direct API provider catalog.
+Render stream previews and unified diffs as escaped text. Superseded snapshots
+from the same preview ID should collapse to the latest visible update.
+Keep workflow activity stream requests on the authenticated HTTP client. Reuse
+the protected detail view for diagnostics and clear it when access is revoked.
+Use server-provided cancellation and rerun eligibility. The rerun confirmation
+names the saved revision and stored input and follows the returned execution ID.
+Show active stop as pending until the run's owner records confirmed cancellation.
+Use the captured run graph for historical execution navigation. Observed state
+comes from step records. Missing steps receive a no-recorded-start label.
+
 Use generic repository/path examples and relative guide links. Workstation fields
 preserve saved paths and otherwise start empty; quick paths use only saved data
 and '.'. Do not insert a developer checkout into initial values or hook hydration.
@@ -435,3 +492,17 @@ finish after navigation; obsolete UI responses are ignored. Source/diff review
 only, with CI and browser validation still required.
 
 AI workflow creation opens at `/workflows/create-with-ai` from the top bar and Workflows hub. Legacy recovery links redirect with the job ID. The responsive conversation uses the full width until the preview opens. Runtime configuration is accessed through Settings. Preserve URL recovery, explicit inactive creation and full name on hover in the workflows table.
+
+Keep workflow branch discovery scoped to the builder department. Bind in-app PR
+diff requests to saved audit or approval identifiers and cancel obsolete requests.
+
+Workflow PR impact is available in the Workflows hub. Empty and unknown
+observations have distinct display states.
+The operator reconciliation action reports incomplete comment scans and
+whether the selected search or candidate was verified.
+
+Workflow Evaluation distinguishes eligible runs, scored samples, running work
+and failed requests. Rubric editing selects named steps of the saved Workflow.
+The automatic sampling field defaults to zero and is managed through the same revision.
+Keep the Workflows tab selection in the URL through capability gate reloads.
+Reset Impact and Evaluation state at organization, user and department changes.

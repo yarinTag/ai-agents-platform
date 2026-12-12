@@ -1,5 +1,82 @@
 # Isolated Runner foundation (AI-56)
 
+`RunnerLifecycleMonitor` requests evidence for the current engine-start,
+termination or release revision using the private mutual-TLS
+`POST /internal/runner/monitor/v1/observation`. The closed JSON query contains
+an attempt scope and random challenge. The reply carries an independently
+signed lifecycle observation inside a separately signed reply. The source-side
+POSIX spool reads only bounded, owner-private, descriptor-relative regular
+files. The cluster/node collector and route deployment are explicit integrations.
+[Monitor contract](../../docs/architecture/ai-56-runner-lifecycle.md#private-lifecycle-monitor)
+
+`dispatch_cleanup` requires independent termination evidence after a possible
+Start and observes Job absence before removing a guard. `PostgresClusterReleaser`
+uses the pinned Kubernetes authority and CA to observe absence of the owned
+children and deterministic attempt Namespace. It requires separately signed
+release evidence for the exact attempt revision and cleanup receipts.
+[Release contract](../../docs/architecture/ai-56-runner-lifecycle.md#verified-termination-and-release)
+
+`PostgresClusterStarter.start(org, attempt, owner_token, owner_epoch, revision)`
+re-observes the approved cluster prerequisites, claims Start and submits a
+single Job through the durable create protocol shared with Provision. Its
+return is an acknowledged `OwnedResource`. `mark_running(proof, current_workload_policy)`
+verifies `SignedEngineStart` with the monitor key pinned at construction and can
+require the exact revision captured when a remote evidence request started.
+The proof contains the exact workload claim, consumed input
+digest, container ID and timestamps. It requires the live Job and matching
+single started, non-restarted container and repeats locked authority checks.
+The monitor and coordinator require explicit deployment integration.
+[Start contract](../../docs/architecture/ai-56-runner-lifecycle.md#starting-the-job-and-recording-running)
+
+`PostgresClusterProvisioner.mark_ready(prepared, client, profiles, machine_size,
+approval, trust)` verifies the staged host input and exact machine profile,
+signed installation acceptance, current Kubernetes guard inventory, and signed
+receiver read-back through `POST /internal/runner/input/v1/observe`. The bodyless
+mutual-TLS request carries the delivery binding and a fresh challenge. Its
+bounded canonical JSON reply contains signed metadata only. Settlement repeats
+current PostgreSQL owner, operation, resource and input checks before recording
+Ready. Job create authorization receives the concrete transport's
+`cluster_connection_sha256` keyword and matches it against the accepted
+HTTPS authority and CA. [Ready contract](../../docs/architecture/ai-56-runner-lifecycle.md#verified-preparation-and-ready)
+
+`RunnerWorkloadInputBroker` reopens the settled capsule only for a
+short-lived attestation bound to the authenticated transport peer. It
+requires the current Start receipt, exact Namespace/Job/Pod and node,
+the plan's isolated runtime and a current PostgreSQL source check. The
+private workload route is opt-in. Its bootstrap client checks the
+received bytes against the trusted immutable plan before use.
+No route, attester, Job deployment or lifecycle transition is activated.
+
+`PostgresClusterProvisioner.deliver_input(assembler, prepared, client)`
+reads the verified copy, writes a single durable `runner-input:<attempt_id>`
+IN_FLIGHT effect and uses the fixed private mutual-TLS delivery endpoint.
+The explicitly mounted receiver router checks authenticated transport identity
+and PostgreSQL dispatch/source authority, writes a receiver-owned AES-SIV
+capsule, then reads it back and signs its locator and request digest with
+Ed25519. The host verifies the pinned signer and exact binding before effect
+settlement. The attempt stays Preparing. Uncertain delivery fences replay.
+
+`PostgresClusterProvisioner.prepare_input(assembler, parent, sources=...)`
+requires the same authority journal and four acknowledged Provision resources.
+It places the canonical input envelope in an encrypted temporary file bound
+to the immutable plan and installation. `PreparedRunnerInput.verify()` reads
+the stored encrypted bytes back, validates the envelope and rechecks source
+policy and the Preparing operation. It returns only a plan checksum, input
+checksum and byte count. The file is private to the host and the attempt
+remains Preparing. [Preparation contract](../../docs/architecture/ai-57-input-assembly.md#disposable-host-preparation)
+
+`RunnerMachineProfiles` resolves the exact labels `Standard`, `Large` and
+`X-Large` to installation-owned `SandboxProfile` records.
+`PostgresClusterProvisioner.verify_prerequisites(profiles, machine_size, runtime_class)`
+binds the selected profile to the current plan. It verifies the durable
+prerequisite UID/effect chain and authority before and after Kubernetes reads.
+The Kubernetes reads check the active namespace and recorded UIDs, pinned
+RuntimeClass UID/handler/node scheduling/VM overhead, token-free service
+account, exact deny-all policy and namespace policy list, observed unused
+quota, and absence of the expected agent Job. The result is
+`OBSERVED/CLUSTER_PREREQUISITES_MATCH`. The state remains Preparing.
+See [observation contracts](../../docs/architecture/ai-56-runner-lifecycle.md#observing-preparation).
+
 Cleanup review repairs validate resource type, Stop/Delete semantics and exact
 integer revision before invoking caller authorization. Current DB claims still
 recheck concurrency. Objects match their own (kind,name) rendered manifest labels
@@ -105,8 +182,8 @@ canonical target and exact parent Namespace UID/labels. The mandatory current
 authorize callback runs before reservation and before mutation. begin durably
 revokes execution; require_dispatch rechecks the STARTED token and current
 installation recovery epoch immediately before HTTP deletion. Stop and Delete
-request Job deletion. Guard resources can be deleted only on the pre-Start path
-with no recorded Job; post-Start guard removal requires future termination proof.
+request Job deletion. Guard deletion after Start requires the current
+termination receipt and observed Job absence.
 
 Preflight failure/absence settles NOT_DISPATCHED. Any failure after the mutation
 boundary settles UNKNOWN and blocks redispatch. Failed journal settlement returns

@@ -176,11 +176,18 @@ export interface SharedWorkspaceEvidence {
 
 export interface WorkflowExecution {
   run_audit?: RunAudit | null;
+  run_graph?: {
+    revision: number;
+    stages: Array<Array<{ key: string; depends_on: string[]; conditional_dependencies?: string[] | null; has_condition?: boolean | null }>>;
+  } | null;
   shared_workspace?: SharedWorkspaceEvidence | null;
   can_reconcile_shared_publication?: boolean;
   can_recover_shared_workspace?: boolean;
+  can_cancel?: boolean;
+  can_rerun?: boolean;
   cost_summary?: CostSummary | null;
   step_runs?: Array<{
+    attempt?: number;
     id: string;
     step_key: string;
     status: string;
@@ -189,8 +196,10 @@ export interface WorkflowExecution {
     started_at?: string;
     completed_at?: string;
     error?: string;
+    error_message?: string | null;
     task_status?: string;
     events?: Array<Record<string, unknown>>;
+    has_earlier_tool_activity?: boolean;
     pr_evidence?: Array<Record<string, unknown>>;
     input_data?: string;
     output_data?: string;

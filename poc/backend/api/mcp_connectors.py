@@ -1,5 +1,7 @@
 """Mcp: connectors ownership."""
 
+from dataclasses import replace
+
 from fastapi import HTTPException, Depends, status, Request
 import uuid
 from datetime import datetime
@@ -12,8 +14,34 @@ from fastapi import APIRouter
 
 router = APIRouter()
 
+_GITHUB_SESSION_FIELDS = {'github_auth_mode', 'github_installation_id', 'github_session_repositories',
+                          'github_identity_repository_id', 'github_identity_pull_number'}
+
+
+def _github_session_connector(provider, configuration):
+    return provider.lower() == 'github' and bool(_GITHUB_SESSION_FIELDS.intersection(configuration or {}))
+
+
+def _validate_profile_connector(connector):
+    from integrations.mcp_profiles import load_profile
+    from integrations.tool_definitions import ToolAccessError
+
+    config = connector.configuration or {}
+    if set(config) != {'profile_id'}:
+        raise HTTPException(422, 'MCP connector configuration accepts only profile_id.')
+    try:
+        load_profile(connector)
+    except ToolAccessError as error:
+        raise HTTPException(422, str(error)) from None
+
 
 def validate_department_defaults(provider, configuration):
+    if configuration and 'github_auth_mode' in configuration and (
+            provider.lower() != 'github' or configuration['github_auth_mode'] not in ('app', 'pat')):
+        raise HTTPException(422, 'GitHub credential mode must be app or pat on a GitHub connector.')
+    if configuration and configuration.get('github_auth_mode') == 'app' and (
+            'private_key' in configuration or 'github_app_private_key' in configuration):
+        raise HTTPException(422, 'Configure the GitHub App private key on the deployment.')
     if configuration and "ingress_mode" in configuration:
         modes = {"telegram": ("webhook", "polling"), "slack": ("webhook", "socket")}
         if configuration["ingress_mode"] not in modes.get(provider.lower(), ()):
@@ -87,6 +115,29 @@ def install_connector(
 
     # Check if already installed
     existing = db.get_mcp_connector(conn_id)
+    github_session = (_github_session_connector(req.provider, req.configuration)
+                      or existing is not None and _github_session_connector(existing.provider, existing.configuration))
+    if github_session:
+        actor_org = get_current_org_id(request)
+        if not actor_org or org_id != actor_org or existing and existing.organization_id != actor_org:
+            raise HTTPException(404, 'Connector not found.')
+        if req.provider.lower() != 'github' or existing and existing.provider.lower() != 'github':
+            raise HTTPException(422, 'GitHub session configuration requires a GitHub connector.')
+    if req.provider.lower() == 'gitlab' or existing and existing.provider.lower() == 'gitlab':
+        actor_org = get_current_org_id(request)
+        if not actor_org or org_id != actor_org or existing and existing.organization_id != actor_org:
+            raise HTTPException(404, 'Connector not found.')
+        if existing and existing.provider.lower() != req.provider.lower():
+            raise HTTPException(422, 'The GitLab connector provider cannot be changed.')
+    profile_provider = req.provider.lower() == 'mcp' or existing and existing.provider.lower() == 'mcp'
+    if profile_provider:
+        actor_org = get_current_org_id(request)
+        if not actor_org or org_id != actor_org or existing and existing.organization_id != actor_org:
+            raise HTTPException(404, 'Connector not found.')
+        if req.provider != 'mcp' or existing and existing.provider != 'mcp' or req.custom_command:
+            raise HTTPException(422, 'Use a deployment profile for the MCP connector.')
+        _validate_profile_connector(MCPConnector(id=conn_id, name=req.name, provider='mcp',
+            organization_id=org_id, configuration=req.configuration))
     validate_department_defaults(existing.provider if existing else req.provider, req.configuration)
     if existing:
         # Update instead of duplicate
@@ -126,6 +177,9 @@ def install_connector(
                 )
                 db.save_mcp_tool(t)
 
+    if profile_provider:
+        from integrations.tool_definitions import ensure_tools
+        ensure_tools(db, c)
     return db.get_mcp_connector(c.id).to_dict()
 
 
@@ -145,6 +199,19 @@ def update_connector(
     if org_id and getattr(c, "organization_id", None) and c.organization_id != org_id:
         raise HTTPException(status_code=404, detail="Connector not found")
 
+    github_session = (_github_session_connector(c.provider, c.configuration)
+                      or _github_session_connector(c.provider, req.configuration))
+    if github_session:
+        if not org_id or c.organization_id != org_id:
+            raise HTTPException(404, 'Connector not found.')
+        if req.organization_id not in (None, org_id):
+            raise HTTPException(403, 'GitHub session configuration is bound to its connector organization.')
+    if c.provider.lower() == 'gitlab':
+        if not org_id or c.organization_id != org_id:
+            raise HTTPException(404, 'Connector not found.')
+        if req.organization_id not in (None, org_id):
+            raise HTTPException(403, 'GitLab checkout configuration is bound to its connector organization.')
+
     if req.name is not None:
         c.name = req.name
     if req.configuration is not None:
@@ -156,12 +223,16 @@ def update_connector(
             return old if incoming == "••••••" else incoming
         configuration = merge(c.configuration, req.configuration)
         validate_department_defaults(c.provider, configuration)
+        if c.provider.lower() == 'mcp':
+            _validate_profile_connector(replace(c, configuration=configuration))
         c.configuration = configuration
     if req.status is not None:
         c.status = req.status
     if req.capabilities is not None:
         c.capabilities = req.capabilities
     if req.organization_id is not None:
+        if c.provider.lower() == 'mcp' and req.organization_id != c.organization_id:
+            raise HTTPException(403, 'The MCP profile is bound to its connector organization.')
         c.organization_id = req.organization_id
 
     saved = db.save_mcp_connector(c)
@@ -200,6 +271,22 @@ def test_connector(
     org_id = get_current_org_id(request)
     if org_id and getattr(c, "organization_id", None) and c.organization_id != org_id:
         raise HTTPException(status_code=404, detail="Connector not found")
+
+    if c.provider.lower() == 'mcp':
+        _validate_profile_connector(c)
+        return {'status': 'CONFIGURED', 'connector_id': c.id,
+                'message': 'Deployment profile validated.', 'tools_discovered': 0,
+                'timestamp': datetime.now().isoformat()}
+    if c.provider.lower() == 'github' and (c.configuration or {}).get('github_auth_mode') == 'app':
+        from integrations.github_app_auth import check_app_configuration
+        from integrations.tool_definitions import ToolAccessError
+        try:
+            check_app_configuration(c)
+        except ToolAccessError as error:
+            raise HTTPException(422, str(error)) from None
+        return {'status': 'CONFIGURED', 'connector_id': c.id,
+                'message': 'GitHub App deployment profile validated locally.',
+                'tools_discovered': 0, 'timestamp': datetime.now().isoformat()}
 
     # Simple validation check on configuration
     cfg = c.configuration or {}

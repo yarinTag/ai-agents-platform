@@ -1,5 +1,58 @@
 # CLAUDE.md - Backend Guidelines (FastAPI & Services)
 
+Keep runtime session capture bound to the task and agent with a compatible
+conversation project. Chat admission may link a task before dispatch, while
+runtime capture owns publication of its saved session ID.
+
+The workflow session worker resumes the persisted backend with an exact
+claimed input. Hosted costs already booked in the ledger are excluded from
+the continuation budget increment. Runtime cleanup receipts gate settlement.
+
+Keep GitHub App signing keys in host-managed organization and connector profiles.
+Connector APIs select the credential mode. Repository actions own scoped issuance
+after authorization.
+Keep GitLab checkout credentials in the deployment profile and run the shared
+transport only after exact current and captured workflow authority checks.
+
+Route interactive Slack and GitHub replies from verified provider ingress and
+resolve a current linked initiator. An owned Slack thread consumes the event
+before generic channel workflow matching. GitHub PR comments use the session
+mailbox exclusively.
+Keep interactive continuation behind `PLATFORM_WORKFLOW_AGENT_SESSIONS=1`.
+Require a current one-time claim and settled turn evidence before advancing
+the DAG or treating a waiting execution as safe to cancel.
+
+Keep the durable webhook payload authoritative for resource-scoped queue delivery.
+Resource ownership spans approval checkpoints and releases after cleanup evidence.
+
+Keep `script.run` inside the governed repository sandbox. Filter and validate the
+JSON result and confirm sandbox cleanup before recording a successful step.
+
+Keep branch expressions scoped to trigger data and dependency ancestors. Persist
+skipped work without a task ID and carry skipped step keys in approval checkpoints.
+
+Keep generic MCP connector configuration limited to a deployment-authorized
+profile ID. Tool credentials, commands, network locations and fixed arguments
+belong to the deployment profile, outside tenant-managed configuration.
+
+Workflow Cron requires a signed-in manager to enable the saved active revision.
+Resolve the durable broker capability per poll. At execution, derive the scheduled
+input and current actor from SQLite rather than accepting authority from the message.
+
+Workflow execution activity uses an eight-second bounded wait with current
+execution authorization on every observation. Keep the activity response limited
+to the cursor and active flag. Use the scoped detail API for logs and outputs.
+Linked task event counts require the same task scope as execution details.
+Step tool replay pages use the same current resource checks and project the
+tool activity fields explicitly before serialization.
+Project run dependencies from the authorized execution's captured revision.
+Leave the graph unavailable when provenance is missing or conflicts.
+Keep the selected-run SSE payload limited to activity snapshots. Reuse scoped
+execution detail reads for diagnostics and recheck authorization on every observation.
+Workflow cancellation and rerun require current operator scope. Use persisted
+queued-state admission and a fresh run identity for reruns.
+Active cancellation requests fence new admissions and await owner confirmation.
+
 Chat history synchronization is conversation-task-specific; opening a new tab cannot
 copy every prior agent task into its unbound transcript before identity capture.
 
@@ -301,3 +354,19 @@ source access under the write lock. Source/content/history is retained. See the
 memory guide for the single-record scope and remaining descendant/snapshot work.
 ## Versioned runtime file references
 Runtime project reads revalidate exact file-byte hashes and canonical project binding alongside current personal project access before automatic answer admission. The reader task cannot authorize its own waiting result. No routes/schema change; real file/SQLite/supervisor cases run in GitHub security CI, with no local runtime execution.
+
+Workflow branch discovery and evidence-bound PR diffs use current personal
+sessions and fixed GitHub transport. See [the API contracts](api/AGENTS.md#repository-browsing-for-workflows).
+
+Workflow PR impact uses signed connector delivery or an authorized
+reconciliation. Both retain current execution and connector scope. Automatic
+candidate selection runs inside an explicit repository-read reconciliation.
+The Cron impact task shares that protocol and checks the original initiator
+before each provider read and before settlement.
+
+Online Evaluation grades saved production run revisions and checks the
+individual execution's current access on every model admission and score write.
+[Evaluation](../../docs/workflow-online-evaluation.md)
+Automatic jobs require current operator authority for the original personal
+initiator and a matching enabled rubric policy.
+[Impact](../../docs/workflow-impact.md)

@@ -1,4 +1,8 @@
 import { PrResultEvidence } from './PrEvidence';
+import { UnifiedDiffView } from './UnifiedDiffView';
+import { RuntimeMarkdown } from '../common/RuntimeMarkdown';
+import { ToolCallCard } from './ToolCallCard';
+import { groupToolTimeline, type RuntimeEvent } from './toolTimeline';
 import React, { useState } from 'react';
 import { Button, Space, Tag, Typography } from 'antd';
 import { asCostSummary, formatCost } from '../../services/workflowCosts';
@@ -6,7 +10,6 @@ import { useWorkflowRunText } from '../../i18n/workflowRun';
 import { useTranslation } from '../../i18n';
 
 const { Text } = Typography;
-type RuntimeEvent = Record<string, unknown>;
 
 const preStyle: React.CSSProperties = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 320, overflow: 'auto', fontSize: 12, margin: '4px 0 0' };
 const asRecord = (value: unknown): RuntimeEvent => (value && typeof value === 'object' ? value as RuntimeEvent : {});
@@ -21,8 +24,13 @@ export enum EventKind {
   Result = 'result',
   ToolUse = 'tool_use',
   ToolResult = 'tool_result',
+  ToolStarted = 'tool_started',
+  ToolFinished = 'tool_finished',
   Assistant = 'assistant',
+  AssistantNote = 'assistant_note',
+  AssistantPreview = 'assistant_preview',
   ReasoningSummary = 'reasoning_summary',
+  ModelProgress = 'model_progress',
   Usage = 'usage',
   User = 'user',
   System = 'system',
@@ -40,7 +48,11 @@ const toKind = (value: unknown): EventKind =>
 const COLORS: Partial<Record<EventKind, string>> = {
   [EventKind.Error]: 'error', [EventKind.Stderr]: 'warning', [EventKind.Result]: 'success',
   [EventKind.ToolUse]: 'processing', [EventKind.ToolResult]: 'cyan', [EventKind.Assistant]: 'purple',
+  [EventKind.AssistantNote]: 'purple',
+  [EventKind.AssistantPreview]: 'purple',
+  [EventKind.ToolStarted]: 'processing', [EventKind.ToolFinished]: 'cyan',
   [EventKind.ReasoningSummary]: 'geekblue',
+  [EventKind.ModelProgress]: 'processing',
   [EventKind.Usage]: 'gold',
   [EventKind.CompletionValidation]: 'warning',
 };
@@ -78,8 +90,11 @@ export const describeEvent = (event: RuntimeEvent): EventDescription => {
         `Call ${text(event.turn)}: ${text(event.input_tokens)} input / ${text(event.output_tokens)} output tokens · ${event.cost_usd == null ? 'Price unavailable' : '$' + Number(event.cost_usd).toFixed(6)} (${text(event.source)})\n` +
         `Run: ${formatCost(asCostSummary(event.cost_summary))}\nSession total: ${formatCost(asCostSummary(event.session_cost_summary))}`);
     case EventKind.ReasoningSummary:
-      return withDetail(kind, 'Reasoning summary', event.status === 'available'
-        ? text(event.content) : 'The provider did not return a visible reasoning summary for this turn.');
+      return event.status === 'available'
+        ? { kind, label, summary: '', detail: text(event.content) }
+        : withDetail(kind, label, 'The provider did not return a visible reasoning summary for this turn.');
+    case EventKind.ModelProgress:
+      return { kind, label, summary: '' };
     case EventKind.Stderr:
     case EventKind.Raw:
       return withDetail(kind, label, text(event.content));
@@ -99,9 +114,17 @@ export const describeEvent = (event: RuntimeEvent): EventDescription => {
     }
     case EventKind.ToolResult:
       return withDetail(kind, label, text(event.content));
+    case EventKind.ToolStarted:
+      return { kind, label, summary: text(event.name) };
+    case EventKind.ToolFinished:
+      return { kind, label, summary: `${text(event.name)} · ${text(event.duration_ms)} ms` };
     case EventKind.Assistant:
     case EventKind.User:
       return withDetail(kind, label, messageText(event) || kind);
+    case EventKind.AssistantNote:
+      return withDetail(kind, label, text(event.text) + (event.truncated ? '…' : ''));
+    case EventKind.AssistantPreview:
+      return { kind, label, summary: '' };
     case EventKind.ConversationTransport:
       return withDetail(kind, 'Conversation transport',
         `${text(event.mode)} · ${text(event.messages_sent)} messages · ${text(event.request_bytes)} bytes${event.reason ? ' · ' + text(event.reason) : ''}`);
@@ -123,31 +146,73 @@ export const describeEvent = (event: RuntimeEvent): EventDescription => {
   }
 };
 
-const EventRow: React.FC<{ event: RuntimeEvent }> = ({ event }) => {
+const EventRow: React.FC<{ event: RuntimeEvent; showRaw: boolean }> = ({ event, showRaw }) => {
   const copy = useWorkflowRunText();
   const { locale } = useTranslation();
   const [open, setOpen] = useState<'none' | 'detail' | 'raw'>('none');
   const { kind, label, summary, detail } = describeEvent(event);
+  const assistantText = kind === EventKind.Assistant ? messageText(event)
+    : kind === EventKind.AssistantNote || kind === EventKind.AssistantPreview ? text(event.text) : '';
+  const outcome = event.outcome;
+  const toolLabels = {
+    returned: copy.toolReturned, failed: copy.toolFailed,
+    permission_required: copy.toolPermissionRequired, interrupted: copy.toolInterrupted,
+  };
+  const displayLabel = kind === EventKind.AssistantPreview && event.complete !== true ? copy.assistantPreview
+    : kind === EventKind.AssistantNote || kind === EventKind.AssistantPreview ? copy.assistantNote
+    : kind === EventKind.ModelProgress
+    ? (event.phase === 'generating' ? copy.modelGenerating : copy.modelResponding)
+    : kind === EventKind.ReasoningSummary ? copy.reasoning
+    : kind === EventKind.ToolStarted ? copy.toolStarted
+    : kind === EventKind.ToolFinished && typeof outcome === 'string'
+      && Object.prototype.hasOwnProperty.call(toolLabels, outcome)
+      ? toolLabels[outcome as keyof typeof toolLabels] : label;
+  const color = kind === EventKind.ToolFinished && outcome === 'failed' ? 'error' : COLORS[kind] || 'default';
   const time = typeof event._timestamp === 'number' ? new Date(event._timestamp * 1000).toLocaleTimeString(locale) : '';
   return <div style={{ padding: '4px 0', borderBottom: '1px solid rgba(128,128,128,0.15)' }}>
     <Space size={6} align="start" style={{ width: '100%' }}>
       <Text type="secondary" style={{ fontFamily: 'monospace', fontSize: 11, minWidth: 72, display: 'inline-block' }}>{time}</Text>
-      <Tag color={COLORS[kind] || 'default'} style={{ marginInlineEnd: 0 }}>{label}</Tag>
-      <Text style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{summary}</Text>
-      {detail && <Button size="small" type="link" onClick={() => setOpen(open === 'detail' ? 'none' : 'detail')}>{open === 'detail' ? copy.less : copy.more}</Button>}
-      <Button size="small" type="link" onClick={() => setOpen(open === 'raw' ? 'none' : 'raw')}>{open === 'raw' ? copy.hideJson : 'JSON'}</Button>
+      <Tag color={color} style={{ marginInlineEnd: 0 }}>{displayLabel}</Tag>
+      {!assistantText && <Text style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{summary}</Text>}
+      {detail && !assistantText && <Button size="small" type="link" onClick={() => setOpen(open === 'detail' ? 'none' : 'detail')}>{open === 'detail' ? copy.less : copy.more}</Button>}
+      {showRaw && <Button size="small" type="link" onClick={() => setOpen(open === 'raw' ? 'none' : 'raw')}>{open === 'raw' ? copy.hideJson : 'JSON'}</Button>}
     </Space>
     {kind === EventKind.ToolResult && <PrResultEvidence value={event.content} />}
+    {kind === EventKind.ToolFinished && <UnifiedDiffView value={event.diff} />}
+    {assistantText && <div style={{ marginBlockStart: 4, maxHeight: 320, overflow: 'auto', fontSize: 12 }}>
+      <RuntimeMarkdown source={assistantText} preserveStructuredOutput />
+      {event.truncated === true && <Text type="secondary">…</Text>}
+    </div>}
     {open === 'detail' && <pre style={preStyle}>{detail}</pre>}
     {open === 'raw' && <pre style={preStyle}>{JSON.stringify(event, null, 2)}</pre>}
   </div>;
 };
 
-export const StepEventTimeline: React.FC<{ events: RuntimeEvent[] }> = ({ events }) => {
+export const StepEventTimeline: React.FC<{
+  events: RuntimeEvent[]; eventKeys?: string[]; showRaw?: boolean; active?: boolean;
+}> = ({
+  events, eventKeys, showRaw = true, active = false,
+}) => {
   const copy = useWorkflowRunText();
   if (!events.length) return <Text type="secondary">{copy.noEvents}</Text>;
+  const timeline = groupToolTimeline(events, eventKeys);
+  const previews = new Map<string, string | number>();
+  timeline.forEach(entry => {
+    if (entry.kind === 'event' && entry.event.type === EventKind.AssistantPreview
+      && typeof entry.event.preview_id === 'string') previews.set(entry.event.preview_id, entry.key);
+  });
   return <div style={{ maxHeight: 420, overflow: 'auto' }}>
-    {events.map((event, index) => <EventRow key={index} event={event} />)}
+    {timeline.map(entry => {
+      if (entry.kind === 'tool') {
+        return <ToolCallCard key={entry.key} call={entry.call} active={active} showRaw={showRaw} />;
+      }
+      const { event, key } = entry;
+      if (event.type === EventKind.AssistantPreview && typeof event.preview_id === 'string') {
+        return previews.get(event.preview_id) === key
+          ? <EventRow key={`preview-${event.preview_id}`} event={event} showRaw={showRaw} /> : null;
+      }
+      return <EventRow key={key} event={event} showRaw={showRaw} />;
+    })}
   </div>;
 };
 

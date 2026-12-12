@@ -5,6 +5,35 @@ dependent tickets. This record is not acceptance or a replacement for Trello.
 
 ## Inactive AI-56 HTTPS transport source
 
+The explicit lifecycle monitor now obtains engine-start, termination and
+release proofs over challenge-bound mutual TLS and feeds them through the
+current settlement gates. Independent collector deployment and partition
+acceptance remain open. [Monitor contract](ai-56-runner-lifecycle.md#private-lifecycle-monitor)
+
+Guard deletion after Start now requires independent termination evidence and
+observed Job absence. The opt-in release path adds current cleanup receipts,
+signed infrastructure-removal evidence, and authenticated cluster absence
+observations. Installation evidence collection and live acceptance remain open.
+[Release contract](ai-56-runner-lifecycle.md#verified-termination-and-release)
+
+The opt-in Start coordinator dispatches one Job and preserves its validated UID
+for bootstrap. A separate path validates a signed engine-start observation and
+live container ownership before recording Running. The private engine monitor
+and real isolated-cluster acceptance remain open.
+[Start contract](ai-56-runner-lifecycle.md#starting-the-job-and-recording-running)
+
+The explicit Runner can now settle pre-Job Ready with a durable receipt after
+matching approved installation evidence, live prerequisite observations and
+authenticated recipient read-back. Start intent and Job dispatch recheck
+fresh evidence and current input authorization.
+[Ready contract](ai-56-runner-lifecycle.md#verified-preparation-and-ready)
+
+The Runner now resolves three exact operator-configured machine sizes and has
+a read-only comparison of the RuntimeClass, guard resources, network policy
+inventory and quota for Preparing attempts. Local comparison and SQLite
+Runner checks passed. Real isolated-cluster acceptance remains open.
+[Observation contract](ai-56-runner-lifecycle.md#observing-preparation)
+
 The inactive explicit PostgresClusterProvisioner now composes ordered next-resource
 selection, current/durable dispatch authority, concrete TLS and atomic result
 settlement. It checks successful effect provenance before resuming, creates at

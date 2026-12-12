@@ -2,6 +2,11 @@
 
 # Execution backends: incremental implementation
 
+Claude Hosted supports native same-task resume for personal tasks and
+interactive workflow steps. Deployment requires a configured Linux image and
+private checkpoint storage. [Personal task sessions](claude-hosted.md#personal-task-sessions)
+and [interactive workflow sessions](claude-hosted.md#interactive-workflow-sessions).
+
 ## Implemented foundation (2026-11-03)
 
 The model provider and execution engine are different concepts. runtime/execution_backends.py owns the immutable ExecutionBackend inventory and capability/admission contract. It does not replace the existing RuntimeAdapter registry, which still owns application-level task lifecycle. No SDK or CLI is installed, invoked or made executable by this change.

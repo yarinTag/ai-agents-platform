@@ -34,3 +34,43 @@ Failure diagnostics use `INVALID_PROOF`, `INVALID_EVENT`, `RATE_LIMITED`, `BODY_
 AI-31 introduces a separate short-lived trigger input projection for opted-in workflows. Verified message text is bounded and sanitized, excluded from diagnostics, and eligible for deletion after five minutes. Outbox settlement clears terminal input.
 
 See [channel trigger policy](channel-trigger-policy.md) for the opt-in AI-31 consumer and its distinct workflow authorization checks.
+### Interactive workflow thread intake
+
+Verified Slack replies carry a validated root `thread_ts`. When a workflow owns
+the exact channel and thread, the inbox accepts input from its current linked
+initiator and suppresses ordinary trigger routing for that reply. Duplicate
+provider receipts, claim replay and stale binding or credential versions are
+fenced. `/done` is stored as a control event with no message body. Set
+`PLATFORM_WORKFLOW_AGENT_SESSIONS=1` to allow a private Direct API workflow step
+to resume on a verified reply. When `/done` is consumed and all turns have
+settled, the workflow continues from the saved DAG checkpoint.
+
+### GitHub pull request conversations
+
+Point the GitHub App's webhook at `POST /api/v1/channel-ingress/{connector_id}`
+and subscribe to Issue comment and Pull request review comment events. The webhook secret is set on the
+deployment through `PLATFORM_GITHUB_SESSION_SIGNING_SECRETS`, a JSON object
+keyed by organization ID with a nested map keyed by connector ID. The same mapping must be available to the API and
+workflow workers that check session authority. The server verifies
+`X-Hub-Signature-256` over the original bytes. [GitHub webhook documentation](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries)
+
+Set `github_installation_id` and `github_session_repositories` on the connected
+GitHub connector. The latter maps decimal repository IDs to names already in
+its configured repository resources. Set `github_identity_repository_id`
+and `github_identity_pull_number` to designate one private PR for identity
+proofs. The Linked Accounts panel issues a five-minute `/platform-link` command
+and links to that PR. Confirm the verified numeric GitHub account ID in the
+panel after GitHub delivers the comment. Use a separate PR for workflow input.
+
+The workflow department must have an active connector grant explicitly listing
+`get_pull_request`. The current and captured capability policies must also
+allow that repository read. Configure `params.session` with `provider: github`,
+`connector_id`, numeric `repository_id` and numeric `pull_number`. The
+initial model turn must settle before that PR accepts input. The workflow
+accepts new top-level and inline PR comments from the current linked initiator,
+including `/done`, and deduplicates by the signed comment type and numeric ID.
+It ignores earlier comments, edited or deleted comments and ordinary issues.
+GitHub comment receipts are terminal in the ingress outbox.
+
+Slack and GitHub delivery and Direct API inference require live verification
+before enabling the feature in production.

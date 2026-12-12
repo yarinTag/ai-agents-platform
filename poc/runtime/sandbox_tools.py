@@ -8,6 +8,8 @@ import asyncio
 import fnmatch
 import json
 import re
+from .completion_validation import redact_candidate
+from .tool_diff import SNAPSHOT_BYTES, decode_snapshot, preview_path, text_diff
 
 CONTAINER_NAME = re.compile(r'repo_sbx_[0-9a-f]{24}')
 WORKDIR = '/workspace/repo'
@@ -61,8 +63,30 @@ class SandboxTools:
         if code != 0:
             raise ValueError('File could not be written in the sandbox.')
 
-    async def call(self, name, inputs):
-        return self.redact(await self._call(name, inputs))
+    async def _diff_snapshot(self, path):
+        try:
+            code, output = await self._exec([
+                '/bin/sh', '-c',
+                'p="$1"; while [ "$p" != "." ]; do '
+                '[ ! -L "$p" ] || exit 1; p="$(dirname -- "$p")" || exit 1; done; '
+                'if [ -f "$1" ]; then exec head -c "$2" -- "$1"; fi; '
+                'if [ -e "$1" ]; then exit 1; fi',
+                'sh', path, str(SNAPSHOT_BYTES + 1),
+            ], timeout=5)
+        except (ValueError, OSError):
+            return None
+        return decode_snapshot(output) if code == 0 else None
+
+    async def call(self, name, inputs, observe_diff=None):
+        path = inputs.get('file_path')
+        display = (preview_path(path) if observe_diff and name in ('Write', 'Edit')
+                   and isinstance(path, str) and '\\' not in path else None)
+        before = await self._diff_snapshot(display) if display else None
+        output = await self._call(name, inputs)
+        if before is not None:
+            after = await self._diff_snapshot(display)
+            observe_diff(text_diff(display, before, after, lambda value: redact_candidate(self.redact(value))))
+        return self.redact(output)
 
     async def _call(self, name, inputs):
         if name == 'Bash':

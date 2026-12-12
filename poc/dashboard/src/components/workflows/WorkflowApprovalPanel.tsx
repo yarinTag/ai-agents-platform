@@ -84,7 +84,8 @@ export function WorkflowApprovalPanel({ executionId, approvalId, refresh, emptyM
       {total > 1 && <Typography.Text>{text.progress(approval.position + 1, total)}</Typography.Text>}
       <Typography.Text type="secondary">{text.expires}: <bdi>{new Date(approval.expires_at).toLocaleString(locale)}</bdi></Typography.Text>
       {approval.resolved_by && <Typography.Text>{prText.actor}: <bdi dir="ltr">{approval.resolved_by}</bdi></Typography.Text>}
-      {approval.subjects.map((subject, index) => <PrEvidence key={`${subject.repository}:${subject.pull_number}:${index}`} value={subject} />)}
+      {approval.subjects.map((subject, index) => <PrEvidence key={`${subject.repository}:${subject.pull_number}:${index}`}
+        value={subject} diffTarget={{ executionId, approvalId: approval.id, subjectIndex: index }} />)}
       {expired && approval.status === 'PENDING' && <Alert type="warning" message={prText.expired} />}
       {!canManage && approval.status === 'PENDING' && <Alert type="info" message={prText.readOnly} />}
       <details><summary>{text.report}</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{approval.report}</pre></details>

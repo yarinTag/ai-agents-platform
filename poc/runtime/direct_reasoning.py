@@ -5,7 +5,9 @@ from .completion_validation import tool_input
 
 def anthropic_thinking(model, max_tokens):
     """Only request thinking on known Claude families, never arbitrary models."""
-    if re.search(r'claude-(?:opus|sonnet)-(?:4-[6789]|[5-9])', model) or model.startswith('claude-fable-'):
+    if (re.match(r'claude-(?:opus|sonnet)-4-[6789](?:-|$)', model)
+            or re.match(r'claude-(?:opus|sonnet|haiku)-[5-9](?:-|$)', model)
+            or model.startswith('claude-fable-')):
         return {'type': 'adaptive', 'display': 'summarized'}
     if re.search(r'claude-(?:opus|sonnet|haiku)-4', model) and max_tokens > 1024:
         return {'type': 'enabled', 'budget_tokens': min(2048, max_tokens - 1)}

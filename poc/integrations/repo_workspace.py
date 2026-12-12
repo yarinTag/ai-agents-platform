@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Literal, Optional
@@ -27,9 +28,11 @@ logger = logging.getLogger(__name__)
 
 CLONE_OPERATION = 'clone_repository'
 PUBLISH_OPERATION = 'open_pull_request'
+SCRIPT_OPERATION = 'run_repository_script'
 OPERATIONS = {
     CLONE_OPERATION: 'Clone an approved GitHub repository into an isolated workflow sandbox.',
     PUBLISH_OPERATION: 'Push sandbox changes to a new branch and open a draft pull request.',
+    SCRIPT_OPERATION: 'Run a saved Bash or Python file in an isolated read-only repository sandbox.',
 }
 # Pushing these could run agent-written CI with repository secrets before review.
 BLOCKED_PREFIXES = ('.github/workflows/', '.github/actions/')
@@ -37,7 +40,6 @@ BLOCKED_FILES = ('.gitmodules',)
 MAX_CHANGED_FILES = 200
 MAX_CHANGED_LINES = 50000
 _REF = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,199}')
-_TOKEN_KEYS = ('token', 'personal_access_token', 'api_key', 'GITHUB_PERSONAL_ACCESS_TOKEN')
 _ROOT = Path(tempfile.gettempdir()) / 'ai_agents_repo_workspaces'
 
 
@@ -105,6 +107,8 @@ def authorize_workspace(db, execution_id, step, config, *, approval_check=None, 
     if config.repository not in resource_values(connector.configuration or {}, 'repositories'):
         raise ToolAccessError('The repository is not on this connector\'s approved repository list.')
     operations = [CLONE_OPERATION] + ([PUBLISH_OPERATION] if config.mode == 'write' else [])
+    if getattr(step, 'type', None) == 'script.run':
+        operations.append(SCRIPT_OPERATION)
     for operation in operations:
         permission = db.check_department_mcp_permission(department_id, connector.id, operation)
         if not permission.get('allowed'):
@@ -112,6 +116,8 @@ def authorize_workspace(db, execution_id, step, config, *, approval_check=None, 
         if operation == PUBLISH_OPERATION and '*' in (permission.get('allowed_tools') or []):
             raise ToolAccessError('Opening pull requests requires an explicit open_pull_request grant; '
                 'wildcard grants do not cover repository writes.')
+        if operation == SCRIPT_OPERATION and SCRIPT_OPERATION not in (permission.get('allowed_tools') or []):
+            raise ToolAccessError('Script execution requires an explicit run_repository_script grant.')
         if not agent_tool_allowed(db, agent, connector, _tool(db, connector, operation)):
             raise ToolAccessError(f'The execution agent is not allowed to use {operation}.')
         from governance.enforcement import require_capability
@@ -128,15 +134,6 @@ def authorize_workspace(db, execution_id, step, config, *, approval_check=None, 
     if not budget.get('allowed'):
         raise ToolAccessError('Department budget does not permit repository work.')
     return connector, agent
-
-
-def _token(connector):
-    config = connector.configuration or {}
-    token = next((config[key].strip() for key in _TOKEN_KEYS
-                  if isinstance(config.get(key), str) and config[key].strip()), None)
-    if not token:
-        raise ToolAccessError('The GitHub connector has no configured access token.')
-    return token
 
 
 def _git_env(worktree, token=None):
@@ -205,8 +202,9 @@ def open_workspace(db, task_id, execution_id, step, config):
     except ValueError as exc:
         raise ToolAccessError(f'Workflow settings are invalid: {exc}') from exc
     from workflows.backend_policy import step_backend
-    backend = step_backend(settings, step)
-    hosted = backend.value == 'claude_code'
+    script = getattr(step, 'type', None) == 'script.run'
+    backend = 'script.run' if script else step_backend(settings, step).value
+    hosted = backend == 'claude_code'
     if hosted:
         from runtime.claude_hosted.policy import configured_image, require_read_workspace
         require_read_workspace(step, settings)
@@ -215,9 +213,9 @@ def open_workspace(db, task_id, execution_id, step, config):
             raise ToolAccessError('Hosted read-only SDK steps do not accept workflow secrets.')
     else:
         image = sandbox_image()
-    egress_image = proxy_image() if settings.network_allowlist else None
+    egress_image = proxy_image() if settings.network_allowlist and not script else None
     require_docker()
-    secrets = resolve_workflow_secrets(db, workflow)  # Fails the step rather than starting without them.
+    secrets = {} if script else resolve_workflow_secrets(db, workflow)
     audit = _audit(db, task_id, agent.id, connector, CLONE_OPERATION,
                    {'repository': config.repository, 'ref': config.ref, 'mode': config.mode})
     _ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -227,12 +225,13 @@ def open_workspace(db, task_id, execution_id, step, config):
         'pr_title': config.pr_title, 'root': str(root), 'worktree': str(root / 'repo'),
         'gitdir': str(root / 'git'), 'cwd': str(root / 'cwd'), 'container': None, 'state': 'ACTIVE',
         'machine_size': settings.machine_size, 'egress': None, 'secret_names': sorted(secrets),
-        'redactions': None}
+        'redactions': None, 'image': image}
     try:
         # The worker's cwd is on its import path; it must never be the untrusted checkout.
         Path(workspace['cwd']).mkdir(mode=0o700)
         from .repo_cache import checkout_repository
-        token = _token(connector)
+        from .github_app_auth import CLONE_ACCESS, credential_for
+        credential = credential_for(connector, config.repository)
 
         def authorize_cache_use():
             current, _ = authorize_workspace(db, execution_id, step, config)
@@ -241,13 +240,13 @@ def open_workspace(db, task_id, execution_id, step, config):
             state = str(getattr(task.status, 'value', task.status)).lower() if task else ''
             if not execution or execution.status != 'RUNNING' or state != 'running':
                 raise ToolAccessError('Repository checkout was cancelled or is no longer running.')
-            if _token(current) != token:
-                raise ToolAccessError('Repository credentials changed during checkout; start a new execution.')
+            credential.require_current(current)
 
         cache_root = os.environ.get('PLATFORM_REPO_CACHE_DIR') or str(Path(db.db_path).resolve().parent / 'repo_cache')
         workspace['repository_cache'] = checkout_repository(
             cache_root, workflow.organization_id, connector.id, config.repository, config.ref,
-            root / 'repo', root / 'git', run=_run, git_env=_git_env, token=token,
+            root / 'repo', root / 'git', run=_run, git_env=_git_env,
+            token=lambda: credential.issue(CLONE_ACCESS, authorize_cache_use)[0],
             authorize=authorize_cache_use)
         workspace['commit'] = _git(workspace, 'rev-parse', 'HEAD').strip()
         try:
@@ -265,18 +264,30 @@ def open_workspace(db, task_id, execution_id, step, config):
             workspace['redactions'] = str(redactions)
         if egress_image:
             workspace['egress'] = start_egress(settings.network_allowlist, egress_image)
-        if not hosted:
+        workspace['execution_backend'] = backend
+        if script:
+            authorize_cache_use()
+            workspace['container'] = 'repo_sbx_' + uuid.uuid4().hex[:24]
+            with db._get_connection() as conn:
+                conn.execute('INSERT INTO workflow_repo_workspaces(task_id, execution_id, workspace_json) VALUES (?, ?, ?)',
+                             (task_id, execution_id, json.dumps(workspace)))
+            start_container(root / 'repo', image, MACHINE_SIZES[settings.machine_size], read_only=True,
+                            name=workspace['container'])
+        elif not hosted:
             workspace['container'] = start_container(root / 'repo', image, MACHINE_SIZES[settings.machine_size],
                                                      secrets, workspace['egress'])
-        workspace['execution_backend'] = backend.value
-        with db._get_connection() as conn:
-            conn.execute('INSERT INTO workflow_repo_workspaces(task_id, execution_id, workspace_json) VALUES (?, ?, ?)',
-                         (task_id, execution_id, json.dumps(workspace)))
+        if not script:
+            with db._get_connection() as conn:
+                conn.execute('INSERT INTO workflow_repo_workspaces(task_id, execution_id, workspace_json) VALUES (?, ?, ?)',
+                             (task_id, execution_id, json.dumps(workspace)))
         _finish(db, audit, {'repository': config.repository, 'commit': workspace['commit'],
                             'base_branch': workspace['base_branch'], 'repository_cache': workspace['repository_cache']})
         return workspace
     except Exception as exc:
         _finish(db, audit, error=str(exc) if isinstance(exc, ToolAccessError) else 'Workspace preparation failed.')
+        if script and workspace['container']:
+            close_workspace(db, workspace)
+            raise
         if workspace['container']:
             remove_container(workspace['container'])
         remove_egress(workspace['egress'])
@@ -302,19 +313,22 @@ def step_requires_workspace(db, task_id):
     definition = WorkflowParser.from_json(workflow.definition_json)
     step = next((s for s in definition.steps if s.key == row['step_key']), None)
     return bool(step and ((step.params or {}).get('workspace') is not None
-                         or (step.params or {}).get('shared_workspace') is not None))
+                         or (step.params or {}).get('shared_workspace') is not None
+                         or step.type in ('git.clone', 'script.run')))
 
 
 def close_workspace(db, workspace):
     from workflows.repo_sandbox import remove_container, remove_egress
-    if workspace.get('container'):
-        remove_container(workspace['container'])
-    remove_egress(workspace.get('egress'))
-    shutil.rmtree(workspace['root'], ignore_errors=True)
-    workspace['state'] = 'RELEASED'
+    stopped = not workspace.get('container') or remove_container(workspace['container'])
+    egress_removed = remove_egress(workspace.get('egress'))
+    if stopped or workspace.get('execution_backend') != 'script.run':
+        shutil.rmtree(workspace['root'], ignore_errors=True)
+    released = stopped and egress_removed and not os.path.lexists(workspace['root'])
+    workspace['state'] = 'RELEASED' if released else 'CLEANUP_UNCONFIRMED'
     with db._get_connection() as conn:
         conn.execute('UPDATE workflow_repo_workspaces SET workspace_json=? WHERE task_id=?',
                      (json.dumps(workspace), workspace['task_id']))
+    return released
 
 
 def _slug(value, limit):
@@ -380,19 +394,25 @@ def publish_workspace(db, step, workspace, summary):
                    {'repository': config.repository, 'branch': branch, 'base': workspace['base_branch'],
                     'commit': commit, 'changed_files': len(names)})
     try:
-        token = _token(connector)
+        from .github_app_auth import credential_for, headers
+        credential = credential_for(connector, config.repository)
+
+        def authorize():
+            current, _ = authorize_workspace(db, workspace['execution_id'], step, config)
+            credential.require_current(current)
+
+        token, _ = credential.issue({'contents': 'write'}, authorize)
         # An empty lease value asserts the branch does not exist: never overwrite or force-push.
         _git(workspace, 'push', '--no-verify', f'--force-with-lease=refs/heads/{branch}:',
              f'https://github.com/{config.repository}.git', f'HEAD:refs/heads/{branch}', token=token)
-        authorize_workspace(db, workspace['execution_id'], step, config)
+        authorize()
         body = ('Opened automatically by an AI Agents Platform workflow as a **draft**. '
                 'It needs human review and approval before merging.\n\n'
                 f'- Workflow: `{execution.workflow_id}`\n- Execution: `{execution.id}`\n- Step: `{step.key}`\n'
                 f'- Base commit: `{workspace["commit"]}`\n\nAgent summary (untrusted model output):\n\n'
                 + _fenced((summary or 'No summary provided.')[:20000]))
-        response = request_json('api.github.com', f'/repos/{config.repository}/pulls',
-            {'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json',
-             'X-GitHub-Api-Version': '2026-03-10'},
+        pr_token, _ = credential.issue({'pull_requests': 'write'}, authorize)
+        response = request_json('api.github.com', f'/repos/{config.repository}/pulls', headers(pr_token),
             payload={'title': title, 'head': branch, 'base': workspace['base_branch'], 'body': body, 'draft': True},
             accepted=(201,))
         url = response.get('html_url') if isinstance(response, dict) else None

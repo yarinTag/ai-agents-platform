@@ -26,19 +26,30 @@ class Capability:
 
 
 def descriptors():
+    from integrations.gitlab_checkout_profiles import gitlab_checkout_enabled
+
     result = {}
     for provider, operations in OPERATIONS.items():
         for operation, description in operations.items():
             cap = Capability(f'{provider}.{operation}', provider, operation,
-                operation_effect(provider, operation), 'repository' if provider == 'github' else 'channel', description)
+                operation_effect(provider, operation), {'github': 'repository', 'mcp': 'resource'}.get(provider, 'channel'), description)
             result[cap.id] = cap
     for operation, description, effect, approval in (
         ('clone_repository', 'Read an approved repository in a governed workspace.', 'read', False),
+        ('run_repository_script', 'Execute a recorded script in a governed repository sandbox.', 'execute', False),
         ('open_pull_request', 'Publish an approved write workspace as a draft PR.', 'write', False),
         ('merge_pull_request', 'Server-only reviewed-SHA merge after authenticated human approval.', 'destructive', True)):
         cap = Capability(f'github.{operation}', 'github', operation, effect, 'repository', description,
                          server_only=True, approval_required=approval)
         result[cap.id] = cap
+    if gitlab_checkout_enabled():
+        for operation, effect, description in (
+            ('clone_repository', 'read', 'Read a bound GitLab project snapshot at an exact ref.'),
+            ('run_repository_script', 'execute', 'Consume an approved GitLab snapshot in a read-only script workspace.'),
+        ):
+            cap = Capability(f'gitlab.{operation}', 'gitlab', operation, effect, 'repository',
+                             description, server_only=True)
+            result[cap.id] = cap
     # Known roadmap names are honest about not having an implementation.
     for provider, operation, resource in (
         ('github', 'edit_pull_request', 'repository'), ('github', 'rerun_checks', 'repository'),
@@ -57,6 +68,20 @@ def capability(identifier):
 def configured_resources(connector, cap):
     if connector.provider.lower() != cap.provider:
         return []
+    if cap.provider == 'gitlab':
+        from integrations.gitlab_checkout_profiles import checkout_targets
+        from integrations.tool_definitions import ToolAccessError
+        try:
+            return sorted(checkout_targets(connector))
+        except ToolAccessError:
+            return []
+    if cap.provider == 'mcp':
+        from integrations.mcp_profiles import load_profile
+        from integrations.tool_definitions import ToolAccessError
+        try:
+            return sorted(load_profile(connector).resources)
+        except ToolAccessError:
+            return []
     group = 'repositories' if cap.resource_type == 'repository' else 'channels'
     values = resource_values(connector.configuration or {}, group)
     return [value for value in values if (valid_repository(value) if cap.resource_type == 'repository'

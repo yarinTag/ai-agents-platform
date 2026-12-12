@@ -7,7 +7,8 @@ from storage.shared_workspace_publication import WorkspacePublication
 from workflows.shared_workspace_approval import require_claimed_approval
 
 from .repo_cache import _lock
-from .repo_workspace import RepositoryWorkspace, _token, authorize_workspace
+from .repo_workspace import RepositoryWorkspace, authorize_workspace
+from .github_app_auth import CLONE_ACCESS, PR_ACCESS, credential_for
 from .shared_workspace_commit import build_workspace_commit
 from .shared_workspace_github import create_draft, find_draft, push_candidate, require_remote_ref
 from .shared_workspace_tree import WorkspaceTree
@@ -20,7 +21,7 @@ def _authority(controller, row, step_key, approval_step):
     def check(required):
         require_claimed_approval(controller, row, approval_step, step_key, required)
 
-    authority, token = controller._authorized(
+    authority, credential = controller._authorized(
         row['execution_id'], row['organization_id'], publisher=step_key, base_branch=row['base_branch'],
         approval_step=approval_step, approval_check=check if approval_step is not None else None,
     )
@@ -29,21 +30,21 @@ def _authority(controller, row, step_key, approval_step):
     if any(row[name] != value for name, value in authority.items()):
         raise ValueError('Shared publication ownership changed.')
     controller.verifications.require_passed(row, checks)
-    return agent_id, token
+    return agent_id, credential
 
 
 def _reserve(controller, journal, row, path, step_key, task_id, approval_step):
     if row['state'] != 'READY' or row['writer_attempt'] or not row['frozen_digest']:
         raise ValueError('Shared publication requires an active frozen revision.')
     controller._require_files(row, path)
-    agent_id, token = _authority(controller, row, step_key, approval_step)
+    agent_id, credential = _authority(controller, row, step_key, approval_step)
     workflow = controller.db.get_workflow(row['workflow_id'])
     values = resolve_workflow_secrets(controller.db, workflow)
     generation = row['generation']
     expected = WorkspaceTree(row['base_commit'], row['frozen_digest'], row['frozen_files'], row['frozen_bytes'])
     candidate = build_workspace_commit(path, path / f'revision-{generation}', expected,
-                                       title='Verified workflow changes', secret_values=(*values.values(), token))
-    if _authority(controller, row, step_key, approval_step) != (agent_id, token):
+                                       title='Verified workflow changes', secret_values=(*values.values(), credential.secret))
+    if _authority(controller, row, step_key, approval_step) != (agent_id, credential):
         raise ValueError('Shared publication authority changed while building the commit.')
     key = hashlib.sha256(f'{row["organization_id"]}\0{row["execution_id"]}'.encode()).hexdigest()
     journal.reserve(row, step_key=step_key, publisher_agent_id=agent_id, publisher_task_id=task_id,
@@ -66,7 +67,7 @@ def publish_shared_workspace(controller, execution_id, organization_id, step_key
         intent = journal.get(execution_id, organization_id)
         if intent is None:
             intent = _reserve(controller, journal, row, path, step_key, task_id, approval_step)
-        agent_id, token = _authority(controller, row, step_key, approval_step)
+        agent_id, credential = _authority(controller, row, step_key, approval_step)
         if (intent['step_key'] != step_key or intent['publisher_agent_id'] != agent_id
                 or intent['publisher_task_id'] != task_id
                 or any(intent[key] != row[key] for key in (
@@ -78,30 +79,32 @@ def publish_shared_workspace(controller, execution_id, organization_id, step_key
             return _confirmed(intent)
         if state in ('PUSH_IN_FLIGHT', 'PR_IN_FLIGHT'):
             raise ValueError('Shared publication outcome is unknown. Reconcile before continuing.')
+
+        def authorize():
+            if _authority(controller, row, step_key, approval_step) != (agent_id, credential):
+                raise ValueError('Shared publication authority changed.')
+
+        token, _ = credential.issue(CLONE_ACCESS, authorize)
         if state == 'PREPARED':
             controller._require_files(row, path)
             require_remote_ref(intent, token, base=True)
-            if _authority(controller, row, step_key, approval_step) != (agent_id, token):
-                raise ValueError('Shared publication authority changed before push.')
+            push_token, _ = credential.issue({'contents': 'write'}, authorize)
             journal.start_push(intent)
-            push_candidate(path, intent, token)
-            if _authority(controller, row, step_key, approval_step) != (agent_id, token):
-                raise ValueError('Shared publication authority changed after push.')
+            push_candidate(path, intent, push_token)
+            authorize()
             journal.confirm_push(intent, require_remote_ref(intent, token))
 
         require_remote_ref(intent, token)
         require_remote_ref(intent, token, base=True)
-        if _authority(controller, row, step_key, approval_step) != (agent_id, token):
-            raise ValueError('Shared publication authority changed before PR creation.')
+        pr_token, _ = credential.issue({'pull_requests': 'write'}, authorize)
         journal.start_pr(intent)
-        proof = create_draft(intent, token)
+        proof = create_draft(intent, pr_token)
         journal.confirm_pr(intent, **proof)
-        if _authority(controller, row, step_key, approval_step) != (agent_id, token):
-            raise ValueError('Shared publication authority changed after Draft PR creation.')
+        authorize()
         return _confirmed(journal.get(execution_id, organization_id))
 
 
-def _reconciliation_token(controller, row, intent):
+def _reconciliation_credential(controller, row, intent):
     db = controller.db
     workflow = db.get_workflow(row['workflow_id'])
     if (not workflow or workflow.organization_id != row['organization_id']
@@ -119,7 +122,7 @@ def _reconciliation_token(controller, row, intent):
         ):
             raise ValueError('Shared publication requires permission to reconcile the Draft PR.')
         require_capability(db, row['execution_id'], agent, connector, operation, intent['repository'])
-    return _token(connector)
+    return credential_for(connector, intent['repository'])
 
 
 def reconcile_shared_publication(controller, execution_id, organization_id, *, authorize_operator):
@@ -136,18 +139,22 @@ def reconcile_shared_publication(controller, execution_id, organization_id, *, a
         )):
             raise ValueError('Reconciliation intent does not match the owning execution.')
         authorize_operator()
-        token = _reconciliation_token(controller, row, intent)
+        credential = _reconciliation_credential(controller, row, intent)
+
+        def authorize():
+            authorize_operator()
+            if _reconciliation_credential(controller, row, intent) != credential:
+                raise ValueError('Shared reconciliation authority changed.')
+
+        token, _ = credential.issue(CLONE_ACCESS, authorize)
         observed_commit = require_remote_ref(intent, token)
         if intent['state'] == 'PUSH_IN_FLIGHT':
-            authorize_operator()
-            if _reconciliation_token(controller, row, intent) != token:
-                raise ValueError('Shared reconciliation authority changed.')
+            authorize()
             journal.confirm_push(intent, observed_commit)
         else:
             authorize_operator()
-            proof = find_draft(intent, token)
-            authorize_operator()
-            if _reconciliation_token(controller, row, intent) != token:
-                raise ValueError('Shared reconciliation authority changed.')
+            pr_token, _ = credential.issue(PR_ACCESS, authorize)
+            proof = find_draft(intent, pr_token)
+            authorize()
             journal.confirm_pr(intent, **proof)
         return journal.get(execution_id, organization_id)['state']

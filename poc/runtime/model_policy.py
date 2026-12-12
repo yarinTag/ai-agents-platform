@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Dict, List, Optional, Any
 import logging
+from .direct_config import ANTHROPIC_HAIKU, ANTHROPIC_OPUS, ANTHROPIC_SONNET
 
 logger = logging.getLogger(__name__)
 
@@ -64,11 +65,11 @@ class ModelPolicyResolver:
                 min_context_window=200000,
                 requires_reasoning=True,
                 runtime_model_mappings={
-                    "claude_code": "claude-3-7-sonnet-20250219",
+                    "claude_code": ANTHROPIC_OPUS,
                     "openai": "o3-mini",
                     "nvidia_nim": "nvidia/nemotron-3-super-120b-a12b",
                 },
-                fallback_models=["claude-3-5-sonnet-20241022"]
+                fallback_models=[ANTHROPIC_SONNET]
             ),
             ModelTier.ARCHITECT: ModelCapability(
                 tier=ModelTier.ARCHITECT,
@@ -76,11 +77,11 @@ class ModelPolicyResolver:
                 min_context_window=200000,
                 requires_reasoning=True,
                 runtime_model_mappings={
-                    "claude_code": "claude-3-7-sonnet-20250219",
+                    "claude_code": ANTHROPIC_OPUS,
                     "openai": "gpt-4o",
                     "nvidia_nim": "meta/llama-3.3-70b-instruct",
                 },
-                fallback_models=["claude-3-5-sonnet-20241022"]
+                fallback_models=[ANTHROPIC_SONNET]
             ),
             ModelTier.DEVELOPER: ModelCapability(
                 tier=ModelTier.DEVELOPER,
@@ -88,11 +89,11 @@ class ModelPolicyResolver:
                 min_context_window=200000,
                 requires_tools=True,
                 runtime_model_mappings={
-                    "claude_code": "claude-3-5-sonnet-20241022",
+                    "claude_code": ANTHROPIC_SONNET,
                     "openai": "gpt-4o",
                     "nvidia_nim": "meta/llama-3.3-70b-instruct",
                 },
-                fallback_models=["claude-3-5-haiku-20241022"]
+                fallback_models=[ANTHROPIC_HAIKU]
             ),
             ModelTier.WORKER: ModelCapability(
                 tier=ModelTier.WORKER,
@@ -100,7 +101,7 @@ class ModelPolicyResolver:
                 min_context_window=128000,
                 requires_tools=True,
                 runtime_model_mappings={
-                    "claude_code": "claude-3-5-haiku-20241022",
+                    "claude_code": ANTHROPIC_HAIKU,
                     "openai": "gpt-4o-mini",
                     "nvidia_nim": "meta/llama-3.3-70b-instruct",
                 },
@@ -112,7 +113,7 @@ class ModelPolicyResolver:
                 min_context_window=128000,
                 requires_tools=False,
                 runtime_model_mappings={
-                    "claude_code": "claude-3-5-haiku-20241022",
+                    "claude_code": ANTHROPIC_HAIKU,
                     "openai": "gpt-4o-mini",
                     "nvidia_nim": "meta/llama-3.3-70b-instruct",
                 },

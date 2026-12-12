@@ -107,7 +107,7 @@ export const WorkflowExecutionDrawer = (model: Pick<
             <WorkflowApprovalPanel key={selectedExecution.id} executionId={selectedExecution.id} />
             {selectedExecution.step_runs?.map(step => (
               <Card key={step.id} size="small" title={`${step.step_key} · ${step.status}`}>
-                <PrAuditEvidence entries={step.pr_evidence || []} />
+                <PrAuditEvidence entries={step.pr_evidence || []} executionId={selectedExecution.id} />
                 <div>Cost: {formatCost(step.cost_summary, step.cost_usd)}</div>
                 {step.session_cost_summary && <div>Session total: {formatCost(step.session_cost_summary)}</div>}
                 <details><summary>Step input</summary><pre style={{ whiteSpace: 'pre-wrap' }}>{step.input_data}</pre></details>

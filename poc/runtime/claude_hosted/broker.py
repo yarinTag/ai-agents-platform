@@ -1,8 +1,7 @@
 """Host-only, run-bound Anthropic gateway. No agent-controlled URL or real key.
 
 The gateway listens on a private Unix socket mounted into a network-only relay,
-not a TCP port on the application host. Responses are bounded and accounted for
-before forwarding; tool activity remains incremental, model deltas are buffered.
+not a TCP port on the application host. Responses are bounded. A streamed terminal event is held until usage settlement.
 """
 import hmac
 import json
@@ -16,10 +15,12 @@ from urllib.parse import urlsplit
 
 import httpx
 from runtime.direct_pricing import pricing, totals
-from storage.hosted_budget import reserve, settle
+from runtime.completion_validation import redact_candidate
+from runtime.mcp_bridge import MCPBridge
+from storage.hosted_budget import reserve, settle, task_usage
+from .broker_stream import MAX_RESPONSE, StreamUsage, forward_stream, project_usage, sse_frames
 
 MAX_BODY = 2_000_000
-MAX_RESPONSE = 16_000_000
 UPSTREAM = 'https://api.anthropic.com/v1/messages'
 
 
@@ -53,79 +54,28 @@ def validate_request(body, context):
 
 
 def response_usage(data, streaming):
-    try:
-        return _response_usage(data, streaming)
-    except (ValueError, TypeError, AttributeError, UnicodeError):
-        return None
-
-
-def _response_usage(data, streaming):
     """Missing terminal usage is an ambiguous charge, never zero."""
-    if not streaming:
-        obj = json.loads(data)
-        usage = obj.get('usage')
-    else:
-        usage, started, delta, done = {}, False, False, False
-        for line in data.decode('utf-8').splitlines():
-            if not line.startswith('data:'):
-                continue
-            payload = line[5:]
-            event = json.loads(payload[1:] if payload.startswith(' ') else payload)
-            if not isinstance(event, dict):
-                return None
-            kind = event.get('type')
-            if kind == 'ping':
-                continue
-            if done:
-                return None
-            if kind == 'message_start':
-                if started:
-                    return None
-                started = True
-                usage = (event.get('message') or {}).get('usage')
-                if not isinstance(usage, dict):
-                    return None
-                if any(type(usage.get(key)) is not int or usage[key] < 0
-                       for key in ('input_tokens', 'output_tokens')):
-                    return None
-                if any(type(usage.get(key, 0)) is not int or usage.get(key, 0) < 0
-                       for key in ('cache_read_input_tokens', 'cache_creation_input_tokens')):
-                    return None
-            elif kind == 'message_delta':
-                update = event.get('usage')
-                if not started or not isinstance(update, dict) or 'output_tokens' not in update:
-                    return None
-                for key in ('input_tokens', 'output_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens'):
-                    if key in update:
-                        value = update[key]
-                        if type(value) is not int or value < usage.get(key, 0):
-                            return None
-                usage.update(update)
-                delta = True
-            elif kind == 'message_stop':
-                if not started or not delta:
-                    return None
-                done = True
-            elif kind == 'error':
-                return None
-            elif not started:
-                return None
-        if not done:
-            return None
-    if not isinstance(usage, dict) or any(type(usage.get(k)) is not int or usage[k] < 0
-                                        for k in ('input_tokens', 'output_tokens')):
+    try:
+        if not streaming:
+            return project_usage(json.loads(data).get('usage'))
+        usage = StreamUsage()
+        for _, event in sse_frames((data,)):
+            usage.observe(event)
+        return usage.complete()
+    except (ValueError, TypeError, AttributeError, RecursionError):
         return None
-    for key in ('cache_read_input_tokens', 'cache_creation_input_tokens'):
-        if type(usage.get(key, 0)) is not int or usage.get(key, 0) < 0:
-            return None
-    return {k: usage.get(k, 0) for k in ('input_tokens', 'output_tokens',
-            'cache_read_input_tokens', 'cache_creation_input_tokens')}
 
 
 class UnixServer(ThreadingMixIn, HTTPServer):
     daemon_threads = True
     block_on_close = False
-    address_family = socket.AF_UNIX
+
+    def __init__(self, path, handler):
+        if not hasattr(socket, 'AF_UNIX'):
+            raise ValueError('Hosted inference requires a native Unix socket.')
+        self.address_family = socket.AF_UNIX
+        super().__init__(path, handler)
+
     def server_bind(self):
         socket.socket.bind(self.socket, self.server_address)
         self.server_name, self.server_port = 'hosted-broker', 0
@@ -142,9 +92,52 @@ class CredentialBroker:
         self.active = True
         self.lock = threading.Lock()
         self.calls = []
+        self.completed_connector_tools = set()
         self.on_usage = None
+        self.on_progress = None
 
-    def dispatch(self, path, token, data):
+    def _response_chunks(self, response):
+        size = 0
+        for chunk in response.iter_bytes():
+            if not self.active:
+                raise ValueError('Hosted session closed.')
+            self.context.authorize(self.db)
+            size += len(chunk)
+            if size > MAX_RESPONSE:
+                raise ValueError('Hosted response exceeded its size limit.')
+            yield chunk
+
+    def _record_usage(self, identity, usage, estimate, rate_in, rate_out):
+        if usage is None:
+            raise ValueError('Hosted usage could not be safely reconciled.')
+        actual = ((usage['input_tokens'] + usage['cache_read_input_tokens']
+            + usage['cache_creation_input_tokens'] * 2) * rate_in
+            + usage['output_tokens'] * rate_out) / 1_000_000
+        settle(self.db, identity, actual, usage)
+        if actual > estimate:
+            raise ValueError('Hosted usage exceeded its reservation.')
+        call = {'input_tokens': usage['input_tokens'] + usage['cache_read_input_tokens'] + usage['cache_creation_input_tokens'],
+                'output_tokens': usage['output_tokens'], 'cost_usd': actual,
+                'source': 'CONFIGURED_ESTIMATE', 'reference_cost_usd': None}
+        self.calls.append(call)
+        if self.on_usage:
+            turn_summary = totals(self.calls)
+            session_summary = turn_summary
+            if getattr(self.context, 'text_only', False):
+                usage = task_usage(self.db, self.context.task_id)
+                complete = not usage['uncertain']
+                session_summary = {
+                    'calls': usage['calls'], 'input_tokens': usage['input_tokens'],
+                    'output_tokens': usage['output_tokens'], 'complete': complete,
+                    'cost_usd': usage['cost_usd'] if complete else None, 'known_cost_usd': usage['cost_usd'],
+                    'status': ('free' if usage['cost_usd'] == 0 else 'estimated') if complete else 'unavailable',
+                    'reference_cost_usd': None,
+                }
+            self.on_usage({'type': 'usage', 'provider': 'direct_anthropic', 'model': self.context.model,
+                'turn': len(self.calls), **call, 'cost_summary': turn_summary,
+                'session_cost_summary': session_summary})
+
+    def dispatch(self, path, token, data, send_stream=None):
         if not self.active or not hmac.compare_digest(token or '', self.token):
             raise ValueError('Hosted authorization denied.')
         with self.lock:
@@ -158,6 +151,17 @@ class CredentialBroker:
                 if not isinstance(data, dict) or data.get('tool') not in self.context.tools:
                     raise ValueError('Hosted tool access denied.')
                 return b'{"allowed":true}', 'application/json'
+            if route.path == '/tools/call' and not route.query:
+                if (not self.context.connector_only or not isinstance(data, dict)
+                        or set(data) != {'name', 'arguments'} or data['name'] not in self.context.tools
+                        or not isinstance(data['arguments'], dict) or len(json.dumps(data).encode()) > 16_000):
+                    raise ValueError('Hosted connector call denied.')
+                result = MCPBridge(self.db, self.context.task_id, hosted=True).call(data['name'], data['arguments'])
+                if not self.active:
+                    raise ValueError('Hosted session closed.')
+                self.context.authorize(self.db)
+                self.completed_connector_tools.add(data['name'])
+                return result.encode(), 'application/json'
             if route.path != '/v1/messages' or route.query not in ('', 'beta=true'):
                 raise ValueError('Unsupported hosted API route.')
             if len(self.calls) >= 40:
@@ -172,6 +176,23 @@ class CredentialBroker:
             estimate = ((len(encoded) * 2 + 8192) * rate_in * 2 + body['max_tokens'] * rate_out) / 1_000_000
             identity = reserve(self.db, self.context, estimate, policy)
             dispatched = False
+
+            def finish(usage):
+                self._record_usage(identity, usage, estimate, rate_in, rate_out)
+                if not self.active:
+                    raise ValueError('Hosted session closed.')
+                self.context.authorize(self.db)
+
+            def progress(phase):
+                if self.on_progress:
+                    self.on_progress({'type': 'model_progress', 'phase': phase, 'turn': len(self.calls) + 1})
+
+            def reasoning(summary):
+                if self.on_progress:
+                    self.on_progress({'type': 'reasoning_summary', 'status': 'available',
+                        'provider': 'direct_anthropic', 'model': self.context.model,
+                        'turn': len(self.calls), 'content': redact_candidate(summary)[:6000]})
+
             try:
                 self.context.authorize(self.db)  # Recheck revocation after reserving.
                 key = credentials.resolve_credential('direct_anthropic')
@@ -184,33 +205,18 @@ class CredentialBroker:
                         'x-api-key': key, 'anthropic-version': '2023-06-01'}) as response:
                         if response.status_code != 200:
                             raise ValueError('Anthropic request failed; no automatic retries are permitted.')
-                        chunks, size = [], 0
-                        for chunk in response.iter_bytes():
-                            if not self.active:
-                                raise ValueError('Hosted session closed.')
-                            self.context.authorize(self.db)
-                            size += len(chunk)
-                            if size > MAX_RESPONSE:
-                                raise ValueError('Hosted response exceeded its size limit.')
-                            chunks.append(chunk)
+                        chunks = self._response_chunks(response)
+                        if body.get('stream') and send_stream is not None:
+                            mime = response.headers.get('Content-Type', '').split(';', 1)[0].strip().lower()
+                            if mime != 'text/event-stream':
+                                raise ValueError('Hosted model returned an unexpected stream format.')
+                            thinking = body.get('thinking')
+                            summarized = isinstance(thinking, dict) and thinking.get('display') == 'summarized'
+                            forward_stream(chunks, send_stream, finish, progress,
+                                           reasoning if summarized else None)
+                            return None, 'text/event-stream'
                         result = b''.join(chunks)
-                usage = response_usage(result, bool(body.get('stream')))
-                actual = None
-                if usage:
-                    actual = ((usage['input_tokens'] + usage['cache_read_input_tokens']
-                        + usage['cache_creation_input_tokens'] * 2) * rate_in
-                        + usage['output_tokens'] * rate_out) / 1_000_000
-                settle(self.db, identity, actual, usage)
-                if usage is None or actual > estimate:
-                    raise ValueError('Hosted usage could not be safely reconciled.')
-                call = {'input_tokens': usage['input_tokens'] + usage['cache_read_input_tokens'] + usage['cache_creation_input_tokens'],
-                        'output_tokens': usage['output_tokens'], 'cost_usd': actual,
-                        'source': 'CONFIGURED_ESTIMATE', 'reference_cost_usd': None}
-                self.calls.append(call)
-                if self.on_usage:
-                    self.on_usage({'type': 'usage', 'provider': 'direct_anthropic', 'model': self.context.model,
-                        'turn': len(self.calls), **call, 'cost_summary': totals(self.calls),
-                        'session_cost_summary': totals(self.calls)})
+                finish(response_usage(result, bool(body.get('stream'))))
                 return result, 'text/event-stream' if body.get('stream') else 'application/json'
             except Exception:
                 settle(self.db, identity, None if dispatched else 0)  # Keep uncertain dispatched charges reserved.
@@ -223,15 +229,39 @@ class CredentialBroker:
             def log_message(self, *args):
                 pass
             def do_POST(self):
+                streaming = False
+
+                def send_stream(frame):
+                    nonlocal streaming
+                    if not streaming:
+                        streaming = True
+                        self.close_connection = True
+                        self.connection.settimeout(15)
+                        self.send_response(200)
+                        self.send_header('Content-Type', 'text/event-stream')
+                        self.send_header('Cache-Control', 'no-store')
+                        self.send_header('Connection', 'close')
+                        self.end_headers()
+                    self.wfile.write(frame)
+                    self.wfile.flush()
+
                 try:
                     size = int(self.headers.get('Content-Length', '0'))
                     if not 0 < size <= MAX_BODY or self.headers.get('Transfer-Encoding'):
                         raise ValueError('Invalid request size.')
                     token = self.headers.get('x-api-key') or self.headers.get('Authorization', '').removeprefix('Bearer ')
-                    result, mime = broker.dispatch(self.path, token, json.loads(self.rfile.read(size)))
+                    result, mime = broker.dispatch(self.path, token, json.loads(self.rfile.read(size)), send_stream)
+                    if streaming:
+                        return
                     code = 200
                 except Exception:
                     broker.failed = True
+                    if streaming:
+                        try:
+                            send_stream(b'event: error\ndata: {"type":"error","error":{"type":"api_error","message":"Hosted stream ended."}}\n\n')
+                        except OSError:
+                            pass
+                        return
                     result, mime, code = b'{"type":"error","error":{"type":"permission_error","message":"Hosted request denied."}}', 'application/json', 403
                 self.send_response(code)
                 self.send_header('Content-Type', mime)

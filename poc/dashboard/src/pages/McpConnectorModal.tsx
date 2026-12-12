@@ -1,9 +1,10 @@
-import { Button, Input, Modal, Form, message } from 'antd';
+import { Button, Input, Modal, Form, Select } from 'antd';
 import { BranchesOutlined } from '@ant-design/icons';
 import type { useMcpPage } from './useMcpPage';
 import { McpRepositorySelection } from './McpRepositorySelection';
 import { McpSlackSelection } from './McpSlackSelection';
 import { McpTelegramSelection } from './McpTelegramSelection';
+import { useConnectorResourceText } from '../i18n/connectorResources';
 
 export const McpConnectorModal = (model: Pick<
   ReturnType<typeof useMcpPage>,
@@ -32,6 +33,10 @@ export const McpConnectorModal = (model: Pick<
     handleSaveConnector,
     getProviderIcon,
   } = model;
+  const text = useConnectorResourceText();
+  const mode = Form.useWatch('github_auth_mode', form);
+  const github = selectedCatalogItem?.provider === 'github';
+  const appAuth = github && mode === 'app';
   return (<>
       {/* Connect / Configure Modal */}
       <Modal
@@ -63,6 +68,11 @@ export const McpConnectorModal = (model: Pick<
               <Input placeholder="e.g. My GitHub Account" style={{ background: '#0d1117', borderColor: '#30363d', color: '#f0f6fc' }} />
             </Form.Item>
 
+            {github && <Form.Item name="github_auth_mode" label={text.githubAuth}
+              extra={appAuth ? text.githubAppHint : undefined}>
+              <Select options={[{ value: 'pat', label: text.githubPat }, { value: 'app', label: text.githubApp }]} />
+            </Form.Item>}
+
             {selectedCatalogItem &&
               Object.entries(selectedCatalogItem.config_schema)
                 .filter(([key]) => key !== 'chat_id' && key !== 'default_channel')
@@ -71,6 +81,7 @@ export const McpConnectorModal = (model: Pick<
                   (key === 'token' || key === 'personal_access_token' || key === 'api_key') &&
                   (selectedCatalogItem.provider === 'github' || selectedCatalogItem.provider === 'git' || selectedCatalogItem.provider === 'gitlab');
 
+                if (appAuth && isTokenField) return null;
                 return (
                   <Form.Item
                     key={key}
@@ -112,7 +123,7 @@ export const McpConnectorModal = (model: Pick<
                 );
               })}
 
-            <McpRepositorySelection {...model} />
+            <McpRepositorySelection {...model} appAuth={appAuth} />
             <McpSlackSelection {...model} />
             <McpTelegramSelection {...model} />
           </Form>

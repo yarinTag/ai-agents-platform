@@ -5,6 +5,7 @@ import secrets
 from governance.sandbox_manifests import build_sandbox_bundle
 from runner.models import OwnedResource, RunnerPlan
 from .runner_postgres import RunnerConflict
+from .runner_ready import require_current_ready
 
 
 class PostgresRunnerOperations:
@@ -25,7 +26,7 @@ class PostgresRunnerOperations:
                 or not secrets.compare_digest(row['operation_token'] or '', token)):
             raise RunnerConflict('No matching operation claim.')
 
-    def begin(self, org, attempt, owner_token, owner_epoch, revision, operation):
+    def begin(self, org, attempt, owner_token, owner_epoch, revision, operation, *, ready_trust=None):
         allowed = {'Provision': 'Requested', 'Start': 'Ready'}
         if operation not in allowed:
             raise RunnerConflict('Cleanup and verified transitions are not implemented.')
@@ -36,6 +37,10 @@ class PostgresRunnerOperations:
             if (type(revision) is not int or row['revision'] != revision
                     or row['operation_state'] != 'IDLE' or row['state'] != allowed[operation]):
                 raise RunnerConflict('Stale revision, invalid state or outstanding operation.')
+            if operation == 'Start':
+                plan = RunnerPlan.model_validate_json(row['plan_json'])
+                resources = [OwnedResource.model_validate(item) for item in json.loads(row['resources_json'])]
+                require_current_ready(j, cursor, row, plan, resources, ready_trust)
             token = secrets.token_hex(32)
             state = 'Preparing' if operation == 'Provision' else row['state']
             cursor.execute("UPDATE sandbox_runner_attempts SET operation=%s,operation_state='STARTED',"
@@ -92,10 +97,21 @@ class PostgresRunnerOperations:
         with j.transaction(org) as cursor:
             row, _ = j.locked_attempt(cursor, org, attempt)
             self._matches(row, operation_token)
+            if row['operation'] not in {'Provision', 'Start'}:
+                raise RunnerConflict('This operation must settle through its own journal.')
             resources = json.loads(row['resources_json'])
             owned = [item for item in resources if (item['kind'] == 'Job') == (row['operation'] == 'Start')]
-            if outcome == 'NOT_DISPATCHED' and owned:
-                raise RunnerConflict('Acknowledged resources cannot be declared not dispatched.')
+            if outcome == 'NOT_DISPATCHED':
+                if owned or row['revoked']:
+                    raise RunnerConflict('Acknowledged or revoked operations cannot be declared not dispatched.')
+                if row['operation'] == 'Start':
+                    cursor.execute('SELECT 1 FROM sandbox_runner_effects WHERE organization_id=%s '
+                        'AND attempt_id=%s AND effect_id=%s', (org, attempt, 'cluster-create:' + attempt + ':Job'))
+                else:
+                    cursor.execute('SELECT 1 FROM sandbox_runner_effects WHERE organization_id=%s '
+                        'AND attempt_id=%s LIMIT 1', (org, attempt))
+                if cursor.fetchone():
+                    raise RunnerConflict('An operation with a durable dispatch cannot be reset.')
             unknown = outcome == 'UNKNOWN'
             state = 'CleanupFailed' if unknown else row['state']
             if not unknown and row['operation'] == 'Provision' and state == 'Preparing':
