@@ -82,7 +82,7 @@ def tool_request(index, name, arguments):
     yield sse('content_block_stop', index=index)
 
 
-def register_provider(app, gates, prompts, reasoning_gate):
+def register_provider(app, gates, prompts, reasoning_gate, *, after_replay=None):
     @app.post('/fixture-provider/v1/messages')
     async def messages(request: Request):
         body = await request.json()
@@ -92,6 +92,8 @@ def register_provider(app, gates, prompts, reasoning_gate):
         assert body['thinking'] == {'type': 'adaptive', 'display': 'summarized'}
         assert {tool['name'] for tool in body['tools']} == {'Read', 'Edit'}
         ordinal = len(prompts)
+        if ordinal == 3 and after_replay is not None:
+            return after_replay(body['messages'])
         assert ordinal < 3
         prompts.append(body['messages'])
 

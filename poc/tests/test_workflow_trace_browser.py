@@ -19,6 +19,7 @@ from poc.tests.test_access_policy import access_lab, headers
 from poc.tests.test_direct_trace_acceptance import (
     LoopbackDirectRuntime, configure_direct_provider, listen_on_loopback, register_provider, start_workflow,
 )
+from poc.tests.test_workflow_active_stop import held_stop_response
 
 
 def test_chromium_recovers_workflow_trace_during_direct_run(access_lab, monkeypatch):
@@ -41,12 +42,26 @@ def test_chromium_recovers_workflow_trace_during_direct_run(access_lab, monkeypa
     gates = {'thinking': thinking, 'read': read, 'edit': edit, 'finish': finish}
     observed = []
     task_id = None
-    register_provider(api.app, [thinking, edit, finish], observed, read)
+    stop_provider = Event()
+    stop_requests = []
+    stopped_processes = []
+
+    def hold_stop(messages):
+        stop_requests.append(messages)
+        assert len(stop_requests) == 1
+        return held_stop_response(stop_provider)
+
+    register_provider(api.app, [thinking, edit, finish], observed, read, after_replay=hold_stop)
     db.create_workflow_execution('row-cancel', 'atlas_engineering_workflow', 'MANUAL',
                                  department_id=department, status='QUEUED')
+    stop_workflow = db.create_workflow(id='browser-active-stop', name='Browser active stop',
+        organization_id=organization, department_id=department, is_active=True, definition_json=json.dumps({'steps': [
+            {'key': 'running', 'agent_id': agent.id, 'prompt_template': 'Wait for stop.', 'timeout_seconds': 45},
+            {'key': 'later', 'agent_id': agent.id, 'prompt_template': 'Do not run.', 'depends_on': ['running']},
+        ]}))
 
     @api.app.post('/fixture-provider/browser-release/{stage}')
-    def release(stage: str, request: Request):
+    def release(stage: str, request: Request, execution_id: str | None = None):
         if request.headers.get('authorization') != auth['Authorization']:
             raise HTTPException(404)
         if stage == 'history' and task_id:
@@ -57,6 +72,15 @@ def test_chromium_recovers_workflow_trace_during_direct_run(access_lab, monkeypa
             db.save_task_run(task)
         elif stage in gates:
             gates[stage].set()
+        elif stage == 'capture-stop' and execution_id:
+            execution = db.get_workflow_execution(execution_id)
+            assert execution.workflow_id == stop_workflow.id and execution.status == 'RUNNING'
+            with db._get_connection() as conn:
+                row, = conn.execute('SELECT task_run_id FROM workflow_step_runs WHERE execution_id=?', (execution_id,))
+            process = runtime._processes[row['task_run_id']]
+            sandbox = Path(execution.sandbox_path)
+            assert process.poll() is None and sandbox.is_dir()
+            stopped_processes.append((execution_id, process, sandbox))
         else:
             raise HTTPException(404)
         return Response(status_code=204)
@@ -75,12 +99,18 @@ def test_chromium_recovers_workflow_trace_during_direct_run(access_lab, monkeypa
                 'appOrigin': origin, 'apiOrigin': endpoint, 'token': auth['Authorization'].removeprefix('Bearer '),
                 'gateUrl': endpoint + '/fixture-provider/browser-release',
                 'path': '/workflows/trace-acceptance/logs?execution=' + execution.rsplit('/', 1)[1],
+                'stopWorkflowId': stop_workflow.id,
             }), capture_output=True, text=True, encoding='utf-8', timeout=60, check=False)
             assert result.returncode == 0, result.stderr
             assert len(observed) == 3
             assert db.get_task_run(task_id).status == TaskStatus.COMPLETED
             assert document.read_text(encoding='utf-8') == 'מצב אחרי\n'
             assert db.get_workflow_execution('row-cancel').status == 'CANCELLED'
+            (stopped_id, process, sandbox), = stopped_processes
+            assert db.get_workflow_execution(stopped_id).status == 'CANCELLED'
+            assert process.poll() is not None and not sandbox.exists()
+            assert len(stop_requests) == 1 and not stop_provider.is_set()
         finally:
+            stop_provider.set()
             for gate in gates.values():
                 gate.set()

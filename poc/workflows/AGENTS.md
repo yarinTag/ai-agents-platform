@@ -136,6 +136,8 @@ the saved revision and input again before claiming the run.
 Eligible active executions transition through `CANCELLING`. The engine stops
 admitting steps, and admitted tasks receive cancellation through their owning
 runtime. It acknowledges only after task exit and sandbox cleanup are confirmed.
+At acknowledgement, the run's admitted definition supplies unstarted step keys.
+Those steps are recorded as `CANCELLED` without assigning a task.
 Unresolved cleanup leaves the cancellation request pending.
 
 ## 1. Service Identity & Mission

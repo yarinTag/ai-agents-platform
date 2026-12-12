@@ -212,7 +212,7 @@ class WorkflowsRepository:
             return self._row_to_workflow_execution(dict(row))
 
     def update_workflow_execution(self, execution_id: str, *, expected_statuses=None,
-                                  finish_cancellation=False, **kwargs) -> Optional[WorkflowExecution]:
+                                  finish_cancellation=False, cancellation_step_keys=(), **kwargs) -> Optional[WorkflowExecution]:
         """Update status, token counts, or error for an execution."""
         fields = []
         params = []
@@ -233,7 +233,7 @@ class WorkflowsRepository:
                     conn.execute("BEGIN IMMEDIATE")
                     state = conn.execute("SELECT status FROM workflow_executions WHERE id=?", (execution_id,)).fetchone()
                     if state and state['status'] == 'CANCELLING':
-                        self._acknowledge_workflow_stop(conn, execution_id, kwargs)
+                        self._acknowledge_workflow_stop(conn, execution_id, kwargs, cancellation_step_keys)
                 changed = conn.execute(
                     f"UPDATE workflow_executions SET {', '.join(fields)} WHERE {' AND '.join(conditions)}", params,
                 ).rowcount
@@ -243,9 +243,10 @@ class WorkflowsRepository:
         return self.get_workflow_execution(execution_id)
 
     @staticmethod
-    def _acknowledge_workflow_stop(conn, execution_id, totals):
+    def _acknowledge_workflow_stop(conn, execution_id, totals, step_keys):
         """The execution owner reached a cleanup boundary; fence any unresolved work."""
-        conn.execute("""
+        ended_at = datetime.now().isoformat()
+        acknowledged = conn.execute("""
             WITH RECURSIVE owned(run_id) AS (
                 SELECT task_run_id FROM workflow_step_runs
                 WHERE execution_id=? AND task_run_id IS NOT NULL
@@ -269,8 +270,16 @@ class WorkflowsRepository:
                   SELECT 1 FROM workflow_repo_workspaces WHERE execution_id=?
                   AND COALESCE(json_extract(workspace_json,'$.state'),'') <> 'RELEASED'
               )
-        """, (execution_id, datetime.now().isoformat(), totals.get('total_input_tokens'),
-              totals.get('total_output_tokens'), totals.get('total_cost_usd'), execution_id, execution_id, execution_id))
+        """, (execution_id, ended_at, totals.get('total_input_tokens'), totals.get('total_output_tokens'),
+              totals.get('total_cost_usd'), execution_id, execution_id, execution_id)).rowcount
+        if acknowledged:
+            conn.executemany("""
+                INSERT INTO workflow_step_runs (id, execution_id, step_key, status, input_tokens,
+                                                output_tokens, cost_usd, completed_at, error_message)
+                SELECT ?, ?, ?, 'CANCELLED', 0, 0, 0, ?, 'Workflow cancellation prevented step admission.'
+                WHERE NOT EXISTS (SELECT 1 FROM workflow_step_runs WHERE execution_id=? AND step_key=?)
+            """, (('step_cancel_' + uuid.uuid4().hex, execution_id, key, ended_at, execution_id, key)
+                  for key in step_keys))
 
     def request_workflow_cancellation(self, execution_id, organization_id, actor_id, *, allow_running=False):
         """Cancel before admission, or record an active stop request for its owner."""

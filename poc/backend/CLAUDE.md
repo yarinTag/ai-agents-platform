@@ -55,6 +55,7 @@ Workflow cancellation and rerun require current operator scope. Execution list
 rows and detail use the same eligibility projection. Use persisted
 queued-state admission and a fresh run identity for reruns.
 Active cancellation requests fence new admissions and await owner confirmation.
+Cancellation acknowledgement persists taskless rows for the unadmitted steps.
 
 Chat history synchronization is conversation-task-specific; opening a new tab cannot
 copy every prior agent task into its unbound transcript before identity capture.

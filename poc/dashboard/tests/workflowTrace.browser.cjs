@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { chromium } = require(process.env.WORKFLOW_TRACE_PLAYWRIGHT_MODULE);
 
-async function verify({ appOrigin, apiOrigin, path, gateUrl, token }) {
+async function verify({ appOrigin, apiOrigin, path, gateUrl, token, stopWorkflowId }) {
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext();
@@ -107,6 +107,24 @@ async function verify({ appOrigin, apiOrigin, path, gateUrl, token }) {
     await page.waitForURL(url => url.pathname === '/workflows/atlas_engineering_workflow/logs'
       && url.searchParams.has('execution') && url.searchParams.get('execution') !== 'row-cancel');
     await page.getByText('COMPLETED', { exact: true }).first().waitFor();
+
+    const live = await fetch(`${apiOrigin}/api/v1/workflows/${stopWorkflowId}/execute?use_queue=false&background=true`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: '{}',
+    });
+    assert.equal(live.status, 200);
+    const { id: liveId } = await live.json();
+    const activeLogs = `/workflows/${stopWorkflowId}/logs?${new URLSearchParams({ execution: liveId })}`;
+    await page.goto(appOrigin + activeLogs);
+    await page.getByText('Waiting for stop.', { exact: true }).waitFor();
+    await release('capture-stop?' + new URLSearchParams({ execution_id: liveId }));
+    await page.goto(appOrigin + '/workflows?tab=executions');
+    const activeRow = page.getByRole('row').filter({ has: page.getByText(liveId, { exact: true }) });
+    await activeRow.getByRole('button', { name: 'Stop run', exact: true }).click();
+    await page.getByRole('button', { name: 'OK', exact: true }).click();
+    await activeRow.getByText(/^(CANCELLING|CANCELLED)$/).waitFor();
+    await page.goto(appOrigin + activeLogs);
+    await graph.getByText('CANCELLED', { exact: true }).first().waitFor();
+    assert.equal(await graph.getByText('CANCELLED', { exact: true }).count(), 2);
     assert.deepEqual(errors, []);
     process.stdout.write('Verified workflow history, queued cancellation, and rerun in Chromium.\n');
   } finally {

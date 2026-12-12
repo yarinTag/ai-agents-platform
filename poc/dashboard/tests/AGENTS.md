@@ -67,7 +67,8 @@ running step, checks the recovered `Read` event and colored `Edit` diff, and
 observes DAG completion. It then reloads with more than 500 persisted events and
 verifies that navigating older pages recovers the Read and Edit diff without
 overlapping the recent window. The case also cancels a queued run from a table
-row and opens the fresh rerun's logs. Required Dashboard checks execute the harness after the
+row, opens the fresh rerun's logs and stops a live worker from the history
+table before checking both cancelled DAG nodes. Required Dashboard checks execute the harness after the
 production build. See the [browser verification guide](../../../docs/governed-workflow-browser-verification.md#workflow-trace-replay).
 
 ## Determinism

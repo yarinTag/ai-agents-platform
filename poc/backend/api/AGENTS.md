@@ -83,6 +83,8 @@ state. Shared-workspace runs and open approval states retain their separate
 controls and return 409 when ineligible. Execution list rows and detail share
 the same current operator-scoped `can_cancel` eligibility.
 Execution activity keeps polling and streaming while `CANCELLING`.
+After the owner confirms cleanup, unadmitted steps from the run's definition
+appear in execution details as `CANCELLED` with no linked task or start time.
 
 `POST /api/v1/workflows/executions/{execution_id}/rerun` accepts
 `{expected_revision: int, use_queue: bool}`, with `use_queue=false` by default.

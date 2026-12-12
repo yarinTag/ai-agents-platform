@@ -127,7 +127,10 @@ active `CANCELLING` request in the same immediate transaction as its actor
 audit entry. Repeated requests return the existing state. Generic status
 writes preserve cancellation. The owner can acknowledge after cleanup only
 when linked steps and task descendants are terminal and recorded repository
-workspaces are released. Initial step and task writes share one connection
+workspaces are released. `cancellation_step_keys` comes from the admitted DAG.
+The acknowledgement transaction writes taskless `CANCELLED` rows for keys with
+no existing step row. They share the execution's completion timestamp and have
+no start time or usage. Initial step and task writes share one connection
 and transaction under the execution's `RUNNING` admission fence.
 
 ## Standalone task read identity

@@ -262,6 +262,11 @@ It checks that list and detail agree on queued cancellation and that a cancelled
 manual row offers rerun only under current operator scope.
 Active-stop coverage verifies sticky cancellation, atomic step admission,
 idempotent audit attribution and cleanup-gated acknowledgement.
+`test_workflow_active_stop.py` holds a loopback SSE provider response open
+while cancelling a real Direct worker through FastAPI. It checks process
+exit, sandbox removal, terminal activity and a taskless cancelled successor.
+The Chromium harness also clicks Stop on an active row and checks the two
+cancelled DAG nodes after the owner acknowledges cleanup.
 All three activity cases passed in a disposable Windows source snapshot. The local
 audit allowed only the standard library's internal loopback socket pair and
 used the available cached HTTPX 0.28.1. Live browser and provider paths were

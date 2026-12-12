@@ -453,9 +453,9 @@ class WorkflowEngine:
                 release_clean(self.db, execution_id)
                 from storage.workflow_agent_sessions import mark_pause_clean
                 mark_pause_clean(self.db, execution_id)
-
         finished = finish_execution(
             self.db, self.runtime, execution_id, cleanup_confirmed,
+            cancellation_step_keys=(step.key for step in wf_def.steps),
             status=final_status,
             total_input_tokens=total_input_tokens,
             total_output_tokens=total_output_tokens,

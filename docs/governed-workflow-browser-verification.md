@@ -102,6 +102,9 @@ diff before completion and observes the DAG transition to `COMPLETED`.
 The terminal fixture then extends the saved history beyond 500 events. After
 reloading, the browser checks the recent window boundary and navigates older and
 newer pages to recover the original tool calls and diff.
+The browser also stops a separate active Direct workflow from its history row
+while the fixture's SSE response is held open. Both the running node and its
+unadmitted successor show `CANCELLED` after the worker and sandbox are gone.
 
 Run from the repository root in the isolated Python test environment.
 
