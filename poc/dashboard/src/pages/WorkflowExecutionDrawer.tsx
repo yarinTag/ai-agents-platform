@@ -1,6 +1,7 @@
 import { RunAuditTimeline } from '../components/workflows/RunAuditTimeline';
 import { PrAuditEvidence } from '../components/workflows/PrEvidence';
 import { WorkflowApprovalPanel } from '../components/workflows/WorkflowApprovalPanel';
+import { useTranslation } from '../i18n';
 import { useWorkflowRunText } from '../i18n/workflowRun';
 import { formatCost } from '../services/workflowCosts';
 import { Link } from 'react-router-dom';
@@ -17,6 +18,7 @@ export const WorkflowExecutionDrawer = (model: Pick<
   | 'selectedExecution'
 >) => {
   const runText = useWorkflowRunText();
+  const { locale } = useTranslation();
   const { workflows, detailDrawerOpen, setDetailDrawerOpen, selectedExecution } = model;
   return (<>
       {/* Execution Inspection Drawer */}
@@ -69,7 +71,7 @@ export const WorkflowExecutionDrawer = (model: Pick<
                   • Output Tokens: {selectedExecution.total_output_tokens?.toLocaleString()}
                 </div>
                 <div style={{ color: '#58a6ff', fontSize: 13, fontWeight: 600 }}>
-                  • Total Cost: {formatCost(selectedExecution.cost_summary, selectedExecution.total_cost_usd)}
+                  • Total Cost: {formatCost(selectedExecution.cost_summary, selectedExecution.total_cost_usd, locale)}
                 </div>
               </Space>
             </Card>
@@ -108,8 +110,8 @@ export const WorkflowExecutionDrawer = (model: Pick<
             {selectedExecution.step_runs?.map(step => (
               <Card key={step.id} size="small" title={`${step.step_key} · ${step.status}`}>
                 <PrAuditEvidence entries={step.pr_evidence || []} executionId={selectedExecution.id} />
-                <div>Cost: {formatCost(step.cost_summary, step.cost_usd)}</div>
-                {step.session_cost_summary && <div>Session total: {formatCost(step.session_cost_summary)}</div>}
+                <div>Cost: {formatCost(step.cost_summary, step.cost_usd, locale)}</div>
+                {step.session_cost_summary && <div>Session total: {formatCost(step.session_cost_summary, 0, locale)}</div>}
                 <details><summary>Step input</summary><pre style={{ whiteSpace: 'pre-wrap' }}>{step.input_data}</pre></details>
                 <pre style={{ whiteSpace: 'pre-wrap', maxHeight: 300, overflow: 'auto' }}>{step.output_data}</pre>
               </Card>

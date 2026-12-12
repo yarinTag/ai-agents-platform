@@ -80,7 +80,7 @@ const messageText = (event: RuntimeEvent) => {
 };
 
 /** One-line summary plus optional full text for each runtime event shape the runners emit. */
-export const describeEvent = (event: RuntimeEvent): EventDescription => {
+export const describeEvent = (event: RuntimeEvent, locale = 'en'): EventDescription => {
   const kind = toKind(event.type);
   // Unrecognized types keep their own label so new runtime events stay identifiable.
   const label = kind === EventKind.Unknown ? String(event.type || EventKind.Unknown) : kind;
@@ -88,7 +88,7 @@ export const describeEvent = (event: RuntimeEvent): EventDescription => {
     case EventKind.Usage:
       return withDetail(kind, 'Usage & cost',
         `Call ${text(event.turn)}: ${text(event.input_tokens)} input / ${text(event.output_tokens)} output tokens · ${event.cost_usd == null ? 'Price unavailable' : '$' + Number(event.cost_usd).toFixed(6)} (${text(event.source)})\n` +
-        `Run: ${formatCost(asCostSummary(event.cost_summary))}\nSession total: ${formatCost(asCostSummary(event.session_cost_summary))}`);
+        `Run: ${formatCost(asCostSummary(event.cost_summary), 0, locale)}\nSession total: ${formatCost(asCostSummary(event.session_cost_summary), 0, locale)}`);
     case EventKind.ReasoningSummary:
       return event.status === 'available'
         ? { kind, label, summary: '', detail: text(event.content) }
@@ -103,7 +103,7 @@ export const describeEvent = (event: RuntimeEvent): EventDescription => {
     case EventKind.Result: {
       const reported = event.total_cost_usd;
       const summary = asCostSummary(event.cost_summary);
-      const cost = summary ? ` · ${formatCost(summary)}` : typeof reported === 'number' ? ` · $${reported.toFixed(6)}` : '';
+      const cost = summary ? ` · ${formatCost(summary, 0, locale)}` : typeof reported === 'number' ? ` · $${reported.toFixed(6)}` : '';
       const shown = event.is_error ? EventKind.Error : kind;  // Failed results read as errors.
       const described = withDetail(shown, shown, text(event.result));
       return { ...described, summary: described.summary + cost };
@@ -150,7 +150,7 @@ const EventRow: React.FC<{ event: RuntimeEvent; showRaw: boolean }> = ({ event, 
   const copy = useWorkflowRunText();
   const { locale } = useTranslation();
   const [open, setOpen] = useState<'none' | 'detail' | 'raw'>('none');
-  const { kind, label, summary, detail } = describeEvent(event);
+  const { kind, label, summary, detail } = describeEvent(event, locale);
   const assistantText = kind === EventKind.Assistant ? messageText(event)
     : kind === EventKind.AssistantNote || kind === EventKind.AssistantPreview ? text(event.text) : '';
   const outcome = event.outcome;

@@ -294,6 +294,8 @@ StepEventTimeline recognizes reasoning_summary with a separate geekblue Reasonin
 
 
 StepEventTimeline recognizes usage events as Usage & cost: per-call tokens, price/source, run total and cumulative session total with full-text expansion. Result rows use cost_summary when present. Unknown price remains explicit, and known zero remains visible. Existing reasoning/tool chronological ordering is retained. No runtime checks performed.
+Usage and result rows pass the selected locale to the shared cost formatter,
+including the known subtotal for incomplete usage.
 
 ## OfficeTopBar route indicator & runtime/org header items removal (2026-11-01)
 `layout/OfficeTopBar.tsx` removes the `routeTitles` dictionary and center "Current View Indicator" badge (`LIVE FLOW`, `AGENTS ROSTER`, etc.), as well as the header `Runtime settings` button and the organization badge right after it. Left section retains the menu collapse toggle, brand link, and `ACTIVE PLATFORM` badge; right section retains the department selector, user chip, logout button, and digital clock.

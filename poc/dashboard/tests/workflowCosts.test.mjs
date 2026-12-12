@@ -11,13 +11,22 @@ for (const [summary, legacy, expected] of [
   [{ status: 'reported', cost_usd: 1.5 }, 0, '$1.500000 · reported'],
   [{ status: 'reported', cost_usd: 0.0000001 }, 0, '<$0.000001 · reported'],
   [{ status: 'unavailable', cost_usd: 0 }, 1, 'Price unavailable'],
-  [{ status: 'unavailable', cost_usd: null, known_cost_usd: 2 }, 0, 'Price unavailable'],
+  [{ status: 'unavailable', cost_usd: null, known_cost_usd: 2 }, 0, 'Price unavailable · Known subtotal $2.000000'],
+  [{ status: 'unavailable', cost_usd: null, known_cost_usd: 0 }, 0, 'Price unavailable'],
+  [{ status: 'estimated', cost_usd: 2, complete: false, known_cost_usd: 1.5 }, 0, 'Price unavailable · Known subtotal $1.500000'],
+  [{ status: 'unavailable', cost_usd: null, known_cost_usd: 0.000039, reference_cost_usd: 0.001 }, 0,
+    'Price unavailable · Known subtotal $0.000039 · reference $0.001000'],
   [{ status: 'estimated', cost_usd: null }, 0, 'Price unavailable'],
   [{ status: 'free', cost_usd: 0, reference_cost_usd: 0.3 }, 0, '$0.000000 · free · reference $0.300000'],
   [{ status: 'unavailable', cost_usd: null, reference_cost_usd: 0 }, 0, 'Price unavailable · reference $0.000000'],
 ]) {
   test(`cost presentation: ${expected} (${JSON.stringify(summary)})`, () => assert.equal(formatCost(summary, legacy), expected));
 }
+
+test('partial cost has a distinct subtotal in Hebrew', () => {
+  assert.equal(formatCost({ status: 'unavailable', complete: false, cost_usd: null, known_cost_usd: 0.000039 }, 1, 'he'),
+    'מחיר לא זמין · עלות חלקית ידועה $0.000039');
+});
 
 test('unknown event values must have both a status and a numeric-or-null cost', () => {
   for (const value of [null, undefined, '', 5, [], {}, { cost_usd: 0 }, { status: 5, cost_usd: 0 },

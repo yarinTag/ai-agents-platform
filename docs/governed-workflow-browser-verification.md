@@ -65,6 +65,9 @@ It checks the 30-day Impact selection, the displayed merge duration, and that
 switching from Engineering to Finance keeps the Impact tab open and fetches
 Finance rows. It also checks submitting two Evaluation revisions, displaying
 both scores, and keeping the member's view read-only.
+The browser check shows an unavailable total and a known subtotal for an
+interrupted run in English and Hebrew. It also checks the step subtotal in the
+desktop execution inspector.
 
 Run the [browser check](../poc/dashboard/tests/workflowMetrics.browser.cjs)
 against the dashboard build. It intercepts API calls with disposable data.

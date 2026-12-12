@@ -304,6 +304,8 @@ WorkflowLogs reasoning presentation follows the user preference: reasoning_summa
 
 
 Workflow costs must use formatCost(cost_summary, legacy_cost), not truthy zero hiding or a fabricated zero fallback. Preserve free/unavailable/estimated/reported distinction and separate reference price; usage timeline and inspection expose session totals. No runtime checks performed.
+For incomplete usage, the formatter pairs the unavailable total with any
+positive known subtotal from completed calls.
 
 
 AI creation must preserve workspace and required_outcome DTO fields and distinguish granted workspace operations from read-only connector tools in preview. No build/typecheck executed.

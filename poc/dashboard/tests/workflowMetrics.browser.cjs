@@ -6,13 +6,19 @@ const rubric = 'a'.repeat(64);
 const revisions = [2, 1].map(workflow_revision => ({ workflow_revision, rubric_sha256: rubric, eligible_runs: 1 }));
 const groups = revisions.map((revision, index) => ({ ...revision, provider: 'direct_anthropic', model: 'fixture-judge',
   mean_score: [82, 64][index], scored: 1, failed: 0, running: 0 }));
+const incompleteCost = { status: 'unavailable', complete: false, cost_usd: null, known_cost_usd: 0.000039 };
+const failedRun = { id: 'interrupted-run', workflow_id: 'quality', status: 'FAILED', trigger_type: 'MANUAL',
+  total_input_tokens: 12, total_output_tokens: 5, total_cost_usd: 0.000039, cost_summary: incompleteCost,
+  created_at: '2026-12-12T10:00:00Z' };
 const labels = {
   en: { impact: 'PR impact', evaluateTab: 'Online evaluation', window: 'Publication window', month: '30 days',
     revisions: 'Revisions to evaluate', choose1: 'Revision 1 (1)', choose2: 'Revision 2 (1)', button: 'Evaluate sample',
-    result: 'Scored 2, already recorded 0, failed 0, ineligible 0.' },
+    result: 'Scored 2, already recorded 0, failed 0, ineligible 0.', history: 'Execution History & Queue (1)',
+    partialCost: 'Price unavailable · Known subtotal $0.000039' },
   he: { impact: 'השפעה על בקשות מיזוג', evaluateTab: 'הערכת ריצות', window: 'טווח פרסום', month: '30 ימים',
     revisions: 'גרסאות להערכה', choose1: 'גרסה 1 (1)', choose2: 'גרסה 2 (1)', button: 'הערכת מדגם',
-    result: 'דורגו 2, כבר תועדו 0, נכשלו 0, לא היו כשירות 0.' },
+    result: 'דורגו 2, כבר תועדו 0, נכשלו 0, לא היו כשירות 0.', history: 'היסטוריית הרצות ותור (1)',
+    partialCost: 'מחיר לא זמין · עלות חלקית ידועה $0.000039' },
 };
 
 async function verify(browser, { locale, width, role }) {
@@ -43,6 +49,10 @@ async function verify(browser, { locale, width, role }) {
     if (url.pathname === '/api/v1/capabilities') json = { capabilities: { workflows: { state: 'READY', reason: null } } };
     if (url.pathname === '/api/v1/workflows/') json = [{ id: 'quality', name: 'Quality workflow', description: '',
       department_id: dept, is_active: true, definition_json: '{"steps":[]}', revision: 2, created_at: '2026-12-12T10:00:00Z' }];
+    if (url.pathname === '/api/v1/workflows/executions') json = [failedRun];
+    if (url.pathname === '/api/v1/workflows/executions/interrupted-run') json = { ...failedRun,
+      step_runs: [{ id: 'stream-step', step_key: 'stream', status: 'FAILED', cost_summary: incompleteCost }] };
+    if (url.pathname === '/api/v1/workflows/executions/interrupted-run/approval') json = null;
     if (url.pathname === '/api/v1/workflows/metrics/impact') {
       const window = url.searchParams.get('window');
       requests.push({ dept, window });
@@ -67,7 +77,7 @@ async function verify(browser, { locale, width, role }) {
   const text = labels[locale];
   await page.goto(origin + '/workflows');
   async function openTab(name) {
-    if (width >= 600) return page.getByRole('tab', { name, exact: true }).click();
+    if (width >= 600) return page.getByRole('tab').filter({ hasText: name }).click();
     await page.locator('.ant-tabs-nav-more').click();
     await page.locator('.ant-tabs-dropdown:not(.ant-tabs-dropdown-hidden)').getByText(name, { exact: true }).click();
   }
@@ -107,6 +117,14 @@ async function verify(browser, { locale, width, role }) {
     }
     for (const score of [82, 64]) await page.getByRole('cell', { name: String(score), exact: true }).waitFor();
     if (role === 'MEMBER') assert.equal(await button.count(), 0);
+    await openTab(text.history);
+    const interrupted = page.getByRole('row').filter({ hasText: 'interrupted-run' });
+    await interrupted.getByText(text.partialCost, { exact: true }).waitFor();
+    if (role === 'ORG_ADMIN') {
+      await interrupted.getByRole('button', { name: 'Inspect' }).click();
+      const drawer = page.getByRole('dialog');
+      await drawer.getByText(`Cost: ${text.partialCost}`, { exact: true }).waitFor();
+    }
     assert.equal(await page.locator('html').getAttribute('dir'), locale === 'he' ? 'rtl' : 'ltr');
     assert.deepEqual(exceptions, []);
     console.log(JSON.stringify({ locale, width, role, browser: browser.version(), requests, passed: true }));

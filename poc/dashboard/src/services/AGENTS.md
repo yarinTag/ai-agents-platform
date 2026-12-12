@@ -351,6 +351,8 @@ The decision body stays {approve}; no caller policy override, credentials or cac
 
 
 workflowCosts.formatCost accepts optional locale (default en); Hebrew presentation labels preserve free, no_usage, unavailable, estimate and reference distinctions without changing numeric amounts. Workflow logs/execution columns pass their selected locale.
+An incomplete cost summary displays an unavailable total and a separately
+labeled positive `known_cost_usd` subtotal. A reference price remains separate.
 
 reconcileSharedPublication and recoverSharedWorkspace POST to the execution-scoped shared-publication/reconcile and shared-workspace/recover endpoints.
 

@@ -58,6 +58,8 @@ rendering, live integration connectivity or complete application coverage.
 local dashboard build and isolated Playwright API responses to verify Impact and
 Evaluation in Chromium. The scenarios cover desktop English as an organization
 administrator and narrow Hebrew as a member. See the [browser verification guide](../../../docs/governed-workflow-browser-verification.md#workflow-metrics).
+The browser check also verifies localized known subtotals for interrupted runs
+in execution history and the desktop inspection drawer.
 
 ## Determinism
 Use explicit expected outputs, frozen/serialized inputs to check non-mutation, deferred
