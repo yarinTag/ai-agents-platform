@@ -125,6 +125,33 @@ def test_script_runs_in_repository_sandbox_and_routes_by_json(
     workspace = repo_workspace.load_workspace(db, verify['task_run_id'])
     assert workspace['image'] == docker_image and workspace['commit'] == commit
     assert workspace['state'] == 'RELEASED' and not Path(workspace['root']).exists()
+    if script_mode == 'invalid':
+        assert result['status'] == verify['status'] == 'FAILED'
+        assert 'successful script result' in verify['error_message']
+        assert not {'checked', 'unchecked'}.intersection(steps)
+        return
+
+    assert verify['status'] == 'COMPLETED', result
+    assert json.loads(verify['output_data']) == {'exit_code': 3, 'data': {'checked': True, 'token': '[REDACTED]'}}
+    assert result['status'] == 'WAITING_APPROVAL'
+    approval_path = '/api/v1/workflows/dag-approvals'
+    scope = {'department_id': department, 'execution_id': execution_id}
+    response = api.get(approval_path, params=scope, headers=auth)
+    assert response.status_code == 200, response.text
+    pending, = [item for item in response.json()['items'] if item['status'] == 'PENDING']
+    assert pending['step_key'] == 'checked'
+    decision = api.post(f"{approval_path}/{pending['id']}/decision", params=scope, headers=auth,
+                        json={'approve': True})
+    assert decision.status_code == 200, decision.text
+    completed = engine.execute_workflow(workflow.id, dag_approval_id=pending['id'])
+    assert completed.status == 'COMPLETED', completed.error_message
+    final = api.get(path, headers=auth)
+    assert final.status_code == 200, final.text
+    final_steps = {row['step_key']: row for row in final.json()['step_runs']}
+    assert {key: row['status'] for key, row in final_steps.items()} == {
+        'verify': 'COMPLETED', 'checked': 'COMPLETED', 'unchecked': 'SKIPPED',
+    }
+    assert final_steps['unchecked']['task_run_id'] is None
 
 
 def _wheel(wheels, version):
@@ -239,33 +266,6 @@ def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_cha
         script, elapsed = measurement
         record_property(f'{label}_install_ms', round(script['install_ns'] / 1_000_000, 2))
         record_property(f'{label}_workflow_ms', round(elapsed / 1_000_000, 2))
-    if script_mode == 'invalid':
-        assert result['status'] == verify['status'] == 'FAILED'
-        assert 'successful script result' in verify['error_message']
-        assert not {'checked', 'unchecked'}.intersection(steps)
-        return
-
-    assert verify['status'] == 'COMPLETED', result
-    assert json.loads(verify['output_data']) == {'exit_code': 3, 'data': {'checked': True, 'token': '[REDACTED]'}}
-    assert result['status'] == 'WAITING_APPROVAL'
-    approval_path = '/api/v1/workflows/dag-approvals'
-    scope = {'department_id': department, 'execution_id': execution_id}
-    response = api.get(approval_path, params=scope, headers=auth)
-    assert response.status_code == 200, response.text
-    pending, = [item for item in response.json()['items'] if item['status'] == 'PENDING']
-    assert pending['step_key'] == 'checked'
-    decision = api.post(f"{approval_path}/{pending['id']}/decision", params=scope, headers=auth,
-                        json={'approve': True})
-    assert decision.status_code == 200, decision.text
-    completed = engine.execute_workflow(workflow.id, dag_approval_id=pending['id'])
-    assert completed.status == 'COMPLETED', completed.error_message
-    final = api.get(path, headers=auth)
-    assert final.status_code == 200, final.text
-    final_steps = {row['step_key']: row for row in final.json()['step_runs']}
-    assert {key: row['status'] for key, row in final_steps.items()} == {
-        'verify': 'COMPLETED', 'checked': 'COMPLETED', 'unchecked': 'SKIPPED',
-    }
-    assert final_steps['unchecked']['task_run_id'] is None
 
 
 def _commit(root, message):
