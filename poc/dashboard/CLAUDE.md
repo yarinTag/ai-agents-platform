@@ -504,3 +504,5 @@ whether the selected search or candidate was verified.
 Workflow Evaluation distinguishes eligible runs, scored samples, running work
 and failed requests. Rubric editing selects named steps of the saved Workflow.
 The automatic sampling field defaults to zero and is managed through the same revision.
+Keep the Workflows tab selection in the URL through capability gate reloads.
+Reset Impact and Evaluation state at organization, user and department changes.

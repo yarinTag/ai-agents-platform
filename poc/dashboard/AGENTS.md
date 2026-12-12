@@ -410,5 +410,7 @@ an explicit refresh with target-branch search or revert SHA verification.
 
 The Workflow settings drawer edits the saved evaluation rubric. The Workflows
 evaluation tab requests a sample and compares scored cohorts by rubric and model.
+The selected Workflows tab is URL-backed. Impact and Evaluation load fresh
+department-scoped data when the department selector changes.
 The rubric editor also controls the percentage sampled automatically.
 [Evaluation](../../docs/workflow-online-evaluation.md)

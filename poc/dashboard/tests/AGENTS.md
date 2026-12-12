@@ -54,6 +54,11 @@ Tests are split by responsibility and kept under 500 lines. They assert user-fac
 contracts and edge cases; passing does not establish DOM behavior, hook lifecycle, browser
 rendering, live integration connectivity or complete application coverage.
 
+`workflowMetrics.browser.cjs` runs separately from the unit suite. It uses a
+local dashboard build and isolated Playwright API responses to verify Impact and
+Evaluation in Chromium. The scenarios cover desktop English as an organization
+administrator and narrow Hebrew as a member. See the [browser verification guide](../../../docs/governed-workflow-browser-verification.md#workflow-metrics).
+
 ## Determinism
 Use explicit expected outputs, frozen/serialized inputs to check non-mutation, deferred
 Promises for races and direct scene ticks for animation. No arbitrary sleeps or wall-clock

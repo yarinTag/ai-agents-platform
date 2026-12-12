@@ -56,3 +56,31 @@ matrix, remaining localization/keyboard coverage or provider-trigger journeys.
 
 ## Chrome acceptance update — 2026-11-23
 Additional Chrome trigger, proposal/revocation, identity and sequential/PR-round observations: [2026-11-23 record](governed-workflow-chrome-acceptance-2026-11-23.md). Remaining Hebrew labels and live combined acceptance are still open.
+
+## Workflow metrics
+
+The isolated browser check passed in Chromium 147 at 1440 pixels in English
+with an organization administrator and at 390 pixels in Hebrew with a member.
+It checks the 30-day Impact selection, the displayed merge duration, and that
+switching from Engineering to Finance keeps the Impact tab open and fetches
+Finance rows. It also checks submitting two Evaluation revisions, displaying
+both scores, and keeping the member's view read-only.
+
+Run the [browser check](../poc/dashboard/tests/workflowMetrics.browser.cjs)
+against the dashboard build. It intercepts API calls with disposable data.
+From the repository root, build and start the preview in one terminal.
+
+```powershell
+npm --prefix poc/dashboard run build
+npm --prefix poc/dashboard exec -- vite preview --host 127.0.0.1 --port 4178 --strictPort
+```
+
+In a second terminal, install the browser harness under the ignored test cache
+and run both scenarios.
+
+```powershell
+npm install --prefix .pytest_cache/metrics-browser --no-save --no-package-lock playwright@1.59.1
+npm --prefix .pytest_cache/metrics-browser exec -- playwright install chromium
+$env:WORKFLOW_PLAYWRIGHT_MODULE = (Resolve-Path .pytest_cache/metrics-browser/node_modules/playwright).Path
+node poc/dashboard/tests/workflowMetrics.browser.cjs
+```

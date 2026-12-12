@@ -418,3 +418,7 @@ confirmed publication's execution ID.
 
 `Workflows.tsx` exposes the scoped Evaluation tab to readers. Managers can
 request model scoring for eligible production revisions.
+The hub stores `executions`, `impact`, or `evaluations` in the `/workflows`
+`tab` query parameter. The default list omits `tab`. Department changes restore
+the selected tab after capability loading. Both metrics panels remount and cancel
+obsolete reads when organization, user, or department changes.
