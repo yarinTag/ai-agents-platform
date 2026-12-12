@@ -32,6 +32,8 @@ runtime suite also runs the Chat resume acceptance.
 The Linux runtime suite preloads the pinned Python image for the repository
 script acceptance. It uses temporary Git history, a real Docker container
 and the saved DAG through approval. The core suite runs branch contracts.
+The parallel repository case uses two repository-scoped tokens from a local
+GitHub App fixture and verifies token isolation during pinned replay.
 Runtime CI checks encryption and cache isolation, then installs and restores a
 hash-pinned Python dependency set in Docker. JUnit records three runs with
 caching disabled and three cold/warm pairs with timings for each workflow phase.

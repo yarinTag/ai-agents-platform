@@ -19,6 +19,7 @@ import pytest
 from backend.dependencies import get_workflow_engine
 from integrations import git_clone_step, repo_workspace
 from poc.tests.test_access_policy import access_lab, headers
+from poc.tests.test_github_app_auth import github_parallel_app, signing_key
 from poc.tests.test_repo_cache import git
 from workflows import repo_sandbox, script_dependencies, script_runner
 from workflows.engine import WorkflowEngine
@@ -394,7 +395,10 @@ def _commit(root, message):
     return git(root, 'rev-parse', 'HEAD')
 
 
-def test_multi_repo_script_uses_saved_commits_after_branch_moves(docker_image, access_lab, tmp_path, monkeypatch):
+def test_multi_repo_script_uses_saved_commits_after_branch_moves(
+    docker_image, access_lab, tmp_path, monkeypatch, github_parallel_app,
+):
+    tokens, issued = github_parallel_app
     origins = {alias: tmp_path / alias for alias in ('app', 'library')}
     for root in origins.values():
         repo_workspace._run(['git', 'init', '--template=', '--initial-branch=main', str(root)],
@@ -426,6 +430,11 @@ def test_multi_repo_script_uses_saved_commits_after_branch_moves(docker_image, a
         local.extend(['-c', f'url.{root.as_uri()}.insteadOf={urls[alias]}'])
 
     def isolated_git(args, env, timeout=180, *, stdin=None):
+        network_tokens = [token for url, token in tokens.items() if url in args]
+        values = [env[f'GIT_CONFIG_VALUE_{index}'] for index in range(int(env['GIT_CONFIG_COUNT']))
+                  if env[f'GIT_CONFIG_KEY_{index}'] == 'http.https://github.com/.extraHeader']
+        assert values == ['Authorization: Basic ' + base64.b64encode(f'x-access-token:{token}'.encode()).decode()
+                          for token in network_tokens]
         if 'ls-remote' in args and any(url in args for url in urls.values()):
             rendezvous.wait()
         if 'fetch' in args and urls['library'] in args and f"+{commits['library']}:refs/cache/tip" in args:
@@ -441,7 +450,7 @@ def test_multi_repo_script_uses_saved_commits_after_branch_moves(docker_image, a
     agent_id, department, connector = 'atlas_engineering_agent', 'atlas_engineering', 'script-multirepo'
     db.save_mcp_connector({'id': connector, 'name': 'Local source fixture', 'organization_id': actor.organization_id,
         'provider': 'github', 'status': 'CONNECTED',
-        'configuration': {'token': 'unused-local-fixture', 'allowed_repos': ['team/app', 'team/library']}})
+        'configuration': {'github_auth_mode': 'app', 'allowed_repos': ['team/app', 'team/library']}})
     db.grant_department_mcp_access(department, connector, ['clone_repository', 'run_repository_script'],
                                   organization_id=actor.organization_id)
     repositories = [
@@ -465,6 +474,8 @@ def test_multi_repo_script_uses_saved_commits_after_branch_moves(docker_image, a
     assert created.status_code == 200, created.text
     result = api.get(f"/api/v1/workflows/executions/{created.json()['id']}", headers=auth)
     assert result.status_code == 200, result.text
+    assert all(token not in result.text for token in tokens.values())
+    assert sorted(issued, key=lambda entry: entry[0]) == [(901, {'contents': 'read'})] * 2 + [(902, {'contents': 'read'})] * 2
     detail = result.json()
     assert detail['status'] == 'COMPLETED', detail
     steps = {row['step_key']: row for row in detail['step_runs']}

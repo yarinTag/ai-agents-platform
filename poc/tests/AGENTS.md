@@ -23,7 +23,9 @@ Run on a disposable POSIX Docker host with the explicit pinned image
 in `WORKFLOW_SCRIPT_TEST_IMAGE`.
 The multi-repository case synchronizes both real Git ref lookups and moves one
 origin branch during restoration. The Docker script receives the pinned
-contents from both receipts and respects the selected sparse path.
+contents from both receipts and respects the selected sparse path. A local
+signed GitHub App token endpoint confirms a separate read token for each repo
+and the case verifies that only its own Git network commands receive that token.
 The dependency cache case stages hash-verified pure Python wheels from `uv.lock`
 before starting the networkless container. It installs and imports dependencies
 in the virtual environment's package directory using the image's interpreter,

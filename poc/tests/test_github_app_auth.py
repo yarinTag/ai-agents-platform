@@ -1,4 +1,5 @@
 """GitHub App token scope with real RSA, FastAPI replay and SQLite connectors."""
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import base64
 import json
@@ -51,8 +52,8 @@ def _decode(part):
     return base64.urlsafe_b64decode(part + b'=' * (-len(part) % 4))
 
 
-@pytest.fixture
-def github_replay(monkeypatch, signing_key):
+@contextmanager
+def _github_token_replay(monkeypatch, signing_key, repositories):
     provider = FastAPI()
     seen = []
     override = {}
@@ -65,11 +66,12 @@ def github_replay(monkeypatch, signing_key):
         claims = json.loads(_decode(second))
         assert claims['iss'] == '71' and now - 75 <= claims['iat'] <= now and now < claims['exp'] <= now + 600
         signing_key.public_key().verify(_decode(signature), first + b'.' + second, padding.PKCS1v15(), hashes.SHA256())
-        assert payload['repository_ids'] == [901]
-        seen.append(payload['permissions'])
+        identifier, = payload['repository_ids']
+        repository, token = repositories[identifier]
+        seen.append((identifier, payload['permissions']))
         expires = datetime.now(timezone.utc) + timedelta(minutes=50)
-        return {'token': APP_TOKEN, 'expires_at': expires.isoformat(timespec='seconds'),
-                'repositories': [{'id': 901, 'full_name': REPOSITORY}],
+        return {'token': token, 'expires_at': expires.isoformat(timespec='seconds'),
+                'repositories': [{'id': identifier, 'full_name': repository}],
                 'permissions': {**payload['permissions'], 'metadata': 'read'}, **override}
 
     @provider.get('/repos/owner/repository/pulls')
@@ -90,6 +92,25 @@ def github_replay(monkeypatch, signing_key):
         yield seen, override
 
 
+@pytest.fixture
+def github_replay(monkeypatch, signing_key):
+    with _github_token_replay(monkeypatch, signing_key, {901: (REPOSITORY, APP_TOKEN)}) as replay:
+        yield replay
+
+
+@pytest.fixture
+def github_parallel_app(monkeypatch, signing_key):
+    repositories = {901: ('team/app', 'ghs_fixture.app_read'), 902: ('team/library', 'ghs_fixture.library_read')}
+    pem = signing_key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
+                                   serialization.NoEncryption()).decode()
+    monkeypatch.setenv(PROFILES, json.dumps({'atlas': {'script-multirepo': {
+        'app_id': 71, 'installation_id': 81, 'private_key': pem,
+        'repositories': {repository: identifier for identifier, (repository, _) in repositories.items()},
+    }}}))
+    with _github_token_replay(monkeypatch, signing_key, repositories) as (seen, _):
+        yield {f'https://github.com/{repository}.git': token for repository, token in repositories.values()}, seen
+
+
 def test_github_app_mints_one_repository_token_and_reuses_it_for_reads(app_connector, github_replay):
     db, _ = app_connector
     seen, _ = github_replay
@@ -97,7 +118,7 @@ def test_github_app_mints_one_repository_token_and_reuses_it_for_reads(app_conne
     assert client.open_pulls()['pull_requests'] == []
     assert client.open_pulls()['pull_requests'] == []
     client.write_headers({'contents': 'write'})
-    assert seen == [{'pull_requests': 'read'}, {'contents': 'write'}]
+    assert seen == [(901, {'pull_requests': 'read'}), (901, {'contents': 'write'})]
     assert decide(db, 'atlas', 'atlas_engineering', CONNECTOR, 'github.get_pull_request',
                   REPOSITORY, user_id='atlas_ORG_ADMIN')['decision'] == 'allowed'
 
@@ -130,7 +151,7 @@ def test_github_app_rotation_during_issuance_prevents_token_release(app_connecto
 
     with pytest.raises(ToolAccessError, match='credentials changed'):
         credential.issue(github_app_auth.CLONE_ACCESS, check)
-    assert seen == [{'contents': 'read'}]
+    assert seen == [(901, {'contents': 'read'})]
 
 
 def test_github_app_profile_is_repo_and_tenant_bound_and_pat_remains_supported(app_connector, monkeypatch):
@@ -178,7 +199,7 @@ def test_github_app_workflow_tool_dispatch_and_receipt(app_connector, github_rep
     tool = next(iter(executor.entries))
     assert executor.call(tool, {'repository': REPOSITORY})['pull_requests'] == []
     assert executor.call(tool, {'repository': REPOSITORY})['pull_requests'] == []
-    assert github_replay[0] == [{'pull_requests': 'read'}]
+    assert github_replay[0] == [(901, {'pull_requests': 'read'})]
     receipts = db.list_mcp_tool_calls(task_id=task_id)
     assert len(receipts) == 1 and receipts[0].status == 'COMPLETED'
     assert APP_TOKEN not in receipts[0].result and 'PRIVATE KEY' not in repr(receipts[0].arguments)
