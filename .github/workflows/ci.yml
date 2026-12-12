@@ -205,12 +205,12 @@ jobs:
           enable-cache: true
       - name: Install locked dependencies
         run: uv sync --frozen --extra dev --no-install-project
-      - name: Verify Cron admission and the durable broker lifecycle
+      - name: Verify Cron and debounced webhooks through the durable broker
         env:
           WORKFLOW_CRON_TEST_AMQP_URL: amqp://cron_ci:disposable-cron-ci@127.0.0.1:${{ job.services.rabbitmq.ports[5672] }}/cron_acceptance
         run: |
           : "${WORKFLOW_CRON_TEST_AMQP_URL:?Disposable broker required}"
-          uv run --no-sync python -m pytest --noconftest -q poc/tests/test_workflow_schedule.py poc/tests/test_workflow_cron_rabbitmq.py
+          uv run --no-sync python -m pytest --noconftest -q poc/tests/test_workflow_schedule.py poc/tests/test_workflow_resource_locks.py poc/tests/test_workflow_cron_rabbitmq.py
   postgres:
     name: PostgreSQL persistence contracts
     runs-on: ubuntu-latest

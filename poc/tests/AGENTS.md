@@ -5,8 +5,9 @@ a temporary Git origin and the repository Docker sandbox. The local Git
 fixture rewrites the approved repository URL only for this test and disables
 Git HTTPS. The script checks the read-only mount, lack of Git metadata and
 network isolation, then writes structured output. The DAG uses its exit code
-and JSON to select one approval branch, skips the other and rejects malformed
-output. Run on a disposable POSIX Docker host with the explicit pinned image
+and JSON to select one approval branch, then records the other as skipped
+by completion. Malformed output fails the script and releases its workspace.
+Run on a disposable POSIX Docker host with the explicit pinned image
 in `WORKFLOW_SCRIPT_TEST_IMAGE`.
 
 `test_direct_session_resume.py` uses signed Chat routes, SQLite and two real
@@ -35,6 +36,9 @@ UTC slot through the actual scheduler and disposable broker to the workflow
 worker. It checks deduplication, terminal status and one skipped conditional
 step without inference. The broker test requires an explicit loopback
 `WORKFLOW_CRON_TEST_AMQP_URL` with an empty `cron_acceptance` virtual host.
+It also runs debounced webhooks through the worker's durable publisher,
+checking that a held resource waits, an unrelated resource progresses and
+release dispatches only the latest saved input.
 
 Direct trace acceptance also checks a confirmed first-request 429 retry
 with two task identities, rejection of disallowed retry configuration,

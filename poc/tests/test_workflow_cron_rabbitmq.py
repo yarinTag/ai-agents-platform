@@ -1,4 +1,4 @@
-"""Exercise a real scheduled slot using the disposable RabbitMQ CI service."""
+"""Exercise scheduled slots and resource-scoped webhooks with real RabbitMQ."""
 import asyncio
 import json
 import os
@@ -11,6 +11,7 @@ from backend.queue.broker import DLQ_QUEUE_NAME, QUEUE_WORKFLOW_EXECUTION, Messa
 from backend.queue.publisher import TaskQueuePublisher
 from backend.queue.worker import QueueWorkerDaemon
 from backend.scheduler.engine import CronSchedulerEngine
+from backend.dependencies import get_workflow_engine
 from poc.tests.test_access_policy import access_lab, headers
 from workflows.engine import WorkflowEngine
 from workflows.sandbox import SandboxManager
@@ -44,14 +45,20 @@ async def _wait_for_worker(db, broker, worker, execution_id):
         await asyncio.sleep(0.1)
 
 
-@pytest.mark.asyncio
-async def test_workflow_cron_runs_once_through_rabbitmq(access_lab, monkeypatch, tmp_path):
+@pytest.fixture
+def rabbitmq_url(monkeypatch):
     url = os.getenv('WORKFLOW_CRON_TEST_AMQP_URL')
     if not url:
         pytest.skip('Requires the disposable RabbitMQ service.')
     address = urlsplit(url)
     assert (address.scheme, address.hostname, address.path) == ('amqp', '127.0.0.1', '/cron_acceptance')
     monkeypatch.setenv('PLATFORM_QUEUE_MODE', 'rabbitmq')
+    return url
+
+
+@pytest.mark.asyncio
+async def test_workflow_cron_runs_once_through_rabbitmq(access_lab, rabbitmq_url, tmp_path):
+    url = rabbitmq_url
     db, client, actors = access_lab
     manager_headers = headers(actors['atlas', 'MANAGER'])
     workflow = db.update_workflow(
@@ -117,3 +124,68 @@ async def test_workflow_cron_runs_once_through_rabbitmq(access_lab, monkeypatch,
     assert detail.json()['status'] == 'COMPLETED'
     step, = detail.json()['step_runs']
     assert (step['step_key'], step['status'], step['task_run_id']) == ('conditional', 'SKIPPED', None)
+
+
+@pytest.mark.asyncio
+async def test_webhook_worker_coalesces_input_while_resource_waits_for_approval(access_lab, rabbitmq_url, tmp_path):
+    db, client, actors = access_lab
+    actor = actors['atlas', 'ORG_ADMIN']
+    auth = headers(actor)
+    department = 'atlas_engineering'
+    sandbox = SandboxManager(str(tmp_path / 'sandbox'))
+    sandbox._docker_available = False
+    engine = WorkflowEngine(db, sandbox_manager=sandbox)
+    client.app.dependency_overrides[get_workflow_engine] = lambda: engine
+
+    lock = {'lock_key': '{{trigger.resource}}', 'debounce_seconds': 1}
+    owner = db.create_workflow(id='lock-owner', name='Approval owner', organization_id='atlas',
+        department_id=department, definition_json=json.dumps({**lock, 'steps': [{
+            'key': 'hold', 'agent_id': 'atlas_engineering_agent',
+            'params': {'dag_approval': {'mode': 'CONTINUATION'}},
+        }]}))
+    held = engine.execute_workflow(owner.id, trigger_payload={'resource': 'shared'},
+                                   user_context={'sub': actor.id, 'org_id': actor.organization_id})
+    assert held.status == 'WAITING_APPROVAL'
+    definition = {**lock, 'steps': [{
+        'key': 'stale', 'agent_id': 'atlas_engineering_agent', 'condition': 'trigger.version == 1',
+    }]}
+    workflow = db.update_workflow('atlas_engineering_workflow', is_active=True, definition_json=json.dumps(definition))
+    path = f'/api/v1/workflows/webhook/{workflow.webhook_token}'
+    first = client.post(path, headers=auth, json={'resource': 'shared', 'version': 1})
+    latest = client.post(path, headers=auth, json={'resource': 'shared', 'version': 2})
+    independent = client.post(path, headers=auth, json={'resource': 'independent', 'version': 2})
+    assert first.status_code == latest.status_code == independent.status_code == 202
+    execution_id = first.json()['id']
+    assert latest.json()['id'] == execution_id and latest.json()['is_deduplicated']
+    assert independent.json()['id'] != execution_id
+
+    broker = MessageBroker(rabbitmq_url)
+    worker = QueueWorkerDaemon(broker=broker, db_manager=db, workflow_engine=engine)
+    try:
+        await worker.start()
+        assert not broker.is_fallback
+        await asyncio.wait_for(_wait_for_worker(db, broker, worker, independent.json()['id']), timeout=12)
+        assert db.get_workflow_execution(execution_id).status == 'QUEUED'
+        assert db.get_workflow_execution(held.id).status == 'WAITING_APPROVAL'
+
+        approvals = '/api/v1/workflows/dag-approvals'
+        scope = {'department_id': department, 'execution_id': held.id}
+        pending, = client.get(approvals, headers=auth, params=scope).json()['items']
+        rejected = client.post(f"{approvals}/{pending['id']}/decision", headers=auth, params=scope,
+                               json={'approve': False})
+        assert rejected.status_code == 200, rejected.text
+        completed = await asyncio.wait_for(_wait_for_worker(db, broker, worker, execution_id), timeout=12)
+        assert json.loads(completed.trigger_payload) == {'resource': 'shared', 'version': 2}
+        assert (await broker.get_queue_stats())['queues'][DLQ_QUEUE_NAME] == 0
+    finally:
+        await worker.stop()
+        await broker.disconnect()
+
+    with db._get_connection() as connection:
+        step, = connection.execute('SELECT status,task_run_id FROM workflow_step_runs WHERE execution_id=?',
+                                   (execution_id,)).fetchall()
+        assert (step['status'], step['task_run_id']) == ('SKIPPED', None)
+        assert not connection.execute('SELECT 1 FROM workflow_resource_locks').fetchone()
+    assert {run.id for run in db.list_workflow_executions(workflow_id=workflow.id)} == {
+        execution_id, independent.json()['id'],
+    }

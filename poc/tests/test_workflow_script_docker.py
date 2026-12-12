@@ -126,7 +126,6 @@ def test_script_runs_in_repository_sandbox_and_routes_by_json(
 
     assert verify['status'] == 'COMPLETED', result
     assert json.loads(verify['output_data']) == {'exit_code': 3, 'data': {'checked': True, 'token': '[REDACTED]'}}
-    assert steps['unchecked']['status'] == 'SKIPPED' and steps['unchecked']['task_run_id'] is None
     assert result['status'] == 'WAITING_APPROVAL'
     approval_path = '/api/v1/workflows/dag-approvals'
     scope = {'department_id': department, 'execution_id': execution_id}
@@ -141,6 +140,8 @@ def test_script_runs_in_repository_sandbox_and_routes_by_json(
     assert completed.status == 'COMPLETED', completed.error_message
     final = api.get(path, headers=auth)
     assert final.status_code == 200, final.text
-    assert {row['step_key']: row['status'] for row in final.json()['step_runs']} == {
+    final_steps = {row['step_key']: row for row in final.json()['step_runs']}
+    assert {key: row['status'] for key, row in final_steps.items()} == {
         'verify': 'COMPLETED', 'checked': 'COMPLETED', 'unchecked': 'SKIPPED',
     }
+    assert final_steps['unchecked']['task_run_id'] is None
