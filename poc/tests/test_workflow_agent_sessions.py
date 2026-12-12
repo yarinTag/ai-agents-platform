@@ -29,7 +29,7 @@ ACTOR = 'atlas_ORG_ADMIN'
 THREAD = '1730000000.123'
 
 
-def _open(baseline, *, with_checkpoint=False, backend='direct_api', before_open=None):
+def _link_slack(baseline):
     db, client = baseline
     connector = configure(client, db, 'slack')
     binding = create(db, 'atlas', 'atlas_engineering', ACTOR, connector, 'slack', 'C12345678',
@@ -44,7 +44,13 @@ def _open(baseline, *, with_checkpoint=False, backend='direct_api', before_open=
     assert client.post(f"/api/v1/governance/external-identities/challenges/{challenge['id']}/confirm",
                        headers=auth(), json={'subject': SLACK_SUBJECT}).status_code == 201
 
-    identifier, task = _prepare_run(db, {'binding_id': binding['id'], 'thread_ts': THREAD}, with_checkpoint,
+    return path, {'binding_id': binding['id'], 'thread_ts': THREAD}
+
+
+def _open(baseline, *, with_checkpoint=False, backend='direct_api', before_open=None):
+    db, client = baseline
+    path, session = _link_slack(baseline)
+    identifier, task = _prepare_run(db, session, with_checkpoint,
                                     backend=backend, before_open=before_open)
     return db, client, path, identifier, task
 

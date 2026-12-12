@@ -1,5 +1,10 @@
 # Test source organization
 
+`test_workflow_agent_session_acceptance.py` uses the signed Slack and GitHub
+webhook routes, linked identities, the production session consumer, real
+Direct subprocesses and a loopback model endpoint. It checks duplicate
+delivery, persisted transcript reuse and resumed DAG completion after `/done`.
+
 `test_workflow_script_docker.py` uses real SQLite, signed Workflow routes,
 a temporary Git origin and the repository Docker sandbox. The local Git
 fixture rewrites the approved repository URL only for this test and disables

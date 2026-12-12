@@ -26,6 +26,8 @@ runtime suite also runs the Chat resume acceptance.
 The Linux runtime suite preloads the pinned Python image for the repository
 script acceptance. It uses temporary Git history, a real Docker container
 and the saved DAG through approval. The core suite runs branch contracts.
+Runtime CI runs the interactive session contracts and exercises signed Slack
+and GitHub thread ingress, Direct worker resume and DAG restoration.
 
 Isolated API CI exercises the Workflow Impact contracts with real temporary
 SQLite and FastAPI and locally signed GitHub App payloads.
