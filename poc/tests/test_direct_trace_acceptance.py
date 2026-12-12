@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from backend.dependencies import get_config_manager, get_runtime_adapter, get_workflow_engine
 from backend.runtime_wiring import configure_runtime
 from events import EventBus, EventService
+from runtime.direct_config import ANTHROPIC_SONNET
 from runtime.models import TaskStatus
 from runtime.tenant_workspace import tenant_workspace
 from runtime_adapter import ClaudeCodeRuntimeAdapter
@@ -86,6 +87,8 @@ def register_provider(app, gates, prompts):
         body = await request.json()
         assert request.headers.get('x-api-key') == 'isolated-provider-fixture'
         assert body['stream'] is True
+        assert body['model'] == ANTHROPIC_SONNET
+        assert body['thinking'] == {'type': 'adaptive', 'display': 'summarized'}
         assert {tool['name'] for tool in body['tools']} == {'Read', 'Edit'}
         ordinal = len(prompts)
         assert ordinal < 3
@@ -177,14 +180,14 @@ def start_workflow(client, db, runtime, app, agent, member_headers):
 
 def configure_direct_provider(db, operator, monkeypatch):
     monkeypatch.setenv('PLATFORM_SECRETS_KEY', base64.b64encode(b't' * 32).decode())
-    monkeypatch.setenv('PLATFORM_STREAM_ANTHROPIC', 'true')
+    monkeypatch.delenv('PLATFORM_STREAM_ANTHROPIC', raising=False)
     monkeypatch.setenv('NO_PROXY', '127.0.0.1')
     OrganizationRuntimeSettings(db, operator.organization_id).save(
         {'runtime_provider': 'direct_anthropic'}, {'direct_anthropic': 'isolated-provider-fixture'}, operator.id,
     )
     agent = db.get_agent('atlas_engineering_agent')
     agent.runtime_provider = 'direct_anthropic'
-    agent.model = 'claude-sonnet-4-6'
+    agent.model = 'default'
     agent.allowed_tools = ['Read', 'Edit']
     db.save_agent(agent)
     return agent

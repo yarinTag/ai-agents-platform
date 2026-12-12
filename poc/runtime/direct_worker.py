@@ -58,8 +58,8 @@ async def run_session(args, session):
     run_calls = []
     request_attempted = False
     usage_unknown = False
-    stream_setting = 'PLATFORM_STREAM_ANTHROPIC' if provider == 'direct_anthropic' else 'PLATFORM_STREAM_CHAT_COMPLETIONS'
-    streaming = os.getenv(stream_setting) == 'true'
+    streaming = (os.getenv('PLATFORM_STREAM_ANTHROPIC', 'true') == 'true' if provider == 'direct_anthropic'
+                 else os.getenv('PLATFORM_STREAM_CHAT_COMPLETIONS') == 'true')
 
     def result(text, **extra):
         cost = totals(run_calls, prior_unknown=usage_unknown)

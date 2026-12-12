@@ -104,8 +104,9 @@ thinking with provider-summarized display. Saved defaults and explicit IDs keep
 their existing resolution rules, including explicit historical IDs. Price and
 budget enforcement still use configured model or provider rates.
 
-`PLATFORM_STREAM_ANTHROPIC=true` opts Direct API workers into unthreaded Anthropic
-Messages SSE. The decoder assembles the private message, including signed
+Unthreaded Direct Anthropic Messages uses SSE by default. Set
+`PLATFORM_STREAM_ANTHROPIC=false` to select the JSON transport. The decoder
+assembles the private message, including signed
 thinking and tool arguments, and requires a complete stop and consistent usage
 before the tool loop can consume it. Provider bodies stay out of progress.
 The worker publishes `model_progress` with `turn` and phase `responding` or
@@ -115,7 +116,7 @@ For repository sandbox turns with tool calls, `assistant_note` preserves
 completed assistant text before dispatch, after sandbox secret redaction and a
 6,000-character limit. The diagnostic uses `text` and is separate from task
 answers and supervisor instructions.
-For opted-in Direct streams without a connector scope, `assistant_preview` carries `preview_id`,
+For Direct streams without a connector scope, `assistant_preview` carries `preview_id`,
 `turn`, `text`, `complete` and `truncated`. The worker publishes at most eight
 partial updates, each after a completed line and local redaction, and one
 complete update after a valid response. Preview text is limited to 6,000

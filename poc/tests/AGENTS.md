@@ -76,7 +76,9 @@ optional dependency skips and cancellation during the backoff interval.
 `test_direct_trace_acceptance.py` drives signed Chat and Workflow HTTP routes,
 the actual Direct subprocess, SQLite checkpoints and a disposable UTF-8 file.
 A scripted loopback provider holds the response open while the test observes
-a live preview, then drives Read and Edit. A real HTTP disconnect after Read
+a live preview, then drives Read and Edit. The fixture leaves the Anthropic
+streaming flag unset and verifies the selected default Sonnet sends summarized
+adaptive thinking. A real HTTP disconnect after Read
 verifies replay continuity through Edit and terminal closure. The workflow
 case verifies that the execution stream and step detail reach completion.
 The harness uses no vendor credentials, Docker or external inference.

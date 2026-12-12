@@ -124,12 +124,13 @@ It refreshes the detail view when persisted lifecycle, event count or usage chan
 Direct API tool activity records paired start and finish observations in the
 existing task event store, with scoped step history beyond the recent diagnostics
 window. See [the runtime contract](poc/runtime/AGENTS.md).
-Direct API file edits can attach bounded unified diffs. Opt-in Anthropic
+Direct API file edits can attach bounded unified diffs. Direct Anthropic
 repository sandbox runs can display redacted text while the model responds.
 Workflow Logs can show the dependency graph of the captured run revision.
 The opt-in Hosted broker can forward provisional model SSE and withholds the
 terminal frame until usage settlement. See [Hosted runtime](poc/runtime/claude_hosted/AGENTS.md).
-Direct Chat Completions supports opt-in streaming alongside Direct Anthropic.
+Unthreaded Direct Anthropic streams by default with an explicit JSON opt-out.
+Direct Chat Completions supports opt-in streaming.
 Workflow operators can cancel before admission, request a stop for an eligible
 active run, or rerun a finished manual execution with its stored input.
 See [execution controls](poc/backend/api/AGENTS.md).
