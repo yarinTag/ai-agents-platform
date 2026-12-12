@@ -323,9 +323,11 @@ path for a different lockfile in the script's selected repository.
 The script receives `PLATFORM_DEPENDENCIES_DIR` under
 `/tmp/platform-dependencies/` and `PLATFORM_DEPENDENCY_CACHE_HIT` as
 `0` or `1`. npm uses the `node_modules` directory and receives a
-`NODE_PATH` pointing to it. Python uses `.venv`. Scripts that create a
-virtual environment should use `python -m venv --copies` and invoke its
-interpreter by the supplied path. The script owns dependency installation
+`NODE_PATH` pointing to it. Python uses `.venv`. Use the interpreter from the
+pinned image to install pure-Python wheels with `pip install --target` into
+the cache directory, then add the installed package path to `sys.path` when
+running the script. Docker's `noexec` tmpfs blocks executing an interpreter
+from `.venv`. The script owns dependency installation
 on a miss and can use packages available in its pinned image or checked
 out sources. The script container runs without network or workflow secrets.
 

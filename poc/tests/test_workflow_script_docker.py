@@ -226,7 +226,8 @@ def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_cha
         result = Path(os.environ["PLATFORM_OUTPUT_FILE"])
         hit = os.environ["PLATFORM_DEPENDENCY_CACHE_HIT"] == "1"
         install_ns = 0
-        interpreter = directory / "bin/python"
+        python_version = f"python{sys.version_info.major}.{sys.version_info.minor}"
+        packages = directory / "lib" / python_version / "site-packages"
 
         def run_command(stage, command):
             try:
@@ -237,23 +238,25 @@ def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_cha
                 raise SystemExit(0) from None
 
         if hit:
-            assert interpreter.is_file() and not (directory / "warm-marker").exists()
+            assert packages.is_dir() and not (directory / "warm-marker").exists()
         else:
             assert not directory.exists()
             start = time.perf_counter_ns()
-            run_command("venv", [sys.executable, "-m", "venv", "--copies", str(directory)])
-            run_command("pip", [interpreter, "-m", "pip", "install", "--disable-pip-version-check",
+            run_command("venv", [sys.executable, "-m", "venv", "--copies", "--without-pip", str(directory)])
+            run_command("pip", [sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
                                 "--no-index", "--require-hashes", "--no-compile", "--find-links=wheels",
-                                "-r", "requirements.txt"])
+                                "--target", str(packages), "-r", "requirements.txt"])
             install_ns = time.perf_counter_ns() - start
-        version = run_command("imports", [interpreter, "-c", """
+        version = run_command("imports", [sys.executable, "-I", "-B", "-c", """
+        import sys
+        sys.path.insert(0, sys.argv[1])
         import httpx, requests, verify_dep
         from rich.markdown import Markdown
         assert httpx.URL('https://example.test').host == 'example.test'
         assert requests.Request('GET', 'https://example.test').prepare().method == 'GET'
         assert Markdown('# Dependency check')
         print(verify_dep.VERSION)
-        """]).strip()
+        """, str(packages)]).strip()
         if hit:
             (directory / "warm-marker").write_text("script-local change", encoding="utf-8")
         result.write_text(
