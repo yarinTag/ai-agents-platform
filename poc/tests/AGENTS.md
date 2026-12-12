@@ -34,6 +34,10 @@ for three runs with caching disabled and three cold/warm pairs. The test times
 the original checkout, container, script, cache and cleanup calls. Writes to
 the restored copy leave the stored archive intact. A lockfile change between
 host hashing and container restore fails the run and releases its workspace.
+`test_workflow_npm_cache_docker.py` installs checked dashboard tarballs with
+offline `npm ci` in the networkless repository sandbox and renders the same
+result with restored `NODE_PATH`. A changed manifest forces a miss, and JUnit
+records cold, warm and changed-lock workflow times.
 
 `test_direct_session_resume.py` uses signed Chat routes, SQLite and two real
 Direct subprocesses against a loopback model endpoint. It checks that a tab

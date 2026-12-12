@@ -124,6 +124,7 @@ jobs:
               poc/tests/test_mcp_https_acceptance.py
               poc/tests/test_workflow_script.py
               poc/tests/test_workflow_script_docker.py
+              poc/tests/test_workflow_npm_cache_docker.py
               poc/tests/test_repo_deps_cache.py
               poc/tests/test_workflow_agent_sessions.py
               poc/tests/test_workflow_agent_session_acceptance.py
@@ -163,9 +164,11 @@ jobs:
         env:
           TEST_FILES: ${{ matrix.files }}
           WORKFLOW_SCRIPT_TEST_IMAGE: ${{ matrix.suite == 'runtime' && 'docker.io/library/python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64' || '' }}
+          WORKFLOW_NPM_TEST_IMAGE: ${{ matrix.suite == 'runtime' && 'docker.io/library/node:22.24.0-bookworm@sha256:d3f9b422a9bdb6b3fd243ea1965f668f136163d2df6c37ae2821302825c94e41' || '' }}
         run: |
           read -r -a files <<< "$TEST_FILES"
           if [[ -n "$WORKFLOW_SCRIPT_TEST_IMAGE" ]]; then docker pull "$WORKFLOW_SCRIPT_TEST_IMAGE"; fi
+          if [[ -n "$WORKFLOW_NPM_TEST_IMAGE" ]]; then docker pull "$WORKFLOW_NPM_TEST_IMAGE"; fi
           uv run --no-sync python -m pytest --noconftest -q "${files[@]}" --junitxml=reports/backend.xml
       - name: Upload test report
         if: always()

@@ -1,0 +1,143 @@
+"""Install locked npm dependencies in a networkless repository sandbox and restore them."""
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+from textwrap import dedent
+from time import perf_counter_ns
+from urllib.parse import urlsplit
+
+import httpx
+import pytest
+
+from backend.dependencies import get_workflow_engine
+from poc.tests.test_access_policy import access_lab, headers
+from poc.tests.test_repo_cache import git
+from poc.tests.test_workflow_script_docker import REPOSITORY, _commit, _use_local_origin
+from workflows.engine import WorkflowEngine
+from workflows.repo_sandbox import require_docker
+from workflows.sandbox import SandboxManager
+
+
+@pytest.fixture
+def npm_image(monkeypatch):
+    image = os.getenv('WORKFLOW_NPM_TEST_IMAGE')
+    if not image:
+        pytest.skip('Requires a disposable Docker host and a pinned Node/Python image.')
+    monkeypatch.setenv('PLATFORM_SANDBOX_IMAGE', image)
+    require_docker()
+
+
+def _vendor_packages(directory, names):
+    lock = Path(__file__).resolve().parents[1] / 'dashboard' / 'package-lock.json'
+    packages = json.loads(lock.read_text(encoding='utf-8'))['packages']
+    vendor = directory / 'vendor'
+    vendor.mkdir()
+    locked = {}
+    with httpx.Client(timeout=15, follow_redirects=False, trust_env=False) as client:
+        for name in names:
+            package = packages[f'node_modules/{name}']
+            url = urlsplit(package['resolved'])
+            assert (url.scheme, url.netloc) == ('https', 'registry.npmjs.org')
+            response = client.get(package['resolved'])
+            response.raise_for_status()
+            digest = base64.b64encode(hashlib.sha512(response.content).digest()).decode('ascii')
+            assert package['integrity'] == 'sha512-' + digest
+            archive = f'{name}-{package["version"]}.tgz'
+            (vendor / archive).write_bytes(response.content)
+            locked[name] = {**package, 'resolved': f'file:vendor/{archive}'}
+    return locked
+
+
+def _write_manifest(directory, packages):
+    root = {'name': 'npm-cache-fixture', 'version': '1.0.0',
+            'dependencies': {name: entry['version'] for name, entry in packages.items()}}
+    (directory / 'package.json').write_text(json.dumps(root), encoding='utf-8')
+    lock = {'name': root['name'], 'version': root['version'], 'lockfileVersion': 3,
+            'packages': {'': root, **{f'node_modules/{name}': entry for name, entry in packages.items()}}}
+    (directory / 'package-lock.json').write_text(json.dumps(lock), encoding='utf-8')
+
+
+def test_npm_cache_restores_locked_node_modules_in_docker(npm_image, access_lab, tmp_path, monkeypatch, record_property):
+    source = tmp_path / 'origin'
+    git(tmp_path, 'init', '--template=', '--initial-branch=main', str(source))
+    packages = _vendor_packages(source, ('react', 'react-dom', 'scheduler', 'dayjs', 'react-is'))
+    initial = {name: entry for name, entry in packages.items() if name != 'react-is'}
+    _write_manifest(source, initial)
+    (source / 'verify.sh').write_text(dedent('''\
+        set -eu
+        node=/usr/local/bin/node
+        prefix="${PLATFORM_DEPENDENCIES_DIR%/node_modules}"
+        test "$NODE_PATH" = "$PLATFORM_DEPENDENCIES_DIR"
+        if [ "$PLATFORM_DEPENDENCY_CACHE_HIT" = 0 ]; then
+            test ! -e "$NODE_PATH"
+            mkdir -p "$prefix"
+            cp package.json package-lock.json "$prefix/"
+            ln -s "$PWD/vendor" "$prefix/vendor"
+            "$node" /usr/local/lib/node_modules/npm/bin/npm-cli.js ci --prefix "$prefix" \
+                --offline --ignore-scripts --no-audit --no-fund
+        fi
+        "$node" ./verify.cjs
+    '''), encoding='utf-8')
+    (source / 'verify.cjs').write_text(dedent('''\
+        const assert = require('node:assert/strict');
+        const {writeFileSync} = require('node:fs');
+        const modules = process.env.NODE_PATH;
+        const {dependencies} = require('./package.json');
+        for (const name of Object.keys(dependencies)) {
+            assert.ok(require.resolve(name).startsWith(modules + '/'));
+        }
+        const {createElement} = require('react');
+        const {renderToStaticMarkup} = require('react-dom/server');
+        const date = require('dayjs')('2026-01-01').format('YYYY-MM-DD');
+        const rendered = renderToStaticMarkup(createElement('time', null, date));
+        writeFileSync(process.env.PLATFORM_OUTPUT_FILE, JSON.stringify({
+            cache_hit: process.env.PLATFORM_DEPENDENCY_CACHE_HIT === '1',
+            rendered,
+            updated_manifest: !!dependencies['react-is'],
+        }));
+    '''), encoding='utf-8')
+    _commit(source, 'Install dashboard dependencies from local tarballs')
+    _use_local_origin(tmp_path, monkeypatch, source)
+    monkeypatch.setenv('PLATFORM_REPO_DEPS_CACHE_KEY', base64.b64encode(b'n' * 32).decode())
+
+    db, client, actors = access_lab
+    actor = actors['atlas', 'ORG_ADMIN']
+    department = 'atlas_engineering'
+    connector = 'npm-cache-fixture'
+    db.save_mcp_connector({'id': connector, 'name': 'npm fixture', 'organization_id': actor.organization_id,
+        'provider': 'github', 'status': 'CONNECTED',
+        'configuration': {'token': 'unused-local-fixture', 'allowed_repos': [REPOSITORY]}})
+    db.grant_department_mcp_access(department, connector, ['clone_repository', 'run_repository_script'],
+                                  organization_id=actor.organization_id)
+    workflow = db.update_workflow('atlas_engineering_workflow', is_active=True, definition_json=json.dumps({'steps': [
+        {'key': 'verify', 'type': 'script.run', 'agent_id': 'atlas_engineering_agent', 'timeout_seconds': 45,
+         'params': {'workspace': {'connector_id': connector, 'repository': REPOSITORY, 'ref': 'main', 'mode': 'read'},
+                    'script': {'interpreter': 'bash', 'path': 'verify.sh', 'dependency_cache': {'kind': 'npm'}}}},
+    ]}))
+    sandbox = SandboxManager(str(tmp_path / 'sandbox'))
+    sandbox._docker_available = False
+    engine = WorkflowEngine(db, sandbox_manager=sandbox)
+    client.app.dependency_overrides[get_workflow_engine] = lambda: engine
+    auth = headers(actor, department=department)
+
+    def run(label, *, cache_hit, updated_manifest):
+        start = perf_counter_ns()
+        response = client.post(f'/api/v1/workflows/{workflow.id}/execute?use_queue=false&force_rerun=true',
+                               headers=auth, json={})
+        record_property(f'{label}_workflow_ms', round((perf_counter_ns() - start) / 1_000_000, 2))
+        assert response.status_code == 200, response.text
+        result = client.get(f"/api/v1/workflows/executions/{response.json()['id']}", headers=auth).json()
+        step, = result['step_runs']
+        assert result['status'] == 'COMPLETED', step
+        assert json.loads(step['output_data'])['data'] == {
+            'cache_hit': cache_hit, 'rendered': '<time>2026-01-01</time>', 'updated_manifest': updated_manifest,
+        }
+
+    run('cold', cache_hit=False, updated_manifest=False)
+    run('warm', cache_hit=True, updated_manifest=False)
+    _write_manifest(source, packages)
+    _commit(source, 'Add a dependency to the pinned package lock')
+    run('changed', cache_hit=False, updated_manifest=True)
+    assert len(list((db.db_path.parent / 'repo_dependency_cache').rglob('*.enc'))) == 2

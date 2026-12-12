@@ -353,3 +353,7 @@ disabled and three cold/warm cache pairs. It records checkout and policy,
 container start, installation, script execution, cache preparation and export,
 cleanup, publication and total workflow time. Installation is included in the
 script duration. A cold cache run also includes publishing the initial archive.
+The npm Docker check vendors tarballs pinned by the dashboard lockfile and
+performs `npm ci --offline --ignore-scripts` in a writable prefix whose
+`node_modules` directory is the cache target. A second run resolves the same
+packages through `NODE_PATH`. A changed lockfile forces an installation.

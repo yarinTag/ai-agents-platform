@@ -37,6 +37,8 @@ GitHub App fixture and verifies token isolation during pinned replay.
 Runtime CI checks encryption and cache isolation, then installs and restores a
 hash-pinned Python dependency set in Docker. JUnit records three runs with
 caching disabled and three cold/warm pairs with timings for each workflow phase.
+Runtime CI also preloads a digest-pinned Node image for offline `npm ci` and
+restored `NODE_PATH` verification using integrity-pinned dashboard packages.
 Runtime CI runs the interactive session contracts and exercises signed Slack
 and GitHub thread ingress, Direct worker resume and DAG restoration.
 Runtime CI also exercises governed GitLab checkout through the actual HTTPS
