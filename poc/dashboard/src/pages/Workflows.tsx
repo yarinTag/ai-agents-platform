@@ -118,7 +118,9 @@ export const WorkflowsPage: React.FC = () => {
   const workflowColumns = createWorkflowColumns(model, {
     canManage, canOperate, isOrgAdmin: user?.role === 'ORG_ADMIN',
   }, departments, text);
-  const executionColumns = createWorkflowExecutionColumns(model, text, locale);
+  const executionColumns = createWorkflowExecutionColumns(model, text, locale, (workflowId, executionId) => {
+    navigate(`/workflows/${encodeURIComponent(workflowId)}/logs?${new URLSearchParams({ execution: executionId })}`);
+  });
   return (
     <div dir={dir} style={{ padding: '24px', minHeight: '100vh', background: '#0a0d12' }}>
       {/* Header */}

@@ -28,6 +28,8 @@ request failure falls back to the ordinary detail fetch and a ten-second retry.
 Navigation, identity or department changes cancel outstanding requests, and
 `401`, `403` or `404` responses clear the protected view and stop automatic refresh.
 The runtime events section opens when a step contains Direct API tool activity.
+Execution History rows share the logs page's operator controls. Cancel reloads
+the history and rerun opens the log route for the returned execution ID.
 It shows ordered starts and outcomes within the persisted detail response.
 When the recent detail window omits older saved events, its event section opens
 and offers paged history scoped to the selected execution and step.

@@ -25,6 +25,11 @@ def test_cancel_queued_workflow_is_scoped_idempotent_and_prevents_admission(acce
     member_headers = headers(actors['atlas', 'MEMBER'])
     assert client.get(path, headers=operator_headers).json()['can_cancel'] is True
     assert client.get(path, headers=member_headers).json()['can_cancel'] is False
+    list_path = '/api/v1/workflows/executions'
+    operator_row, = client.get(list_path, headers=operator_headers).json()
+    member_row, = client.get(list_path, headers=member_headers).json()
+    assert operator_row['can_cancel'] and not operator_row['can_rerun']
+    assert not member_row['can_cancel'] and not member_row['can_rerun']
     assert client.post(f'{path}/cancel', headers=member_headers).status_code in (403, 404)
     assert client.post(f'{path}/cancel', headers=headers(actors['boreal', 'ORG_ADMIN'])).status_code == 404
 
@@ -33,6 +38,8 @@ def test_cancel_queued_workflow_is_scoped_idempotent_and_prevents_admission(acce
     cancelled = response.json()
     assert cancelled['status'] == 'CANCELLED'
     assert cancelled['completed_at'] is not None
+    operator_row, = client.get(list_path, headers=operator_headers).json()
+    assert operator_row['status'] == 'CANCELLED' and not operator_row['can_cancel'] and operator_row['can_rerun']
     repeated = client.post(f'{path}/cancel', headers=operator_headers).json()
     assert repeated['completed_at'] == cancelled['completed_at']
     with db._get_connection() as connection:

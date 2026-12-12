@@ -258,6 +258,8 @@ membership revocation after HTTP headers. `test_chat_completion_stream.py`
 covers compatible wire framing, private reasoning, tools and terminal usage.
 `test_workflow_controls.py` covers operator scope, idempotent queued cancellation,
 admission races, terminal-run rerun and stale manual queue revision fencing.
+It checks that list and detail agree on queued cancellation and that a cancelled
+manual row offers rerun only under current operator scope.
 Active-stop coverage verifies sticky cancellation, atomic step admission,
 idempotent audit attribution and cleanup-gated acknowledgement.
 All three activity cases passed in a disposable Windows source snapshot. The local

@@ -40,8 +40,8 @@ Steps with older saved events offer an independently paged history starting
 immediately before the recent 500-event window.
 Execution detail may also show the dependency graph from the captured revision
 and link observed nodes to the corresponding step logs.
-The selected execution exposes operator actions for queued cancellation, active
-stop requests and eligible manual reruns.
+Execution History rows and the selected execution expose operator actions for
+queued cancellation, active stop requests and eligible manual reruns.
 The dashboard's fallback model menu lists Anthropic Sonnet, Opus and Haiku 5.5
 alongside the configured API default. The backend catalog remains authoritative
 when the configured-provider model request succeeds.

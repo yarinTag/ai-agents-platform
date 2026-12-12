@@ -63,7 +63,8 @@ with line numbers, add/remove highlighting and an explicit truncation label.
 overlays persisted step states. Only an observed node opens step logs.
 `WorkflowRunControls` uses confirmed operator actions for queued cancellation and
 active stop requests and rerun. The rerun button uses server-local background execution and confirms the
-saved revision before submitting.
+saved revision before submitting. History rows use the compact button variant
+and share the API flags instead of deriving permissions from row status.
 
 AgentDeskDrawer/useAgentDesk hydrate absent repo_path as ''. Quick paths contain
 only agent.repo_path when present and '.', without an implicit developer workspace.

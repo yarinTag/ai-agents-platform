@@ -51,7 +51,8 @@ Project run dependencies from the authorized execution's captured revision.
 Leave the graph unavailable when provenance is missing or conflicts.
 Keep the selected-run SSE payload limited to activity snapshots. Reuse scoped
 execution detail reads for diagnostics and recheck authorization on every observation.
-Workflow cancellation and rerun require current operator scope. Use persisted
+Workflow cancellation and rerun require current operator scope. Execution list
+rows and detail use the same eligibility projection. Use persisted
 queued-state admission and a fresh run identity for reruns.
 Active cancellation requests fence new admissions and await owner confirmation.
 

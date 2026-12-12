@@ -96,8 +96,19 @@ async function verify({ appOrigin, apiOrigin, path, gateUrl, token }) {
     await timeline.getByRole('button', { name: 'Newer events', exact: true }).click();
     await timeline.getByText('Archive checkpoint 55', { exact: true }).waitFor();
     assert.equal(await timeline.getByText('Read', { exact: true }).count(), 0);
+
+    await page.goto(appOrigin + '/workflows?tab=executions');
+    const queued = page.getByRole('row').filter({ has: page.getByText('row-cancel', { exact: true }) });
+    await queued.getByRole('button', { name: 'Cancel queued run', exact: true }).click();
+    await page.getByRole('button', { name: 'OK', exact: true }).click();
+    await queued.getByText('CANCELLED', { exact: true }).waitFor();
+    await queued.getByRole('button', { name: 'Rerun on this server', exact: true }).click();
+    await page.getByRole('button', { name: 'OK', exact: true }).click();
+    await page.waitForURL(url => url.pathname === '/workflows/atlas_engineering_workflow/logs'
+      && url.searchParams.has('execution') && url.searchParams.get('execution') !== 'row-cancel');
+    await page.getByText('COMPLETED', { exact: true }).first().waitFor();
     assert.deepEqual(errors, []);
-    process.stdout.write('Verified live reasoning, reload, tool diff, completion, and paged history in Chromium.\n');
+    process.stdout.write('Verified workflow history, queued cancellation, and rerun in Chromium.\n');
   } finally {
     await browser.close();
   }

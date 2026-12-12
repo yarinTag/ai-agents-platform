@@ -42,6 +42,8 @@ def test_chromium_recovers_workflow_trace_during_direct_run(access_lab, monkeypa
     observed = []
     task_id = None
     register_provider(api.app, [thinking, edit, finish], observed, read)
+    db.create_workflow_execution('row-cancel', 'atlas_engineering_workflow', 'MANUAL',
+                                 department_id=department, status='QUEUED')
 
     @api.app.post('/fixture-provider/browser-release/{stage}')
     def release(stage: str, request: Request):
@@ -78,6 +80,7 @@ def test_chromium_recovers_workflow_trace_during_direct_run(access_lab, monkeypa
             assert len(observed) == 3
             assert db.get_task_run(task_id).status == TaskStatus.COMPLETED
             assert document.read_text(encoding='utf-8') == 'מצב אחרי\n'
+            assert db.get_workflow_execution('row-cancel').status == 'CANCELLED'
         finally:
             for gate in gates.values():
                 gate.set()

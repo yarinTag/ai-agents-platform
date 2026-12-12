@@ -28,6 +28,20 @@ def permits_active_cancellation(workflow):
     return not declares_shared_workspace(workflow)
 
 
+def execution_controls(resources, execution, workflow):
+    if not resources.allows('execution', execution.id, 2):
+        return False, False
+    can_rerun = execution.trigger_type == 'MANUAL' and execution.status in RERUN_SOURCE_STATUSES
+    if execution.status == 'WAITING_INPUT':
+        from storage.workflow_agent_sessions import cancellable_session
+        with resources.db._get_connection() as conn:
+            return cancellable_session(conn, execution.id) is not None, can_rerun
+    can_cancel = execution.status in ('PENDING', 'QUEUED') or (
+        execution.status == 'RUNNING' and permits_active_cancellation(workflow)
+    )
+    return can_cancel, can_rerun
+
+
 @router.post("/executions/{execution_id}/cancel", response_model=WorkflowExecutionResponse)
 def cancel_workflow_execution(execution_id: str, request: Request, response: Response, db=Depends(get_db_manager)):
     actor = load_actor(request, db)

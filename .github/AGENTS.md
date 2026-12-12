@@ -1,5 +1,9 @@
 # GitHub automation
 
+Core backend CI runs `test_workflow_controls.py` for operator list/detail flags,
+cancellation races, cleanup fencing and revision-bound rerun. The Chromium
+check exercises queued cancellation and rerun through the history table.
+
 Required Dashboard checks run the Chromium workflow trace case after the Vite
 production build on Ubuntu 24.04, supported by the pinned browser package.
 The local composite action installs Python dependencies from

@@ -80,7 +80,8 @@ operator access. It transitions `PENDING` or `QUEUED` to `CANCELLED` with HTTP 2
 or eligible `RUNNING` to `CANCELLING` with HTTP 202. The transition and actor
 audit entry are atomic. Repeated requests return the current cancellation
 state. Shared-workspace runs and open approval states retain their separate
-controls and return 409 when ineligible. Execution detail exposes `can_cancel`.
+controls and return 409 when ineligible. Execution list rows and detail share
+the same current operator-scoped `can_cancel` eligibility.
 Execution activity keeps polling and streaming while `CANCELLING`.
 
 `POST /api/v1/workflows/executions/{execution_id}/rerun` accepts
@@ -90,7 +91,7 @@ revision matching the request. It returns a distinct 202 QUEUED run with the
 source's stored object input and the current authenticated initiator. Invalid
 stored input, an ineligible source or a changed revision returns 409. A queued
 manual run with a stored payload hash checks the revision/input binding again
-at engine admission. Execution detail exposes `can_rerun`.
+at engine admission. Execution list rows and detail share `can_rerun` eligibility.
 
 `GET /api/v1/workflows/executions/{execution_id}/stream` sends SSE `activity`
 snapshots with the same cursor and active flag. The cursor is the `id` and

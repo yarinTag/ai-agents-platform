@@ -10,6 +10,8 @@ from subprocess import TimeoutExpired
 from ..dependencies import get_db_manager, get_workflow_engine, DatabaseManager
 
 from ..security import get_authorized_scope
+from ..security.identity import load_actor
+from ..security.resource_access import Resources
 
 from workflows.parser import validate_workflow_definition
 from runtime.tool_activity import project_tool_activity
@@ -17,7 +19,7 @@ from runtime.tool_activity import project_tool_activity
 from .workflows_models import WorkflowExecutionResponse, EvaluationRequest, SharedPublicationReconciliation
 from .workflows_mapping import _check_workflow_scope, _execution_to_response
 from .workflows_tool_activity import RECENT_STEP_EVENTS, project_step_event
-from .workflows_controls import RERUN_SOURCE_STATUSES, permits_active_cancellation
+from .workflows_controls import execution_controls
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -60,6 +62,11 @@ def _get_scoped_execution(execution_id: str, request: Request, db: DatabaseManag
     _check_workflow_scope(workflow, scope)
     return execution
 
+
+def _request_resources(request, db):
+    return getattr(request.state, 'access_resources', None) or Resources(load_actor(request, db))
+
+
 @router.get("/executions", response_model=List[WorkflowExecutionResponse])
 def list_executions(
     request: Request,
@@ -85,12 +92,14 @@ def list_executions(
             _get_scoped_execution(record.id, request, db)
         except HTTPException:
             continue
-        visible.append(record)
+        visible.append((record, wf))
     from storage.shared_workflow_runs import shared_execution_ids
-    shared_ids = shared_execution_ids(db, [record.id for record in visible])
+    shared_ids = shared_execution_ids(db, [record.id for record, _ in visible])
+    resources = _request_resources(request, db)
     responses = []
-    for record in visible:
+    for record, workflow in visible:
         response = _with_notification_status(db, record)
+        response.can_cancel, response.can_rerun = execution_controls(resources, record, workflow)
         if record.id in shared_ids:
             response.sandbox_path = None
         responses.append(response)
@@ -131,10 +140,8 @@ def get_execution_status(
         step["has_earlier_tool_activity"] = bool(older_count and any(map(project_tool_activity, events[:older_count])))
         step["error"] = task.error if task else None
         step["task_status"] = task.status.value if task else None
-    from ..security.identity import load_actor
-    from ..security.resource_access import Resources
-    actor = getattr(request.state, "access_actor", None) or load_actor(request, db)
-    resources = getattr(request.state, "access_resources", None) or Resources(actor)
+    resources = _request_resources(request, db)
+    actor = resources.actor
     resources.require("execution", execution_id)
     from integrations.tool_scopes import execution_context
     from .workflow_run_audit import execution_audit
@@ -142,18 +149,7 @@ def get_execution_status(
     from .workflow_shared_workspace_evidence import shared_workspace_evidence
     from storage.shared_workflow_runs import shared_run_recovery_status
     response = _with_notification_status(db, exec_record, step_runs=step_runs)
-    can_operate = resources.allows("execution", execution_id, 2)
-    can_cancel_session = False
-    if can_operate and exec_record.status == 'WAITING_INPUT':
-        from storage.workflow_agent_sessions import cancellable_session
-        with db._get_connection() as conn:
-            can_cancel_session = cancellable_session(conn, execution_id) is not None
-    response.can_cancel = can_operate and (
-        exec_record.status in ('PENDING', 'QUEUED')
-        or (exec_record.status == 'RUNNING' and permits_active_cancellation(wf))
-        or can_cancel_session
-    )
-    response.can_rerun = can_operate and exec_record.trigger_type == 'MANUAL' and exec_record.status in RERUN_SOURCE_STATUSES
+    response.can_cancel, response.can_rerun = execution_controls(resources, exec_record, wf)
     context = execution_context(db, execution_id) or {}
     response.run_audit = execution_audit(db, exec_record, actor.organization_id, context)
     response.run_graph = execution_graph(db, exec_record, actor.organization_id,

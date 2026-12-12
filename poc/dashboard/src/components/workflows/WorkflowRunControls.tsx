@@ -6,11 +6,12 @@ import type { WorkflowExecution } from '../../types/mcp';
 
 type Action = 'cancel' | 'rerun';
 
-export function WorkflowRunControls({ execution, revision, refresh, onRerun }: {
+export function WorkflowRunControls({ execution, revision, refresh, onRerun, compact = false }: {
   execution: WorkflowExecution;
   revision: number | undefined;
   refresh: () => void;
   onRerun: (executionId: string) => void;
+  compact?: boolean;
 }) {
   const copy = useWorkflowRunText();
   const active = execution.status === 'RUNNING' || execution.status === 'WAITING_INPUT';
@@ -45,18 +46,19 @@ export function WorkflowRunControls({ execution, revision, refresh, onRerun }: {
   };
 
   if (!execution.can_cancel && (!execution.can_rerun || revision === undefined)) return null;
+  const size = compact ? 'small' : 'middle';
   return (
     <Space direction="vertical">
       {execution.can_cancel && (
         <Popconfirm title={active ? copy.cancelActivePrompt : copy.cancelQueuedPrompt}
           onConfirm={() => submit('cancel')} okButtonProps={{ danger: true }}>
-          <Button danger loading={busy === 'cancel'}>{active ? copy.cancelActive : copy.cancelQueued}</Button>
+          <Button size={size} danger loading={busy === 'cancel'}>{active ? copy.cancelActive : copy.cancelQueued}</Button>
         </Popconfirm>
       )}
       {execution.can_rerun && revision !== undefined && (
         <Popconfirm title={copy.rerunPrompt.replace('{revision}', String(revision))}
           description={copy.rerunDescription} onConfirm={() => submit('rerun')}>
-          <Button loading={busy === 'rerun'}>{copy.rerunWorkflow}</Button>
+          <Button size={size} loading={busy === 'rerun'}>{copy.rerunWorkflow}</Button>
         </Popconfirm>
       )}
       {failed && <Alert type="warning" showIcon message={failed === 'cancel' ? copy.cancelRunFailed : copy.rerunFailed} />}
