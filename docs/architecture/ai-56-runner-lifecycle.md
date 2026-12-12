@@ -261,7 +261,10 @@ Start Job and its independently attested Pod exist. [Workload input consumption]
 Workload integration, VM/node attestation, CNI tests, server-side admission fencing,
 and live Runner lifecycle acceptance remain separate gates. The isolated
 local tests compare Kubernetes object shapes and exercise existing SQLite
-contracts. PostgreSQL and Kubernetes acceptance require their live test surfaces.
+contracts. Disposable kind CI also compares real API observations for all three
+machine sizes, including quota status and rejection of a second NetworkPolicy.
+The RuntimeClass fixture exercises API metadata with `runc`. VM execution and
+network enforcement require a separate acceptance cluster.
 
 ## Next implementation gates
 

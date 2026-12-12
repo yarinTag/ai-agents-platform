@@ -69,9 +69,10 @@ startup or deployment acceptance depends on a synthetic receiver response.
 Runner CI selects `test_runner_prepared_input.py` for real temporary-file
 read-back and existing PostgreSQL input assembly tests for live source policy.
 
-Runner CI selects the offline Kubernetes prerequisite comparator alongside
-the disposable PostgreSQL and real TLS error cases. A matching observation
-has no Runner lifecycle or deployment effect.
+Runner CI selects recorded prerequisite cases and verifies Standard, Large and
+X-Large guard observations through the disposable kind TLS API with a read-only
+service account. An extra NetworkPolicy must fail observation. The cases do not
+start a Job or advance the Runner lifecycle.
 
 Security CI additionally selects test_chat_principal_boundary.py for actual chat HTTP
 creation/reuse/resume/session actions with real SQLite/EventBus and the actual runtime

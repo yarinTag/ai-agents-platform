@@ -1,13 +1,19 @@
-"""Offline comparison cases for installed Kubernetes guard observations."""
+"""Recorded and disposable Kubernetes cases for installed guard observations."""
+from contextlib import ExitStack
 from copy import deepcopy
+from pathlib import Path
+import time
+from uuid import uuid4
 
 import pytest
 
 from governance.sandbox_manifests import build_sandbox_bundle
+from poc.tests.runner_kubernetes_support import cluster, create, delete
 from poc.tests.test_runner_journal import make_plan
 from runner.kubernetes_prerequisites import RuntimeClassExpectation, inspect_prerequisites, scheduling_sha256
-from runner.kubernetes_protocol import ClusterTransportError, bind_manifest
-from runner.models import OwnedResource, RunnerMachineProfiles
+from runner.kubernetes_protocol import ClusterConnection, ClusterTransportError, bind_manifest
+from runner.kubernetes_transport import KubernetesTransport
+from runner.models import OwnedResource, RunnerMachineProfiles, RunnerPlan
 
 
 class RecordedCluster:
@@ -146,3 +152,105 @@ def test_machine_labels_resolve_only_explicit_operator_profiles():
     assert sizes.for_size('X-Large').cpu_millis == 2000
     with pytest.raises(ValueError, match='Unknown Runner machine size'):
         sizes.for_size('x-large')
+
+
+def _reader_token(admin, namespace, runtime_class, cleanup):
+    account = 'prerequisite-reader'
+    ns_path = f'/api/v1/namespaces/{namespace}'
+    create(admin, f'{ns_path}/serviceaccounts', {
+        'apiVersion': 'v1', 'kind': 'ServiceAccount', 'metadata': {'name': account},
+        'automountServiceAccountToken': False,
+    })
+    rbac_version = 'rbac.authorization.k8s.io/v1'
+    subject = {'kind': 'ServiceAccount', 'name': account, 'namespace': namespace}
+    for prefix, kind, name, rules in (
+        (f'/apis/{rbac_version}', 'ClusterRole', runtime_class, [
+            {'apiGroups': [''], 'resources': ['namespaces'], 'resourceNames': [namespace], 'verbs': ['get']},
+            {'apiGroups': ['node.k8s.io'], 'resources': ['runtimeclasses'],
+             'resourceNames': [runtime_class], 'verbs': ['get']},
+        ]),
+        (f'/apis/{rbac_version}/namespaces/{namespace}', 'Role', account, [
+            {'apiGroups': [''], 'resources': ['serviceaccounts'], 'resourceNames': ['sandbox'], 'verbs': ['get']},
+            {'apiGroups': [''], 'resources': ['resourcequotas'], 'resourceNames': ['attempt'], 'verbs': ['get']},
+            {'apiGroups': ['networking.k8s.io'], 'resources': ['networkpolicies'], 'verbs': ['get', 'list']},
+            {'apiGroups': ['batch'], 'resources': ['jobs'], 'resourceNames': ['agent'], 'verbs': ['get']},
+        ]),
+    ):
+        for resource in (
+            {'kind': kind, 'rules': rules},
+            {'kind': f'{kind}Binding', 'subjects': [subject],
+             'roleRef': {'apiGroup': 'rbac.authorization.k8s.io', 'kind': kind, 'name': name}},
+        ):
+            collection = f"{prefix}/{resource['kind'].lower()}s"
+            result = create(admin, collection, {**resource, 'apiVersion': rbac_version, 'metadata': {'name': name}})
+            if kind == 'ClusterRole':
+                cleanup.callback(delete, admin, f'{collection}/{name}', result['metadata']['uid'])
+    credential = create(admin, f'{ns_path}/serviceaccounts/{account}/token', {
+        'apiVersion': 'authentication.k8s.io/v1', 'kind': 'TokenRequest', 'spec': {'expirationSeconds': 600},
+    })
+    return credential['status']['token']
+
+
+@pytest.mark.parametrize('machine_size', ['Standard', 'Large', 'X-Large'])
+def test_disposable_cluster_prerequisites_and_policy_drift(cluster, machine_size):
+    baseline = make_plan().model_dump()
+    attempt_id = uuid4().hex
+    runtime_name = f'prerequisites-{attempt_id}'
+    sizes = RunnerMachineProfiles.model_validate({
+        label: {**baseline['profile'], 'profile_id': profile_id, 'runtime_class': runtime_name,
+                'cpu_millis': cpu, 'memory_mib': memory}
+        for label, profile_id, cpu, memory in (
+            ('Standard', 'test-standard', 500, 512), ('Large', 'test-large', 1000, 1024),
+            ('X-Large', 'test-x-large', 2000, 2048),
+        )
+    })
+    profile = sizes.for_size(machine_size)
+    plan = RunnerPlan.model_validate({**baseline, 'profile': profile.model_dump(), 'attempt': {
+        **baseline['attempt'], 'attempt_id': attempt_id, 'profile_sha256': profile.fingerprint(),
+    }})
+    scheduling = {'nodeSelector': {'test.platform.ai/runner': 'prerequisite-fixture'}}
+    admin = cluster.admin
+    runtime_classes = '/apis/node.k8s.io/v1/runtimeclasses'
+    with ExitStack() as cleanup:
+        runtime = create(admin, runtime_classes, {
+            'apiVersion': 'node.k8s.io/v1', 'kind': 'RuntimeClass', 'metadata': {'name': runtime_name},
+            'handler': 'runc', 'scheduling': scheduling, 'overhead': {'podFixed': {
+                'cpu': f'{profile.runtime_cpu_overhead_millis}m', 'memory': f'{profile.runtime_memory_overhead_mib}Mi',
+            }},
+        })
+        approved = RuntimeClassExpectation(uid=runtime['metadata']['uid'], handler='runc',
+                                           scheduling_sha256=scheduling_sha256(scheduling))
+        cleanup.callback(delete, admin, f'{runtime_classes}/{runtime_name}', approved.uid)
+        namespace, account, policy, quota, _ = build_sandbox_bundle(profile, plan.attempt)
+        namespace_name = namespace['metadata']['name']
+        ns_path = f'/api/v1/namespaces/{namespace_name}'
+        policies = f'/apis/networking.k8s.io/v1/namespaces/{namespace_name}/networkpolicies'
+        created = create(admin, '/api/v1/namespaces', bind_manifest(namespace, plan, None))
+        namespace_uid = created['metadata']['uid']
+        cleanup.callback(delete, admin, ns_path, namespace_uid)
+        guards = [created]
+        for path, manifest in ((f'{ns_path}/serviceaccounts', account), (policies, policy),
+                               (f'{ns_path}/resourcequotas', quota)):
+            guards.append(create(admin, path, bind_manifest(manifest, plan, namespace_uid)))
+        receipts = tuple(OwnedResource(kind=guard['kind'], name=guard['metadata']['name'],
+                                       uid=guard['metadata']['uid']) for guard in guards)
+        token = _reader_token(admin, namespace_name, runtime_name, cleanup)
+        connection = ClusterConnection(server=cluster.server, ca_pem=Path(cluster.ca_file).read_text())
+        with KubernetesTransport(plan, connection, lambda: token, lambda *args, **kwargs: False) as reader:
+            deadline = time.monotonic() + 20
+            while True:
+                try:
+                    inspect_prerequisites(reader, plan, receipts, approved)
+                    break
+                except ClusterTransportError as error:
+                    pending = {'QUOTA_NOT_OBSERVED', 'PREREQUISITE_READ_FAILED', 'CLUSTER_READ_REJECTED',
+                               'RUNTIME_CLASS_READ_REJECTED', 'NETWORK_POLICY_LIST_REJECTED'}
+                    if error.code not in pending or time.monotonic() >= deadline:
+                        raise
+                    time.sleep(0.2)
+            extra = deepcopy(policy)
+            extra['metadata']['name'] = 'unexpected-policy'
+            create(admin, policies, extra)
+            with pytest.raises(ClusterTransportError, match='NETWORK_POLICY_INVENTORY_MISMATCH') as error:
+                inspect_prerequisites(reader, plan, receipts, approved)
+            assert error.value.outcome == 'READ_FAILED'

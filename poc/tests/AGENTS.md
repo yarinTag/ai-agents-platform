@@ -124,10 +124,13 @@ write/read-back, corruption, cleanup, revocation and canonical scope.
 `test_artifact_input_assembly.py` adds a Preparing check using the
 PostgreSQL authority journal and local files without calling Kubernetes.
 
-`test_runner_prerequisites.py` covers the offline comparison with Kubernetes
-object shapes, quantity normalization, machine profiles, UID/version drift,
-extra policies and an unexpected Job. `test_runner_provisioning.py` also
-covers a real TLS read failure with the PostgreSQL attempt still Preparing.
+`test_runner_prerequisites.py` covers recorded Kubernetes object shapes, quantity
+normalization, machine profiles, UID/version drift, extra policies and an unexpected
+Job. Its explicit disposable kind cases use the real HTTPS transport and scoped
+read-only RBAC for Standard, Large and X-Large. They require a controller-reported
+empty ResourceQuota and reject an additional NetworkPolicy. No Job is created.
+`test_runner_provisioning.py` covers a TLS read failure with the PostgreSQL
+attempt still Preparing.
 
 `test_hosted_personal_sessions.py` covers the private checkpoint wire,
 authenticated encryption, per-task lease contention, tenant budget attribution
