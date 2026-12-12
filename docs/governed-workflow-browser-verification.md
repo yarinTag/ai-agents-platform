@@ -90,6 +90,8 @@ node poc/dashboard/tests/workflowMetrics.browser.cjs
 
 ## Workflow trace replay
 
+Required Dashboard checks run this case against the production build.
+
 Use the preview and installed Chromium above with
 [the trace acceptance test](../poc/tests/test_workflow_trace_browser.py). It uses
 the built Workflow Logs route, a temporary FastAPI/SQLite instance and a real

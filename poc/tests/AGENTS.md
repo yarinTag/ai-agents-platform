@@ -2,9 +2,10 @@
 
 `test_workflow_trace_browser.py` runs the built dashboard in Chromium against
 real FastAPI, SQLite and the Direct worker. The loopback model fixture releases
-each turn when the browser has verified the previous event. The optional
-browser run requires `WORKFLOW_TRACE_DASHBOARD_ORIGIN` (an explicit loopback
-preview) and `WORKFLOW_TRACE_PLAYWRIGHT_MODULE` (an installed Playwright module).
+each turn when the browser has verified the previous event. Dashboard CI sets
+`WORKFLOW_TRACE_DASHBOARD_ORIGIN` (an explicit loopback preview) and
+`WORKFLOW_TRACE_PLAYWRIGHT_MODULE` (an installed Playwright module) and requires
+the test to run. These variables also enable standalone local execution.
 
 `hosted_sdk_container_probe.py` executes the native CLI and SDK connector
 in CI with the actual private relay. The scripted broker uses a temporary

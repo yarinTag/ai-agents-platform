@@ -1,0 +1,60 @@
+name: Workflow trace in Chromium
+description: Verify live Workflow Logs and replay through an isolated API and Direct worker.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.11'
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      with:
+        version: latest-known
+        require-checksums: true
+        enable-cache: true
+    - name: Install the browser test dependencies
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      run: |
+        uv sync --frozen --extra dev --no-install-project
+        npm install --prefix "$RUNNER_TEMP/workflow-trace-browser" --no-save --no-package-lock --ignore-scripts playwright@1.59.1
+        PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/workflow-trace-chromium" \
+          "$RUNNER_TEMP/workflow-trace-browser/node_modules/.bin/playwright" install --with-deps chromium
+    - name: Run the workflow trace browser acceptance test
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        PLATFORM_DEV_MODE: '1'
+        PYTHONDONTWRITEBYTECODE: '1'
+        WORKFLOW_TRACE_DASHBOARD_ORIGIN: http://127.0.0.1:4183
+      run: |
+        set -euo pipefail
+        export PLATFORM_WORKSPACE_ROOTS="$RUNNER_TEMP/workflow-trace-data"
+        export WORKFLOW_TRACE_PLAYWRIGHT_MODULE="$RUNNER_TEMP/workflow-trace-browser/node_modules/playwright"
+        export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/workflow-trace-chromium"
+        (
+          cd poc/dashboard
+          exec ./node_modules/.bin/vite preview --host 127.0.0.1 --port 4183 --strictPort
+        ) > "$RUNNER_TEMP/workflow-trace-preview.log" 2>&1 &
+        preview_pid=$!
+        trap 'kill "$preview_pid" 2>/dev/null || true; wait "$preview_pid" 2>/dev/null || true' EXIT
+        for attempt in {1..50}; do
+          if curl --noproxy '*' --fail --silent --output /dev/null "$WORKFLOW_TRACE_DASHBOARD_ORIGIN"; then break; fi
+          if ! kill -0 "$preview_pid" 2>/dev/null; then break; fi
+          sleep 0.2
+        done
+        if ! kill -0 "$preview_pid" 2>/dev/null || \
+            ! curl --noproxy '*' --fail --silent --output /dev/null "$WORKFLOW_TRACE_DASHBOARD_ORIGIN"; then
+          cat "$RUNNER_TEMP/workflow-trace-preview.log"
+          exit 1
+        fi
+        report="$RUNNER_TEMP/workflow-trace.xml"
+        uv run --no-sync python -m pytest --noconftest -q -p no:cacheprovider \
+          --basetemp "$PLATFORM_WORKSPACE_ROOTS" --junitxml "$report" poc/tests/test_workflow_trace_browser.py
+        uv run --no-sync python - "$report" <<'PY'
+        import sys
+        from xml.etree import ElementTree
+
+        cases = ElementTree.parse(sys.argv[1]).findall('.//testcase')
+        if len(cases) != 1 or any(case.find('skipped') is not None for case in cases):
+            raise SystemExit('The Chromium workflow trace test must run.')
+        PY

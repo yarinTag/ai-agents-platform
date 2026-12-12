@@ -366,6 +366,7 @@ jobs:
         run: node --test tests/*.test.mjs
       - name: Dashboard production build
         run: npm run build
+      - uses: ./.github/actions/workflow-trace-check
   containers:
     name: Container build (${{ matrix.component }})
     needs: plan
