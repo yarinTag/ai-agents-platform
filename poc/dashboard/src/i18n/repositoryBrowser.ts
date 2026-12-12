@@ -2,6 +2,7 @@ import { useTranslation } from './I18nContext';
 
 const en = {
   branchError: 'Could not load branches. You can enter a branch or tag manually.',
+  retryBranches: 'Retry loading branches',
   branchPartial: 'Some branches are unavailable. You can enter a branch or tag manually.',
   openDiff: 'View diff here',
   title: 'Pull request changes',
@@ -14,6 +15,7 @@ const en = {
 
 const he: typeof en = {
   branchError: 'טעינת הענפים נכשלה. אפשר להזין ענף או תג ידנית.',
+  retryBranches: 'טעינת ענפים מחדש',
   branchPartial: 'חלק מהענפים אינם מוצגים. אפשר להזין ענף או תג ידנית.',
   openDiff: 'הצגת השינויים כאן',
   title: 'שינויים ב־Pull Request',

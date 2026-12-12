@@ -1,5 +1,8 @@
 # AGENTS.md - Internationalization (i18n) Engine
 
+`repositoryBrowser.ts` localizes the branch discovery retry action in English
+and Hebrew.
+
 Workflow Logs uses the English and Hebrew attempt ordinal from `workflowRun.ts`.
 
 `workflowRun.ts` supplies the localized connection and access status used

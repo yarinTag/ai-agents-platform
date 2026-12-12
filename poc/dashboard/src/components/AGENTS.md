@@ -540,10 +540,12 @@ params.shared_workspace and preserves explicit execution_backend configuration.
 Backend validation still decides whether the resulting definition can be saved.
 
 RepositoryBranchSelect loads GitHub branch suggestions when focused and supports
-manual branch/tag entry or an empty ref. Repository or connector changes clear
-the old ref. PrEvidence offers an on-demand PrDiffViewer dialog for recorded
-audit or approval subjects. The dialog reuses UnifiedDiffView and aborts reads
-on close or unmount.
+manual branch/tag entry or an empty ref. A failed read exposes a retry button.
+Changing department, connector or repository resets suggestions and aborts the
+previous read. Repository or connector changes clear the old ref. PrEvidence
+offers an on-demand PrDiffViewer using UnifiedDiffView for recorded audit or
+approval subjects. Changing the evidence target resets the dialog and aborts
+its read, as do close and unmount.
 
 `workflows/WorkflowImpact.tsx` renders the scoped PR impact table, aborts
 obsolete requests and switches publication window without reloading the page.

@@ -74,7 +74,7 @@ export function PrEvidence({ value, diffTarget }: { value: unknown; diffTarget?:
       {row.partial === true && evidence && <Tag color="warning">{text.partial}</Tag>}
       {base && head ? <Typography.Link href={`https://github.com/${location.repository}/compare/${base}...${head}`} target="_blank" rel="noopener noreferrer">{text.diff}</Typography.Link> :
         <Typography.Link href={`${location.url}/files`} target="_blank" rel="noopener noreferrer">{text.liveDiff}</Typography.Link>}
-      {head && base && diffTarget && <PrDiffViewer key={JSON.stringify(diffTarget)} target={diffTarget} />}
+      {head && base && diffTarget && <PrDiffViewer target={diffTarget} />}
     </Space>
     {!evidence && revisions}
     {evidence && <>

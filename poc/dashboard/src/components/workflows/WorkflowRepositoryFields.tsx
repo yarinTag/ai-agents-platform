@@ -51,8 +51,7 @@ export function WorkflowRepositoryFields({ step, catalog, departmentId, error, l
       <Select style={{ width: '100%' }} value={workspace.repository || undefined} placeholder={text.repositories}
         onChange={repository => updateWorkspace({ repository, ref: null })}
         options={(selected?.repositories || []).map(value => ({ value, label: value }))} />
-      <RepositoryBranchSelect key={JSON.stringify([departmentId, workspace.connector_id, workspace.repository])}
-        connectorId={workspace.connector_id} repository={workspace.repository} departmentId={departmentId}
+      <RepositoryBranchSelect connectorId={workspace.connector_id} repository={workspace.repository} departmentId={departmentId}
         label={text.workspaceRef} value={workspace.ref} onChange={ref => updateWorkspace({ ref })} />
       {workspace.mode === 'write' && <Input value={workspace.pr_title || ''} placeholder={text.workspacePrTitle}
         onChange={event => updateWorkspace({ pr_title: event.target.value || null })} />}

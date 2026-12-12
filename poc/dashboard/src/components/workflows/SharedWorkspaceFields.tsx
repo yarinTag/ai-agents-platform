@@ -59,7 +59,6 @@ export function SharedWorkspaceFields({ model }: { model: ReturnType<typeof useW
           </Form.Item>
           <Form.Item label={text.branch}>
             <RepositoryBranchSelect
-              key={JSON.stringify([model.effectiveDepartmentId, sharedWorkspace.connector_id, sharedWorkspace.repository])}
               connectorId={sharedWorkspace.connector_id} repository={sharedWorkspace.repository}
               departmentId={model.effectiveDepartmentId} label={text.branch} value={sharedWorkspace.ref}
               onChange={ref => handleSharedWorkspaceChange({ ...sharedWorkspace, ref })} />

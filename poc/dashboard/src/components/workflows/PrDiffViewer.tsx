@@ -6,6 +6,10 @@ import { getWorkflowPrDiff, type WorkflowPrDiff, type WorkflowPrDiffTarget } fro
 import { UnifiedDiffView } from './UnifiedDiffView';
 
 export function PrDiffViewer({ target }: { target: WorkflowPrDiffTarget }) {
+  return <ScopedPrDiffViewer key={JSON.stringify(target)} target={target} />;
+}
+
+function ScopedPrDiffViewer({ target }: { target: WorkflowPrDiffTarget }) {
   const copy = useRepositoryBrowserText();
   const [open, setOpen] = useState(false);
   const [diff, setDiff] = useState<WorkflowPrDiff>();
@@ -24,6 +28,8 @@ export function PrDiffViewer({ target }: { target: WorkflowPrDiffTarget }) {
     active.current?.abort();
     const controller = new AbortController();
     active.current = controller;
+    setDiff(undefined);
+    setError(undefined);
     setOpen(true);
     void getWorkflowPrDiff(target, controller.signal)
       .then(({ data }) => { if (!controller.signal.aborted) setDiff(data); })

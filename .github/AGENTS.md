@@ -30,6 +30,8 @@ Runtime CI checks encryption and cache isolation, then installs and restores
 a local Python wheel in Docker and records elapsed time in the JUnit report.
 Runtime CI runs the interactive session contracts and exercises signed Slack
 and GitHub thread ingress, Direct worker resume and DAG restoration.
+Security CI checks scoped branch discovery and PR diff reads against recorded
+provider responses, including revocation and head changes during a read.
 
 Isolated API CI exercises the Workflow Impact contracts with real temporary
 SQLite and FastAPI and locally signed GitHub App payloads.

@@ -1,5 +1,8 @@
 # CLAUDE.md - Frontend Guidelines (Dashboard)
 
+Abort branch reads when department, connector or repository changes. Abort
+the PR diff read when its execution or evidence target changes.
+
 Use the conversation and linked task returned by chat history to open
 Mini-Chat activity. Reuse the workflow event timeline and the shared SSE
 frame reader. Switching conversation or request scope must abort the reader.
