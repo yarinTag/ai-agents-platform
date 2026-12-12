@@ -924,7 +924,10 @@ rollback, initiator revocation and the Cron task lifecycle using real SQLite.
 
 `test_workflow_online_evaluation.py` covers strict numeric responses, saved
 revision binding, tenant scope, rubric preservation, lack of runtime and budget
-denial. It uses real SQLite and FastAPI. No hosted judge is called by the test.
+denial. A two-revision test uses real SQLite, FastAPI, the scheduled evaluation
+poller and the Direct worker against a loopback endpoint. It checks the redacted
+wire payload, budget hold before dispatch, token accounting, score cohorts, and
+repeat-safe charging across the scheduler and API.
 
 `test_workflow_evaluation_jobs.py` checks deterministic enrollment, stale
 lease fencing, current opt-out, revoked initiator and missing judge deferral.

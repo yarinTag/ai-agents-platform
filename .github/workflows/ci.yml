@@ -152,7 +152,7 @@ jobs:
         run: uv sync --frozen --extra dev --no-install-project
       - name: Check Python syntax
         run: uv run --no-sync python -m compileall -q poc
-      - name: Run API-only contracts without agents or provider I/O
+      - name: Run contracts with isolated test dependencies
         if: matrix.suite == 'api'
         run: uv run --no-sync python poc/tests/run_api_audit.py --report-dir "$RUNNER_TEMP/ai13-api-audit"
       - name: Run isolated backend tests

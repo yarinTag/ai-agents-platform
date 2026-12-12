@@ -44,7 +44,9 @@ SQLite and FastAPI and locally signed GitHub App payloads.
 The repository suite verifies revert proof against real disposable local Git history.
 The isolated API suite also covers impact scan leases and Cron integration.
 It checks online evaluation revision provenance, scope, score validation and
-budget refusal on temporary SQLite without an external model call.
+budget refusal on temporary SQLite. A two-revision test runs the Direct worker
+against a loopback endpoint and checks redacted requests, budget settlement and
+score comparison without external credentials.
 The API suite also checks the automatic evaluation queue and lease fencing.
 
 Runner CI selects the private monitor's loopback mutual TLS, challenge replay

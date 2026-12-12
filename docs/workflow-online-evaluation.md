@@ -59,4 +59,8 @@ budget refusal defers for an hour. An interrupted queue lease expires after
 120 seconds. A possible model dispatch still uses the durable at-most-once
 score claim and preserves any unknown charge.
 
-Live judge acceptance remains open.
+An isolated acceptance test grades two revisions through the Direct worker and a
+loopback endpoint with scripted evaluator responses. The scheduler grades one
+revision and the API grades the other. The test verifies redaction, budget
+reservation and settlement, comparison scores, and deduplication across both
+entry points. Live provider grading remains open.
