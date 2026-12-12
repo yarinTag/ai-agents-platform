@@ -156,22 +156,15 @@ def restore(raw, directory):
         staging.rename(directory)
 
 
-def main(operation, *args):
+def dependency_directory(kind):
     ROOT.mkdir(mode=0o700, exist_ok=True)
     if ROOT.is_symlink() or ROOT.resolve() != ROOT:
         raise ValueError('Invalid dependency cache directory.')
-    directory = ROOT / DIRECTORIES[args[0]]
-    if operation == 'restore':
-        verify_lock(*args[1:])
-        restore(sys.stdin.buffer.read(MAX_BYTES + 1), directory)
-    elif operation == 'export':
-        sys.stdout.buffer.write(pack(directory))
-    else:
-        raise ValueError('Unknown dependency operation.')
+    return ROOT / DIRECTORIES[kind]
 
 
-if __name__ == '__main__' and len(sys.argv) > 1 and sys.argv[1] in {'restore', 'export'}:
+if __name__ == '__main__' and len(sys.argv) == 3 and sys.argv[1] == 'export':
     try:
-        main(*sys.argv[1:])
+        sys.stdout.buffer.write(pack(dependency_directory(sys.argv[2])))
     except (OSError, RuntimeError, ValueError, TypeError, tarfile.TarError):
         sys.exit('Dependency cache data could not be processed.')

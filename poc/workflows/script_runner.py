@@ -73,19 +73,24 @@ def execute_script(db, step, run, execution_id, config, *, output_sanitizer=None
         authorize()
         workspace = open_workspace(db, run.run_id, execution_id, step, target)
         cache_inputs = {'repository': target.repository, 'commit': workspace.get('commit')}
-    archive, hit = b'', False
+    archive, payload, hit = b'', None, False
     try:
         if config.dependency_cache:
             from .script_dependencies import collect_dependencies, prepare_dependencies, save_dependencies
-            cache, command, hit = prepare_dependencies(db, execution_id, step, config.dependency_cache, options,
-                workspace, cache_inputs, deadline=deadline, authorize=authorize)
-            options['dependency_cache_hit'] = hit
+            cache, command, payload = prepare_dependencies(db, execution_id, step, config.dependency_cache, options,
+                workspace, cache_inputs, authorize=authorize)
         wrapper = _WRAPPER.read_text(encoding='utf-8')
         if config.dependency_cache:
             wrapper = command[-1] + '\n' + wrapper
         argv = ['python3', '-I', '-B', '-c', wrapper, json.dumps(options)]
         raw = capture_container_output(workspace['container'], argv, deadline=deadline, authorize=authorize,
-                                       max_bytes=WIRE_BYTES)
+                                       max_bytes=WIRE_BYTES + (5 if config.dependency_cache else 0),
+                                       stdin_data=payload)
+        if config.dependency_cache:
+            status, _, raw = raw.partition(b'\n')
+            if status not in {b'hit', b'miss'} or status == b'hit' and payload is None:
+                raise ToolAccessError('Script did not return a valid dependency cache status.')
+            hit = status == b'hit'
         result, encoded = decode_script_result(raw)
         if output_sanitizer is not None and output_sanitizer(step.key, encoded) != encoded:
             raise ToolAccessError('Script output did not pass the workflow security filter.')

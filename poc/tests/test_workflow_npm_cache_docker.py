@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from statistics import median
 from textwrap import dedent
 from time import perf_counter_ns
 from urllib.parse import urlsplit
@@ -18,6 +19,7 @@ from poc.tests.test_workflow_script_docker import REPOSITORY, _commit, _use_loca
 from workflows.engine import WorkflowEngine
 from workflows.repo_sandbox import require_docker
 from workflows.sandbox import SandboxManager
+from workflows.script_dependencies import DependencyCache
 
 
 @pytest.fixture
@@ -68,9 +70,11 @@ def test_npm_cache_restores_locked_node_modules_in_docker(npm_image, access_lab,
     (source / 'verify.sh').write_text(dedent('''\
         set -eu
         node=/usr/local/bin/node
+        export PLATFORM_DEPENDENCIES_DIR="${PLATFORM_DEPENDENCIES_DIR:-/tmp/platform-dependencies/node_modules}"
+        export NODE_PATH="${NODE_PATH:-$PLATFORM_DEPENDENCIES_DIR}"
         prefix="${PLATFORM_DEPENDENCIES_DIR%/node_modules}"
         test "$NODE_PATH" = "$PLATFORM_DEPENDENCIES_DIR"
-        if [ "$PLATFORM_DEPENDENCY_CACHE_HIT" = 0 ]; then
+        if [ "${PLATFORM_DEPENDENCY_CACHE_HIT:-0}" = 0 ]; then
             test ! -e "$NODE_PATH"
             mkdir -p "$prefix"
             cp package.json package-lock.json "$prefix/"
@@ -111,11 +115,13 @@ def test_npm_cache_restores_locked_node_modules_in_docker(npm_image, access_lab,
         'configuration': {'token': 'unused-local-fixture', 'allowed_repos': [REPOSITORY]}})
     db.grant_department_mcp_access(department, connector, ['clone_repository', 'run_repository_script'],
                                   organization_id=actor.organization_id)
-    workflow = db.update_workflow('atlas_engineering_workflow', is_active=True, definition_json=json.dumps({'steps': [
+    script = {'interpreter': 'bash', 'path': 'verify.sh'}
+    definition = {'steps': [
         {'key': 'verify', 'type': 'script.run', 'agent_id': 'atlas_engineering_agent', 'timeout_seconds': 45,
          'params': {'workspace': {'connector_id': connector, 'repository': REPOSITORY, 'ref': 'main', 'mode': 'read'},
-                    'script': {'interpreter': 'bash', 'path': 'verify.sh', 'dependency_cache': {'kind': 'npm'}}}},
-    ]}))
+                    'script': script}},
+    ]}
+    workflow = db.update_workflow('atlas_engineering_workflow', is_active=True, definition_json=json.dumps(definition))
     sandbox = SandboxManager(str(tmp_path / 'sandbox'))
     sandbox._docker_available = False
     engine = WorkflowEngine(db, sandbox_manager=sandbox)
@@ -126,7 +132,8 @@ def test_npm_cache_restores_locked_node_modules_in_docker(npm_image, access_lab,
         start = perf_counter_ns()
         response = client.post(f'/api/v1/workflows/{workflow.id}/execute?use_queue=false&force_rerun=true',
                                headers=auth, json={})
-        record_property(f'{label}_workflow_ms', round((perf_counter_ns() - start) / 1_000_000, 2))
+        elapsed = perf_counter_ns() - start
+        record_property(f'{label}_workflow_ms', round(elapsed / 1_000_000, 2))
         assert response.status_code == 200, response.text
         result = client.get(f"/api/v1/workflows/executions/{response.json()['id']}", headers=auth).json()
         step, = result['step_runs']
@@ -135,8 +142,25 @@ def test_npm_cache_restores_locked_node_modules_in_docker(npm_image, access_lab,
             'cache_hit': cache_hit, 'rendered': '<time>2026-01-01</time>', 'updated_manifest': updated_manifest,
         }
 
+        return elapsed
+
+    baseline = [run(f'uncached_{index}', cache_hit=False, updated_manifest=False) for index in range(1, 4)]
+    script['dependency_cache'] = {'kind': 'npm'}
+    workflow = db.update_workflow(workflow.id, definition_json=json.dumps(definition), expected_revision=workflow.revision)
     run('cold', cache_hit=False, updated_manifest=False)
-    run('warm', cache_hit=True, updated_manifest=False)
+    warm = [run(f'warm_{index}', cache_hit=True, updated_manifest=False) for index in range(1, 4)]
+    record_property('median_reduction_vs_uncached_pct', round(100 * (1 - median(warm) / median(baseline)), 2))
+
+    restore = DependencyCache.restore
+
+    def restore_invalid_tar(cache):
+        assert cache.save(b'authenticated entry with invalid tar contents')
+        return restore(cache)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(DependencyCache, 'restore', restore_invalid_tar)
+        run('invalid_archive', cache_hit=False, updated_manifest=False)
+    run('repaired_archive', cache_hit=True, updated_manifest=False)
     _write_manifest(source, packages)
     _commit(source, 'Add a dependency to the pinned package lock')
     run('changed', cache_hit=False, updated_manifest=True)

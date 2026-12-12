@@ -128,20 +128,20 @@ def test_dependency_cache_used_by_script_then_invalidated_by_lockfile(baseline, 
     def dependency_io(container, argv, *, authorize, stdin_data=None, **kwargs):
         authorize()
         assert container == 'offline-fixture'
-        if argv[-5:] == ['restore', 'npm', 'repo', 'package-lock.json', lock]:
-            assert stdin_data == b'isolated dependency archive'
-            issued.append('restore')
-            return b''
+        assert stdin_data is None
         assert argv[-2:] == ['export', 'npm']
         issued.append('export')
         return b'isolated dependency archive'
 
-    def script_io(container, argv, *, authorize, **kwargs):
+    def script_io(container, argv, *, authorize, stdin_data, **kwargs):
         authorize()
+        assert container == 'offline-fixture'
         options = json.loads(argv[-1])
         assert options['dependency_lock'] == ['package-lock.json', lock]
-        hits.append(options['dependency_cache_hit'])
-        return json.dumps({'exit_code': exit_code, 'data': {'checked': exit_code == 0}}).encode()
+        assert stdin_data in {None, b'isolated dependency archive'}
+        hits.append(stdin_data is not None)
+        status = b'hit\n' if stdin_data else b'miss\n'
+        return status + json.dumps({'exit_code': exit_code, 'data': {'checked': exit_code == 0}}).encode()
 
     monkeypatch.setattr(script_runner, 'open_workspace', lambda *args: workspace)
     monkeypatch.setattr(script_runner, 'close_workspace', lambda *args: True)
@@ -157,7 +157,7 @@ def test_dependency_cache_used_by_script_then_invalidated_by_lockfile(baseline, 
     run = engine.execute_workflow(workflow.id, trigger_payload={'attempt': 3},
                                   user_context={'sub': 'atlas_ORG_ADMIN'})
     assert run.status == 'FAILED'
-    assert issued == ['export', 'restore'] and hits == [False, True, False]
+    assert issued == ['export'] and hits == [False, True, False]
     assert len(list((tmp_path / 'repo_dependency_cache').rglob('*.enc'))) == 1
     response = client.get(f'/api/v1/workflows/executions/{run.id}', headers=auth())
     assert response.status_code == 200 and 'isolated dependency archive' not in response.text

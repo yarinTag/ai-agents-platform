@@ -12,12 +12,10 @@ logger = logging.getLogger(__name__)
 _WORKER = Path(__file__).with_name('dependency_cache_worker.py')
 
 
-def prepare_dependencies(db, execution_id, step, config, options, workspace, inputs, *, deadline, authorize):
+def prepare_dependencies(db, execution_id, step, config, options, workspace, inputs, *, authorize):
     execution = db.get_workflow_execution(execution_id)
     workflow = db.get_workflow(execution.workflow_id)
     command = ['python3', '-I', '-B', '-c', _WORKER.read_text(encoding='utf-8')]
-    container = workspace['container']
-    kind = config.kind
     repository = options.get('repository', 'repo')
     lockfile = config.selected_lockfile
     worktree = Path(workspace['worktree'])
@@ -34,18 +32,9 @@ def prepare_dependencies(db, execution_id, step, config, options, workspace, inp
     })
     authorize()
     payload = cache.restore()
-    hit = False
-    if payload is not None:
-        try:
-            capture_container_output(container, [*command, 'restore', kind, repository, lockfile, digest],
-                                     deadline=deadline, authorize=authorize, max_bytes=32, stdin_data=payload)
-            hit = True
-        except ToolAccessError:
-            authorize()
-            logger.info('Dependency restore discarded for workflow %s step %s.', workflow.id, step.key)
     authorize()
     options['dependency_lock'] = [lockfile, digest]
-    return cache, command, hit
+    return cache, command, payload
 
 
 def collect_dependencies(container, command, kind, *, deadline, authorize):

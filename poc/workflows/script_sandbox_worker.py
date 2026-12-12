@@ -36,12 +36,29 @@ def read_output(path):
     return result
 
 
+def prepare_script_dependencies(config, repository, kind):
+    verify_lock(repository, *config['dependency_lock'])
+    archive = sys.stdin.buffer.read(MAX_BYTES + 1)
+    if not archive:
+        return False
+    try:
+        restore(archive, dependency_directory(kind))
+    except (OSError, RuntimeError, ValueError, tarfile.TarError):
+        hit = False
+    else:
+        hit = True
+    verify_lock(repository, *config['dependency_lock'])
+    return hit
+
+
 def run_script(config):
     repository = config.get('repository', 'repo')
     if not re.fullmatch(r'[a-z][a-z0-9_-]{0,47}', repository):
         raise ValueError('Unknown script repository.')
-    if config.get('dependency_cache'):
-        verify_lock(repository, *config['dependency_lock'])
+    dependency_cache = config.get('dependency_cache')
+    if dependency_cache:
+        kind = dependency_cache['kind']
+        hit = prepare_script_dependencies(config, repository, kind)
     root = Path('/workspace') / repository
     path = root / config['path']
     resolved = path.resolve(strict=True)
@@ -51,17 +68,18 @@ def run_script(config):
     with tempfile.TemporaryDirectory(prefix='workflow-output-', dir='/tmp') as directory:
         output = Path(directory) / 'result.json'
         env = {'PATH': os.defpath, 'HOME': '/tmp', 'LANG': 'C.UTF-8', 'PLATFORM_OUTPUT_FILE': str(output)}
-        if config.get('dependency_cache'):
-            kind = config['dependency_cache']['kind']
-            folder = {'npm': 'node_modules', 'python': '.venv'}[kind]
-            env['PLATFORM_DEPENDENCIES_DIR'] = '/tmp/platform-dependencies/' + folder
-            env['PLATFORM_DEPENDENCY_CACHE_HIT'] = '1' if config['dependency_cache_hit'] else '0'
+        if dependency_cache:
+            env['PLATFORM_DEPENDENCIES_DIR'] = str(ROOT / DIRECTORIES[kind])
+            env['PLATFORM_DEPENDENCY_CACHE_HIT'] = '1' if hit else '0'
             if kind == 'npm':
                 env['NODE_PATH'] = env['PLATFORM_DEPENDENCIES_DIR']
         completed = subprocess.run([*commands[config['interpreter']], str(path), *config['args']],
                                    cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                    stderr=subprocess.DEVNULL, env=env, check=False)
-        return {'exit_code': completed.returncode, 'data': read_output(output)}
+        result = {'exit_code': completed.returncode, 'data': read_output(output)}
+        if dependency_cache:
+            print('hit' if hit else 'miss')
+        return result
 
 
 if __name__ == '__main__':

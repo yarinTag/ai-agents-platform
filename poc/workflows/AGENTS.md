@@ -28,10 +28,12 @@ and multiple parents. Scripts address a top-level alias.
 `kind: npm|python` and optional relative `lockfile`. The host hashes an ordinary
 file in the owned checkout without following links. The container verifies the
 expected hash on its read-only mount before archive restore and before running
-repository code. The sandbox stores dependency files
-in its private tmpfs. A successful, settled cache miss can publish the
-archive. A cache hit uses a private restored copy and skips export, keeping
-its data and expiry tied to publication.
+repository code. One `docker exec` transfers the authenticated archive over stdin,
+restores it into the private tmpfs and runs the script with stdin closed. The
+wrapper reports `hit` or `miss` before the bounded JSON result. This status is
+internal. An invalid archive leaves the destination absent and the script runs
+with `PLATFORM_DEPENDENCY_CACHE_HIT=0`. A successful, settled miss can publish an
+archive. A hit skips export, keeping its data and expiry tied to publication.
 The bounded Docker pipe transfer checks current authority before launch,
 between intervals of at most 100 milliseconds of I/O, and before returning
 completed output.
