@@ -82,9 +82,11 @@ adaptive thinking. A real HTTP disconnect after Read
 verifies replay continuity through Edit and terminal closure. The workflow
 case verifies that the execution stream and step detail reach completion.
 The harness uses no vendor credentials, Docker or external inference.
-Its Chat Completions case uses the same HTTP disconnect and replay path with a
-loopback OpenAI-compatible server. It assembles split tool arguments, reads the
-owned file, and verifies that usage accumulates across both streamed turns.
+`test_chat_completions_trace_acceptance.py` runs the HTTP disconnect and replay
+path with a loopback OpenAI-compatible provider. It assembles split tool
+arguments and reads the owned file. An interrupted second stream cannot dispatch
+its tool or retry. List and detail cost projections retain the known first-turn
+charge and mark the total incomplete.
 
 Tool diff tests use actual temporary UTF-8 files to verify redacted
 parameter/output samples, byte limits, private-path suppression and exclusion

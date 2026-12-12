@@ -94,3 +94,8 @@ def test_historical_zero_without_pricing_is_not_declared_free():
     assert task_cost([], 0, 100, 20)['status'] == 'unavailable'
     assert task_cost([], 0, 0, 0)['status'] == 'no_usage'
     assert task_cost([], 0.2, 100, 20)['cost_usd'] == 0.2
+
+
+def test_missing_first_turn_usage_is_unknown_even_with_zero_recorded_tokens():
+    summary = task_cost([{'type': 'result', 'cost_summary': {'complete': False}}], 0, 0, 0)
+    assert (summary['complete'], summary['status'], summary['cost_usd']) == (False, 'unavailable', None)

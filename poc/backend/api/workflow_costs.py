@@ -5,13 +5,17 @@ from runtime.direct_pricing import totals
 
 def task_cost(events, cost, inputs, outputs):
     calls = [event for event in events if event.get('type') == 'usage' and isinstance(event.get('cost_summary'), dict)]
+    terminal = next((event['cost_summary'] for event in reversed(events)
+                     if event.get('type') == 'result' and isinstance(event.get('cost_summary'), dict)), {})
+    incomplete = terminal.get('complete') is False
     if calls:
-        return totals(calls)
+        return totals(calls, prior_unknown=incomplete)
     # Legacy zero records cannot establish free pricing; preserve uncertainty.
-    return {'cost_usd': cost if cost > 0 or not (inputs or outputs) else None,
-            'known_cost_usd': cost, 'status': 'estimated' if cost > 0 else
-                'unavailable' if inputs or outputs else 'no_usage',
-            'complete': cost > 0 or not (inputs or outputs), 'calls': 0,
+    complete = not incomplete and (cost > 0 or not (inputs or outputs))
+    status = 'unavailable' if not complete else 'estimated' if cost > 0 else 'no_usage'
+    return {'cost_usd': cost if complete else None,
+            'known_cost_usd': cost, 'status': status,
+            'complete': complete, 'calls': 0,
             'input_tokens': inputs, 'output_tokens': outputs, 'reference_cost_usd': None}
 
 

@@ -424,6 +424,12 @@ Composed into the workflows router. GET /{workflow_id}/settings (workflow scope)
 ## Workflow cost projections (2026-11-01)
 Authorized GET /api/v1/workflows/executions and /executions/{id} add optional cost_summary to WorkflowExecutionResponse. workflow_costs.py reads step-linked task usage events after existing execution authorization, derives aggregate known/unknown/free/estimated/reported/no_usage state and reference_cost_usd without mutating historical rows. Detail step_runs additionally include cost_summary and session_cost_summary from the latest recorded session snapshot. Legacy positive cost remains estimated; zero with token usage and no pricing evidence is unavailable. Numeric total_cost_usd/cost_usd remain compatible accounting fields; clients must use cost_summary for display. No schema changes, session-store access, global session lookup or permission expansion. Usage events remain in scoped JSON exports. No runtime verification performed.
 
+Cost projection also checks the task's latest terminal result summary. When it
+marks usage incomplete, the workflow list and detail report `complete: false`,
+`status: unavailable`, and a null total, with completed-turn charges included in
+`known_cost_usd`. This covers interrupted streams before any usage arrives as well
+as a later interrupted turn after verified usage.
+
 
 ## AI-authored repository workspaces and required PR outcomes (2026-11-01)
 ChatStep adds workspace:RepositoryWorkspace|null (connector_id,repository,ref?,mode read|write,pr_title?) and required_outcome:analysis|pull_request (default analysis). workflow_chat_workspace.py projects existing current department/agent workspace permissions into catalog connectors.workspace_operations and agents.workspace_operations[connector_id]. Only connected scoped GitHub repositories with credentials are candidates. open_pull_request requires explicit department permission; a wildcard grant is excluded exactly as in execution. Metadata registration does not grant access. Candidate validation rejects unavailable operations/repositories/agents, mixed workspace+resources/delivery, and PR outcomes without write workspaces. Native conversion writes params.workspace and params.required_outcome, keeps step mcp_servers empty, registers the workspace connector at root, and resolves planned runners as before. No permissions, external resources or saved workflows are automatically changed. Existing runtime authorization remains authoritative. No tests/provider/Docker calls executed.
