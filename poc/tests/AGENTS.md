@@ -191,6 +191,12 @@ and changes to ingress, egress and Pod selection, and unchanged admission in
 an ordinary namespace. These checks exercise API admission; packet filtering
 requires the CNI acceptance environment.
 
+The disposable kind Job admission case recreates a namespace under the same
+name and confirms that a Job carrying the former namespace UID is refused.
+It checks missing bindings and plan, profile and deadline annotation drift,
+and accepts correctly bound creation and updates. The persisted test Job is
+suspended, so the fixture launches no Pods.
+
 `test_runner_provisioning.py` covers a TLS read failure with the PostgreSQL
 attempt still Preparing.
 

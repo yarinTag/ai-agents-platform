@@ -130,6 +130,21 @@ including cluster-scoped policies, require separate installation controls and
 packet tests. The disposable kind test exercises the Kubernetes admission
 decision without running a workload.
 
+## Runner Job namespace admission
+
+The optional [Job policy and binding](../../poc/governance/sandbox-job-admission.yaml)
+match CREATE and UPDATE of `batch/v1` Jobs in the same reserved namespaces.
+The name must be `agent`. The request must carry the UID and exact plan,
+profile and deadline annotations of the namespace observed by the admission
+API. The plan and profile values must be lowercase SHA-256 hex. The deadline
+is a positive Unix timestamp string. The policy and binding use `Fail` and
+`Deny`. [Admission variables](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
+
+This comparison uses Kubernetes' namespace observation and requires operators
+to restrict mutation of namespace bindings and admission configuration. Live
+owner/operation epoch checks, atomic namespace fencing, absolute deadline
+enforcement and workload profile admission remain separate requirements.
+
 ## Staged implementation and acceptance
 
 | Stage | Deliverable | Required evidence |

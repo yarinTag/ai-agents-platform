@@ -276,8 +276,6 @@ def test_disposable_cluster_prerequisites_and_policy_drift(cluster, machine_size
 
 
 def test_disposable_cluster_enforces_runner_network_policy_at_admission(cluster):
-    manifest = Path(__file__).resolve().parents[1] / 'governance' / 'sandbox-network-admission.yaml'
-    admission, binding = yaml.safe_load_all(manifest.read_text(encoding='utf-8'))
     plan = make_plan()
     namespace, _, policy, _, _ = build_sandbox_bundle(plan.profile, plan.attempt)
     namespace_name = namespace['metadata']['name']
@@ -291,11 +289,7 @@ def test_disposable_cluster_enforces_runner_network_policy_at_admission(cluster)
                 'apiVersion': 'v1', 'kind': 'Namespace', 'metadata': {'name': name},
             })
             cleanup.callback(delete, admin, f'/api/v1/namespaces/{name}', result['metadata']['uid'])
-        for collection, resource in (('validatingadmissionpolicies', admission),
-                                     ('validatingadmissionpolicybindings', binding)):
-            path = f'/apis/admissionregistration.k8s.io/v1/{collection}'
-            result = create(admin, path, resource)
-            cleanup.callback(delete, admin, f"{path}/{result['metadata']['name']}", result['metadata']['uid'])
+        _install_admission_policy(admin, cleanup, 'sandbox-network-admission.yaml')
 
         extra = deepcopy(policy)
         extra['metadata']['name'] = 'extra'
@@ -328,3 +322,75 @@ def test_disposable_cluster_enforces_runner_network_policy_at_admission(cluster)
 def _assert_network_admission_denied(response):
     assert response.status_code == 403, response.text
     assert 'Runner namespaces require the single deny-all' in response.json()['message']
+
+
+def _install_admission_policy(admin, cleanup, manifest_name):
+    manifest = Path(__file__).resolve().parents[1] / 'governance' / manifest_name
+    policy, binding = yaml.safe_load_all(manifest.read_text(encoding='utf-8'))
+    for collection, resource in (('validatingadmissionpolicies', policy),
+                                 ('validatingadmissionpolicybindings', binding)):
+        path = f'/apis/admissionregistration.k8s.io/v1/{collection}'
+        result = create(admin, path, resource)
+        cleanup.callback(delete, admin, f"{path}/{result['metadata']['name']}", result['metadata']['uid'])
+
+
+def test_disposable_cluster_fences_job_to_current_namespace_identity(cluster):
+    plan = make_plan()
+    namespace, *_, job = build_sandbox_bundle(plan.profile, plan.attempt)
+    bind_manifest(namespace, plan)
+    name = namespace['metadata']['name']
+    namespaces = '/api/v1/namespaces'
+    namespace_path = f'{namespaces}/{name}'
+    jobs = f'/apis/batch/v1/namespaces/{name}/jobs'
+    admin = cluster.admin
+    with ExitStack() as cleanup:
+        _install_admission_policy(admin, cleanup, 'sandbox-job-admission.yaml')
+        with ExitStack() as original_namespace:
+            original = create(admin, namespaces, namespace)
+            original_uid = original['metadata']['uid']
+            original_namespace.callback(delete, admin, namespace_path, original_uid)
+            deadline = time.monotonic() + 20
+            while True:
+                response = admin.post(f'{jobs}?dryRun=All', json=job)
+                if response.status_code != 201:
+                    break
+                if time.monotonic() >= deadline:
+                    pytest.fail('Runner Job admission did not become effective.')
+                time.sleep(0.2)
+            _assert_job_binding_denied(response)
+            bind_manifest(job, plan, original_uid)
+            assert create(admin, f'{jobs}?dryRun=All', job)['metadata']['name'] == 'agent'
+
+        stale_job = deepcopy(job)
+        replacement = create(admin, namespaces, namespace)
+        replacement_uid = replacement['metadata']['uid']
+        cleanup.callback(delete, admin, namespace_path, replacement_uid)
+        assert replacement_uid != original_uid
+        bind_manifest(job, plan, replacement_uid)
+        job['spec']['suspend'] = True
+        deadline = time.monotonic() + 20
+        while True:
+            response = admin.post(f'{jobs}?dryRun=All', json=job)
+            if response.status_code == 201:
+                break
+            _assert_job_binding_denied(response)
+            if time.monotonic() >= deadline:
+                pytest.fail('Runner Job admission did not observe the replacement namespace.')
+            time.sleep(0.2)
+        _assert_job_binding_denied(admin.post(f'{jobs}?dryRun=All', json=stale_job))
+        create(admin, jobs, job)
+        headers = {'Content-Type': 'application/merge-patch+json'}
+        response = admin.patch(f'{jobs}/agent?dryRun=All',
+                               json={'metadata': {'annotations': {'test.platform.ai/fixture': 'allowed'}}},
+                               headers=headers)
+        assert response.status_code == 200, response.text
+        for field, value in (('namespace-uid', original_uid),
+                             ('plan-sha256', '1' * 64), ('profile-sha256', '2' * 64), ('deadline-at', '1')):
+            patch = {'metadata': {'annotations': {f'platform.ai/{field}': value}}}
+            response = admin.patch(f'{jobs}/agent?dryRun=All', json=patch, headers=headers)
+            _assert_job_binding_denied(response)
+
+
+def _assert_job_binding_denied(response):
+    assert response.status_code == 403, response.text
+    assert 'Runner Job does not match the current namespace and its bound plan' in response.json()['message']

@@ -47,6 +47,13 @@ It matches the request namespace independently of object and namespace labels.
 Installation, delete authority, policy RBAC and CNI enforcement are separate
 gates. See [AI-53 network admission](../../docs/architecture/ai-53-sandbox-isolation.md#runner-networkpolicy-admission).
 
+`sandbox-job-admission.yaml` supplies a separate installer-owned Kubernetes
+policy and binding. Job CREATE and UPDATE in a reserved Runner namespace require
+name `agent`, a matching namespace UID, and exact plan, profile and absolute
+deadline annotations from the namespace observed by admission. Missing or
+different bindings are forbidden. Namespace mutation permissions, runtime
+profile validation, durable authority and deadline enforcement are separate.
+
 
 AI-16 introduces one shared provider-neutral policy evaluator. Exact HTTP/models,
 storage, role and compatibility contracts: [capability policy v1](../../docs/architecture/capability-policy-v1.md).
