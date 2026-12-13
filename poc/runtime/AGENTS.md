@@ -111,6 +111,8 @@ Chat Completions visible reasoning fields feed the preview. Signatures and
 opaque reasoning details remain in the provider transcript. A validated final
 summary reuses the preview ID. Connector-scoped turns keep final summaries only.
 The platform event bus carries only the existing final reasoning metadata.
+Hosted Claude also uses the bounded summary preview for explicitly summarized
+thinking and redacts its provider credential and broker capability.
 
 Unthreaded Direct Anthropic Messages uses SSE by default. Set
 `PLATFORM_STREAM_ANTHROPIC=false` to select the JSON transport. The decoder

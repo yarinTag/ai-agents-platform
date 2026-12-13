@@ -3,6 +3,7 @@ import base64
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from threading import Barrier
@@ -284,20 +285,91 @@ def test_hosted_stream_with_trailing_error_never_releases_terminal_event():
     assert b'private provider body' not in b''.join(sent)
 
 
-def test_hosted_stream_only_exports_thinking_text_after_settlement():
-    messages = _hosted_stream_wire(
+@pytest.mark.parametrize('summarized,connector,complete', [
+    (True, False, True), (True, False, False), (True, True, True), (False, False, True),
+], ids=['live-and-final', 'interrupted', 'connector-final-only', 'display-not-requested'])
+def test_hosted_stream_projects_only_requested_reasoning(hosted, summarized, connector, complete):
+    db, run, _, context, _, path = hosted
+    broker = CredentialBroker(db, replace(context, connector_only=connector), path)
+    identity = reserve(db, context, 0.5, {'source': 'CONFIGURED_ESTIMATE'})
+    events = []
+    broker.on_progress = events.append
+    credential = 'raw-provider-fixture-value'
+    prefix = _hosted_stream_wire(
         {'type': 'message_start', 'message': {'usage': {'input_tokens': 1, 'output_tokens': 0}}},
         {'type': 'content_block_start', 'index': 0, 'content_block': {'type': 'thinking'}},
         {'type': 'content_block_delta', 'index': 0,
+         'delta': {'type': 'thinking_delta', 'thinking': 'Checking raw-provider-'}},
+        {'type': 'content_block_delta', 'index': 0,
+         'delta': {'type': 'thinking_delta', 'thinking': f'fixture-value and {broker.token}\n'}},
+    )
+    tail = _hosted_stream_wire(
+        {'type': 'content_block_delta', 'index': 0,
          'delta': {'type': 'signature_delta', 'signature': 'private-signature'}},
-        {'type': 'content_block_delta', 'index': 0, 'delta': {'type': 'thinking_delta', 'thinking': 'summary'}},
+        {'type': 'content_block_delta', 'index': 0, 'delta': {
+            'type': 'thinking_delta', 'thinking': 'Summary complete.'}},
         {'type': 'content_block_stop', 'index': 0},
         {'type': 'message_delta', 'usage': {'output_tokens': 1}},
         {'type': 'message_stop'},
     )
-    calls = []
-    forward_stream([messages], lambda _: None, lambda _: calls.append('settled'), on_reasoning=calls.append)
-    assert calls == ['settled', 'summary']
+    delivered = []
+
+    def reasoning_events():
+        return [event for event in events if event['type'] == 'reasoning_summary']
+
+    def chunks():
+        yield prefix
+        assert task_usage(db, run.run_id)['uncertain']
+        assert [event['status'] for event in reasoning_events()] == (
+            ['streaming'] if summarized and not connector else [])
+        if complete:
+            yield tail
+
+    def send(frame):
+        if b'message_stop' in frame:
+            assert not task_usage(db, run.run_id)['uncertain']
+            assert [event['status'] for event in reasoning_events()][-1:] == (['available'] if summarized else [])
+        delivered.append(frame)
+
+    def forward():
+        broker._forward_model_stream(
+            chunks(), send, lambda usage: broker._record_usage(identity, usage, 0.5, 1, 1),
+            summarized=summarized, credential=credential,
+        )
+
+    if complete:
+        forward()
+        assert b''.join(delivered) == prefix + tail
+    else:
+        with pytest.raises(ValueError, match='before terminal usage'):
+            forward()
+        assert b''.join(delivered) == prefix
+        assert task_usage(db, run.run_id)['uncertain']
+
+    public = reasoning_events()
+    assert not any(secret in str(public) for secret in (credential, broker.token, 'private-signature'))
+    if summarized:
+        assert all(event['turn'] == 1 for event in public)
+        assert all(event['content'].startswith('Checking [REDACTED] and [REDACTED]\n') for event in public)
+    if summarized and complete and not connector:
+        streaming, final = public
+        assert streaming['preview_id'] == final['preview_id']
+        assert final['content'].endswith('Summary complete.')
+
+
+def test_hosted_requests_summary_only_for_requested_supported_adaptive_thinking(hosted):
+    _, _, _, context, _, _ = hosted
+    context = replace(context, model='claude-sonnet-5-5')
+    body = {'model': context.model, 'max_tokens': 24, 'messages': [{'role': 'user', 'content': 'Inspect.'}]}
+    assert 'thinking' not in validate_request(body, context)
+    thinking = {'type': 'adaptive'}
+    submitted = {**body, 'thinking': thinking}
+    assert validate_request(submitted, context)['thinking'] == {'type': 'adaptive', 'display': 'summarized'}
+    assert thinking == {'type': 'adaptive'}
+    omitted = {**thinking, 'display': 'omitted'}
+    assert validate_request({**body, 'thinking': omitted}, context)['thinking'] == omitted
+    unknown = replace(context, model='unknown-provider-model')
+    assert validate_request({**submitted, 'model': unknown.model}, unknown)['thinking'] == thinking
 
 
 def test_private_unix_http_transport_checks_real_authorization(hosted):

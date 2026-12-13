@@ -1,4 +1,4 @@
-"""Bounded display of completed text lines while a Direct API call streams."""
+"""Bounded display of completed lines from an authorized model response."""
 import time
 import uuid
 
@@ -10,7 +10,7 @@ _MAX_UPDATES = 8
 
 
 class StreamTextPreview:
-    def __init__(self, sandbox, turn, emit):
+    def __init__(self, sandbox, turn, emit, *, private_values=()):
         self.redact_workspace = sandbox.redact if sandbox is not None else str
         self.turn = turn
         self.emit = emit
@@ -19,14 +19,18 @@ class StreamTextPreview:
         self.displayed = ''
         self.last_update = 0.0
         self.updates = 0
+        self.private_values = tuple(sorted((value for value in private_values if value), key=len, reverse=True))
         # A snapshot ending at a line boundary must never expose part of a known
         # multi-line secret. In this case only the complete response can be shown.
         workspace_secrets = sandbox.redactions.values() if sandbox is not None else ()
         self.allow_partial = not any('\n' in value or '\r' in value
-                                     for value in (*workspace_secrets, *diagnostic_secret_values()))
+                                     for value in (*workspace_secrets, *self.private_values, *diagnostic_secret_values()))
 
     def redact(self, value):
-        return redact_candidate(self.redact_workspace(value))
+        value = self.redact_workspace(value)
+        for secret in self.private_values:
+            value = value.replace(secret, '[REDACTED]')
+        return redact_candidate(value)
 
     def _show(self, text, *, complete, truncated):
         self.displayed = text

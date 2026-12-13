@@ -238,6 +238,11 @@ Pod spec and the real Job controller's Pod are accepted.
 `test_runner_provisioning.py` covers a TLS read failure with the PostgreSQL
 attempt still Preparing.
 
+`test_claude_hosted.py` drives the broker projection along a fragmented
+reasoning response against real SQLite accounting. It checks provisional
+redaction, final replacement, connector-only suppression and interruption
+before settlement. The wire stays private and unchanged.
+
 `test_hosted_personal_sessions.py` covers the private checkpoint wire,
 authenticated encryption, per-task lease contention, tenant budget attribution
 and actor/key revocation using isolated SQLite and temporary files.

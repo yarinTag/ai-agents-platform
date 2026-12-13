@@ -15,8 +15,9 @@ from urllib.parse import urlsplit
 
 import httpx
 from runtime.direct_pricing import pricing, totals
-from runtime.completion_validation import redact_candidate
+from runtime.direct_reasoning import anthropic_thinking
 from runtime.mcp_bridge import MCPBridge
+from runtime.stream_preview import StreamReasoningPreview
 from storage.hosted_budget import reserve, settle, task_usage
 from .broker_stream import MAX_RESPONSE, StreamUsage, forward_stream, project_usage, sse_frames
 
@@ -50,6 +51,10 @@ def validate_request(body, context):
             for child in value:
                 walk(child)
     walk(body)
+    thinking = body.get('thinking')
+    if (isinstance(thinking, dict) and thinking.get('type') == 'adaptive' and 'display' not in thinking
+            and (anthropic_thinking(context.model, maximum) or {}).get('display') == 'summarized'):
+        return {**body, 'thinking': {**thinking, 'display': 'summarized'}}
     return body
 
 
@@ -95,6 +100,26 @@ class CredentialBroker:
         self.completed_connector_tools = set()
         self.on_usage = None
         self.on_progress = None
+
+    def _forward_model_stream(self, chunks, send, finish, *, summarized, credential):
+        turn = len(self.calls) + 1
+
+        def progress(phase):
+            self.on_progress({'type': 'model_progress', 'phase': phase, 'turn': turn})
+
+        def publish(event):
+            self.on_progress({**event, 'provider': 'direct_anthropic', 'model': self.context.model})
+
+        preview = (StreamReasoningPreview(None, turn, publish, private_values=(credential, self.token))
+                   if self.on_progress and summarized else None)
+
+        def reasoning(summary):
+            publish(preview.finalize({'type': 'reasoning_summary', 'status': 'available',
+                                      'turn': turn, 'content': summary}))
+
+        forward_stream(chunks, send, finish, progress if self.on_progress else None,
+                       reasoning if preview else None,
+                       on_reasoning_delta=preview.accept if preview and not self.context.connector_only else None)
 
     def _response_chunks(self, response):
         size = 0
@@ -183,16 +208,6 @@ class CredentialBroker:
                     raise ValueError('Hosted session closed.')
                 self.context.authorize(self.db)
 
-            def progress(phase):
-                if self.on_progress:
-                    self.on_progress({'type': 'model_progress', 'phase': phase, 'turn': len(self.calls) + 1})
-
-            def reasoning(summary):
-                if self.on_progress:
-                    self.on_progress({'type': 'reasoning_summary', 'status': 'available',
-                        'provider': 'direct_anthropic', 'model': self.context.model,
-                        'turn': len(self.calls), 'content': redact_candidate(summary)[:6000]})
-
             try:
                 self.context.authorize(self.db)  # Recheck revocation after reserving.
                 key = credentials.resolve_credential('direct_anthropic')
@@ -212,8 +227,8 @@ class CredentialBroker:
                                 raise ValueError('Hosted model returned an unexpected stream format.')
                             thinking = body.get('thinking')
                             summarized = isinstance(thinking, dict) and thinking.get('display') == 'summarized'
-                            forward_stream(chunks, send_stream, finish, progress,
-                                           reasoning if summarized else None)
+                            self._forward_model_stream(chunks, send_stream, finish,
+                                                       summarized=summarized, credential=key)
                             return None, 'text/event-stream'
                         result = b''.join(chunks)
                 finish(response_usage(result, bool(body.get('stream'))))

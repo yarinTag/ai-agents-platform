@@ -117,11 +117,12 @@ class _ThinkingSummary:
                     self.size += len(text)
                     if self.size <= 16_000:
                         self.parts.append(text)
+                        return text
                     else:
                         self.parts.clear()
 
 
-def forward_stream(chunks, send, settle, on_progress=None, on_reasoning=None):
+def forward_stream(chunks, send, settle, on_progress=None, on_reasoning=None, *, on_reasoning_delta=None):
     """Forward provisional frames and release message_stop only after settlement."""
     usage = StreamUsage()
     terminal = None
@@ -130,7 +131,9 @@ def forward_stream(chunks, send, settle, on_progress=None, on_reasoning=None):
     for frame, event in sse_frames(chunks):
         usage.observe(event)
         if reasoning is not None:
-            reasoning.observe(event)
+            delta = reasoning.observe(event)
+            if delta and on_reasoning_delta is not None:
+                on_reasoning_delta(delta)
         if event['type'] == 'message_stop':
             terminal = frame
         elif terminal is None:
