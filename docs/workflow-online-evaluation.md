@@ -18,8 +18,10 @@ production run starts. Existing runs without that binding are ineligible.
             weight: 1
 
 In the Evaluation tab, a personal workflow manager can choose one or two
-revisions and request the newest one to three eligible completed runs per
-revision. The service grades selected step outputs only, with bounded
+revisions and request one to three new scoring attempts per revision. The
+service starts with the newest eligible completed run and passes over
+existing claims for the same rubric and judge. Repeated requests can sample
+older runs. The service grades selected step outputs only, with bounded
 redaction, through the organization's priced Direct API judge. Configured
 workflow secrets make a run ineligible at binding or evaluation time. Model
 input excludes execution payloads, prompts, tool logs and secret records.
@@ -61,6 +63,6 @@ score claim and preserves any unknown charge.
 
 An isolated acceptance test grades two revisions through the Direct worker and a
 loopback endpoint with scripted evaluator responses. The scheduler grades one
-revision and the API grades the other. The test verifies redaction, budget
-reservation and settlement, comparison scores, and deduplication across both
-entry points. Live provider grading remains open.
+run and repeated API samples reach the remaining runs across both revisions.
+The test verifies redaction, budget reservation and settlement, comparison
+scores, and deduplication across both entry points. Live provider grading remains open.

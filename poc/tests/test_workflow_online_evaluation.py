@@ -111,7 +111,7 @@ def test_budget_denial_records_no_provider_charge_and_preserves_rubric_on_unrela
     assert journal.claim(db, pinned, JUDGE, evidence(db, pinned)[2], 'atlas_ORG_ADMIN')
 
 
-def test_two_revisions_are_scored_and_charged_once_through_direct_worker(baseline, monkeypatch):
+def test_two_revisions_advance_samples_and_charge_each_run_once_through_direct_worker(baseline, monkeypatch):
     db, client = baseline
     monkeypatch.setenv('PLATFORM_SECRETS_KEY', base64.b64encode(b'e' * 32).decode())
     monkeypatch.setenv('PLATFORM_MODEL_PRICING_JSON', '{}')
@@ -124,7 +124,8 @@ def test_two_revisions_are_scored_and_charged_once_through_direct_worker(baselin
     definition = {**DEFINITION, 'settings': {'online_evaluation': {**RUBRIC, 'automatic_sample_percent': 100}}}
     workflow = db.create_workflow(id='quality', name='Quality', organization_id=ORG, department_id=DEPT,
                                   definition_json=json.dumps(definition))
-    reports = {'summary alpha': (60, 80), 'summary beta': (90, 50)}
+    reports = {'summary alpha': (60, 80), 'summary gamma': (70, 50),
+               'summary beta': (90, 50), 'summary delta': (100, 80)}
     add_run(db, workflow, 'quality-v1', 'summary alpha access_token=fixture-secret')
     provider = FastAPI()
     received = []
@@ -163,13 +164,15 @@ def test_two_revisions_are_scored_and_charged_once_through_direct_worker(baselin
         try:
             assert poll_once(db, runtime)
             assert received == ['summary alpha']
+            add_run(db, workflow, 'quality-v1-gamma', 'summary gamma access_token=fixture-secret')
+            add_run(db, workflow, 'quality-v1-remaining', 'summary delta access_token=fixture-secret')
             workflow = db.update_workflow('quality', name='Quality revised', expected_revision=1)
             add_run(db, workflow, 'quality-v2', 'summary beta access_token=fixture-secret')
-            for scored, existing in ((1, 1), (0, 2)):
+            for scored, existing in ((2, 1), (1, 3), (0, 4)):
                 response = client.post(PATH, headers=auth(), json={'revisions': [1, 2]})
                 assert response.status_code == 200, response.text
                 assert response.json() == {'scored': scored, 'existing': existing, 'failed': 0, 'ineligible': 0}
-            assert poll_once(db, runtime)
+            assert all(poll_once(db, runtime) for _ in range(3))
             assert not poll_once(db, runtime)
         finally:
             client.app.dependency_overrides.pop(get_optional_runtime_adapter)
@@ -179,13 +182,15 @@ def test_two_revisions_are_scored_and_charged_once_through_direct_worker(baselin
     result = client.get(PATH, headers=auth('MEMBER'))
     assert result.status_code == 200
     groups = result.json()['groups']
-    assert [(row['workflow_revision'], row['mean_score'], row['scored']) for row in groups] == [(2, 80, 1), (1, 65, 1)]
+    assert [(row['workflow_revision'], row['mean_score'], row['scored']) for row in groups] == [(2, 80, 1), (1, 75, 3)]
     assert len({(row['provider'], row['model'], row['rubric_sha256']) for row in groups}) == 1
     with db._get_connection() as conn:
         rows = conn.execute('SELECT organization_id,department_id,state,charged_micros,usage_json FROM hosted_model_requests').fetchall()
         jobs = conn.execute('SELECT execution_id,state,outcome FROM workflow_evaluation_jobs ORDER BY execution_id').fetchall()
-    assert [tuple(job) for job in jobs] == [('quality-v1', 'DONE', 'scored'), ('quality-v2', 'DONE', 'existing')]
-    assert len(rows) == 2
+    assert [tuple(job) for job in jobs] == [('quality-v1', 'DONE', 'scored'),
+        ('quality-v1-gamma', 'DONE', 'existing'), ('quality-v1-remaining', 'DONE', 'existing'),
+        ('quality-v2', 'DONE', 'existing')]
+    assert len(rows) == 4
     for row in rows:
         assert tuple(row)[:4] == (ORG, DEPT, 'SETTLED', 36)
         assert json.loads(row['usage_json']) == {'input_tokens': 12, 'output_tokens': 4}

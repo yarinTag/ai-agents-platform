@@ -678,6 +678,8 @@ storage settlement. The manual route also requires a current operator session.
 
 `GET /api/v1/workflows/{workflow_id}/online-evaluations` returns available
 revisions and score cohorts. The same path with POST accepts one or two
-distinct `revisions` and `sample_size` of 1–3 per revision. It returns
-`scored`, `existing`, `failed` and `ineligible` counts. See
+distinct `revisions` and `sample_size` of 1–3 new scoring attempts per revision.
+Previously recorded claims for the same rubric and judge do not consume the
+limit. They contribute to `existing` when encountered while finding candidates.
+The other result fields are `scored`, `failed` and `ineligible`. See
 [evaluation](../../../docs/workflow-online-evaluation.md).

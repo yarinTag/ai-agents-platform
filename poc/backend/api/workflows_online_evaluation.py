@@ -67,8 +67,11 @@ def sample_workflow_online_evaluations(workflow_id: str, body: EvaluationSample,
     outcomes = {'scored': 0, 'existing': 0, 'failed': 0, 'ineligible': 0}
     for revision in body.revisions:
         attempted = 0
-        for pinned in candidates(db, actor.organization_id, workflow_id, revision):
+        for pinned in candidates(db, actor.organization_id, workflow_id, revision, judge=selected):
             if not resources.allows('execution', pinned['execution_id'], 3):
+                continue
+            if pinned['already_recorded']:
+                outcomes['existing'] += 1
                 continue
             try:
                 prepared = evidence(db, pinned)
@@ -81,6 +84,8 @@ def sample_workflow_online_evaluations(workflow_id: str, body: EvaluationSample,
 
             state = evaluate_one(db, runtime, pinned, prepared, selected, price, actor.user_id, authorized_run)
             outcomes[state] += 1
+            if state in ('existing', 'ineligible'):
+                continue
             attempted += 1
             if attempted == body.sample_size:
                 break

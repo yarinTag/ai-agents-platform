@@ -372,6 +372,8 @@ before each provider read and before settlement.
 
 Online Evaluation grades saved production run revisions and checks the
 individual execution's current access on every model admission and score write.
+The manual sample limit counts new judgments. Existing claims prevent
+duplicate dispatch and allow the sampler to reach older runs.
 [Evaluation](../../docs/workflow-online-evaluation.md)
 Automatic jobs require current operator authority for the original personal
 initiator and a matching enabled rubric policy.

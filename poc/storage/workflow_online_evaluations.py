@@ -63,14 +63,20 @@ def bind_run_revision(db, execution, workflow, rubric, *, initiator_id=None):
             enroll(conn, execution.id, workflow.organization_id, initiator_id)
 
 
-def candidates(db, organization_id, workflow_id, revision):
+def candidates(db, organization_id, workflow_id, revision, *, judge=None):
+    judge = judge or {}
     with db._get_connection() as conn:
-        return [dict(row) for row in conn.execute("""SELECT p.*,r.snapshot_json
+        return [dict(row) for row in conn.execute("""SELECT p.*,r.snapshot_json,
+            CASE WHEN a.id IS NULL OR (a.state='FAILED' AND a.reason IN ('budget_unavailable','pre_dispatch_unavailable'))
+                 THEN 0 ELSE 1 END AS already_recorded
             FROM workflow_evaluation_run_revisions p JOIN workflow_executions e ON e.id=p.execution_id
             JOIN workflow_revisions r ON r.workflow_id=p.workflow_id AND r.revision=p.workflow_revision
+            LEFT JOIN workflow_online_evaluations a ON a.execution_id=p.execution_id AND a.rubric_sha256=p.rubric_sha256
+                AND a.provider=? AND a.model=?
             WHERE p.organization_id=? AND p.workflow_id=? AND p.workflow_revision=?
               AND e.status='COMPLETED' AND e.trigger_type<>'PLAYGROUND' AND e.department_id=p.department_id
-            ORDER BY e.completed_at DESC,e.id""", (organization_id, workflow_id, revision))]
+            ORDER BY e.completed_at DESC,e.id""",
+            (judge.get('provider_id'), judge.get('model_id'), organization_id, workflow_id, revision))]
 
 
 def expire(conn, organization_id, workflow_id, now):

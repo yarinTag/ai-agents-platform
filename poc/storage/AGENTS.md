@@ -722,6 +722,9 @@ run/rubric/provider/model and stores scores and hashes. Budget-unavailable
 or predispatch failures can retry. Interrupted potential dispatch stays
 fenced, with unknown charges held in the hosted usage ledger. Populated
 online evaluation tables require a separate operational migration inventory.
+With a selected judge, `candidates` also reports `already_recorded` for its
+exact rubric and model claims, excluding retryable predispatch failures. This
+snapshot is advisory. The transactional claim still decides who can dispatch.
 
 `workflow_evaluation_jobs` binds one sampled run to its original personal
 initiator. QUEUED and expired LEASED records can be claimed together with

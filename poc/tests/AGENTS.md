@@ -989,7 +989,9 @@ revision binding, tenant scope, rubric preservation, lack of runtime and budget
 denial. A two-revision test uses real SQLite, FastAPI, the scheduled evaluation
 poller and the Direct worker against a loopback endpoint. It checks the redacted
 wire payload, budget hold before dispatch, token accounting, score cohorts, and
-repeat-safe charging across the scheduler and API.
+repeat-safe charging across the scheduler and API. Repeated one-run samples
+reach additional runs in the same revision and eventually report exhaustion
+without a new judge request or charge.
 
 `test_workflow_evaluation_jobs.py` checks deterministic enrollment, stale
 lease fencing, current opt-out, revoked initiator and missing judge deferral.
