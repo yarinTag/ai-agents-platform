@@ -160,8 +160,9 @@ async function verify({ appOrigin, apiOrigin, path, gateUrl, token, stopWorkflow
     await page.getByRole('button', { name: 'OK', exact: true }).click();
     await activeRow.getByText(/^(CANCELLING|CANCELLED)$/).waitFor();
     await page.goto(appOrigin + activeLogs);
-    await graph.getByText('CANCELLED', { exact: true }).first().waitFor();
-    assert.equal(await graph.getByText('CANCELLED', { exact: true }).count(), 2);
+    const cancelledSteps = graph.getByText('CANCELLED', { exact: true });
+    await cancelledSteps.nth(1).waitFor();
+    assert.equal(await cancelledSteps.count(), 2);
     assert.deepEqual(errors, []);
     await context.close();
     await verifyAttemptEditor(browser, appOrigin, apiOrigin, authorToken, retryWorkflowId);
