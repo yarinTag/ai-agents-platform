@@ -992,6 +992,10 @@ wire payload, budget hold before dispatch, token accounting, score cohorts, and
 repeat-safe charging across the scheduler and API. Repeated one-run samples
 reach additional runs in the same revision and eventually report exhaustion
 without a new judge request or charge.
+`test_direct_trace_acceptance.py` scores a successfully retried step through the
+real Direct worker and a loopback judge. It checks that only the completed
+attempt supplies output and rejects duplicate attempt numbers and missing retry
+evidence in the saved history.
 
 `test_workflow_evaluation_jobs.py` checks deterministic enrollment, stale
 lease fencing, current opt-out, revoked initiator and missing judge deferral.

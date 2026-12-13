@@ -463,6 +463,10 @@ Online evaluation validates a weighted rubric in `settings.online_evaluation`.
 The evaluator redacts and bounds selected completed outputs and generates
 numeric criterion scores with a tool-free Direct API judge. Statistics are
 grouped by immutable revision, rubric digest, provider and model.
+For a retried step, the evaluator verifies distinct, contiguous task attempts
+within the pinned retry limit and the same tenant and agent. Earlier attempts
+must have the worker's confirmed first-request rate-limit evidence. The final
+completed attempt supplies the output sent for grading.
 [Automatic sampling](../../docs/workflow-online-evaluation.md#automatic-sampling)
 uses a deterministic execution/rubric bucket and supports a saved 0–100 percent.
 Changing the sample percentage preserves score comparability.

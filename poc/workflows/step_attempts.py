@@ -29,12 +29,16 @@ def validate_attempt_scope(step, settings, shared, workflow_connectors):
         raise ValueError('Step retries and allow_failure require an ordinary Direct API step without external effects.')
 
 
+def confirmed_initial_rate_limit(exit_code, events):
+    return exit_code == 0 and any(
+        event.get('type') == 'result' and event.get('retryable_failure') == 'first_request_rate_limit'
+        and event.get('is_error') is True for event in events if isinstance(event, dict)
+    )
+
+
 def _retry_eligible(db, execution_id, task_id):
     task = db.get_task_run(task_id)
-    if not task or task.exit_code != 0 or not any(
-        event.get('type') == 'result' and event.get('retryable_failure') == 'first_request_rate_limit'
-        and event.get('is_error') is True for event in task.events if isinstance(event, dict)
-    ):
+    if not task or not confirmed_initial_rate_limit(task.exit_code, task.events):
         return False
     execution = db.get_workflow_execution(execution_id)
     if not execution or execution.status != 'RUNNING':

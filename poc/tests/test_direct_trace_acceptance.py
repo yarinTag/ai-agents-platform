@@ -13,7 +13,7 @@ import uvicorn
 from fastapi import Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from backend.dependencies import get_config_manager, get_runtime_adapter, get_workflow_engine
+from backend.dependencies import get_config_manager, get_optional_runtime_adapter, get_runtime_adapter, get_workflow_engine
 from backend.runtime_wiring import configure_runtime
 from events import EventBus, EventService
 from runtime.direct_config import ANTHROPIC_SONNET
@@ -311,6 +311,8 @@ def test_direct_read_edit_replays_after_a_real_disconnect(access_lab, monkeypatc
 
 def test_workflow_retries_a_rejected_first_request_and_skips_optional_dependents(access_lab, monkeypatch):
     from collections import Counter
+    from storage.workflow_online_evaluations import candidates
+    from workflows.evaluator import evidence
     from workflows.parser import WorkflowParser, validate_workflow_definition
 
     db, api, actors = access_lab
@@ -318,13 +320,19 @@ def test_workflow_retries_a_rejected_first_request_and_skips_optional_dependents
     agent = configure_direct_provider(db, operator, monkeypatch)
     config = api.app.dependency_overrides[get_config_manager]()
     counts = Counter()
+    judged = []
+    monkeypatch.setenv('PLATFORM_MODEL_PRICING_JSON', '{}')
+    monkeypatch.setenv('DIRECT_ANTHROPIC_INPUT_USD_PER_MILLION', '2')
+    monkeypatch.setenv('DIRECT_ANTHROPIC_OUTPUT_USD_PER_MILLION', '3')
     steps = [
         {'key': 'retry', 'prompt_template': 'Retry once', 'max_retries': 1},
         {'key': 'optional', 'prompt_template': 'Optional request', 'max_retries': 1, 'allow_failure': True},
         {'key': 'continue', 'prompt_template': 'Independent downstream', 'depends_on': ['retry']},
         {'key': 'blocked', 'prompt_template': 'Blocked downstream', 'depends_on': ['optional']},
     ]
-    definition = {'steps': [dict(step, agent_id=agent.id) for step in steps]}
+    definition = {'steps': [dict(step, agent_id=agent.id) for step in steps], 'settings': {'online_evaluation': {
+        'output_steps': ['retry'], 'criteria': [{'id': 'result', 'instruction': 'Check the result.', 'weight': 1}],
+    }}}
     validate_workflow_definition(definition)
     roundtrip = WorkflowParser.from_yaml(WorkflowParser.from_dict(definition).to_yaml())
     assert roundtrip.steps[1].allow_failure and roundtrip.steps[1].max_retries == 1
@@ -336,6 +344,12 @@ def test_workflow_retries_a_rejected_first_request_and_skips_optional_dependents
     async def messages(request: Request):
         body = await request.json()
         text = body['messages'][-1]['content']
+        if 'Grade the supplied workflow outputs' in body.get('system', ''):
+            assert body['stream'] is False and not body.get('tools')
+            judged.append(json.loads(text)['untrusted_outputs'])
+            return {'id': 'retry-judgment', 'role': 'assistant', 'stop_reason': 'end_turn',
+                    'content': [{'type': 'text', 'text': '{"scores":[{"id":"result","score":91}]}'}],
+                    'usage': {'input_tokens': 12, 'output_tokens': 4}}
         counts[text] += 1
         if text == 'Retry once' and counts[text] == 1:
             return JSONResponse({'error': {'type': 'rate_limit_error'}}, status_code=429)
@@ -358,6 +372,7 @@ def test_workflow_retries_a_rejected_first_request_and_skips_optional_dependents
         bus = EventBus()
         configure_runtime(runtime, db, config, EventService(db, bus), bus)
         configure_workflow_engine(db, runtime, api.app)
+        api.app.dependency_overrides[get_optional_runtime_adapter] = lambda: runtime
         try:
             with httpx.Client(base_url=endpoint, timeout=20, trust_env=False) as client:
                 auth = headers(operator, department=agent.department_id)
@@ -376,6 +391,23 @@ def test_workflow_retries_a_rejected_first_request_and_skips_optional_dependents
                     'retry': 'COMPLETED', 'optional': 'FAILED', 'continue': 'COMPLETED', 'blocked': 'SKIPPED',
                 }
                 assert counts == {'Retry once': 2, 'Optional request': 1, 'Independent downstream': 1}
+                monkeypatch.setenv('PLATFORM_STREAM_ANTHROPIC', 'false')
+                evaluation = '/api/v1/workflows/attempt-acceptance/online-evaluations'
+                judge_headers = headers(actors['atlas', 'ORG_ADMIN'], department=agent.department_id)
+                scored = client.post(evaluation, headers=judge_headers, json={'revisions': [1]})
+                assert scored.status_code == 200 and scored.json()['scored'] == 1, scored.text
+                assert judged == [{'retry': 'Done'}]
+                assert client.get(evaluation, headers=auth).json()['groups'][0]['mean_score'] == 91
+                pinned, = candidates(db, agent.organization_id, 'attempt-acceptance', 1)
+                with db._get_connection() as conn:
+                    conn.execute('UPDATE task_runs SET retry_count=0 WHERE run_id=?', (retries[1]['task_run_id'],))
+                with pytest.raises(ValueError, match='ambiguous step attempts'):
+                    evidence(db, pinned)
+                with db._get_connection() as conn:
+                    conn.execute('UPDATE task_runs SET retry_count=1 WHERE run_id=?', (retries[1]['task_run_id'],))
+                    conn.execute("UPDATE task_runs SET events='[]' WHERE run_id=?", (retries[0]['task_run_id'],))
+                with pytest.raises(ValueError, match='lacks retry evidence'):
+                    evidence(db, pinned)
         finally:
             runtime.shutdown()
 

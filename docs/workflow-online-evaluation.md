@@ -25,6 +25,9 @@ older runs. The service grades selected step outputs only, with bounded
 redaction, through the organization's priced Direct API judge. Configured
 workflow secrets make a run ineligible at binding or evaluation time. Model
 input excludes execution payloads, prompts, tool logs and secret records.
+If an output step retried after a confirmed first-request rate limit, grading
+uses its final completed output after verifying the recorded attempts against
+the pinned revision. Ambiguous or incomplete attempt histories are ineligible.
 The model returns one integer from 0 to 100 for each criterion. The server
 validates the exact criterion set and computes the weighted mean.
 

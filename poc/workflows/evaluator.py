@@ -14,6 +14,8 @@ from runtime.workflow_chat import infer_tool_free
 from storage.hosted_budget import reserve, settle
 from storage import workflow_online_evaluations as journal
 from .evaluation_rubric import EvaluationRubric, JudgeScores
+from .parser import WorkflowParser
+from .step_attempts import confirmed_initial_rate_limit
 
 MAX_INPUT_TOKENS = 16384
 MAX_OUTPUT_TOKENS = 2048
@@ -29,6 +31,39 @@ SYSTEM = (
 
 def _hash(text):
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+def _verify_retry_lineage(conn, rows, definition, step_key, organization_id):
+    step = next((step for step in WorkflowParser.from_dict(definition).steps if step.key == step_key), None)
+    if (not step or len(rows) > step.max_retries + 1
+            or len({row['task_run_id'] for row in rows}) != len(rows)):
+        raise ValueError('The evaluation output has ambiguous step attempts.')
+    for attempt, row in enumerate(rows):
+        finished = attempt == len(rows) - 1
+        expected = 'COMPLETED' if finished else 'FAILED'
+        if (row['retry_count'] != step.retry_count + attempt or row['organization_id'] != organization_id
+                or row['agent_id'] != rows[-1]['agent_id'] or row['task_agent_id'] != row['agent_id']
+                or row['status'] != expected or row['task_status'] != expected.lower()):
+            raise ValueError('The evaluation output has ambiguous step attempts.')
+        if not finished:
+            task = conn.execute('SELECT exit_code,events FROM task_runs WHERE run_id=?', (row['task_run_id'],)).fetchone()
+            if not task or not confirmed_initial_rate_limit(task['exit_code'], json.loads(task['events'] or '[]')):
+                raise ValueError('An earlier evaluation output attempt lacks retry evidence.')
+
+
+def _completed_output(conn, pinned, definition, step_key):
+    # Four attempts are possible. Read one extra row to detect conflicting history.
+    rows = conn.execute("""SELECT s.status,substr(s.output_data,1,?) AS output_data,s.task_run_id,s.agent_id,
+                t.agent_id AS task_agent_id,t.organization_id,t.retry_count,lower(t.status) AS task_status
+            FROM workflow_step_runs s LEFT JOIN task_runs t ON t.run_id=s.task_run_id
+            WHERE s.execution_id=? AND s.step_key=? ORDER BY t.retry_count,s.id LIMIT 5""",
+        (MAX_PROMPT_BYTES + 1, pinned['execution_id'], step_key)).fetchall()
+    if len(rows) > 1:
+        _verify_retry_lineage(conn, rows, definition, step_key, pinned['organization_id'])
+    output = rows[-1]['output_data'] if rows and rows[-1]['status'] == 'COMPLETED' else None
+    if not isinstance(output, str) or not output.strip() or len(output) > MAX_PROMPT_BYTES:
+        raise ValueError('A required evaluation output is missing or outside the size limit.')
+    return redact_candidate(output)
 
 
 def evidence(db, pinned):
@@ -57,16 +92,8 @@ def evidence(db, pinned):
                                        (pinned['workflow_id'],)).fetchone()
         if not active or contains_secrets:
             raise ValueError('This execution is ineligible for online evaluation.')
-        outputs = {}
-        for step_key in sorted(rubric.output_steps):
-            rows = conn.execute("""SELECT status,substr(output_data,1,?) AS output_data FROM workflow_step_runs
-                WHERE execution_id=? AND step_key=? LIMIT 2""",
-                (MAX_PROMPT_BYTES + 1, pinned['execution_id'], step_key)).fetchall()
-            if (len(rows) != 1 or rows[0]['status'] != 'COMPLETED'
-                    or not isinstance(rows[0]['output_data'], str) or not rows[0]['output_data'].strip()
-                    or len(rows[0]['output_data']) > MAX_PROMPT_BYTES):
-                raise ValueError('A required evaluation output is missing or outside the size limit.')
-            outputs[step_key] = redact_candidate(rows[0]['output_data'])
+        outputs = {step_key: _completed_output(conn, pinned, definition, step_key)
+                   for step_key in sorted(rubric.output_steps)}
     criteria = sorted((item.model_dump() for item in rubric.criteria), key=lambda item: item['id'])
     if any(redact_candidate(item['instruction']) != item['instruction'] for item in criteria):
         raise ValueError('Evaluation rubric instructions contain restricted content.')
