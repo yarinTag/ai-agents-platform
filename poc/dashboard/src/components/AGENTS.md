@@ -53,7 +53,9 @@ connector result evidence still render through their original cases.
 `StepEventHistory` renders one scoped replay page at a time. Opening captures the
 current exclusive `before` position. Older pages advance from the response and
 Newer returns to the previous position. Closing cancels the request and clears
-the page. Reopening starts at the current boundary.
+the page. Reopening starts at the current boundary. Pages in one open history
+share an anchor. A stale anchor clears the page and requires fresh execution
+detail before reopening.
 `model_progress` rows display the stream phase without provider content.
 `assistant_note` displays bounded repository sandbox text as plain text.
 `assistant_preview` keeps the latest update for each preview ID and visibly

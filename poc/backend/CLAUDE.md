@@ -47,6 +47,8 @@ Step tool replay pages use the same current resource checks and project the
 tool activity fields explicitly before serialization.
 Older step diagnostics use exclusive `before` pages from the same authorized
 task snapshot. Reuse the recent-window event projection and current resource checks.
+Anchored history validates the original prefix on each page. Refresh the
+execution after a stale-anchor conflict.
 Project run dependencies from the authorized execution's captured revision.
 Leave the graph unavailable when provenance is missing or conflicts.
 Keep the selected-run SSE payload limited to activity snapshots. Reuse scoped

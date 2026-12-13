@@ -46,6 +46,7 @@ and clear protected content when the server rejects access.
 Use the runtime's observed tool outcome for timeline labels. A tool returning
 output does not establish that its command achieved its intended effect.
 Page older persisted events separately from the recent 500-event diagnostics window.
+Hold one anchor per open event history and refresh execution detail on conflict.
 Use the shared workflow run controls in the history table and logs. Rerun must
 confirm the displayed revision and open the returned execution's log route.
 Preserve configured step retry and optional-failure values through the visual

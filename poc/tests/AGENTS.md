@@ -10,6 +10,8 @@ terminal trace fixture appends 555 events to check history after reload.
 It also checks the new saved revision after authoring retry options in Chromium.
 `test_access_policy.py` checks the step event cursor boundary, ordered pages,
 older summaries, filtering of unknown observation fields and revocation.
+It checks that an anchored page survives a suffix append, rejects a changed
+prefix and can be reopened with the refreshed anchor.
 
 `hosted_sdk_container_probe.py` executes the native CLI and SDK connector
 in CI with the actual private relay. The scripted broker uses a temporary

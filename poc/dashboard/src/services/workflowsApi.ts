@@ -85,10 +85,10 @@ export interface WorkflowStepEventPage {
 }
 
 export const getWorkflowStepEvents = (
-  executionId: string, stepId: string, before: number, signal: AbortSignal,
+  executionId: string, stepId: string, before: number, anchor: string, signal: AbortSignal,
 ) => api.get<WorkflowStepEventPage>(
   `/api/v1/workflows/executions/${encodeURIComponent(executionId)}/steps/${encodeURIComponent(stepId)}/events`,
-  { params: { before }, signal },
+  { params: { before, anchor }, signal },
 );
 
 export const reconcileSharedPublication = (executionId: string) =>

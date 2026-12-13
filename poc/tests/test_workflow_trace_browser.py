@@ -71,11 +71,15 @@ def test_chromium_recovers_workflow_trace_during_direct_run(access_lab, monkeypa
     def release(stage: str, request: Request, execution_id: str | None = None):
         if request.headers.get('authorization') != auth['Authorization']:
             raise HTTPException(404)
-        if stage == 'history' and task_id:
+        if stage in ('history', 'replace-history') and task_id:
             task = db.get_task_run(task_id)
             assert task.status == TaskStatus.COMPLETED
-            task.events.extend({'type': 'assistant_note', 'text': f'Archive checkpoint {index}'}
-                               for index in range(1, 556))
+            if stage == 'history':
+                task.events.extend({'type': 'assistant_note', 'text': f'Archive checkpoint {index}'}
+                                   for index in range(1, 556))
+            else:
+                event, = (event for event in task.events if event.get('text') == 'Archive checkpoint 55')
+                event['text'] = 'Archive replacement 55'
             db.save_task_run(task)
         elif stage in gates:
             gates[stage].set()

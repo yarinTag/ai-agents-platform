@@ -38,6 +38,8 @@ Workflow Logs refreshes the selected active execution via authenticated SSE and
 retains periodic detail fallback and history refresh. See [the page contract](src/pages/AGENTS.md).
 Steps with older saved events offer an independently paged history starting
 immediately before the recent 500-event window.
+The history holds one anchor across pages. A replaced history prompts a refresh
+and separately reloads the current execution before the history can reopen.
 Execution detail may also show the dependency graph from the captured revision
 and link observed nodes to the corresponding step logs.
 Execution History rows and the selected execution expose operator actions for

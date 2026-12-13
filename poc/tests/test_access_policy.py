@@ -327,17 +327,27 @@ def test_workflow_activity_recovers_tool_events_without_tool_content(access_lab,
 
     history = f'{path}/steps/tool-activity-step/events'
     assert detail['earlier_event_cursor'] == 7
-    newest = client.get(history, headers=member_headers, params={'before': 7, 'limit': 3})
+    anchor = detail['earlier_event_anchor']
+    newest = client.get(history, headers=member_headers, params={'before': 7, 'limit': 3, 'anchor': anchor})
     assert newest.status_code == 200 and newest.headers['Cache-Control'] == 'no-store'
     assert [event['seq'] for event in newest.json()['events']] == [4, 5, 6]
     assert newest.json()['events'][1]['content'] == 'Earlier reasoning'
-    oldest = client.get(history, headers=member_headers, params={'before': newest.json()['before']})
+    oldest = client.get(history, headers=member_headers, params={'before': newest.json()['before'], 'anchor': anchor})
     assert [event['seq'] for event in oldest.json()['events']] == [1, 2, 3]
     assert oldest.json()['before'] is None and 'unsafe historical field' not in oldest.text
     assert client.get(history, headers=member_headers, params={'before': 508}).status_code == 409
     assert client.get(history, headers=headers(actors['boreal', 'ORG_ADMIN']), params={'before': 7}).status_code == 404
     assert client.get(history.replace('tool-activity-step', 'wrong-step'), headers=member_headers,
                       params={'before': 7}).status_code == 404
+    task.events.append({'type': 'usage', 'turn': 501})
+    db.save_task_run(task)
+    anchored = {'before': 4, 'anchor': anchor}
+    assert client.get(history, headers=member_headers, params=anchored).status_code == 200
+    task.events[4]['content'] = 'Replacement reasoning'
+    db.save_task_run(task)
+    assert client.get(history, headers=member_headers, params=anchored).status_code == 409
+    fresh = client.get(path, headers=member_headers).json()['step_runs'][0]['earlier_event_anchor']
+    assert client.get(history, headers=member_headers, params={**anchored, 'anchor': fresh}).status_code == 200
     db.remove_user_from_department('atlas_engineering', actors['atlas', 'MEMBER'].id)
     assert client.get(history, headers=member_headers, params={'before': 7}).status_code == 403
 

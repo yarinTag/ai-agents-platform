@@ -1,10 +1,15 @@
 """Scoped, paged replay of persisted workflow step events."""
+import hashlib
+import json
+from itertools import islice
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from runtime.tool_activity import project_tool_activity, retain_tool_activity
 from ..dependencies import get_db_manager
 from ..security.identity import load_actor
 from ..security.resource_access import Resources
+from ..security.response_policy import sanitize
 
 router = APIRouter()
 RECENT_STEP_EVENTS = 500
@@ -24,6 +29,15 @@ def project_step_event(event):
     if activity is None:
         return {'type': kind}
     return {**activity, **{key: event[key] for key in _OBSERVATION_DETAILS[kind] if key in event}}
+
+
+def step_history_anchor(execution_id, step_id, task, before):
+    identity = json.dumps([execution_id, step_id, task.run_id, str(task.created_at)], separators=(',', ':'))
+    digest = hashlib.sha256(identity.encode())
+    for event in islice(task.events, before - 1):
+        digest.update(b'\0')
+        digest.update(json.dumps(sanitize(project_step_event(event)), sort_keys=True, separators=(',', ':')).encode())
+    return f'{before}:{digest.hexdigest()}'
 
 
 def _scoped_step_task(request, db, execution_id, step_id):
@@ -47,6 +61,7 @@ def get_workflow_step_events(
     response: Response,
     before: int = Query(..., ge=1),
     limit: int = Query(50, ge=1, le=100),
+    anchor: str | None = Query(None, pattern=r'^[1-9][0-9]{0,8}:[a-f0-9]{64}$'),
     db=Depends(get_db_manager),
 ):
     task = _scoped_step_task(request, db, execution_id, step_id)
@@ -54,6 +69,11 @@ def get_workflow_step_events(
     end = before - 1
     if end > len(events):
         raise HTTPException(409, 'The event position is outside this step history.')
+    if anchor is not None:
+        boundary = int(anchor.split(':', 1)[0])
+        if (not task or not before <= boundary <= len(events) + 1
+                or anchor != step_history_anchor(execution_id, step_id, task, boundary)):
+            raise HTTPException(409, 'The step event history changed. Reload the current execution.')
     start = max(0, end - limit)
     response.headers['Cache-Control'] = 'no-store'
     return {

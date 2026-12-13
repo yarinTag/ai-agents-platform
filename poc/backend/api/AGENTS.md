@@ -141,6 +141,12 @@ and sends `Cache-Control: no-store`. The same event projection serves the recent
 500 events and history. Direct observations expose validated metadata and their
 persisted preview and diff fields. `step_runs[].earlier_event_cursor` is null if
 the entire history fits in detail and otherwise starts the non-overlapping page.
+`step_runs[].earlier_event_anchor` binds that boundary to the execution, step,
+task identity and the SHA-256 digest of the projected events before the recent
+window. Dashboard page requests send it as `anchor` with `before`. Later appends
+preserve the opened history. A replaced or truncated prefix, a different task,
+or traversal past the original boundary returns 409. Clients may still request
+numeric-only pages from the current authorized snapshot.
 
 POST /tasks/{run_id}/delegate rejects a mismatched current initiating principal or
 project before orchestration admission. An independently requested scope requires a

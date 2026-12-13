@@ -140,6 +140,16 @@ async function verify({ appOrigin, apiOrigin, path, gateUrl, token, stopWorkflow
     await timeline.getByRole('button', { name: 'Newer events', exact: true }).click();
     await timeline.getByText('Archive checkpoint 55', { exact: true }).waitFor();
     assert.equal(await timeline.getByText('Read', { exact: true }).count(), 0);
+    await release('replace-history');
+    await timeline.getByRole('button', { name: 'Older events', exact: true }).click();
+    await timeline.getByText('The saved event history changed. Refresh before opening earlier events again.').waitFor();
+    assert.equal(await timeline.getByText('Archive checkpoint 55', { exact: true }).count(), 0);
+    const historyReload = page.waitForResponse(response => response.ok()
+      && new URL(response.url()).pathname === '/api/v1/workflows/executions/' + new URL(page.url()).searchParams.get('execution'));
+    await timeline.getByRole('button', { name: 'Refresh', exact: true }).click();
+    await historyReload;
+    await timeline.getByRole('button', { name: 'Show earlier events', exact: true }).click();
+    await timeline.getByText('Archive replacement 55', { exact: true }).waitFor();
 
     await page.goto(appOrigin + '/workflows?tab=executions');
     const queued = page.getByRole('row').filter({ has: page.getByText('row-cancel', { exact: true }) });

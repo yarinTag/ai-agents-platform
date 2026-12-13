@@ -102,6 +102,9 @@ diff before completion and observes the DAG transition to `COMPLETED`.
 The terminal fixture then extends the saved history beyond 500 events. After
 reloading, the browser checks the recent window boundary and navigates older and
 newer pages to recover the original tool calls and diff.
+The fixture then replaces an event within the opened history. Chromium must
+show the stale-history message and refresh execution detail before the
+replacement is visible through a newly opened page.
 The browser also stops a separate active Direct workflow from its history row
 while the fixture's SSE response is held open. Both the running node and its
 unadmitted successor show `CANCELLED` after the worker and sandbox are gone.

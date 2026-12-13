@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -28,6 +28,7 @@ export function useWorkflowLogData(workflowId: string | undefined, selectedId: s
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision(value => value + 1), []);
 
   useEffect(() => {
     if (!workflowId || !token) return;
@@ -116,6 +117,6 @@ export function useWorkflowLogData(workflowId: string | undefined, selectedId: s
     execution: sameScope ? snapshot.execution : null,
     error,
     loading,
-    refresh: () => setRevision(value => value + 1),
+    refresh,
   };
 }

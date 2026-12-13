@@ -200,6 +200,7 @@ export interface WorkflowExecution {
     task_status?: string;
     events?: Array<Record<string, unknown>>;
     earlier_event_cursor?: number | null;
+    earlier_event_anchor?: string | null;
     pr_evidence?: Array<Record<string, unknown>>;
     input_data?: string;
     output_data?: string;

@@ -73,6 +73,8 @@ production build. See the [browser verification guide](../../../docs/governed-wo
 The same harness opens the saved step editor as an administrator, verifies that
 the approval step has no retry controls, saves the Direct step's retry and
 optional-failure options through YAML conversion, and checks the reopened draft.
+The event replay also replaces a saved event between page requests and checks
+that Chromium refreshes before reopening with the new snapshot.
 
 ## Determinism
 Use explicit expected outputs, frozen/serialized inputs to check non-mutation, deferred

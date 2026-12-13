@@ -33,6 +33,8 @@ the history and rerun opens the log route for the returned execution ID.
 It shows ordered starts and outcomes within the persisted detail response.
 When the recent detail window omits older saved events, its event section opens
 and offers paged history scoped to the selected execution and step.
+Stale replay history offers a refresh of the same execution to obtain a new
+anchor. Access denial while paging refreshes the protected view.
 An opt-in Direct Anthropic stream can add model response start and generation
 observations to the runtime events section before the final model response.
 Repository sandbox tool turns can show the assistant's bounded message before
