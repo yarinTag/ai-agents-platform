@@ -49,9 +49,8 @@ archive. A hit skips export, keeping its data and expiry tied to publication.
 The bounded Docker pipe transfer checks current authority before launch,
 between intervals of at most 100 milliseconds of I/O, and before returning
 completed output.
-The host writes archive views in bounded blocks. On Linux it requests a larger
-stdin pipe for archives of at least 1 MiB and uses the default capacity if the
-kernel declines. Buffer sizing does not change the archive or result limits.
+The host writes archive views in bounded blocks through the default stdin pipe.
+It can report the time when stdin closes to a benchmark observer.
 
 Repository checkout, publication and human-approved PR merge accept a
 host-managed GitHub App profile. The scoped token is acquired by the host

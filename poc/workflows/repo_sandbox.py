@@ -13,7 +13,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import uuid
 from pathlib import Path
 from integrations.tool_definitions import ToolAccessError
@@ -33,7 +32,6 @@ _PROXY_SCRIPT = Path(__file__).resolve().with_name('egress_proxy.py')
 # The docker CLI itself needs these; secret names can never shadow them (see workflow_secrets).
 _DOCKER_ENV = ('PATH', 'HOME', 'DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_CONFIG', 'DOCKER_CERT_PATH', 'DOCKER_TLS_VERIFY')
 _TRANSFER_BLOCK = 64 * 1024
-_ARCHIVE_PIPE_BYTES = 256 * 1024
 
 
 def _pinned(setting, purpose):
@@ -179,19 +177,6 @@ def start_container(worktree: Path, image: str, size: dict, secrets=None, egress
     return name
 
 
-def _grow_input_pipe(fd):
-    if not sys.platform.startswith('linux'):
-        return
-    import fcntl
-
-    try:
-        if fcntl.fcntl(fd, fcntl.F_GETPIPE_SZ) < _ARCHIVE_PIPE_BYTES:
-            fcntl.fcntl(fd, fcntl.F_SETPIPE_SZ, _ARCHIVE_PIPE_BYTES)
-    except OSError:
-        # Container hosts may deny larger pipes; the bounded transfer still works.
-        return
-
-
 def capture_container_output(
     name, argv, *, deadline, authorize, max_bytes, stdin_data=None, on_input_complete=None,
 ):
@@ -220,8 +205,6 @@ def capture_container_output(
             position = 0
             if process.stdin is not None:
                 if pending_input is not None:
-                    if len(pending_input) >= 1024 * 1024:
-                        _grow_input_pipe(process.stdin.fileno())
                     os.set_blocking(process.stdin.fileno(), False)
                     selector.register(process.stdin, selectors.EVENT_WRITE)
                 else:
