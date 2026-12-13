@@ -342,8 +342,10 @@ The host hashes the selected lockfile through the owned checkout. The container
 rechecks the digest on its read-only mount before restoring the archive and
 before launching repository code. The check runs within those operations.
 Each archive is limited to 128 MiB and 25,000 entries. Ciphertext is stored
-beside the platform database under `repo_dependency_cache/`. Restore
-validates archive paths and link targets inside the container. Publication
+beside the platform database under `repo_dependency_cache/`. The host authenticates
+the archive before sending any bytes. The container extracts it from the pipe
+as it arrives and exposes the dependency directory after EOF, format, path and
+link validation. Publication
 requires a successful task receipt, confirmed container cleanup and current
 authority. [Authenticated encryption reference](https://cryptography.io/en/stable/hazmat/primitives/aead/)
 

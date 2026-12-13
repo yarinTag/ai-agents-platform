@@ -38,15 +38,10 @@ def read_output(path):
 
 def prepare_script_dependencies(config, repository, kind):
     verify_lock(repository, *config['dependency_lock'])
-    archive = sys.stdin.buffer.read(MAX_BYTES + 1)
-    if not archive:
-        return False
     try:
-        restore(archive, dependency_directory(kind))
+        hit = restore(sys.stdin.buffer, dependency_directory(kind))
     except (OSError, RuntimeError, ValueError, tarfile.TarError):
         hit = False
-    else:
-        hit = True
     verify_lock(repository, *config['dependency_lock'])
     return hit
 

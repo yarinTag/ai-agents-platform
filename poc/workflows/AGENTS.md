@@ -29,12 +29,14 @@ and multiple parents. Scripts address a top-level alias.
 file in the owned checkout without following links. The container verifies the
 expected hash on its read-only mount before archive restore and before running
 repository code. One `docker exec` transfers the authenticated archive over stdin,
-restores it into the private tmpfs and runs the script with stdin closed. The
+extracts it into private tmpfs as bytes arrive and runs the script with stdin closed. The
 wrapper reports `hit` or `miss` before the bounded JSON result. This status is
 internal. New entries use gzip-compressed tar with limits of 128 MiB in transit,
 256 MiB expanded including archive headers and padding, and 25,000 members.
-Restore accepts existing uncompressed tar entries. It verifies the gzip trailer
-and finishes path and link validation before releasing the private directory.
+Restore accepts existing uncompressed tar entries. It verifies the gzip trailer,
+wire EOF and path and link constraints before releasing the private directory.
+If validation fails, it drains the remaining bounded wire input so the host
+transfer can settle before the script runs with a cache miss.
 The extractor records staged directories as it creates them, reuses them for
 siblings and rejects file or link entries that conflict with directory paths.
 An invalid archive leaves the destination absent and the script runs

@@ -30,20 +30,43 @@ class ArchiveBuffer(io.BytesIO):
         return super().write(data)
 
 
+class ArchiveInput:
+    """Bound the wire bytes without buffering the archive in the worker."""
+
+    def __init__(self, source):
+        self.source = source
+        self.header = source.read(2)
+        self.prefix = self.header
+        self.remaining = MAX_BYTES - len(self.header)
+
+    def read(self, size):
+        prefix = self.prefix[:size]
+        self.prefix = self.prefix[len(prefix):]
+        # Gzip's bulk read can use whatever is available in the pipe. Tar
+        # headers and small gzip framing reads still require exact lengths.
+        read = self.source.read1 if self.header == GZIP_MAGIC and size >= 8192 else self.source.read
+        data = read(min(size - len(prefix), self.remaining + 1))
+        if len(data) > self.remaining:
+            raise ValueError('Dependency archive wire limit reached.')
+        self.remaining -= len(data)
+        return prefix + data if prefix else data
+
+
 class BoundedTarReader:
     def __init__(self, stream):
         self.stream = stream
+        self.position = 0
 
     def tell(self):
-        return self.stream.tell()
+        return self.position
 
     def seek(self, position):
-        if not 0 <= position <= MAX_TAR_BYTES:
+        if not self.position <= position <= MAX_TAR_BYTES:
             raise ValueError('Expanded dependency archive limit reached.')
-        try:
-            return self.stream.seek(position)
-        except (OSError, EOFError, zlib.error) as exc:
-            raise ValueError('Invalid compressed dependency archive.') from exc
+        while self.position < position:
+            if not self.read(min(position - self.position, CHUNK_BYTES)):
+                raise ValueError('Truncated dependency archive.')
+        return self.position
 
     def read(self, size):
         if not 0 <= size <= CHUNK_BYTES:
@@ -55,6 +78,7 @@ class BoundedTarReader:
             raise ValueError('Invalid compressed dependency archive.') from exc
         if len(data) > remaining:
             raise ValueError('Expanded dependency archive limit reached.')
+        self.position += len(data)
         return data
 
 
@@ -153,16 +177,28 @@ def pack(directory):
     return buffer.getvalue() if count else b''
 
 
-def restore(raw, directory):
-    if not raw or len(raw) > MAX_BYTES or directory.exists() or directory.is_symlink():
-        raise ValueError('Invalid dependency archive destination or size.')
-    with tempfile.TemporaryDirectory(prefix='cache-restore-', dir=directory.parent) as parent:
-        staging = Path(parent) / 'tree'
-        staging.mkdir(mode=0o700)
-        binary = io.BytesIO(raw)
-        with (gzip.GzipFile(fileobj=binary) if raw.startswith(GZIP_MAGIC) else binary) as stream:
-            extract_archive(BoundedTarReader(stream), staging)
-        staging.rename(directory)
+def restore(source, directory):
+    wire = ArchiveInput(source)
+    if not wire.header:
+        return False
+    try:
+        if directory.exists() or directory.is_symlink():
+            raise ValueError('Invalid dependency archive destination.')
+        with tempfile.TemporaryDirectory(prefix='cache-restore-', dir=directory.parent) as parent:
+            staging = Path(parent) / 'tree'
+            staging.mkdir(mode=0o700)
+            if wire.header == GZIP_MAGIC:
+                with gzip.GzipFile(fileobj=wire, mode='rb') as stream:
+                    extract_archive(BoundedTarReader(stream), staging)
+            else:
+                extract_archive(BoundedTarReader(wire), staging)
+            staging.rename(directory)
+    except (OSError, RuntimeError, ValueError, tarfile.TarError):
+        # Consume a rejected cache entry so the sender can finish its bounded write.
+        while wire.read(CHUNK_BYTES):
+            pass
+        raise
+    return True
 
 
 def ensure_archive_directory(staging, name, directories, visited):

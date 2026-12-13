@@ -1,5 +1,6 @@
 """Encrypted dependency reuse and deterministic script integration without Docker."""
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import gzip
 import hashlib
 import io
@@ -89,7 +90,7 @@ def test_dependency_archive_round_trip_owns_its_files(tmp_path, legacy):
     if legacy:
         raw = gzip.decompress(raw)
     target = tmp_path / 'clone'
-    dependency_cache_worker.restore(raw, target)
+    assert dependency_cache_worker.restore(io.BytesIO(raw), target)
     (target / '@org' / 'fixture').write_bytes(b'changed')
     assert (source / '@org' / 'fixture').read_bytes() == b'dependency'
 
@@ -103,12 +104,12 @@ def test_dependency_archive_bounds_wire_size_and_expansion_separately(tmp_path, 
     raw = dependency_cache_worker.pack(source)
     assert len(raw) < 8_192 < len(content)
     target = tmp_path / 'restored'
-    dependency_cache_worker.restore(raw, target)
+    dependency_cache_worker.restore(io.BytesIO(raw), target)
     assert (target / 'dependency').read_bytes() == content
 
     monkeypatch.setattr(dependency_cache_worker, 'MAX_TAR_BYTES', 32_768)
     with pytest.raises(ValueError, match='limit reached|allocation'):
-        dependency_cache_worker.restore(raw, tmp_path / 'expanded')
+        dependency_cache_worker.restore(io.BytesIO(raw), tmp_path / 'expanded')
     assert not (tmp_path / 'expanded').exists()
     with pytest.raises(ValueError, match='limit reached'):
         dependency_cache_worker.pack(source)
@@ -117,6 +118,9 @@ def test_dependency_archive_bounds_wire_size_and_expansion_separately(tmp_path, 
     monkeypatch.setattr(dependency_cache_worker, 'MAX_BYTES', 32)
     with pytest.raises(ValueError, match='Compressed dependency archive limit'):
         dependency_cache_worker.pack(source)
+    with pytest.raises(ValueError, match='wire limit'):
+        dependency_cache_worker.restore(io.BytesIO(raw), tmp_path / 'oversized')
+    assert not (tmp_path / 'oversized').exists()
 
 
 def test_dependency_archive_rejects_damaged_gzip_trailer_before_release(tmp_path):
@@ -126,7 +130,7 @@ def test_dependency_archive_rejects_damaged_gzip_trailer_before_release(tmp_path
     raw = dependency_cache_worker.pack(source)
     target = tmp_path / 'restored'
     with pytest.raises(ValueError, match='Invalid compressed dependency archive'):
-        dependency_cache_worker.restore(raw[:-1], target)
+        dependency_cache_worker.restore(io.BytesIO(raw[:-1]), target)
     assert not target.exists()
 
 
@@ -142,13 +146,14 @@ def test_dependency_archive_resolves_parent_types_independently_of_entry_order(t
     with tarfile.open(fileobj=buffer, mode='w') as archive:
         for member in entries if parent_first else reversed(entries):
             archive.addfile(member)
+    buffer.seek(0)
     target = tmp_path / 'restored'
     if parent_type == tarfile.DIRTYPE:
-        dependency_cache_worker.restore(buffer.getvalue(), target)
+        dependency_cache_worker.restore(buffer, target)
         assert (target / 'package/nested/file').is_file()
     else:
         with pytest.raises(ValueError, match='Invalid dependency archive member|parent is not a directory'):
-            dependency_cache_worker.restore(buffer.getvalue(), target)
+            dependency_cache_worker.restore(buffer, target)
         assert not target.exists()
 
 
@@ -163,10 +168,54 @@ def test_dependency_archive_rejects_unsafe_members_before_release(tmp_path, name
     entry.type, entry.linkname = kind, link
     with tarfile.open(fileobj=buffer, mode='w') as archive:
         archive.addfile(entry)
+    buffer.seek(0)
     target = tmp_path / 'clone'
     with pytest.raises(ValueError):
-        dependency_cache_worker.restore(buffer.getvalue(), target)
+        dependency_cache_worker.restore(buffer, target)
     assert not target.exists()
+
+
+@pytest.mark.parametrize('compressed', [False, True])
+def test_restore_extracts_before_pipe_eof_and_publishes_after_validation(tmp_path, compressed):
+    tar = io.BytesIO()
+    with tarfile.open(fileobj=tar, mode='w') as archive:
+        entry = tarfile.TarInfo('dependency')
+        entry.size = 6
+        archive.addfile(entry, io.BytesIO(b'locked'))
+        entry = tarfile.TarInfo('another')
+        entry.size = 24_000
+        archive.addfile(entry, io.BytesIO(b'x' * entry.size))
+    raw = tar.getvalue()
+    split = 16_384
+    if compressed:
+        encoded = io.BytesIO()
+        with gzip.GzipFile(fileobj=encoded, mode='wb', compresslevel=0) as archive:
+            archive.write(raw[:split])
+            archive.flush()
+            split_on_wire = encoded.tell()
+            archive.write(raw[split:])
+        raw, split = encoded.getvalue(), split_on_wire
+    read_fd, write_fd = os.pipe()
+    target = tmp_path / 'restored'
+
+    def restore_from_pipe():
+        with os.fdopen(read_fd, 'rb') as source:
+            return dependency_cache_worker.restore(source, target)
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        with os.fdopen(write_fd, 'wb') as sender:
+            restored = executor.submit(restore_from_pipe)
+            sender.write(raw[:split])
+            sender.flush()
+            deadline = time.monotonic() + 5
+            while not list(tmp_path.glob('cache-restore-*/tree/dependency')):
+                assert not restored.done()
+                assert time.monotonic() < deadline
+                time.sleep(0.01)
+            assert not target.exists()
+            sender.write(raw[split:])
+        assert restored.result(timeout=5)
+    assert (target / 'dependency').read_bytes() == b'locked'
 
 
 def test_dependency_cache_used_by_script_then_invalidated_by_lockfile(baseline, tmp_path, deployment, monkeypatch):
