@@ -5,6 +5,7 @@ import os
 import ssl
 import time
 import uuid
+from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlsplit
@@ -110,6 +111,36 @@ def install_admission_policy(admin, cleanup, manifest_name):
         cleanup.callback(delete, admin, f"{path}/{result['metadata']['name']}", result['metadata']['uid'])
 
 
+def _verify_pod_isolation_admission(admin, cleanup, pods_path, template):
+    install_admission_policy(admin, cleanup, 'sandbox-pod-isolation-admission.yaml')
+    pod = {'apiVersion': 'v1', 'kind': 'Pod',
+           'metadata': {**template['metadata'], 'name': 'isolation-probe'}, 'spec': template['spec']}
+    changed = deepcopy(pod)
+    changed['spec']['containers'][0]['command'] = ['/unused']
+    deadline = time.monotonic() + 20
+    while True:
+        response = admin.post(f'{pods_path}?dryRun=All', json=changed)
+        if response.status_code != 201:
+            break
+        if time.monotonic() >= deadline:
+            pytest.fail('Runner Pod isolation admission did not become effective.')
+        time.sleep(0.2)
+    assert response.status_code == 403, response.text
+    assert 'Runner containers require the pinned entrypoint and fixed environment' in response.json()['message']
+    assert create(admin, f'{pods_path}?dryRun=All', pod)['metadata']['name'] == 'isolation-probe'
+
+    changed = deepcopy(pod)
+    changed['spec']['containers'][0]['env'].append({'name': 'FIXTURE', 'value': 'changed'})
+    response = admin.post(f'{pods_path}?dryRun=All', json=changed)
+    assert response.status_code == 403, response.text
+    assert 'Runner containers require the pinned entrypoint and fixed environment' in response.json()['message']
+    changed = deepcopy(pod)
+    changed['spec']['volumes'].append({'name': 'extra', 'emptyDir': {}})
+    response = admin.post(f'{pods_path}?dryRun=All', json=changed)
+    assert response.status_code == 403, response.text
+    assert 'Runner containers require restricted security settings and a single memory scratch mount' in response.json()['message']
+
+
 def verify_pod_deadline_admission(admin, cleanup, plan, job):
     install_admission_policy(admin, cleanup, 'sandbox-pod-admission.yaml')
     now = int(time.time())
@@ -145,9 +176,10 @@ def verify_pod_deadline_admission(admin, cleanup, plan, job):
     eligible.raise_for_status()
     assert eligible.json()['items'] == []
     name = job['metadata']['namespace']
+    pods_path = f'/api/v1/namespaces/{name}/pods'
+    _verify_pod_isolation_admission(admin, cleanup, pods_path, job['spec']['template'])
     job['spec']['activeDeadlineSeconds'] = 60
     admitted = create(admin, f'/apis/batch/v1/namespaces/{name}/jobs', job)
-    pods_path = f'/api/v1/namespaces/{name}/pods'
     deadline = time.monotonic() + 40
     while True:
         response = admin.get(pods_path)
@@ -165,6 +197,19 @@ def verify_pod_deadline_admission(admin, cleanup, plan, job):
         assert pod['metadata']['annotations'][key] == value
     assert pod['spec']['nodeSelector']['test.platform.ai/runner'] == 'prerequisite-fixture'
     assert not pod['spec'].get('nodeName')
+    agent, = pod['spec']['containers']
+    path = f"{pods_path}/{pod['metadata']['name']}"
+    response = admin.patch(f'{path}?dryRun=All', json={'spec': {'containers': [{
+        'name': 'agent', 'image': 'registry.invalid/worker@sha256:' + 'b' * 64,
+    }]}}, headers={'Content-Type': 'application/strategic-merge-patch+json'})
+    assert response.status_code == 403, response.text
+    assert 'Runner containers require the pinned entrypoint and fixed environment' in response.json()['message']
+    response = admin.patch(f'{path}/ephemeralcontainers?dryRun=All',
+                           json={'spec': {'ephemeralContainers': [{
+                               'name': 'debug', 'image': agent['image'], 'securityContext': agent['securityContext'],
+                           }]}}, headers={'Content-Type': 'application/merge-patch+json'})
+    assert response.status_code == 403, response.text
+    assert 'Runner Pods do not allow ephemeral containers' in response.json()['message']
 
 
 @pytest.fixture

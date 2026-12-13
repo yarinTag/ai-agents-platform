@@ -152,6 +152,14 @@ also applies when the Job controller creates a Pod after a reconciliation delay.
 Protect Job and Pod creation with RBAC and keep the workload identity and
 profile checks in place.
 
+The separate [Pod isolation policy](../../poc/governance/sandbox-pod-isolation-admission.yaml)
+checks Pod CREATE and UPDATE. It requires Linux, a named RuntimeClass,
+the token-free service account and a single digest-pinned container with
+restricted security settings. It denies entrypoint overrides, additional
+environment sources and mounts, changes to the admitted Pod image, and use
+of the ephemeral-container update subresource. Selecting the installation's
+approved image, runtime and resource profile remains a separate control.
+
 Install the companion [Namespace policy and binding](../../poc/governance/sandbox-namespace-admission.yaml)
 to keep the plan, profile and deadline annotations, Runner identity labels
 and all six Pod Security mode/version labels immutable. Missing keys cannot be

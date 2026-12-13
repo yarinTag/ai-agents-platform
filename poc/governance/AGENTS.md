@@ -63,6 +63,13 @@ Pod annotations must match the namespace UID and the namespace's plan, profile
 and deadline. The Job policy enforces the same bindings in the Pod template at
 CREATE and UPDATE.
 
+`sandbox-pod-isolation-admission.yaml` adds Pod CREATE/UPDATE validation and
+denies the ephemeral-container subresource in reserved namespaces. It requires
+the token-free Linux baseline, a single pinned agent image, its unmodified
+entrypoint and HOME environment, restricted container security settings, and
+only memory scratch at `/tmp`. Regular Pod updates cannot swap the image.
+This policy does not select an installation-approved profile or RuntimeClass.
+
 `sandbox-namespace-admission.yaml` preserves the presence and value of Runner
 plan, profile and deadline annotations, Runner identity labels, and Kubernetes
 Pod Security labels after Namespace creation. It covers UPDATE on the Namespace,
