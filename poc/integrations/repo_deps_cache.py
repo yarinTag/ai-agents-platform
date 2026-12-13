@@ -79,10 +79,10 @@ class DependencyCache:
                 if (not stat.S_ISREG(info.st_mode) or not 28 < info.st_size <= MAX_ENTRY_BYTES
                         or time.time() - info.st_mtime > _TTL_SECONDS):
                     return None
-                payload = handle.read(MAX_ENTRY_BYTES + 1)
+                payload = handle.read(info.st_size + 1)
             if len(payload) != info.st_size:
                 return None
-            return AESGCM(self.key).decrypt(payload[:12], payload[12:], self.aad)
+            return AESGCM(self.key).decrypt(payload[:12], memoryview(payload)[12:], self.aad)
         except (OSError, InvalidTag):
             return None
 

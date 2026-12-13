@@ -76,6 +76,10 @@ The PAX cases cover long paths, a payload spanning multiple reads, empty files
 and the owner-only mode of regular and executable files on Linux. The npm
 Docker benchmark records checkout, launch, cache preparation, script and
 cleanup timings per sample.
+Dashboard trials alternate between default and enlarged input pipes and record
+the capacity granted by the kernel and when the host closes stdin. The
+encrypted archive fixture also checks that truncation, appended data and an
+incorrect authentication tag are treated as cache misses.
 The directory-order cases accept implicit parents declared later and reject
 file or link collisions in either order.
 

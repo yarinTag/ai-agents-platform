@@ -1,5 +1,11 @@
 # Optional external adapters
 
+### Repository dependency archives
+
+`repo_deps_cache.py` reads at most the opened entry's reported size plus one byte.
+Restore rejects length mismatches and uses a view over the ciphertext for
+AES-GCM authentication before any archive bytes go to the workload.
+
 `git_clone_step` prepares private GitHub sources using the governed
 `clone_repository` capability and the existing host object cache. Checkout
 can fetch a bounded depth and multiple branch heads and materialize exact

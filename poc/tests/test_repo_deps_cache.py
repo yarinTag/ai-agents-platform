@@ -64,6 +64,19 @@ def test_python_dependency_cache_accepts_explicit_lockfiles():
         DependencyCacheConfig(kind='python', lockfile='../external.lock')
 
 
+def test_encrypted_cache_rejects_short_long_and_corrupt_records(tmp_path, deployment):
+    db = SimpleNamespace(db_path=tmp_path / 'platform.sqlite')
+    workflow = SimpleNamespace(organization_id='org', department_id='dept', id='one', revision=3)
+    cache = DependencyCache.for_step(db, workflow, 'test', {'lock': 'fixture'})
+    assert cache.save(b'locked dependency data')
+    stored = cache.path.read_bytes()
+    for invalid in (stored[:-1], stored + b'\0', stored[:-1] + bytes([stored[-1] ^ 1])):
+        cache.path.write_bytes(invalid)
+        assert cache.restore() is None
+    cache.path.write_bytes(stored)
+    assert cache.restore() == b'locked dependency data'
+
+
 @pytest.mark.skipif(os.name != 'posix', reason='Descriptor-relative lockfile hashing requires POSIX.')
 def test_lock_digest_stays_inside_the_worktree_and_rejects_links(tmp_path):
     root = tmp_path / 'worktree'

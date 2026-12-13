@@ -219,10 +219,24 @@ def _benchmark_phases(monkeypatch):
     measure(script_runner, 'open_workspace', 'workspace_open')
     measure(repo_sandbox, 'start_container', 'container_start')
     measure(script_dependencies, 'prepare_dependencies', 'cache_prepare')
-    measure(script_runner, 'capture_container_output', 'script')
     measure(script_dependencies, 'collect_dependencies', 'cache_export')
     measure(script_runner, 'close_workspace', 'workspace_close')
     measure(script_dependencies, 'save_dependencies', 'cache_publish')
+    capture = script_runner.capture_container_output
+
+    @wraps(capture)
+    def measure_script(*args, **kwargs):
+        start = perf_counter_ns()
+
+        def input_complete():
+            elapsed['archive_input_complete'] = perf_counter_ns() - start
+
+        try:
+            return capture(*args, **kwargs, on_input_complete=input_complete)
+        finally:
+            elapsed['script'] += perf_counter_ns() - start
+
+    monkeypatch.setattr(script_runner, 'capture_container_output', measure_script)
     return elapsed
 
 

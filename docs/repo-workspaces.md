@@ -361,3 +361,6 @@ performs `npm ci --offline --ignore-scripts` in a writable prefix whose
 packages through `NODE_PATH`. A changed lockfile forces an installation.
 The npm benchmark records each run's checkout and policy, container start,
 cache preparation, script, publication and cleanup times where applicable.
+For warm dashboard runs, it also measures when the host has handed the archive
+to the Docker CLI pipe and compares requested larger Linux pipes with the
+default. Input transfer and extraction can overlap.

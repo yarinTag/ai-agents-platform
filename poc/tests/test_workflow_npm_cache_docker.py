@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
+import sys
 from pathlib import Path
 from statistics import median
 from textwrap import dedent
@@ -18,6 +19,7 @@ from poc.tests.test_access_policy import access_lab, headers
 from poc.tests.test_repo_cache import git
 from poc.tests.test_workflow_script_docker import REPOSITORY, _benchmark_phases, _commit, _use_local_origin
 from workflows.engine import WorkflowEngine
+from workflows import repo_sandbox
 from workflows.repo_sandbox import require_docker
 from workflows.sandbox import SandboxManager
 from workflows.script_dependencies import DependencyCache
@@ -155,9 +157,22 @@ def test_npm_cache_restores_locked_node_modules_in_docker(
     client.app.dependency_overrides[get_workflow_engine] = lambda: engine
     auth = headers(actor, department=department)
     phases = _benchmark_phases(monkeypatch)
+    pipe_sizes = []
+    if dependency_set == 'dashboard' and sys.platform.startswith('linux'):
+        import fcntl
+
+        grow_input_pipe = repo_sandbox._grow_input_pipe
+
+        def record_pipe_size(fd):
+            before = fcntl.fcntl(fd, fcntl.F_GETPIPE_SZ)
+            grow_input_pipe(fd)
+            pipe_sizes.append((before, fcntl.fcntl(fd, fcntl.F_GETPIPE_SZ)))
+
+        monkeypatch.setattr(repo_sandbox, '_grow_input_pipe', record_pipe_size)
 
     def run(label, *, cache_hit, updated_manifest):
         phases.clear()
+        pipe_sizes.clear()
         start = perf_counter_ns()
         response = client.post(f'/api/v1/workflows/{workflow.id}/execute?use_queue=false&force_rerun=true',
                                headers=auth, json={})
@@ -174,6 +189,10 @@ def test_npm_cache_restores_locked_node_modules_in_docker(
         checkout_ns = phases.pop('workspace_open') - container_ns
         for phase, duration in {**phases, 'checkout_and_policy': checkout_ns, 'container_start': container_ns}.items():
             record_property(f'{label}_{phase}_ms', round(duration / 1_000_000, 2))
+        if pipe_sizes:
+            (original_pipe, loaded_pipe), = pipe_sizes
+            record_property(f'{label}_original_pipe_bytes', original_pipe)
+            record_property(f'{label}_loaded_pipe_bytes', loaded_pipe)
 
         return elapsed
 
@@ -181,9 +200,19 @@ def test_npm_cache_restores_locked_node_modules_in_docker(
     script['dependency_cache'] = {'kind': 'npm'}
     workflow = db.update_workflow(workflow.id, definition_json=json.dumps(definition), expected_revision=workflow.revision)
     run('cold', cache_hit=False, updated_manifest=False)
-    warm = [run(f'warm_{index}', cache_hit=True, updated_manifest=False) for index in range(1, 4)]
+    warm = []
+    default_pipe = []
+    for index in range(1, 4):
+        profiles = ['warm', 'default_pipe'] if dependency_set == 'dashboard' else ['warm']
+        for label in profiles if index % 2 else reversed(profiles):
+            with monkeypatch.context() as patch:
+                if label == 'default_pipe':
+                    patch.setattr(repo_sandbox, '_grow_input_pipe', lambda fd: None)
+                elapsed = run(f'{label}_{index}', cache_hit=True, updated_manifest=False)
+                (warm if label == 'warm' else default_pipe).append(elapsed)
     record_property('median_reduction_vs_uncached_pct', round(100 * (1 - median(warm) / median(baseline)), 2))
     if dependency_set == 'dashboard':
+        record_property('median_reduction_vs_default_pipe_pct', round(100 * (1 - median(warm) / median(default_pipe)), 2))
         entry, = (db.db_path.parent / 'repo_dependency_cache').rglob('*.enc')
         record_property('encrypted_archive_bytes', entry.stat().st_size)
         return
