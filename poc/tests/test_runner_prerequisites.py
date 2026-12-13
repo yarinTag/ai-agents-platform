@@ -291,8 +291,9 @@ def test_disposable_cluster_enforces_runner_network_policy_at_admission(cluster)
                 'apiVersion': 'v1', 'kind': 'Namespace', 'metadata': {'name': name},
             })
             cleanup.callback(delete, admin, f'/api/v1/namespaces/{name}', result['metadata']['uid'])
-        for resource in (admission, binding):
-            path = f"/apis/admissionregistration.k8s.io/v1/{resource['kind'].lower()}s"
+        for collection, resource in (('validatingadmissionpolicies', admission),
+                                     ('validatingadmissionpolicybindings', binding)):
+            path = f'/apis/admissionregistration.k8s.io/v1/{collection}'
             result = create(admin, path, resource)
             cleanup.callback(delete, admin, f"{path}/{result['metadata']['name']}", result['metadata']['uid'])
 
