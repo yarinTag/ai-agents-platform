@@ -75,6 +75,10 @@ the approval step has no retry controls, saves the Direct step's retry and
 optional-failure options through YAML conversion, and checks the reopened draft.
 The event replay also replaces a saved event between page requests and checks
 that Chromium refreshes before reopening with the new snapshot.
+`workflowEvaluation.browser.cjs` saves a rubric as a department manager and
+compares two real run revisions against the isolated FastAPI and Direct worker
+fixture. It checks stored scores, repeat-safe sampling and the member's read-only
+comparison view. The Chromium cases share the same loopback routing helper.
 
 ## Determinism
 Use explicit expected outputs, frozen/serialized inputs to check non-mutation, deferred

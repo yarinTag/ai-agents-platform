@@ -10,6 +10,10 @@ terminal trace fixture appends 555 events to check history after reload.
 It also checks the new saved revision after authoring retry options in Chromium.
 `test_access_policy.py` checks the step event cursor boundary, ordered pages,
 older summaries, filtering of unknown observation fields and revocation.
+`test_workflow_evaluation_browser.py` exercises rubric authoring and revision
+comparison in Chromium with real workflow executions, SQLite and a scripted
+loopback Direct provider. It checks the stored revision scores and one settled
+request per judge call. The dashboard CI job requires both Chromium cases.
 It checks that an anchored page survives a suffix append, rejects a changed
 prefix and can be reopened with the refreshed anchor.
 

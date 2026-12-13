@@ -1,5 +1,5 @@
-name: Workflow trace in Chromium
-description: Verify live Workflow Logs and replay through an isolated API and Direct worker.
+name: Workflows in Chromium
+description: Verify live Workflow Logs and evaluation through an isolated API and Direct worker.
 runs:
   using: composite
   steps:
@@ -19,7 +19,7 @@ runs:
         npm install --prefix "$RUNNER_TEMP/workflow-trace-browser" --no-save --no-package-lock --ignore-scripts playwright@1.59.1
         PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/workflow-trace-chromium" \
           "$RUNNER_TEMP/workflow-trace-browser/node_modules/.bin/playwright" install --with-deps chromium
-    - name: Run the workflow trace browser acceptance test
+    - name: Run workflow browser acceptance tests
       shell: bash
       working-directory: ${{ github.workspace }}
       env:
@@ -49,12 +49,13 @@ runs:
         fi
         report="$RUNNER_TEMP/workflow-trace.xml"
         uv run --no-sync python -m pytest --noconftest -q -p no:cacheprovider \
-          --basetemp "$PLATFORM_WORKSPACE_ROOTS" --junitxml "$report" poc/tests/test_workflow_trace_browser.py
+          --basetemp "$PLATFORM_WORKSPACE_ROOTS" --junitxml "$report" \
+          poc/tests/test_workflow_trace_browser.py poc/tests/test_workflow_evaluation_browser.py
         uv run --no-sync python - "$report" <<'PY'
         import sys
         from xml.etree import ElementTree
 
         cases = ElementTree.parse(sys.argv[1]).findall('.//testcase')
-        if len(cases) != 1 or any(case.find('skipped') is not None for case in cases):
-            raise SystemExit('The Chromium workflow trace test must run.')
+        if len(cases) != 2 or any(case.find('skipped') is not None for case in cases):
+            raise SystemExit('The Chromium workflow trace and evaluation tests must run.')
         PY

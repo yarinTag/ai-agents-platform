@@ -5,7 +5,7 @@ cancellation races, cleanup fencing and revision-bound rerun. The Chromium
 check exercises queued cancellation, an active Direct stop and rerun through
 the history table. Core also runs the isolated real-worker stop acceptance.
 
-Required Dashboard checks run the Chromium workflow trace case after the Vite
+Required Dashboard checks run the Chromium workflow trace and evaluation cases after the Vite
 production build on Ubuntu 24.04, supported by the pinned browser package.
 The local composite action installs Python dependencies from
 `uv.lock` and Playwright 1.59.1 in runner-owned temporary storage. It starts a

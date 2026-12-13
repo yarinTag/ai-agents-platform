@@ -1,24 +1,7 @@
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { chromium } = require(process.env.WORKFLOW_TRACE_PLAYWRIGHT_MODULE);
-
-async function openContext(browser, appOrigin, apiOrigin, token) {
-  const context = await browser.newContext();
-  await context.addInitScript(({ appOrigin, token }) => {
-    if (location.origin !== appOrigin) return;
-    localStorage.setItem('agents_platform_auth_token', token);
-    localStorage.setItem('i18n_locale', 'en');
-  }, { appOrigin, token });
-  await context.route('**/*', async route => {
-    const url = new URL(route.request().url());
-    if (url.origin === appOrigin) return route.continue();
-    if (url.origin === 'http://localhost:8000' && url.pathname.startsWith('/api/v1/')) {
-      return route.continue({ url: apiOrigin + url.pathname + url.search });
-    }
-    return route.abort();
-  });
-  return context;
-}
+const { openContext } = require('./isolatedBrowserContext.cjs');
 
 async function verifyAttemptEditor(browser, appOrigin, apiOrigin, token, workflowId) {
   const context = await openContext(browser, appOrigin, apiOrigin, token);

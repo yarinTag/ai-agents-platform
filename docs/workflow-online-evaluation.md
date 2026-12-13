@@ -69,3 +69,9 @@ loopback endpoint with scripted evaluator responses. The scheduler grades one
 run and repeated API samples reach the remaining runs across both revisions.
 The test verifies redaction, budget reservation and settlement, comparison
 scores, and deduplication across both entry points. Live provider grading remains open.
+
+The Chromium case saves a rubric through the settings drawer, executes two
+production revisions in temporary FastAPI and SQLite, and compares the judge's
+persisted scores as a manager and a member. It confirms that resubmitting the
+same exhausted sample creates no further score or usage records. See the
+[browser verification guide](governed-workflow-browser-verification.md#online-evaluation).
