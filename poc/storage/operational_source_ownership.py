@@ -32,7 +32,7 @@ def validate_source_ownership(connection, org, rows):
     present = {row['name'] for row in connection.execute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*'")}
     known = {table.name for table in spec.TABLES} | {
-        'platform_settings', 'sandbox_runner_attempts', 'platform_authority_fence',
+        'platform_settings', 'sandbox_runner_attempts', 'platform_authority_fence', 'task_tool_outputs',
         'workflow_agent_session_checkpoints'} | SCHEDULE_TABLES | RESOURCE_DISPATCH_TABLES | INTERACTIVE_SESSION_TABLES | IMPACT_TABLES | EVALUATION_TABLES
     if present - known:
         raise MigrationConflict('Source contains tables outside the reviewed operational inventory.')

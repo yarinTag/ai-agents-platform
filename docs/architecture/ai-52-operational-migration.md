@@ -1,5 +1,10 @@
 # AI-52 / AI-55 operational persistence migration
 
+The source inventory recognizes `task_tool_outputs` as local diagnostics.
+Its saved output bytes are excluded from v4 capture, and the imported event
+history can contain availability markers for pages that stayed on the
+source. Diagnostic rows do not alter the v4 snapshot digest.
+
 The v4 inventory requires the selected tenant to have no interactive workflow
 session or runtime turn records. Mailbox inputs and DAG checkpoints depend on
 their owning session and require a separate migration contract.

@@ -2,6 +2,8 @@
 
 The Direct workflow trace socket test reads multi-page UTF-8 output through the real runtime and checks redaction, model limits, SSE isolation, cross-tenant denial, and invalid step and page positions.
 
+The operational inventory test verifies that populated local tool output rows leave the archive digest and table set unchanged.
+
 `test_workflow_trace_browser.py` runs the built dashboard in Chromium against
 real FastAPI, SQLite and the Direct worker. The loopback model fixture releases
 each turn when the browser has verified the previous event. Dashboard CI sets

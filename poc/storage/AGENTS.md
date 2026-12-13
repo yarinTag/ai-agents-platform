@@ -1,6 +1,6 @@
 # SQLite storage components
 
-`task_tool_outputs` is a SQLite diagnostics table keyed by `(task_id, call_id)` with task creation identity, a redacted UTF-8 BLOB up to 256 KiB, and a truncation flag. `checkpoint_task_run` atomically stores the snapshot and `output_available` under the current running-attempt fence, with at most 1 MiB of snapshots per task. Task deletion and event replacement remove retained snapshots. Portable migration profiles omit this diagnostics table, so imported event markers can refer to unavailable pages.
+`task_tool_outputs` is a SQLite diagnostics table keyed by `(task_id, call_id)` with task creation identity, a redacted UTF-8 BLOB up to 256 KiB, and a truncation flag. `checkpoint_task_run` atomically stores the snapshot and `output_available` under the current running-attempt fence, with at most 1 MiB of snapshots per task. Task deletion and event replacement remove retained snapshots. The operational inventory recognizes this as an excluded source table, so imported event markers can refer to unavailable pages.
 
 `sessions.capture_task_session` updates both runtime session ID columns for
 the exact task and agent, with a matching project or an unscoped legacy
