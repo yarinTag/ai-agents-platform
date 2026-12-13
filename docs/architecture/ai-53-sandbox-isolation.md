@@ -157,8 +157,20 @@ checks Pod CREATE and UPDATE. It requires Linux, a named RuntimeClass,
 the token-free service account and a single digest-pinned container with
 restricted security settings. It denies entrypoint overrides, additional
 environment sources and mounts, changes to the admitted Pod image, and use
-of the ephemeral-container update subresource. Selecting the installation's
-approved image, runtime and resource profile remains a separate control.
+of the ephemeral-container update subresource.
+
+An installation renders the companion profile policy and binding with
+`runner.profile_admission.build_profile_admission` using its approved
+`RunnerMachineProfiles`. The policy reads the namespace's profile fingerprint
+and matches the Pod or Job template to the exact RuntimeClass, image, UID, GID,
+CPU, memory, ephemeral storage and scratch bounds, including Pod resize
+requests. Kubernetes quantity
+normalization preserves equality across supported encodings.
+[CEL quantity library](https://kubernetes.io/docs/reference/using-api/cel/#kubernetes-quantity-library)
+
+Installation RBAC protects the rendered policy and binding. The renderer
+installs nothing on its own. The profile check does not attest the actual
+RuntimeClass handler, node placement or VM isolation.
 
 Install the companion [Namespace policy and binding](../../poc/governance/sandbox-namespace-admission.yaml)
 to keep the plan, profile and deadline annotations, Runner identity labels

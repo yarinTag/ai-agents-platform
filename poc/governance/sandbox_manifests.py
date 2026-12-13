@@ -8,6 +8,11 @@ import hashlib
 from .sandbox_profile import SandboxAttempt, SandboxProfile
 
 
+def sandbox_resource_limits(profile):
+    return {'cpu': f'{profile.cpu_millis}m', 'memory': f'{profile.memory_mib}Mi',
+            'ephemeral-storage': f'{profile.scratch_mib * 2}Mi'}
+
+
 def build_sandbox_bundle(profile: SandboxProfile, attempt: SandboxAttempt) -> list[dict]:
     """Closed, tool-free baseline: no caller PodSpec, commands, mounts or egress.
 
@@ -24,8 +29,7 @@ def build_sandbox_bundle(profile: SandboxProfile, attempt: SandboxAttempt) -> li
     labels = {'platform.ai/sandbox': 'true', 'platform.ai/tenant': tenant,
               'platform.ai/attempt': attempt.attempt_id}
     annotations = {'platform.ai/profile-sha256': attempt.profile_sha256}
-    resources = {'cpu': f'{profile.cpu_millis}m', 'memory': f'{profile.memory_mib}Mi',
-                 'ephemeral-storage': f'{profile.scratch_mib * 2}Mi'}
+    resources = sandbox_resource_limits(profile)
     quota = {**resources,
              'cpu': f'{profile.cpu_millis + profile.runtime_cpu_overhead_millis}m',
              'memory': f'{profile.memory_mib + profile.runtime_memory_overhead_mib}Mi'}

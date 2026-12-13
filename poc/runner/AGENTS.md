@@ -84,6 +84,12 @@ remains Preparing. [Preparation contract](../../docs/architecture/ai-57-input-as
 
 `RunnerMachineProfiles` resolves the exact labels `Standard`, `Large` and
 `X-Large` to installation-owned `SandboxProfile` records.
+`profile_admission.build_profile_admission(profiles)` renders a Kubernetes policy
+and binding for those same three approved profiles. Jobs and Pods must match the
+namespace's profile fingerprint, image digest, RuntimeClass, UID/GID, resource
+requests and limits, and the memory-scratch size. Quantities compare by value,
+including requests to the Pod resize subresource.
+The installation owns applying and protecting the policy.
 `PostgresClusterProvisioner.verify_prerequisites(profiles, machine_size, runtime_class)`
 binds the selected profile to the current plan. It verifies the durable
 prerequisite UID/effect chain and authority before and after Kubernetes reads.

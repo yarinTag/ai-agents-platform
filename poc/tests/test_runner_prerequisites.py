@@ -8,7 +8,9 @@ from uuid import uuid4
 import pytest
 
 from governance.sandbox_manifests import build_sandbox_bundle
-from poc.tests.runner_kubernetes_support import cluster, create, delete, install_admission_policy, verify_pod_deadline_admission
+from poc.tests.runner_kubernetes_support import (
+    cluster, create, delete, install_admission_policy, verify_pod_deadline_admission, verify_profile_admission,
+)
 from poc.tests.test_runner_journal import make_plan
 from runner.kubernetes_prerequisites import RuntimeClassExpectation, inspect_prerequisites, scheduling_sha256
 from runner.kubernetes_protocol import ClusterConnection, ClusterTransportError, bind_manifest
@@ -266,6 +268,7 @@ def test_disposable_cluster_prerequisites_and_policy_drift(cluster, machine_size
                     if error.code not in pending or time.monotonic() >= deadline:
                         raise
                     time.sleep(0.2)
+            verify_profile_admission(admin, cleanup, sizes, plan, job)
             _verify_admitted_workload(admin, ns_path, job)
             extra = deepcopy(policy)
             extra['metadata']['name'] = 'unexpected-policy'

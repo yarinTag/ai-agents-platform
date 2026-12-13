@@ -19,6 +19,7 @@ from runner.kubernetes_api import KubernetesCleanupApi
 from runner.kubernetes_cleanup import resource_path
 from runner.kubernetes_protocol import bind_manifest
 from runner.models import OwnedResource
+from runner.profile_admission import build_profile_admission
 from storage.runner_postgres_cleanup import PostgresRunnerCleanup
 from poc.tests.test_runner_postgres import plan
 
@@ -102,6 +103,10 @@ def wait_job_delete_denied(admin, namespace):
 def install_admission_policy(admin, cleanup, manifest_name):
     manifest = Path(__file__).resolve().parents[1] / 'governance' / manifest_name
     policy, binding = yaml.safe_load_all(manifest.read_text(encoding='utf-8'))
+    _install_admission_bundle(admin, cleanup, policy, binding)
+
+
+def _install_admission_bundle(admin, cleanup, policy, binding):
     for collection, resource in (('validatingadmissionpolicies', policy),
                                  ('validatingadmissionpolicybindings', binding)):
         path = f'/apis/admissionregistration.k8s.io/v1/{collection}'
@@ -109,6 +114,45 @@ def install_admission_policy(admin, cleanup, manifest_name):
         assert response.status_code == 201, response.text
         result = response.json()
         cleanup.callback(delete, admin, f"{path}/{result['metadata']['name']}", result['metadata']['uid'])
+
+
+def verify_profile_admission(admin, cleanup, profiles, plan, job):
+    _install_admission_bundle(admin, cleanup, *build_profile_admission(profiles))
+    name = job['metadata']['namespace']
+    jobs = f'/apis/batch/v1/namespaces/{name}/jobs?dryRun=All'
+    changed = deepcopy(job)
+    changed['spec']['template']['spec']['containers'][0]['image'] = 'registry.invalid/ci@sha256:' + 'b' * 64
+    deadline = time.monotonic() + 20
+    while True:
+        response = admin.post(jobs, json=changed)
+        if response.status_code != 201:
+            break
+        if time.monotonic() >= deadline:
+            pytest.fail('Runner profile admission did not become effective.')
+        time.sleep(0.2)
+    _assert_profile_denied(response)
+    changed = deepcopy(job)
+    changed['spec']['template']['spec']['runtimeClassName'] = 'unapproved-class'
+    _assert_profile_denied(admin.post(jobs, json=changed))
+    changed = deepcopy(job)
+    changed['metadata']['annotations']['platform.ai/profile-sha256'] = 'a' * 64
+    _assert_profile_denied(admin.post(jobs, json=changed))
+
+    template = deepcopy(job['spec']['template'])
+    container, = template['spec']['containers']
+    container['resources']['requests']['memory'] = str(plan.profile.memory_mib * 1024 ** 2)
+    pods = f'/api/v1/namespaces/{name}/pods?dryRun=All'
+    pod = {'apiVersion': 'v1', 'kind': 'Pod', 'metadata': {
+        **template['metadata'], 'name': 'profile-probe',
+    }, 'spec': template['spec']}
+    assert create(admin, pods, pod)['metadata']['name'] == 'profile-probe'
+    container['resources']['requests']['cpu'] = '100m'
+    _assert_profile_denied(admin.post(pods, json=pod))
+
+
+def _assert_profile_denied(response):
+    assert response.status_code == 403, response.text
+    assert 'Runner workload must match the installation-approved profile' in response.json()['message']
 
 
 def _verify_pod_isolation_admission(admin, cleanup, pods_path, template):
@@ -199,6 +243,10 @@ def verify_pod_deadline_admission(admin, cleanup, plan, job):
     assert not pod['spec'].get('nodeName')
     agent, = pod['spec']['containers']
     path = f"{pods_path}/{pod['metadata']['name']}"
+    response = admin.patch(f'{path}/resize?dryRun=All', json={'spec': {'containers': [{
+        'name': 'agent', 'resources': {'requests': {'cpu': '100m'}, 'limits': {'cpu': '100m'}},
+    }]}}, headers={'Content-Type': 'application/strategic-merge-patch+json'})
+    _assert_profile_denied(response)
     response = admin.patch(f'{path}?dryRun=All', json={'spec': {'containers': [{
         'name': 'agent', 'image': 'registry.invalid/worker@sha256:' + 'b' * 64,
     }]}}, headers={'Content-Type': 'application/strategic-merge-patch+json'})

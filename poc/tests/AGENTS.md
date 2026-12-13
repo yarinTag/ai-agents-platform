@@ -182,6 +182,10 @@ Job. Its explicit disposable kind cases use the real HTTPS transport and scoped
 read-only RBAC for Standard, Large and X-Large. The fixture also uses server-side
 dry-run to check that each profile's admitted Job and Pod specs pass the Runner
 comparison and that an extra container environment variable fails it.
+The generated profile admission is exercised on the same cluster for each size.
+It denies alternate images, RuntimeClasses, profile annotations and CPU requests
+including the Pod resize subresource,
+and accepts equivalent Kubernetes quantity encodings.
 The cases require a controller-reported empty ResourceQuota and reject an
 additional NetworkPolicy. No Job is created.
 
