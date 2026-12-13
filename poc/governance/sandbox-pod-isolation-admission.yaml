@@ -20,7 +20,7 @@ spec:
     - name: worker
       expression: variables.pod.containers[0]
   validations:
-    - expression: "request.subResource != 'ephemeralcontainers'"
+    - expression: "!has(request.subResource) || request.subResource != 'ephemeralcontainers'"
       message: Runner Pods do not allow ephemeral containers.
       reason: Forbidden
     - expression: >-
