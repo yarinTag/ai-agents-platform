@@ -18,12 +18,14 @@ spec:
     - name: bindings
       expression: "['platform.ai/plan-sha256', 'platform.ai/profile-sha256', 'platform.ai/deadline-at']"
   validations:
+    # The Kubernetes 1.35 CEL declaration spells this field UID, but the
+    # unstructured namespace object uses the JSON field uid.
     - expression: >-
         object.metadata.name == 'agent' &&
         namespaceObject != null &&
         has(namespaceObject.metadata.annotations) && has(object.metadata.annotations) &&
         'platform.ai/namespace-uid' in object.metadata.annotations &&
-        object.metadata.annotations['platform.ai/namespace-uid'] == string(namespaceObject.metadata.uid) &&
+        object.metadata.annotations['platform.ai/namespace-uid'] == dyn(namespaceObject.metadata).uid &&
         variables.bindings.all(key, key in namespaceObject.metadata.annotations &&
           key in object.metadata.annotations &&
           object.metadata.annotations[key] == namespaceObject.metadata.annotations[key]) &&

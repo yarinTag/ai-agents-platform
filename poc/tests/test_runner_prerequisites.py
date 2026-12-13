@@ -330,7 +330,9 @@ def _install_admission_policy(admin, cleanup, manifest_name):
     for collection, resource in (('validatingadmissionpolicies', policy),
                                  ('validatingadmissionpolicybindings', binding)):
         path = f'/apis/admissionregistration.k8s.io/v1/{collection}'
-        result = create(admin, path, resource)
+        response = admin.post(path, json=resource)
+        assert response.status_code == 201, response.text
+        result = response.json()
         cleanup.callback(delete, admin, f"{path}/{result['metadata']['name']}", result['metadata']['uid'])
 
 
