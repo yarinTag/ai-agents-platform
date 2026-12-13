@@ -16,7 +16,7 @@ import pytest
 from backend.dependencies import get_workflow_engine
 from poc.tests.test_access_policy import access_lab, headers
 from poc.tests.test_repo_cache import git
-from poc.tests.test_workflow_script_docker import REPOSITORY, _commit, _use_local_origin
+from poc.tests.test_workflow_script_docker import REPOSITORY, _benchmark_phases, _commit, _use_local_origin
 from workflows.engine import WorkflowEngine
 from workflows.repo_sandbox import require_docker
 from workflows.sandbox import SandboxManager
@@ -154,8 +154,10 @@ def test_npm_cache_restores_locked_node_modules_in_docker(
     engine = WorkflowEngine(db, sandbox_manager=sandbox)
     client.app.dependency_overrides[get_workflow_engine] = lambda: engine
     auth = headers(actor, department=department)
+    phases = _benchmark_phases(monkeypatch)
 
     def run(label, *, cache_hit, updated_manifest):
+        phases.clear()
         start = perf_counter_ns()
         response = client.post(f'/api/v1/workflows/{workflow.id}/execute?use_queue=false&force_rerun=true',
                                headers=auth, json={})
@@ -168,6 +170,10 @@ def test_npm_cache_restores_locked_node_modules_in_docker(
         assert json.loads(step['output_data'])['data'] == {
             'cache_hit': cache_hit, 'rendered': '<time>2026-01-01</time>', 'updated_manifest': updated_manifest,
         }
+        container_ns = phases.pop('container_start')
+        checkout_ns = phases.pop('workspace_open') - container_ns
+        for phase, duration in {**phases, 'checkout_and_policy': checkout_ns, 'container_start': container_ns}.items():
+            record_property(f'{label}_{phase}_ms', round(duration / 1_000_000, 2))
 
         return elapsed
 

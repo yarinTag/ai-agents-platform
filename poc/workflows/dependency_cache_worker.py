@@ -21,6 +21,8 @@ MAX_LOCKFILE = 8 * 1024 * 1024
 ROOT = Path('/tmp/platform-dependencies')
 DIRECTORIES = {'npm': 'node_modules', 'python': '.venv'}
 READ_FILE = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0)
+INVALID_PATH_CHARACTERS = re.compile(r'[\x00-\x1f\x7f\\:]')
+CREATE_FILE = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0)
 
 
 class ArchiveBuffer(io.BytesIO):
@@ -62,6 +64,8 @@ class BoundedTarReader:
     def seek(self, position):
         if not self.position <= position <= MAX_TAR_BYTES:
             raise ValueError('Expanded dependency archive limit reached.')
+        if position == self.position:
+            return position
         if isinstance(self.stream, gzip.GzipFile):
             try:
                 observed = self.stream.seek(position)
@@ -92,9 +96,8 @@ class BoundedTarReader:
 
 def _path(name):
     path = PurePosixPath(name)
-    if (not name or len(name.encode()) > 1024 or '\\' in name or ':' in name or path.is_absolute()
-            or str(path) != name or not path.parts or any(part.casefold() in ('..', '.git') for part in path.parts)
-            or any(ord(char) < 32 or ord(char) == 127 for char in name)):
+    if (not name or len(name.encode()) > 1024 or INVALID_PATH_CHARACTERS.search(name) or path.is_absolute()
+            or str(path) != name or not path.parts or any(part.casefold() in ('..', '.git') for part in path.parts)):
         raise ValueError('Invalid dependency path.')
     return path
 
@@ -240,15 +243,18 @@ def extract_archive(reader, staging):
                 links[name] = entry.linkname
             elif entry.isreg():
                 target = staging / name
-                with archive.extractfile(entry) as source, target.open('xb') as output:
+                mode = 0o700 if entry.mode & 0o100 else 0o600
+                # Sparse members were rejected above. The parser has positioned
+                # the bounded stream at the start of this contiguous payload.
+                reader.seek(entry.offset_data)
+                with os.fdopen(os.open(target, CREATE_FILE, mode), 'wb') as output:
                     remaining = entry.size
                     while remaining:
-                        chunk = source.read(min(remaining, CHUNK_BYTES))
+                        chunk = reader.read(min(remaining, CHUNK_BYTES))
                         if not chunk:
                             raise ValueError('Truncated dependency file.')
                         output.write(chunk)
                         remaining -= len(chunk)
-                target.chmod(0o700 if entry.mode & 0o100 else 0o600)
             elif not is_directory:
                 raise ValueError('Unsupported dependency archive member.')
             visited.add(name)

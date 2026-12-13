@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import stat
 import tarfile
 import time
 from types import SimpleNamespace
@@ -132,6 +133,27 @@ def test_dependency_archive_rejects_damaged_gzip_trailer_before_release(tmp_path
     with pytest.raises(ValueError, match='Invalid compressed dependency archive'):
         dependency_cache_worker.restore(io.BytesIO(raw[:-1]), target)
     assert not target.exists()
+
+
+@pytest.mark.parametrize('legacy', [False, True])
+def test_dependency_archive_preserves_pax_payloads_and_private_file_modes(tmp_path, legacy):
+    archive_bytes = io.BytesIO()
+    payloads = {'x' * 110: (b'binary\x00content' * 8_192, 0o7755), 'empty': (b'', 0o664), 'next': (b'next', 0o644)}
+    with tarfile.open(fileobj=archive_bytes, mode='w', format=tarfile.PAX_FORMAT) as archive:
+        for name, (payload, mode) in payloads.items():
+            entry = tarfile.TarInfo(name)
+            entry.mode = mode
+            entry.size = len(payload)
+            archive.addfile(entry, io.BytesIO(payload))
+
+    encoded = archive_bytes.getvalue()
+    target = tmp_path / 'restored'
+    assert dependency_cache_worker.restore(io.BytesIO(encoded if legacy else gzip.compress(encoded)), target)
+    for name, (payload, mode) in payloads.items():
+        path = target / name
+        assert path.read_bytes() == payload
+        if os.name == 'posix':
+            assert stat.S_IMODE(path.stat().st_mode) == (0o700 if mode & 0o100 else 0o600)
 
 
 @pytest.mark.parametrize('parent_type', [tarfile.DIRTYPE, tarfile.REGTYPE, tarfile.SYMTYPE])

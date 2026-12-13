@@ -40,6 +40,9 @@ If validation fails, it drains the remaining bounded wire input so the host
 transfer can settle before the script runs with a cache miss.
 The extractor records staged directories as it creates them, reuses them for
 siblings and rejects file or link entries that conflict with directory paths.
+Regular member payloads are read directly from the bounded archive stream at
+the parsed data offset. Files are created exclusively with owner-only mode;
+only the owner's execute bit is carried over from the archive.
 An invalid archive leaves the destination absent and the script runs
 with `PLATFORM_DEPENDENCY_CACHE_HIT=0`. A successful, settled miss can publish an
 archive. A hit skips export, keeping its data and expiry tied to publication.

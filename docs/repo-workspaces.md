@@ -359,3 +359,5 @@ The npm Docker check vendors tarballs pinned by the dashboard lockfile and
 performs `npm ci --offline --ignore-scripts` in a writable prefix whose
 `node_modules` directory is the cache target. A second run resolves the same
 packages through `NODE_PATH`. A changed lockfile forces an installation.
+The npm benchmark records each run's checkout and policy, container start,
+cache preparation, script, publication and cleanup times where applicable.
