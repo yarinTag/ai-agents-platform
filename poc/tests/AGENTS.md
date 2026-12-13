@@ -197,6 +197,12 @@ and changes to ingress, egress and Pod selection, and unchanged admission in
 an ordinary namespace. These checks exercise API admission; packet filtering
 requires the CNI acceptance environment.
 
+`runner_cilium_acceptance.py` requires the explicit loopback `ai56-network`
+kind context. The dedicated workflow installs dual-stack Cilium. Fixture Pods
+on separate workers prove bidirectional TCP and CoreDNS UDP reachability before
+applying the rendered Runner deny-all policy. The same traffic then times out
+for the Runner while ordinary-namespace control traffic continues to work.
+
 The disposable kind Job admission case recreates a namespace under the same
 name and confirms that a Job carrying the former namespace UID is refused.
 It checks missing bindings and plan, profile and deadline annotation drift,

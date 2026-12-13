@@ -130,6 +130,16 @@ including cluster-scoped policies, require separate installation controls and
 packet tests. The disposable kind test exercises the Kubernetes admission
 decision without running a workload.
 
+The dedicated [Cilium CI workflow](../../.github/workflows/runner-cilium.yml)
+creates a dual-stack kind cluster with a pinned Cilium agent and operator.
+Before applying the Runner's rendered NetworkPolicy it verifies inter-node
+TCP and CoreDNS UDP from the fixture. It then verifies denied ingress, denied
+egress and denied DNS over IPv4 and IPv6, with a separate ordinary-namespace
+control that stays connected. [Cilium on kind](https://docs.cilium.io/en/stable/installation/kind/)
+
+The test uses `runc` fixtures. Node-local, metadata, broker allowlist and
+production VM network enforcement require separate checks.
+
 ## Runner Job namespace admission
 
 The optional [Job policy and binding](../../poc/governance/sandbox-job-admission.yaml)

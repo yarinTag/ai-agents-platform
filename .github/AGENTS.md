@@ -377,3 +377,10 @@ The job selects test_postgres_current_authority.py for concrete personal current
 The same PostgreSQL selection includes test_sqlite_cutover_fence.py and test_postgres_cutover_decisions.py, using real single-tenant SQLite and disposable target schemas for freeze/abort/thaw contracts. No source DB freeze, target initialization or test execution was performed for this change.
 ## File-context security regression coverage
 The security suite additionally selects poc/tests/test_context_file_versions.py for real SQLite/files/supervisor/EventBus version admission, symlink/FIFO/link-swap rejection and current index hydration. Existing security and PostgreSQL suites remain selected unchanged; no local verification was performed.
+
+## Runner Cilium network verification
+
+`runner-cilium.yml` runs the isolated dual-stack packet contract for Runner
+sandbox and network admission changes. The job creates and removes its own
+loopback kind cluster with the default CNI disabled, installs the pinned Cilium
+release and runs `poc/tests/runner_cilium_acceptance.py`.
