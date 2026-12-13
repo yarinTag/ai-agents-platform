@@ -107,7 +107,11 @@ the exact durable acknowledged Job and the settled delivery effect. The
 effect stores the original delivery binding, signed read-back and dispatch
 time. The host reads the current Kubernetes namespace, Job and Pod using
 fixed paths. It verifies the Job ownership, Pod instance, placement, token
-settings and sandbox security fields. It then reopens the capsule using its
+settings and sandbox security fields. Both the observed Job template and Pod
+must match the plan's container configuration, including entrypoint, arguments,
+environment, mounts and resource bounds, after normalizing the supported API
+defaults and equivalent Kubernetes quantities. The Running decision checks
+the same boundary before settlement. The broker reopens the capsule using its
 original authenticated data, checks the exact payload, repeats the live
 workload observation, and rechecks PostgreSQL policy, artifact provenance
 and sources before release. The receiver exposes no caller-selected blob

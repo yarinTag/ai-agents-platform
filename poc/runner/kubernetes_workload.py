@@ -1,5 +1,8 @@
 """Read-only current ownership checks for a separately attested workload."""
+import json
+
 from governance.sandbox_manifests import build_sandbox_bundle
+from .kubernetes_prerequisites import resource_quantities
 from .kubernetes_protocol import bind_manifest, resource_receipt
 from .kubernetes_transport import KubernetesTransport
 from .models import OwnedResource, validate_plan
@@ -8,6 +11,40 @@ from .workload_input_identity import WorkloadInputDenied
 
 def _active(body):
     return isinstance(body, dict) and isinstance(body.get('metadata'), dict) and body['metadata'].get('deletionTimestamp') is None
+
+
+def _same_json(observed, expected):
+    return json.dumps(observed, sort_keys=True) == json.dumps(expected, sort_keys=True)
+
+
+def matches_workload_spec(observed, expected):
+    """Compare the isolation-sensitive Job template and resulting Pod fields."""
+    if (any(observed.get(key, False) is not False for key in
+            ('hostNetwork', 'hostPID', 'hostIPC', 'shareProcessNamespace'))
+            or observed.get('automountServiceAccountToken') is not False
+            or observed.get('enableServiceLinks') is not False
+            or any(not _same_json(observed.get(key), expected[key]) for key in
+                   ('os', 'runtimeClassName', 'serviceAccountName', 'restartPolicy',
+                    'terminationGracePeriodSeconds', 'securityContext', 'volumes'))
+            or any(observed.get(key) for key in ('initContainers', 'ephemeralContainers', 'resourceClaims'))
+            or observed.get('resources') not in (None, {})):
+        return False
+    containers = observed.get('containers')
+    if not isinstance(containers, list) or len(containers) != 1:
+        return False
+    expected_container, = expected['containers']
+    actual_container, = containers
+    container = dict(actual_container)
+    # The API supplies these container defaults on read-back.
+    if (container.pop('terminationMessagePath', '/dev/termination-log') != '/dev/termination-log'
+            or container.pop('terminationMessagePolicy', 'File') != 'File'):
+        return False
+    resources = container.pop('resources', {})
+    expected_fields = {key: value for key, value in expected_container.items() if key != 'resources'}
+    return (_same_json(container, expected_fields)
+            and set(resources) == {'requests', 'limits'}
+            and all(resource_quantities(resources[key]) == resource_quantities(expected_container['resources'][key])
+                    for key in ('requests', 'limits')))
 
 
 def verify_workload_objects(reader, plan, resources, claim, *, container_id=None):
@@ -57,22 +94,11 @@ def verify_workload_objects(reader, plan, resources, claim, *, container_id=None
                for key, value in expected[field].items()):
             raise WorkloadInputDenied('WORKLOAD_INPUT_POD_METADATA_MISMATCH')
         pod_spec = pod['spec']
-        containers = pod_spec.get('containers')
         template = job_manifest['spec']['template']['spec']
-        if (pod_spec.get('runtimeClassName') != plan.profile.runtime_class or pod_spec.get('nodeName') != claim.node_name
-                or pod_spec.get('serviceAccountName') != 'sandbox' or pod_spec.get('automountServiceAccountToken') is not False
-                or any(pod_spec.get(field, False) is not False for field in ('hostNetwork', 'hostPID', 'hostIPC'))
-                or pod_spec.get('volumes') != template['volumes']
-                or pod_spec.get('initContainers') or pod_spec.get('ephemeralContainers')
-                or not isinstance(containers, list) or len(containers) != 1
-                or containers[0].get('name') != 'agent' or containers[0].get('image') != plan.profile.image
-                or containers[0].get('volumeMounts') != template['containers'][0]['volumeMounts']):
+        if (pod_spec.get('nodeName') != claim.node_name
+                or not matches_workload_spec(spec['template']['spec'], template)
+                or not matches_workload_spec(pod_spec, template)):
             raise WorkloadInputDenied('WORKLOAD_INPUT_POD_PLACEMENT_MISMATCH')
-        expected_security = template['containers'][0]['securityContext']
-        security = containers[0].get('securityContext', {})
-        if any(type(security.get(key)) is not type(value) or security.get(key) != value
-               for key, value in expected_security.items()):
-            raise WorkloadInputDenied('WORKLOAD_INPUT_POD_SECURITY_MISMATCH')
         if container_id is not None:
             statuses = pod['status'].get('containerStatuses')
             if (not isinstance(statuses, list) or len(statuses) != 1

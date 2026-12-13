@@ -51,7 +51,7 @@ def _quantity(value):
     return Fraction(number) * Fraction(10) ** power
 
 
-def _quantities(value):
+def resource_quantities(value):
     if not isinstance(value, dict):
         raise ValueError('Expected cluster quantity map.')
     return {key: _quantity(amount) for key, amount in value.items()}
@@ -89,7 +89,7 @@ def _observed_runtime(body, profile, approved):
     overhead_spec = body.get('overhead', {})
     if not isinstance(overhead_spec, dict) or set(overhead_spec) - {'podFixed'}:
         raise ClusterTransportError('RUNTIME_CLASS_OVERHEAD_MISMATCH', 'READ_FAILED')
-    overhead = _quantities(overhead_spec.get('podFixed', {}))
+    overhead = resource_quantities(overhead_spec.get('podFixed', {}))
     if (set(overhead) - {'cpu', 'memory'} or overhead.get('cpu', 0) != Fraction(profile.runtime_cpu_overhead_millis, 1000)
             or overhead.get('memory', 0) != profile.runtime_memory_overhead_mib * 1024 ** 2):
         raise ClusterTransportError('RUNTIME_CLASS_OVERHEAD_MISMATCH', 'READ_FAILED')
@@ -113,12 +113,12 @@ def _observed_policy_list(body, expected, namespace, version):
 
 
 def _observed_quota(body, manifest):
-    expected = _quantities(manifest['spec']['hard'])
+    expected = resource_quantities(manifest['spec']['hard'])
     spec, status = body['spec'], body.get('status', {})
     if (not isinstance(spec, dict) or set(spec) - {'hard', 'scopes', 'scopeSelector'}
             or spec.get('scopes', []) != [] or spec.get('scopeSelector') is not None
-            or _quantities(spec.get('hard')) != expected or _quantities(status.get('hard')) != expected
-            or _quantities(status.get('used')) != dict.fromkeys(expected, 0)):
+            or resource_quantities(spec.get('hard')) != expected or resource_quantities(status.get('hard')) != expected
+            or resource_quantities(status.get('used')) != dict.fromkeys(expected, 0)):
         raise ClusterTransportError('QUOTA_NOT_OBSERVED', 'READ_FAILED')
 
 

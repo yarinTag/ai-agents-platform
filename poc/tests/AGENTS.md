@@ -160,7 +160,10 @@ digest supplied by the actual transport callback.
 
 `test_runner_workload_input.py` checks signed workload proof, live-object
 comparison against recorded Kubernetes shapes, HTTP peer spoof rejection
-and POSIX capsule read-back. PostgreSQL input tests exercise exact Start,
+and POSIX capsule read-back. Workload cases cover Job-template and Pod drift
+in the command, arguments, environment, resource bounds and other container
+settings, as well as accepted API defaults and equivalent quantities.
+PostgreSQL input tests exercise exact Start,
 delivery and source authority without a real cluster.
 
 `test_runner_input_delivery.py` covers Ed25519 binding, wrong-peer rejection,
@@ -176,7 +179,10 @@ PostgreSQL authority journal and local files without calling Kubernetes.
 `test_runner_prerequisites.py` covers recorded Kubernetes object shapes, quantity
 normalization, machine profiles, UID/version drift, extra policies and an unexpected
 Job. Its explicit disposable kind cases use the real HTTPS transport and scoped
-read-only RBAC for Standard, Large and X-Large. They require a controller-reported
+read-only RBAC for Standard, Large and X-Large. The fixture also uses server-side
+dry-run to check that each profile's admitted Job and Pod specs pass the Runner
+comparison and that an extra container environment variable fails it.
+The cases require a controller-reported
 empty ResourceQuota and reject an additional NetworkPolicy. No Job is created.
 `test_runner_provisioning.py` covers a TLS read failure with the PostgreSQL
 attempt still Preparing.

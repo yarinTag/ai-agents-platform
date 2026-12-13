@@ -13,6 +13,7 @@ from poc.tests.test_runner_journal import make_plan
 from runner.kubernetes_prerequisites import RuntimeClassExpectation, inspect_prerequisites, scheduling_sha256
 from runner.kubernetes_protocol import ClusterConnection, ClusterTransportError, bind_manifest
 from runner.kubernetes_transport import KubernetesTransport
+from runner.kubernetes_workload import matches_workload_spec
 from runner.models import OwnedResource, RunnerMachineProfiles, RunnerPlan
 
 
@@ -191,6 +192,22 @@ def _reader_token(admin, namespace, runtime_class, cleanup):
     return credential['status']['token']
 
 
+def _verify_admitted_workload(admin, ns_path, job):
+    template = job['spec']['template']
+    expected = template['spec']
+    jobs_path = f"/apis/batch/v1/namespaces/{job['metadata']['namespace']}/jobs?dryRun=All"
+    admitted_job = create(admin, jobs_path, job)
+    assert matches_workload_spec(admitted_job['spec']['template']['spec'], expected)
+    pod = {'apiVersion': 'v1', 'kind': 'Pod',
+           'metadata': {**template['metadata'], 'name': 'admission-check'}, 'spec': deepcopy(expected)}
+    pods_path = f'{ns_path}/pods?dryRun=All'
+    admitted_pod = create(admin, pods_path, pod)
+    assert matches_workload_spec(admitted_pod['spec'], expected)
+    pod['spec']['containers'][0]['env'].append({'name': 'RUNNER_CONTRACT_FIXTURE', 'value': 'unapproved'})
+    changed = create(admin, pods_path, pod)
+    assert not matches_workload_spec(changed['spec'], expected)
+
+
 @pytest.mark.parametrize('machine_size', ['Standard', 'Large', 'X-Large'])
 def test_disposable_cluster_prerequisites_and_policy_drift(cluster, machine_size):
     baseline = make_plan().model_dump()
@@ -221,7 +238,7 @@ def test_disposable_cluster_prerequisites_and_policy_drift(cluster, machine_size
         approved = RuntimeClassExpectation(uid=runtime['metadata']['uid'], handler='runc',
                                            scheduling_sha256=scheduling_sha256(scheduling))
         cleanup.callback(delete, admin, f'{runtime_classes}/{runtime_name}', approved.uid)
-        namespace, account, policy, quota, _ = build_sandbox_bundle(profile, plan.attempt)
+        namespace, account, policy, quota, job = build_sandbox_bundle(profile, plan.attempt)
         namespace_name = namespace['metadata']['name']
         ns_path = f'/api/v1/namespaces/{namespace_name}'
         policies = f'/apis/networking.k8s.io/v1/namespaces/{namespace_name}/networkpolicies'
@@ -248,6 +265,7 @@ def test_disposable_cluster_prerequisites_and_policy_drift(cluster, machine_size
                     if error.code not in pending or time.monotonic() >= deadline:
                         raise
                     time.sleep(0.2)
+            _verify_admitted_workload(admin, ns_path, bind_manifest(job, plan, namespace_uid))
             extra = deepcopy(policy)
             extra['metadata']['name'] = 'unexpected-policy'
             create(admin, policies, extra)

@@ -90,6 +90,51 @@ def test_owned_workload_observation_requires_exact_namespace_job_and_pod(deliver
     assert verify_workload_objects(reader, plan, reader.owned, workload) is True
 
 
+def test_workload_accepts_api_defaults_and_equivalent_resource_quantities(delivery, workload):
+    plan, _, _ = delivery
+    reader = RecordedWorkload(plan, workload)
+    for spec in (reader.pod['spec'], reader.job['spec']['template']['spec']):
+        container, = spec['containers']
+        container.update(terminationMessagePath='/dev/termination-log', terminationMessagePolicy='File')
+        container['resources']['limits']['memory'] = str(plan.profile.memory_mib * 1024 ** 2)
+        del spec['hostNetwork']
+    assert verify_workload_objects(reader, plan, reader.owned, workload) is True
+
+
+@pytest.mark.parametrize('object_kind', ['pod', 'job-template'])
+@pytest.mark.parametrize('change', [
+    {'command': ['/unused']},
+    {'args': ['unused']},
+    {'env': [{'name': 'HOME', 'value': '/elsewhere'}]},
+    {'lifecycle': {'preStop': {'sleep': {'seconds': 1}}}},
+    {'imagePullPolicy': 'Never'},
+    {'resources': {'limits': {'memory': '1Mi'}, 'requests': {'memory': '1Mi'}}},
+    {'terminationMessagePath': '/tmp/log'},
+], ids=['command', 'args', 'environment', 'lifecycle', 'pull-policy', 'resources', 'termination-path'])
+def test_workload_rejects_container_drift_in_pod_or_job_template(delivery, workload, object_kind, change):
+    plan, _, _ = delivery
+    reader = RecordedWorkload(plan, workload)
+    spec = reader.pod['spec'] if object_kind == 'pod' else reader.job['spec']['template']['spec']
+    spec['containers'][0].update(change)
+    with pytest.raises(WorkloadInputDenied, match='WORKLOAD_INPUT_POD_PLACEMENT_MISMATCH'):
+        verify_workload_objects(reader, plan, reader.owned, workload)
+
+
+@pytest.mark.parametrize('change', [
+    {'shareProcessNamespace': True},
+    {'enableServiceLinks': True},
+    {'securityContext': {'runAsNonRoot': 1}},
+    {'restartPolicy': 'OnFailure'},
+    {'resources': {'limits': {'cpu': '2'}}},
+], ids=['shared-processes', 'service-links', 'security-context', 'restart-policy', 'pod-resources'])
+def test_workload_rejects_pod_settings_outside_plan(delivery, workload, change):
+    plan, _, _ = delivery
+    reader = RecordedWorkload(plan, workload)
+    reader.pod['spec'].update(change)
+    with pytest.raises(WorkloadInputDenied, match='WORKLOAD_INPUT_POD_PLACEMENT_MISMATCH'):
+        verify_workload_objects(reader, plan, reader.owned, workload)
+
+
 def test_engine_start_signature_binds_input_and_expires(delivery, workload):
     _, _, binding = delivery
     monitor = Ed25519PrivateKey.generate()

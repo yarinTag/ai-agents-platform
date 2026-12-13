@@ -42,7 +42,13 @@ HTTPS authority and CA. [Ready contract](../../docs/architecture/ai-56-runner-li
 `RunnerWorkloadInputBroker` reopens the settled capsule only for a
 short-lived attestation bound to the authenticated transport peer. It
 requires the current Start receipt, exact Namespace/Job/Pod and node,
-the plan's isolated runtime and a current PostgreSQL source check. The
+the plan's isolated runtime and a current PostgreSQL source check. Broker
+reads and Running settlement both compare the isolation-sensitive Job template
+and Pod settings against the immutable plan. The container must keep its image
+entrypoint, exact environment, security context, mounts and resource bounds.
+The comparison recognizes the API's default termination-message fields and
+equivalent CPU, memory and ephemeral-storage quantities. Drift denies with
+`WORKLOAD_INPUT_POD_PLACEMENT_MISMATCH`. The
 private workload route is opt-in. Its bootstrap client checks the
 received bytes against the trusted immutable plan before use.
 No route, attester, Job deployment or lifecycle transition is activated.
