@@ -16,6 +16,7 @@ import yaml
 from governance.sandbox_manifests import build_sandbox_bundle
 from runner.kubernetes_api import KubernetesCleanupApi
 from runner.kubernetes_cleanup import resource_path
+from runner.kubernetes_protocol import bind_manifest
 from runner.models import OwnedResource
 from storage.runner_postgres_cleanup import PostgresRunnerCleanup
 from poc.tests.test_runner_postgres import plan
@@ -92,6 +93,75 @@ def wait_job_delete_denied(admin, namespace):
             return
         time.sleep(0.1)
     pytest.fail('Disposable RBAC revocation did not become effective.')
+
+
+def install_admission_policy(admin, cleanup, manifest_name):
+    manifest = Path(__file__).resolve().parents[1] / 'governance' / manifest_name
+    policy, binding = yaml.safe_load_all(manifest.read_text(encoding='utf-8'))
+    for collection, resource in (('validatingadmissionpolicies', policy),
+                                 ('validatingadmissionpolicybindings', binding)):
+        path = f'/apis/admissionregistration.k8s.io/v1/{collection}'
+        response = admin.post(path, json=resource)
+        assert response.status_code == 201, response.text
+        result = response.json()
+        cleanup.callback(delete, admin, f"{path}/{result['metadata']['name']}", result['metadata']['uid'])
+
+
+def verify_pod_deadline_admission(admin, cleanup, plan, job):
+    install_admission_policy(admin, cleanup, 'sandbox-pod-admission.yaml')
+    now = int(time.time())
+    expired = plan.model_copy(update={
+        'attempt': plan.attempt.model_copy(update={'attempt_id': uuid.uuid4().hex}),
+        'requested_at': now - 120, 'deadline_at': now - 60,
+    })
+    namespace, account, _, _, expired_job = build_sandbox_bundle(expired.profile, expired.attempt)
+    created = create(admin, '/api/v1/namespaces', bind_manifest(namespace, expired))
+    name, uid = created['metadata']['name'], created['metadata']['uid']
+    expired_path = f'/api/v1/namespaces/{name}'
+    cleanup.callback(delete, admin, expired_path, uid)
+    create(admin, f'{expired_path}/serviceaccounts', account)
+    template = bind_manifest(expired_job, expired, uid)['spec']['template']
+    expired_pod = {'apiVersion': 'v1', 'kind': 'Pod', 'metadata': {
+        **template['metadata'], 'name': 'expired-attempt', 'creationTimestamp': '1970-01-02T00:00:00Z',
+    }, 'spec': template['spec']}
+    deadline = time.monotonic() + 20
+    while True:
+        response = admin.post(f'{expired_path}/pods?dryRun=All', json=expired_pod)
+        if response.status_code != 201:
+            break
+        if time.monotonic() >= deadline:
+            pytest.fail('Runner Pod deadline admission did not become effective.')
+        time.sleep(0.2)
+    assert response.status_code == 403, response.text
+    assert 'Runner Pod creation requires an unexpired attempt' in response.json()['message']
+    del expired_pod['metadata']['annotations']['platform.ai/namespace-uid']
+    response = admin.post(f'{expired_path}/pods?dryRun=All', json=expired_pod)
+    assert response.status_code == 403, response.text
+    assert 'Runner Pod does not match the current namespace' in response.json()['message']
+    eligible = admin.get('/api/v1/nodes', params={'labelSelector': 'test.platform.ai/runner=prerequisite-fixture'})
+    eligible.raise_for_status()
+    assert eligible.json()['items'] == []
+    name = job['metadata']['namespace']
+    job['spec']['activeDeadlineSeconds'] = 60
+    admitted = create(admin, f'/apis/batch/v1/namespaces/{name}/jobs', job)
+    pods_path = f'/api/v1/namespaces/{name}/pods'
+    deadline = time.monotonic() + 40
+    while True:
+        response = admin.get(pods_path)
+        response.raise_for_status()
+        pods = response.json()['items']
+        if pods:
+            break
+        if time.monotonic() >= deadline:
+            pytest.fail('Job controller did not create the unschedulable Runner Pod.')
+        time.sleep(0.2)
+    pod, = pods
+    owner, = pod['metadata']['ownerReferences']
+    assert owner['uid'] == admitted['metadata']['uid'] and owner['controller'] is True
+    for key, value in job['spec']['template']['metadata']['annotations'].items():
+        assert pod['metadata']['annotations'][key] == value
+    assert pod['spec']['nodeSelector']['test.platform.ai/runner'] == 'prerequisite-fixture'
+    assert not pod['spec'].get('nodeName')
 
 
 @pytest.fixture

@@ -143,6 +143,15 @@ the bound deadline. UPDATE may shorten the duration and must preserve the
 effective suspension state. The policy and binding use `Fail` and `Deny`.
 [Admission variables](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
 
+The transport copies the same UID and plan annotations into the Job's Pod
+template. Job admission requires the template bindings to match. With the
+companion [Pod policy and binding](../../poc/governance/sandbox-pod-admission.yaml)
+installed, Pod CREATE requires the same observed Namespace identity and an
+API-assigned creation timestamp strictly before the attempt deadline. This
+also applies when the Job controller creates a Pod after a reconciliation delay.
+Protect Job and Pod creation with RBAC and keep the workload identity and
+profile checks in place.
+
 Install the companion [Namespace policy and binding](../../poc/governance/sandbox-namespace-admission.yaml)
 to keep the plan, profile and deadline annotations, Runner identity labels
 and all six Pod Security mode/version labels immutable. Missing keys cannot be
@@ -152,9 +161,9 @@ cleanup can delete the namespace. Installation RBAC must restrict Namespace
 creation/deletion and changes to admission configuration. Live
 owner/operation epoch checks, atomic namespace fencing, absolute termination
 after Job admission and workload profile admission remain separate requirements.
-Kubernetes Job duration runs from the controller's start time, so this check
-limits accepted requests and cannot establish that an admitted workload stops
-at the absolute deadline.
+Kubernetes Job duration runs from the controller's start time. An admitted
+Pod can wait for placement, so stopping admitted work by the absolute deadline
+still requires runtime enforcement.
 
 ## Staged implementation and acceptance
 

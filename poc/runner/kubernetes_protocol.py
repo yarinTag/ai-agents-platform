@@ -15,12 +15,14 @@ MAX_REQUEST_BYTES = 65536
 
 def bind_manifest(manifest, plan, namespace_uid=None):
     """Annotate a fresh plan manifest with the exact dispatch identity."""
-    annotations = manifest['metadata'].setdefault('annotations', {})
-    annotations.update({'platform.ai/plan-sha256': plan.fingerprint(),
-                        'platform.ai/profile-sha256': plan.attempt.profile_sha256,
-                        'platform.ai/deadline-at': str(plan.deadline_at)})
+    bindings = {'platform.ai/plan-sha256': plan.fingerprint(),
+                'platform.ai/profile-sha256': plan.attempt.profile_sha256,
+                'platform.ai/deadline-at': str(plan.deadline_at)}
     if namespace_uid is not None:
-        annotations['platform.ai/namespace-uid'] = namespace_uid
+        bindings['platform.ai/namespace-uid'] = namespace_uid
+    manifest['metadata'].setdefault('annotations', {}).update(bindings)
+    if manifest['kind'] == 'Job':
+        manifest['spec']['template']['metadata'].setdefault('annotations', {}).update(bindings)
     return manifest
 
 

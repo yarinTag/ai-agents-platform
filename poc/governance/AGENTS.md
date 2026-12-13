@@ -57,6 +57,12 @@ deadline. UPDATE can shorten the duration and must keep the effective suspend
 state. Actual workload termination, runtime profile and durable authority
 remain separate gates.
 
+`sandbox-pod-admission.yaml` checks Pod CREATE in reserved attempt namespaces.
+The API-assigned creation timestamp must precede the immutable deadline. The
+Pod annotations must match the namespace UID and the namespace's plan, profile
+and deadline. The Job policy enforces the same bindings in the Pod template at
+CREATE and UPDATE.
+
 `sandbox-namespace-admission.yaml` preserves the presence and value of Runner
 plan, profile and deadline annotations, Runner identity labels, and Kubernetes
 Pod Security labels after Namespace creation. It covers UPDATE on the Namespace,

@@ -6,10 +6,9 @@ import time
 from uuid import uuid4
 
 import pytest
-import yaml
 
 from governance.sandbox_manifests import build_sandbox_bundle
-from poc.tests.runner_kubernetes_support import cluster, create, delete
+from poc.tests.runner_kubernetes_support import cluster, create, delete, install_admission_policy, verify_pod_deadline_admission
 from poc.tests.test_runner_journal import make_plan
 from runner.kubernetes_prerequisites import RuntimeClassExpectation, inspect_prerequisites, scheduling_sha256
 from runner.kubernetes_protocol import ClusterConnection, ClusterTransportError, bind_manifest
@@ -253,6 +252,7 @@ def test_disposable_cluster_prerequisites_and_policy_drift(cluster, machine_size
         receipts = tuple(OwnedResource(kind=guard['kind'], name=guard['metadata']['name'],
                                        uid=guard['metadata']['uid']) for guard in guards)
         token = _reader_token(admin, namespace_name, runtime_name, cleanup)
+        bind_manifest(job, plan, namespace_uid)
         connection = ClusterConnection(server=cluster.server, ca_pem=Path(cluster.ca_file).read_text())
         with KubernetesTransport(plan, connection, lambda: token, lambda *args, **kwargs: False) as reader:
             deadline = time.monotonic() + 20
@@ -266,13 +266,15 @@ def test_disposable_cluster_prerequisites_and_policy_drift(cluster, machine_size
                     if error.code not in pending or time.monotonic() >= deadline:
                         raise
                     time.sleep(0.2)
-            _verify_admitted_workload(admin, ns_path, bind_manifest(job, plan, namespace_uid))
+            _verify_admitted_workload(admin, ns_path, job)
             extra = deepcopy(policy)
             extra['metadata']['name'] = 'unexpected-policy'
             create(admin, policies, extra)
             with pytest.raises(ClusterTransportError, match='NETWORK_POLICY_INVENTORY_MISMATCH') as error:
                 inspect_prerequisites(reader, plan, receipts, approved)
             assert error.value.outcome == 'READ_FAILED'
+        if machine_size == 'Standard':
+            verify_pod_deadline_admission(admin, cleanup, plan, job)
 
 
 def test_disposable_cluster_enforces_runner_network_policy_at_admission(cluster):
@@ -289,7 +291,7 @@ def test_disposable_cluster_enforces_runner_network_policy_at_admission(cluster)
                 'apiVersion': 'v1', 'kind': 'Namespace', 'metadata': {'name': name},
             })
             cleanup.callback(delete, admin, f'/api/v1/namespaces/{name}', result['metadata']['uid'])
-        _install_admission_policy(admin, cleanup, 'sandbox-network-admission.yaml')
+        install_admission_policy(admin, cleanup, 'sandbox-network-admission.yaml')
 
         extra = deepcopy(policy)
         extra['metadata']['name'] = 'extra'
@@ -324,18 +326,6 @@ def _assert_network_admission_denied(response):
     assert 'Runner namespaces require the single deny-all' in response.json()['message']
 
 
-def _install_admission_policy(admin, cleanup, manifest_name):
-    manifest = Path(__file__).resolve().parents[1] / 'governance' / manifest_name
-    policy, binding = yaml.safe_load_all(manifest.read_text(encoding='utf-8'))
-    for collection, resource in (('validatingadmissionpolicies', policy),
-                                 ('validatingadmissionpolicybindings', binding)):
-        path = f'/apis/admissionregistration.k8s.io/v1/{collection}'
-        response = admin.post(path, json=resource)
-        assert response.status_code == 201, response.text
-        result = response.json()
-        cleanup.callback(delete, admin, f"{path}/{result['metadata']['name']}", result['metadata']['uid'])
-
-
 def test_disposable_cluster_fences_job_to_current_namespace_identity(cluster):
     plan = make_plan()
     plan = plan.model_copy(update={'deadline_at': plan.requested_at + 300})
@@ -348,8 +338,8 @@ def test_disposable_cluster_fences_job_to_current_namespace_identity(cluster):
     jobs = f'/apis/batch/v1/namespaces/{name}/jobs'
     admin = cluster.admin
     with ExitStack() as cleanup:
-        _install_admission_policy(admin, cleanup, 'sandbox-job-admission.yaml')
-        _install_admission_policy(admin, cleanup, 'sandbox-namespace-admission.yaml')
+        install_admission_policy(admin, cleanup, 'sandbox-job-admission.yaml')
+        install_admission_policy(admin, cleanup, 'sandbox-namespace-admission.yaml')
         with ExitStack() as original_namespace:
             original = create(admin, namespaces, namespace)
             original_uid = original['metadata']['uid']
@@ -365,6 +355,9 @@ def test_disposable_cluster_fences_job_to_current_namespace_identity(cluster):
             _assert_job_binding_denied(response)
             bind_manifest(job, plan, original_uid)
             assert create(admin, f'{jobs}?dryRun=All', job)['metadata']['name'] == 'agent'
+            drift = deepcopy(job)
+            del drift['spec']['template']['metadata']['annotations']['platform.ai/namespace-uid']
+            _assert_job_binding_denied(admin.post(f'{jobs}?dryRun=All', json=drift))
             overlong = deepcopy(job)
             overlong['spec']['activeDeadlineSeconds'] = plan.profile.deadline_seconds
             _assert_job_deadline_denied(admin.post(f'{jobs}?dryRun=All', json=overlong))

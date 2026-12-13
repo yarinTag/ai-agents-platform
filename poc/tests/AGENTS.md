@@ -203,6 +203,9 @@ It also exercises server-observed Job deadlines, including a requested
 duration past expiry, an already expired attempt with a client-supplied
 backdated timestamp, and UPDATE attempts to extend or remove the duration or
 change suspension. Shortening the duration remains permitted.
+On Standard, the kind check installs Pod admission and confirms an expired Pod
+and a missing UID binding are forbidden. It also observes an actual Job
+controller create a bound Pod with no eligible node. The Pod remains unscheduled.
 
 `test_runner_provisioning.py` covers a TLS read failure with the PostgreSQL
 attempt still Preparing.

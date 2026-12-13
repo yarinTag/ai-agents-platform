@@ -97,6 +97,9 @@ second of authorization headroom when at least two whole seconds remain.
 Expired attempts or a Job duration that no longer fits abort before sending
 without changing the authorized request bytes. The existing receipt path
 settles a post-commit abort as UNKNOWN. Server-side deadline fencing remains mandatory.
+Job manifests propagate the plan and profile digests, namespace UID and
+deadline to the Pod template. The input and Running observers compare these
+bindings on the live Pod against the immutable plan.
 Create failure settlement preserves both Stopping and Released lifecycle states.
 
 `input_payload.py` defines inactive canonical opaque input envelope v1, exact scope,

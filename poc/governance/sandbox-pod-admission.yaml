@@ -1,0 +1,48 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: ai-runner-pod-deadline
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+        scope: Namespaced
+  matchConditions:
+    - name: runner-attempt-namespace
+      expression: "request.namespace.matches('^sbx-[0-9a-f]{24}-[0-9a-f]{32}$')"
+  variables:
+    - name: bindings
+      expression: "['platform.ai/plan-sha256', 'platform.ai/profile-sha256', 'platform.ai/deadline-at']"
+  validations:
+    - expression: >-
+        namespaceObject != null &&
+        has(namespaceObject.metadata.annotations) && has(object.metadata.annotations) &&
+        'platform.ai/namespace-uid' in object.metadata.annotations &&
+        object.metadata.annotations['platform.ai/namespace-uid'] == dyn(namespaceObject.metadata).uid &&
+        variables.bindings.all(key, key in namespaceObject.metadata.annotations &&
+          key in object.metadata.annotations &&
+          object.metadata.annotations[key] == namespaceObject.metadata.annotations[key]) &&
+        object.metadata.annotations['platform.ai/plan-sha256'].matches('^[0-9a-f]{64}$') &&
+        object.metadata.annotations['platform.ai/profile-sha256'].matches('^[0-9a-f]{64}$') &&
+        object.metadata.annotations['platform.ai/deadline-at'].matches('^[1-9][0-9]{0,18}$')
+      message: Runner Pod does not match the current namespace and its bound plan.
+      reason: Forbidden
+    - expression: >-
+        has(object.metadata.creationTimestamp) && has(object.metadata.annotations) &&
+        'platform.ai/deadline-at' in object.metadata.annotations &&
+        int(timestamp(object.metadata.creationTimestamp)) <
+          int(object.metadata.annotations['platform.ai/deadline-at'])
+      message: Runner Pod creation requires an unexpired attempt.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: ai-runner-pod-deadline
+spec:
+  policyName: ai-runner-pod-deadline
+  validationActions: [Deny]
