@@ -10,6 +10,7 @@ import pytest
 from governance.sandbox_manifests import build_sandbox_bundle
 from poc.tests.runner_kubernetes_support import (
     cluster, create, delete, install_admission_policy, verify_pod_deadline_admission, verify_profile_admission,
+    verify_runtimeclass_protection,
 )
 from poc.tests.test_runner_journal import make_plan
 from runner.kubernetes_prerequisites import RuntimeClassExpectation, inspect_prerequisites, scheduling_sha256
@@ -277,6 +278,7 @@ def test_disposable_cluster_prerequisites_and_policy_drift(cluster, machine_size
                 inspect_prerequisites(reader, plan, receipts, approved)
             assert error.value.outcome == 'READ_FAILED'
         if machine_size == 'Standard':
+            verify_runtimeclass_protection(admin, sizes, runtime)
             verify_pod_deadline_admission(admin, cleanup, plan, job)
 
 

@@ -90,6 +90,10 @@ namespace's profile fingerprint, image digest, RuntimeClass, UID/GID, resource
 requests and limits, and the memory-scratch size. Quantities compare by value,
 including requests to the Pod resize subresource.
 The installation owns applying and protecting the policy.
+`profile_admission.build_runtimeclass_protection(profiles)` renders an
+installation policy that freezes the registered RuntimeClass scheduling,
+handler and overhead. The installer applies it after provisioning the classes.
+It denies creation or deletion under a protected name while installed.
 `PostgresClusterProvisioner.verify_prerequisites(profiles, machine_size, runtime_class)`
 binds the selected profile to the current plan. It verifies the durable
 prerequisite UID/effect chain and authority before and after Kubernetes reads.

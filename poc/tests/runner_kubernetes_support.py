@@ -5,6 +5,7 @@ import os
 import ssl
 import time
 import uuid
+from contextlib import ExitStack
 from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,7 +20,7 @@ from runner.kubernetes_api import KubernetesCleanupApi
 from runner.kubernetes_cleanup import resource_path
 from runner.kubernetes_protocol import bind_manifest
 from runner.models import OwnedResource
-from runner.profile_admission import build_profile_admission
+from runner.profile_admission import build_profile_admission, build_runtimeclass_protection
 from storage.runner_postgres_cleanup import PostgresRunnerCleanup
 from poc.tests.test_runner_postgres import plan
 
@@ -155,6 +156,49 @@ def _assert_profile_denied(response):
     assert 'Runner workload must match the installation-approved profile' in response.json()['message']
 
 
+def verify_runtimeclass_protection(admin, profiles, runtime):
+    path = f"/apis/node.k8s.io/v1/runtimeclasses/{runtime['metadata']['name']}"
+    headers = {'Content-Type': 'application/merge-patch+json'}
+    selector = {'scheduling': {'nodeSelector': {'test.platform.ai/runner': 'changed'}}}
+    with ExitStack() as protection:
+        _install_admission_bundle(admin, protection, *build_runtimeclass_protection(profiles))
+        deadline = time.monotonic() + 20
+        while True:
+            response = admin.patch(f'{path}?dryRun=All', json=selector, headers=headers)
+            if response.status_code != 200:
+                break
+            if time.monotonic() >= deadline:
+                pytest.fail('Runner RuntimeClass protection did not become effective.')
+            time.sleep(0.2)
+        _assert_runtimeclass_protected(response)
+        response = admin.patch(f'{path}?dryRun=All', json={'overhead': {'podFixed': {'cpu': '1m'}}},
+                               headers=headers)
+        _assert_runtimeclass_protected(response)
+        response = admin.request('DELETE', f'{path}?dryRun=All', json={
+            'apiVersion': 'v1', 'kind': 'DeleteOptions',
+            'preconditions': {'uid': runtime['metadata']['uid']},
+        })
+        _assert_runtimeclass_protected(response)
+        response = admin.patch(path, json={'metadata': {'labels': {'test.platform.ai/fixture': 'allowed'}}},
+                               headers=headers)
+        assert response.status_code == 200, response.text
+
+    # Admission caches can lag the deletion of the binding. Wait before teardown.
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        response = admin.patch(f'{path}?dryRun=All', json=selector, headers=headers)
+        if response.status_code == 200:
+            return
+        _assert_runtimeclass_protected(response)
+        time.sleep(0.2)
+    pytest.fail('Runner RuntimeClass protection did not detach for teardown.')
+
+
+def _assert_runtimeclass_protected(response):
+    assert response.status_code == 403, response.text
+    assert 'Installed Runner RuntimeClasses cannot be replaced' in response.json()['message'], response.text
+
+
 def _verify_pod_isolation_admission(admin, cleanup, pods_path, template):
     install_admission_policy(admin, cleanup, 'sandbox-pod-isolation-admission.yaml')
     pod = {'apiVersion': 'v1', 'kind': 'Pod',
@@ -183,6 +227,12 @@ def _verify_pod_isolation_admission(admin, cleanup, pods_path, template):
     response = admin.post(f'{pods_path}?dryRun=All', json=changed)
     assert response.status_code == 403, response.text
     assert 'Runner containers require restricted security settings and a single memory scratch mount' in response.json()['message'], response.text
+    for placement in ({'nodeName': 'caller-selected-node'}, {'schedulerName': 'custom-scheduler'}):
+        changed = deepcopy(pod)
+        changed['spec'].update(placement)
+        response = admin.post(f'{pods_path}?dryRun=All', json=changed)
+        assert response.status_code == 403, response.text
+        assert 'Runner Pods require default scheduling without a caller-selected node' in response.json()['message'], response.text
 
 
 def verify_pod_deadline_admission(admin, cleanup, plan, job):

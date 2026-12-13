@@ -5,8 +5,14 @@ from governance.sandbox_manifests import sandbox_resource_limits
 from .models import RunnerMachineProfiles
 
 _API_VERSION = 'admissionregistration.k8s.io/v1'
-_NAME = 'ai-runner-approved-profiles'
 _PROFILE_ANNOTATION = 'platform.ai/profile-sha256'
+
+
+def _deny_binding(name):
+    return {
+        'apiVersion': _API_VERSION, 'kind': 'ValidatingAdmissionPolicyBinding', 'metadata': {'name': name},
+        'spec': {'policyName': name, 'validationActions': ['Deny']},
+    }
 
 
 def build_profile_admission(profiles: RunnerMachineProfiles) -> tuple[dict, dict]:
@@ -20,8 +26,9 @@ def build_profile_admission(profiles: RunnerMachineProfiles) -> tuple[dict, dict
         }
         for profile in (profiles.standard, profiles.large, profiles.x_large)
     }
+    name = 'ai-runner-approved-profiles'
     policy = {
-        'apiVersion': _API_VERSION, 'kind': 'ValidatingAdmissionPolicy', 'metadata': {'name': _NAME},
+        'apiVersion': _API_VERSION, 'kind': 'ValidatingAdmissionPolicy', 'metadata': {'name': name},
         'spec': {
             'failurePolicy': 'Fail',
             'matchConstraints': {'resourceRules': [
@@ -71,8 +78,37 @@ def build_profile_admission(profiles: RunnerMachineProfiles) -> tuple[dict, dict
             }],
         },
     }
-    binding = {
-        'apiVersion': _API_VERSION, 'kind': 'ValidatingAdmissionPolicyBinding', 'metadata': {'name': _NAME},
-        'spec': {'policyName': _NAME, 'validationActions': ['Deny']},
+    return policy, _deny_binding(name)
+
+
+def build_runtimeclass_protection(profiles: RunnerMachineProfiles) -> tuple[dict, dict]:
+    """Prevent replacement or semantic edits of the selected installed RuntimeClasses."""
+    profiles = RunnerMachineProfiles.model_validate(profiles.model_dump(by_alias=True))
+    classes = sorted({profile.runtime_class for profile in (profiles.standard, profiles.large, profiles.x_large)})
+    name = 'ai-runner-protected-runtimeclasses'
+    policy = {
+        'apiVersion': _API_VERSION, 'kind': 'ValidatingAdmissionPolicy', 'metadata': {'name': name},
+        'spec': {
+            'failurePolicy': 'Fail',
+            'matchConstraints': {'resourceRules': [{
+                'apiGroups': ['node.k8s.io'], 'apiVersions': ['v1'], 'resources': ['runtimeclasses'],
+                'scope': 'Cluster', 'operations': ['CREATE', 'UPDATE', 'DELETE'],
+            }]},
+            'matchConditions': [{'name': 'approved-runtimeclass', 'expression':
+                "(request.operation == 'CREATE' ? object.metadata.name : oldObject.metadata.name) in "
+                + json.dumps(classes, separators=(',', ':'))}],
+            'validations': [{
+                'expression': """
+                    request.operation == 'UPDATE' &&
+                    object.handler == oldObject.handler &&
+                    has(object.scheduling) == has(oldObject.scheduling) &&
+                    (!has(object.scheduling) || object.scheduling == oldObject.scheduling) &&
+                    has(object.overhead) == has(oldObject.overhead) &&
+                    (!has(object.overhead) || object.overhead == oldObject.overhead)
+                """.strip(),
+                'message': 'Installed Runner RuntimeClasses cannot be replaced or change their isolation configuration.',
+                'reason': 'Forbidden',
+            }],
+        },
     }
-    return policy, binding
+    return policy, _deny_binding(name)

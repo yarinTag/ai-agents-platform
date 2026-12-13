@@ -184,8 +184,10 @@ dry-run to check that each profile's admitted Job and Pod specs pass the Runner
 comparison and that an extra container environment variable fails it.
 The generated profile admission is exercised on the same cluster for each size.
 It denies alternate images, RuntimeClasses, profile annotations and CPU requests
-including the Pod resize subresource,
-and accepts equivalent Kubernetes quantity encodings.
+including through Pod resize. Equivalent Kubernetes quantity encodings are accepted.
+The Standard case also checks that RuntimeClass metadata can be updated while
+scheduling edits, overhead edits and deletion are rejected. The Pod isolation
+cases deny dry-run requests naming a node or a custom scheduler.
 The cases require a controller-reported empty ResourceQuota and reject an
 additional NetworkPolicy. No Job is created.
 

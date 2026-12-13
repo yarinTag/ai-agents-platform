@@ -24,6 +24,11 @@ spec:
       message: Runner Pods do not allow ephemeral containers.
       reason: Forbidden
     - expression: >-
+        variables.pod.schedulerName == 'default-scheduler' &&
+        (request.operation != 'CREATE' || !has(variables.pod.nodeName) || variables.pod.nodeName == '')
+      message: Runner Pods require default scheduling without a caller-selected node.
+      reason: Forbidden
+    - expression: >-
         has(variables.pod.os) && variables.pod.os.name == 'linux' &&
         has(variables.pod.runtimeClassName) && variables.pod.runtimeClassName != '' &&
         variables.pod.serviceAccountName == 'sandbox' &&

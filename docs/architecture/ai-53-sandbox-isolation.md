@@ -172,6 +172,16 @@ Installation RBAC protects the rendered policy and binding. The renderer
 installs nothing on its own. The profile check does not attest the actual
 RuntimeClass handler, node placement or VM isolation.
 
+After provisioning and inspecting the approved RuntimeClasses, install the
+policy and binding from `runner.profile_admission.build_runtimeclass_protection`.
+Protected names reject creation and deletion while the binding is installed.
+Updates preserve the handler, scheduling and overhead and allow ordinary
+metadata changes. Use a separately approved name for a replacement RuntimeClass.
+Pod admission requires the default scheduler and denies creation with an
+explicit `nodeName`. Installation RBAC must restrict the binding subresource
+and protect the approved node labels.
+[Kubernetes scheduling rules](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/)
+
 Install the companion [Namespace policy and binding](../../poc/governance/sandbox-namespace-admission.yaml)
 to keep the plan, profile and deadline annotations, Runner identity labels
 and all six Pod Security mode/version labels immutable. Missing keys cannot be

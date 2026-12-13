@@ -68,6 +68,7 @@ denies the ephemeral-container subresource in reserved namespaces. It requires
 the token-free Linux baseline, a single pinned agent image, its unmodified
 entrypoint and HOME environment, restricted container security settings, and
 only memory scratch at `/tmp`. Regular Pod updates cannot swap the image.
+Pod creation requires the default scheduler and rejects a caller-selected node.
 This policy does not select an installation-approved profile or RuntimeClass.
 The companion `runner.profile_admission` renderer selects these from an
 installation's validated machine profiles. It reuses the sandbox manifest's
