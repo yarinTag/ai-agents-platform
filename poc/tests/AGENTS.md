@@ -483,11 +483,13 @@ creation and UID cleanup are authorized, never Jobs. Ambiguous creates require
 operator reconciliation. All remain unexecuted source under current restrictions.
 See docs/architecture/ai-56-kubernetes-transport.md for exact gates.
 
-Transport negative source cases additionally exercise real TLS POST/DELETE error
-responses, conservative timeout/throttle classification, unknown/malformed Status
-reasons, exactly one dispatch and authorization denial before HTTP. The server
-only returns errors/redirects; it is not Kubernetes success/acceptance evidence.
-No test, import or server was run under the current source-only authorization.
+Transport cases exercise real loopback TLS POST/DELETE error responses,
+conservative timeout/throttle classification, unknown/malformed Status reasons,
+single dispatch and authorization denial before HTTP. The Job duration case
+sets the transport clock, checks the SHA-256 of the bytes the loopback server
+received and verifies that delayed authorization can cause a no-send outcome.
+The fixture serves a Namespace document for the preliminary GET and supplies
+only error responses for mutations. Protocol inputs use bounded case IDs.
 
 cutover_test_support.py/test_sqlite_cutover_fence.py/test_postgres_cutover_decisions.py add unexecuted real SQLite/PG source-freeze cases: one-tenant/admin scope, stale preview rollback, DML guards on new/prepared connections, control/trigger tampering, inode-bound copy rejection, actual target/hash/hold checks, CAS and idempotent abort, explicit failed-stage recovery, ABORTED-before-thaw, one staged source, target admin revocation and RLS. They reuse existing initializers and restricted temporary PostgreSQL; no fake effect/readiness or application/provider runtime is supplied. Source review only; tests were not run.
 

@@ -91,10 +91,12 @@ and namespace; Namespace is validated once. HTTP media types are normalized.
 This package is inactive: no startup registration, execution backend, Kubernetes
 credentials, HTTP endpoint, workflow dispatch or host fallback. The explicit
 Kubernetes cleanup transport below is available only to an injected trusted caller.
-Review repair: create lifetime/duration checks run before durable authorization.
-The absolute lifetime is rechecked after authorization; a post-commit abort is
-settled UNKNOWN by the existing receipt path, never retried. Job duration is a
-pre-admission bound; server-side absolute-deadline fencing remains mandatory.
+Create checks the attempt lifetime and Job duration before durable authorization
+and again immediately after it. The Job uses whole remaining seconds, with one
+second of authorization headroom when at least two whole seconds remain.
+Expired attempts or a Job duration that no longer fits abort before sending
+without changing the authorized request bytes. The existing receipt path
+settles a post-commit abort as UNKNOWN. Server-side deadline fencing remains mandatory.
 Create failure settlement preserves both Stopping and Released lifecycle states.
 
 `input_payload.py` defines inactive canonical opaque input envelope v1, exact scope,

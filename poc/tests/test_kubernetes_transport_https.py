@@ -1,11 +1,15 @@
 """Real local HTTPS rejection contracts; no mocked client or cluster success."""
+import hashlib
+import json
 import os
 import time
+from types import SimpleNamespace
 
 import pytest
 from cryptography.hazmat.primitives import serialization
 
-from runner.kubernetes_protocol import ClusterConnection, ClusterTransportError
+from runner import kubernetes_transport
+from runner.kubernetes_protocol import ClusterConnection, ClusterTransportError, bind_manifest
 from runner.kubernetes_transport import KubernetesTransport
 from runner.models import OwnedResource
 from runner.readiness import connection_sha256
@@ -17,22 +21,44 @@ def deny_mutation(*_):
     raise AssertionError('TLS read tests must not issue mutations.')
 
 
-def test_job_lifetime_does_not_replan_after_authorization_crosses_second(tls_error_server):
+@pytest.mark.parametrize('remaining,elapsed,code', [
+    (10.5, 1, 'CREATE_NOT_ACKNOWLEDGED'),
+    (10.5, 2, 'JOB_LIFETIME_REQUIRES_REPLAN'),
+    (10.5, 15, 'ATTEMPT_LIFETIME_EXPIRED'),
+    (0.5, 0, 'JOB_LIFETIME_REQUIRES_REPLAN'),
+], ids=['fits', 'stale-duration', 'expired', 'less-than-a-second'])
+def test_job_lifetime_bounds_authorized_dispatch(tls_error_server, monkeypatch, remaining, elapsed, code):
     server, ca_pem = tls_error_server
+    definition = plan()
     connection = ClusterConnection(server=server.endpoint, ca_pem=ca_pem)
+    wall_time = definition.deadline_at - remaining
+    monkeypatch.setattr(kubernetes_transport, 'time',
+                        SimpleNamespace(time=lambda: wall_time, monotonic=time.monotonic))
+    approved = []
 
-    def authorize(*_, cluster_connection_sha256):
+    def authorize(plan_hash, action, kind, digest, namespace_uid, *, cluster_connection_sha256):
+        nonlocal wall_time
+        assert (plan_hash, action, kind, namespace_uid) == (definition.fingerprint(), 'create', 'Job', 'fixture-ns')
         assert cluster_connection_sha256 == connection_sha256(connection)
-        time.sleep(1.1)
+        approved.append(digest)
+        wall_time += elapsed
         return True
-    with KubernetesTransport(plan(), connection,
+
+    with KubernetesTransport(definition, connection,
                              lambda: 'isolated-test-token', authorize) as transport:
-        manifest = transport.manifests['Job']
-        time.sleep(1 - time.time() % 1 + 0.05)
-        manifest['spec']['activeDeadlineSeconds'] = transport.plan.deadline_at - int(time.time())
-        status, _ = transport._request('POST', transport.collections['Job'], payload=manifest, kind='Job')
-        assert status == server.response_status
-    assert server.mutations == ['POST']
+        namespace = OwnedResource(kind='Namespace', name=transport.namespace, uid='fixture-ns')
+        server.read_document = bind_manifest(transport.manifests['Namespace'], definition)
+        server.read_document['metadata']['uid'] = namespace.uid
+        with pytest.raises(ClusterTransportError, match=code) as failure:
+            transport.create('Job', namespace_receipt=namespace)
+    assert len(approved) == int(remaining >= 1)
+    if elapsed == 1:
+        assert server.mutations == ['POST']
+        assert [hashlib.sha256(body).hexdigest() for body in server.mutation_bodies] == approved
+        assert json.loads(server.mutation_bodies[0])['spec']['activeDeadlineSeconds'] == 9
+    else:
+        assert failure.value.outcome == 'NOT_DISPATCHED'
+        assert server.mutations == []
 
 
 def test_redirect_is_not_followed_and_provider_body_is_not_exposed(tls_error_server):

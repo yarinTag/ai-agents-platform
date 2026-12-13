@@ -51,10 +51,14 @@ def tls_error_server(tmp_path):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             self.server.observed.append((self.path, self.headers.get('Authorization')))
-            body = json.dumps(dict(apiVersion='v1', kind='Status', status='Failure',
+            document = dict(apiVersion='v1', kind='Status', status='Failure',
                 code=self.server.response_status, reason=self.server.response_reason,
-                message='private-provider-body')).encode()
-            self.send_response(self.server.response_status)
+                message='private-provider-body')
+            status = self.server.response_status
+            if self.command == 'GET' and self.server.read_document is not None:
+                status, document = 200, self.server.read_document
+            body = json.dumps(document).encode()
+            self.send_response(status)
             self.send_header('Content-Type', 'application/json')
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Location', self.server.endpoint + '/redirected')
@@ -63,7 +67,7 @@ def tls_error_server(tmp_path):
 
         def do_POST(self):
             self.server.mutations.append(self.command)
-            self.rfile.read(int(self.headers.get('Content-Length', '0')))
+            self.server.mutation_bodies.append(self.rfile.read(int(self.headers.get('Content-Length', '0'))))
             self.do_GET()
 
         def do_DELETE(self):
@@ -76,6 +80,7 @@ def tls_error_server(tmp_path):
     server.endpoint = f'https://127.0.0.1:{server.server_port}'
     server.observed, server.response_status = [], 503
     server.mutations, server.response_reason = [], 'TransportProbe'
+    server.mutation_bodies, server.read_document = [], None
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(certificate_path, key_path)
     server.socket = context.wrap_socket(server.socket, server_side=True)

@@ -68,6 +68,17 @@ class KubernetesTransport:
     def __exit__(self, *_):
         self.close()
 
+    def _remaining_create_seconds(self):
+        now = time.time()
+        if not self.plan.requested_at <= now < self.plan.deadline_at:
+            raise ClusterTransportError('ATTEMPT_LIFETIME_EXPIRED', 'NOT_DISPATCHED')
+        return int(self.plan.deadline_at - now)
+
+    def _check_create_lifetime(self, kind, payload):
+        remaining = self._remaining_create_seconds()
+        if kind == 'Job' and payload['spec']['activeDeadlineSeconds'] > remaining:
+            raise ClusterTransportError('JOB_LIFETIME_REQUIRES_REPLAN', 'NOT_DISPATCHED')
+
     def _request(self, method, path, *, payload=None, kind=None, namespace_uid=None, pod_name=None):
         try:
             if validate_plan(self.plan).fingerprint() != self._plan_sha256:
@@ -93,11 +104,7 @@ class KubernetesTransport:
             raise ClusterTransportError('CLUSTER_CREDENTIAL_UNAVAILABLE', 'NOT_DISPATCHED')
         if mutation:
             if method == 'POST':
-                now = int(time.time())
-                if not self.plan.requested_at <= now < self.plan.deadline_at:
-                    raise ClusterTransportError('ATTEMPT_LIFETIME_EXPIRED', 'NOT_DISPATCHED')
-                if kind == 'Job' and payload['spec']['activeDeadlineSeconds'] > self.plan.deadline_at - now:
-                    raise ClusterTransportError('JOB_LIFETIME_REQUIRES_REPLAN', 'NOT_DISPATCHED')
+                self._check_create_lifetime(kind, payload)
             action = 'create' if method == 'POST' else 'delete'
             try:
                 binding = ({'cluster_connection_sha256': connection_sha256(self.connection)}
@@ -109,9 +116,7 @@ class KubernetesTransport:
             if permitted is not True:
                 raise ClusterTransportError('CURRENT_MUTATION_AUTHORITY_DENIED', 'NOT_DISPATCHED')
             if method == 'POST':
-                now = int(time.time())
-                if not self.plan.requested_at <= now < self.plan.deadline_at:
-                    raise ClusterTransportError('ATTEMPT_LIFETIME_EXPIRED', 'NOT_DISPATCHED')
+                self._check_create_lifetime(kind, payload)
         deadline = time.monotonic() + self.connection.response_budget_seconds
         try:
             with self.client.stream(method, path, content=body, headers={
@@ -202,9 +207,7 @@ class KubernetesTransport:
     def create(self, kind, *, namespace_receipt=None):
         if not isinstance(kind, str) or kind not in self.manifests:
             raise ClusterTransportError('RESOURCE_OUTSIDE_PLAN', 'NOT_DISPATCHED')
-        now = int(time.time())
-        if not self.plan.requested_at <= now < self.plan.deadline_at:
-            raise ClusterTransportError('ATTEMPT_LIFETIME_EXPIRED', 'NOT_DISPATCHED')
+        self._remaining_create_seconds()
         namespace_uid = None
         if kind != 'Namespace':
             namespace_uid = self._namespace(namespace_receipt, for_create=True)
@@ -215,10 +218,11 @@ class KubernetesTransport:
                         if item['kind'] == kind)
         bind_manifest(manifest, self.plan, namespace_uid)
         if kind == 'Job':
-            remaining = self.plan.deadline_at - int(time.time())
-            if remaining <= 0:
-                raise ClusterTransportError('ATTEMPT_LIFETIME_EXPIRED', 'NOT_DISPATCHED')
-            manifest['spec']['activeDeadlineSeconds'] = remaining
+            remaining = self._remaining_create_seconds()
+            if remaining < 1:
+                raise ClusterTransportError('JOB_LIFETIME_REQUIRES_REPLAN', 'NOT_DISPATCHED')
+            # Leave room for a second of authorization latency without changing the authorized request.
+            manifest['spec']['activeDeadlineSeconds'] = max(1, remaining - 1)
         status, body = self._request('POST', self.collections[kind], payload=manifest,
                                      kind=kind, namespace_uid=namespace_uid)
         if status != 201:
