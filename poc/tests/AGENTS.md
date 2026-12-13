@@ -199,6 +199,10 @@ suspended, so the fixture launches no Pods.
 The same case installs the Namespace admission policy and verifies that the
 API rejects rewrites and removals of plan and Pod Security metadata, permits
 unrelated metadata changes, and completes Namespace deletion and recreation.
+It also exercises server-observed Job deadlines, including a requested
+duration past expiry, an already expired attempt with a client-supplied
+backdated timestamp, and UPDATE attempts to extend or remove the duration or
+change suspension. Shortening the duration remains permitted.
 
 `test_runner_provisioning.py` covers a TLS read failure with the PostgreSQL
 attempt still Preparing.

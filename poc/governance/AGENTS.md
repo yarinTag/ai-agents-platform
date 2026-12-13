@@ -51,8 +51,11 @@ gates. See [AI-53 network admission](../../docs/architecture/ai-53-sandbox-isola
 policy and binding. Job CREATE and UPDATE in a reserved Runner namespace require
 name `agent`, a matching namespace UID, and exact plan, profile and absolute
 deadline annotations from the namespace observed by admission. Missing or
-different bindings are forbidden. Namespace mutation permissions, runtime
-profile validation, durable authority and deadline enforcement are separate.
+different bindings are forbidden. On CREATE the policy requires the server-set
+creation timestamp plus `activeDeadlineSeconds` (1–3600) to fit the bound
+deadline. UPDATE can shorten the duration and must keep the effective suspend
+state. Actual workload termination, runtime profile and durable authority
+remain separate gates.
 
 `sandbox-namespace-admission.yaml` preserves the presence and value of Runner
 plan, profile and deadline annotations, Runner identity labels, and Kubernetes

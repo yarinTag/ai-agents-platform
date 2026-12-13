@@ -34,6 +34,23 @@ spec:
         object.metadata.annotations['platform.ai/deadline-at'].matches('^[1-9][0-9]{0,18}$')
       message: Runner Job does not match the current namespace and its bound plan.
       reason: Forbidden
+    # The API server sets creationTimestamp before validating a CREATE.
+    - expression: >-
+        has(object.spec.activeDeadlineSeconds) &&
+        object.spec.activeDeadlineSeconds > 0 &&
+        object.spec.activeDeadlineSeconds <= 3600 &&
+        (request.operation == 'CREATE' ?
+          has(object.metadata.creationTimestamp) &&
+          has(object.metadata.annotations) &&
+          'platform.ai/deadline-at' in object.metadata.annotations &&
+          int(timestamp(object.metadata.creationTimestamp)) <=
+            int(object.metadata.annotations['platform.ai/deadline-at']) - object.spec.activeDeadlineSeconds :
+          has(oldObject.spec.activeDeadlineSeconds) &&
+          object.spec.activeDeadlineSeconds <= oldObject.spec.activeDeadlineSeconds &&
+          (has(object.spec.suspend) && object.spec.suspend) ==
+            (has(oldObject.spec.suspend) && oldObject.spec.suspend))
+      message: Runner Job duration must fit the server-observed attempt deadline and cannot be extended or restarted.
+      reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

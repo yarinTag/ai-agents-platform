@@ -338,7 +338,9 @@ def _install_admission_policy(admin, cleanup, manifest_name):
 
 def test_disposable_cluster_fences_job_to_current_namespace_identity(cluster):
     plan = make_plan()
+    plan = plan.model_copy(update={'deadline_at': plan.requested_at + 300})
     namespace, *_, job = build_sandbox_bundle(plan.profile, plan.attempt)
+    job['spec']['activeDeadlineSeconds'] = 60
     bind_manifest(namespace, plan)
     name = namespace['metadata']['name']
     namespaces = '/api/v1/namespaces'
@@ -363,6 +365,9 @@ def test_disposable_cluster_fences_job_to_current_namespace_identity(cluster):
             _assert_job_binding_denied(response)
             bind_manifest(job, plan, original_uid)
             assert create(admin, f'{jobs}?dryRun=All', job)['metadata']['name'] == 'agent'
+            overlong = deepcopy(job)
+            overlong['spec']['activeDeadlineSeconds'] = plan.profile.deadline_seconds
+            _assert_job_deadline_denied(admin.post(f'{jobs}?dryRun=All', json=overlong))
             _verify_namespace_binding_is_immutable(admin, namespace_path)
 
         stale_job = deepcopy(job)
@@ -394,10 +399,40 @@ def test_disposable_cluster_fences_job_to_current_namespace_identity(cluster):
             response = admin.patch(f'{jobs}/agent?dryRun=All', json=patch, headers=headers)
             _assert_job_binding_denied(response)
 
+        for spec in ({'activeDeadlineSeconds': 61}, {'activeDeadlineSeconds': None}, {'suspend': False}):
+            response = admin.patch(f'{jobs}/agent?dryRun=All', json={'spec': spec}, headers=headers)
+            _assert_job_deadline_denied(response)
+        response = admin.patch(f'{jobs}/agent?dryRun=All', json={'spec': {'activeDeadlineSeconds': 30}},
+                               headers=headers)
+        assert response.status_code == 200, response.text
+        _verify_expired_job_cannot_backdate_creation(admin, cleanup)
+
 
 def _assert_job_binding_denied(response):
     assert response.status_code == 403, response.text
     assert 'Runner Job does not match the current namespace and its bound plan' in response.json()['message']
+
+
+def _assert_job_deadline_denied(response):
+    assert response.status_code == 403, response.text
+    assert 'Runner Job duration must fit the server-observed attempt deadline' in response.json()['message']
+
+
+def _verify_expired_job_cannot_backdate_creation(admin, cleanup):
+    now = int(time.time())
+    plan = make_plan('expired-runner-fixture').model_copy(update={
+        'requested_at': now - 120, 'deadline_at': now - 60,
+    })
+    namespace, *_, job = build_sandbox_bundle(plan.profile, plan.attempt)
+    created = create(admin, '/api/v1/namespaces', bind_manifest(namespace, plan))
+    name, uid = created['metadata']['name'], created['metadata']['uid']
+    cleanup.callback(delete, admin, f'/api/v1/namespaces/{name}', uid)
+    job['spec']['activeDeadlineSeconds'] = 1
+    bind_manifest(job, plan, uid)
+    jobs = f'/apis/batch/v1/namespaces/{name}/jobs?dryRun=All'
+    _assert_job_deadline_denied(admin.post(jobs, json=job))
+    job['metadata']['creationTimestamp'] = '1970-01-02T00:00:00Z'
+    _assert_job_deadline_denied(admin.post(jobs, json=job))
 
 
 def _verify_namespace_binding_is_immutable(admin, path):

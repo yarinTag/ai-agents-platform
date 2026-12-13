@@ -137,8 +137,11 @@ match CREATE and UPDATE of `batch/v1` Jobs in the same reserved namespaces.
 The name must be `agent`. The request must carry the UID and exact plan,
 profile and deadline annotations of the namespace observed by the admission
 API. The plan and profile values must be lowercase SHA-256 hex. The deadline
-is a positive Unix timestamp string. The policy and binding use `Fail` and
-`Deny`. [Admission variables](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
+is a positive Unix timestamp string. For CREATE, `activeDeadlineSeconds`
+must be 1–3600 and fit between the Kubernetes-assigned creation timestamp and
+the bound deadline. UPDATE may shorten the duration and must preserve the
+effective suspension state. The policy and binding use `Fail` and `Deny`.
+[Admission variables](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
 
 Install the companion [Namespace policy and binding](../../poc/governance/sandbox-namespace-admission.yaml)
 to keep the plan, profile and deadline annotations, Runner identity labels
@@ -147,8 +150,11 @@ added later. The rule applies to UPDATE on the Namespace, status and finalize
 resources. Provisioning sets the protected fields on CREATE and existing
 cleanup can delete the namespace. Installation RBAC must restrict Namespace
 creation/deletion and changes to admission configuration. Live
-owner/operation epoch checks, atomic namespace fencing, absolute deadline
-enforcement and workload profile admission remain separate requirements.
+owner/operation epoch checks, atomic namespace fencing, absolute termination
+after Job admission and workload profile admission remain separate requirements.
+Kubernetes Job duration runs from the controller's start time, so this check
+limits accepted requests and cannot establish that an admitted workload stops
+at the absolute deadline.
 
 ## Staged implementation and acceptance
 
