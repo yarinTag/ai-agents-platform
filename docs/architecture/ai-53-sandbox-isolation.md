@@ -111,6 +111,25 @@ No code imports it from an active execution path. No apply helper is supplied.
    Released requires observed cleanup. A Job deadline is not a cleanup receipt.
    No TTL deletion in this slice: preserve objects for reconciled audit/cleanup.
 
+## Runner NetworkPolicy admission
+
+The installation-owned [policy and binding](../../poc/governance/sandbox-network-admission.yaml)
+use Kubernetes `ValidatingAdmissionPolicy` with `failurePolicy: Fail` and
+`Deny`. CREATE and UPDATE of a `networking.k8s.io/v1` NetworkPolicy in
+a reserved `sbx-<24 hex>-<32 hex>` namespace must produce the single
+`deny-all` object. Its selector covers all Pods, the policy types include
+both directions, and both rule lists are empty. Namespace labels have no
+effect on the match. Install the policy and binding before creating attempts.
+[Kubernetes admission policy reference](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
+
+Existing policies must still be checked by the Runner's prerequisite inventory.
+The rule covers creation and changes to native NetworkPolicy objects. Protect
+removal and admission configuration with installation RBAC and the Runner
+termination protocol. CNI enforcement and CNI-specific policy resources,
+including cluster-scoped policies, require separate installation controls and
+packet tests. The disposable kind test exercises the Kubernetes admission
+decision without running a workload.
+
 ## Staged implementation and acceptance
 
 | Stage | Deliverable | Required evidence |

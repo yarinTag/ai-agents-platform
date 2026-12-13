@@ -38,6 +38,15 @@ Reviewed VM runtime CPU/memory overhead is a required profile field and included
 in namespace quota without enlarging container limits. Actual RuntimeClass
 overhead equality remains a mandatory pre-dispatch deployment check.
 
+`sandbox-network-admission.yaml` supplies an explicit installer-owned
+`admissionregistration.k8s.io/v1` policy and binding. The policy denies
+`NetworkPolicy` CREATE and UPDATE (including PATCH) in namespaces matching
+`^sbx-[0-9a-f]{24}-[0-9a-f]{32}$` unless the object is named `deny-all`,
+selects every Pod, declares Ingress and Egress and has no traffic rules.
+It matches the request namespace independently of object and namespace labels.
+Installation, delete authority, policy RBAC and CNI enforcement are separate
+gates. See [AI-53 network admission](../../docs/architecture/ai-53-sandbox-isolation.md#runner-networkpolicy-admission).
+
 
 AI-16 introduces one shared provider-neutral policy evaluator. Exact HTTP/models,
 storage, role and compatibility contracts: [capability policy v1](../../docs/architecture/capability-policy-v1.md).

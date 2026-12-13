@@ -182,8 +182,15 @@ Job. Its explicit disposable kind cases use the real HTTPS transport and scoped
 read-only RBAC for Standard, Large and X-Large. The fixture also uses server-side
 dry-run to check that each profile's admitted Job and Pod specs pass the Runner
 comparison and that an extra container environment variable fails it.
-The cases require a controller-reported
-empty ResourceQuota and reject an additional NetworkPolicy. No Job is created.
+The cases require a controller-reported empty ResourceQuota and reject an
+additional NetworkPolicy. No Job is created.
+
+The same module installs the explicit Runner NetworkPolicy admission resources
+on disposable kind. It checks the baseline creation, API-denied extra policies
+and changes to ingress, egress and Pod selection, and unchanged admission in
+an ordinary namespace. These checks exercise API admission; packet filtering
+requires the CNI acceptance environment.
+
 `test_runner_provisioning.py` covers a TLS read failure with the PostgreSQL
 attempt still Preparing.
 

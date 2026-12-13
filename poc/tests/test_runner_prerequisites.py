@@ -6,6 +6,7 @@ import time
 from uuid import uuid4
 
 import pytest
+import yaml
 
 from governance.sandbox_manifests import build_sandbox_bundle
 from poc.tests.runner_kubernetes_support import cluster, create, delete
@@ -272,3 +273,57 @@ def test_disposable_cluster_prerequisites_and_policy_drift(cluster, machine_size
             with pytest.raises(ClusterTransportError, match='NETWORK_POLICY_INVENTORY_MISMATCH') as error:
                 inspect_prerequisites(reader, plan, receipts, approved)
             assert error.value.outcome == 'READ_FAILED'
+
+
+def test_disposable_cluster_enforces_runner_network_policy_at_admission(cluster):
+    manifest = Path(__file__).resolve().parents[1] / 'governance' / 'sandbox-network-admission.yaml'
+    admission, binding = yaml.safe_load_all(manifest.read_text(encoding='utf-8'))
+    plan = make_plan()
+    namespace, _, policy, _, _ = build_sandbox_bundle(plan.profile, plan.attempt)
+    namespace_name = namespace['metadata']['name']
+    ordinary_namespace = f'ordinary-network-{uuid4().hex}'
+    policies = f'/apis/networking.k8s.io/v1/namespaces/{namespace_name}/networkpolicies'
+    admin = cluster.admin
+    with ExitStack() as cleanup:
+        for name in (namespace_name, ordinary_namespace):
+            # Scope comes from the reserved namespace name, even without its labels.
+            result = create(admin, '/api/v1/namespaces', {
+                'apiVersion': 'v1', 'kind': 'Namespace', 'metadata': {'name': name},
+            })
+            cleanup.callback(delete, admin, f'/api/v1/namespaces/{name}', result['metadata']['uid'])
+        for resource in (admission, binding):
+            path = f"/apis/admissionregistration.k8s.io/v1/{resource['kind'].lower()}s"
+            result = create(admin, path, resource)
+            cleanup.callback(delete, admin, f"{path}/{result['metadata']['name']}", result['metadata']['uid'])
+
+        extra = deepcopy(policy)
+        extra['metadata']['name'] = 'extra'
+        deadline = time.monotonic() + 20
+        while True:
+            response = admin.post(f'{policies}?dryRun=All', json=extra)
+            if response.status_code != 201:
+                break
+            if time.monotonic() >= deadline:
+                pytest.fail('Runner network admission did not become effective.')
+            time.sleep(0.2)
+        _assert_network_admission_denied(response)
+
+        created = create(admin, policies, policy)
+        policy_path = f'{policies}/deny-all'
+        for change in ({'egress': [{}]}, {'ingress': [{}]}, {'policyTypes': ['Ingress']},
+                       {'podSelector': {'matchLabels': {'app': 'one'}}}):
+            response = admin.patch(f'{policy_path}?dryRun=All', json={'spec': change},
+                                   headers={'Content-Type': 'application/merge-patch+json'})
+            _assert_network_admission_denied(response)
+        assert admin.get(policy_path).json()['metadata']['uid'] == created['metadata']['uid']
+
+        extra['metadata']['namespace'] = ordinary_namespace
+        ordinary = f'/apis/networking.k8s.io/v1/namespaces/{ordinary_namespace}/networkpolicies'
+        assert create(admin, f'{ordinary}?dryRun=All', extra)['metadata']['name'] == 'extra'
+
+        delete(admin, policy_path, created['metadata']['uid'])
+
+
+def _assert_network_admission_denied(response):
+    assert response.status_code == 403, response.text
+    assert 'Runner namespaces require the single deny-all' in response.json()['message']
