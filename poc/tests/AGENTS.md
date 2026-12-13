@@ -196,6 +196,9 @@ name and confirms that a Job carrying the former namespace UID is refused.
 It checks missing bindings and plan, profile and deadline annotation drift,
 and accepts correctly bound creation and updates. The persisted test Job is
 suspended, so the fixture launches no Pods.
+The same case installs the Namespace admission policy and verifies that the
+API rejects rewrites and removals of plan and Pod Security metadata, permits
+unrelated metadata changes, and completes Namespace deletion and recreation.
 
 `test_runner_provisioning.py` covers a TLS read failure with the PostgreSQL
 attempt still Preparing.

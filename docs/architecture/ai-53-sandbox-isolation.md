@@ -140,8 +140,13 @@ API. The plan and profile values must be lowercase SHA-256 hex. The deadline
 is a positive Unix timestamp string. The policy and binding use `Fail` and
 `Deny`. [Admission variables](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
 
-This comparison uses Kubernetes' namespace observation and requires operators
-to restrict mutation of namespace bindings and admission configuration. Live
+Install the companion [Namespace policy and binding](../../poc/governance/sandbox-namespace-admission.yaml)
+to keep the plan, profile and deadline annotations, Runner identity labels
+and all six Pod Security mode/version labels immutable. Missing keys cannot be
+added later. The rule applies to UPDATE on the Namespace, status and finalize
+resources. Provisioning sets the protected fields on CREATE and existing
+cleanup can delete the namespace. Installation RBAC must restrict Namespace
+creation/deletion and changes to admission configuration. Live
 owner/operation epoch checks, atomic namespace fencing, absolute deadline
 enforcement and workload profile admission remain separate requirements.
 

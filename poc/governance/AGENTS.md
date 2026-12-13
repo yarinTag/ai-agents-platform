@@ -54,6 +54,12 @@ deadline annotations from the namespace observed by admission. Missing or
 different bindings are forbidden. Namespace mutation permissions, runtime
 profile validation, durable authority and deadline enforcement are separate.
 
+`sandbox-namespace-admission.yaml` preserves the presence and value of Runner
+plan, profile and deadline annotations, Runner identity labels, and Kubernetes
+Pod Security labels after Namespace creation. It covers UPDATE on the Namespace,
+status and finalize resources for reserved attempt names. Unrelated metadata
+updates and normal Namespace deletion are available to their authorized callers.
+
 
 AI-16 introduces one shared provider-neutral policy evaluator. Exact HTTP/models,
 storage, role and compatibility contracts: [capability policy v1](../../docs/architecture/capability-policy-v1.md).

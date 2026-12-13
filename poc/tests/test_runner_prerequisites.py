@@ -347,6 +347,7 @@ def test_disposable_cluster_fences_job_to_current_namespace_identity(cluster):
     admin = cluster.admin
     with ExitStack() as cleanup:
         _install_admission_policy(admin, cleanup, 'sandbox-job-admission.yaml')
+        _install_admission_policy(admin, cleanup, 'sandbox-namespace-admission.yaml')
         with ExitStack() as original_namespace:
             original = create(admin, namespaces, namespace)
             original_uid = original['metadata']['uid']
@@ -362,6 +363,7 @@ def test_disposable_cluster_fences_job_to_current_namespace_identity(cluster):
             _assert_job_binding_denied(response)
             bind_manifest(job, plan, original_uid)
             assert create(admin, f'{jobs}?dryRun=All', job)['metadata']['name'] == 'agent'
+            _verify_namespace_binding_is_immutable(admin, namespace_path)
 
         stale_job = deepcopy(job)
         replacement = create(admin, namespaces, namespace)
@@ -396,3 +398,30 @@ def test_disposable_cluster_fences_job_to_current_namespace_identity(cluster):
 def _assert_job_binding_denied(response):
     assert response.status_code == 403, response.text
     assert 'Runner Job does not match the current namespace and its bound plan' in response.json()['message']
+
+
+def _verify_namespace_binding_is_immutable(admin, path):
+    headers = {'Content-Type': 'application/merge-patch+json'}
+    changes = (
+        {'annotations': {'platform.ai/plan-sha256': '1' * 64}},
+        {'annotations': {'platform.ai/profile-sha256': None}},
+        {'annotations': {'platform.ai/deadline-at': '1'}},
+        {'labels': {'platform.ai/tenant': 'changed'}},
+        {'labels': {'pod-security.kubernetes.io/enforce': 'baseline'}},
+        {'labels': {'pod-security.kubernetes.io/enforce-version': None}},
+    )
+    deadline = time.monotonic() + 20
+    while True:
+        probe = admin.patch(f'{path}?dryRun=All', json={'metadata': changes[0]}, headers=headers)
+        if probe.status_code != 200:
+            break
+        if time.monotonic() >= deadline:
+            pytest.fail('Runner Namespace admission did not become effective.')
+        time.sleep(0.2)
+    for change in changes:
+        response = admin.patch(path, json={'metadata': change}, headers=headers)
+        assert response.status_code == 403, response.text
+        assert 'Runner Namespace plan annotations, identity labels' in response.json()['message']
+    response = admin.patch(path, json={'metadata': {'annotations': {'test.platform.ai/fixture': 'allowed'}}},
+                           headers=headers)
+    assert response.status_code == 200, response.text
