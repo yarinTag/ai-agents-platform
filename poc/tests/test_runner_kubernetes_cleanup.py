@@ -203,6 +203,89 @@ def test_deadline_controllers_stop_the_same_expired_job_only_once(kube_case):
     assert case.cleanup.expired_jobs('org-a', case.api.installation_id) == []
 
 
+@pytest.mark.parametrize('kube_case', ['running-deadline'], indirect=True)
+def test_deadline_stop_removes_a_running_pod_without_settling_release(kube_case):
+    case = kube_case
+    attempt = case.plan.attempt.attempt_id
+    pod_list = f'/api/v1/namespaces/{case.namespace}/pods'
+    job_path = resource_path(case.namespace, case.job)
+    pod = _wait_for_document(case.admin, pod_list, lambda items: next((
+        item for item in items['items']
+        if item.get('status', {}).get('phase') == 'Running'
+        and item['metadata']['ownerReferences'][0]['uid'] == case.job.uid
+        and item['status']['containerStatuses'][0]['state'].get('running')
+    ), None), timeout=40)
+    pod_path = f"{pod_list}/{pod['metadata']['name']}"
+    pod_uid = pod['metadata']['uid']
+    container_id = pod['status']['containerStatuses'][0]['containerID']
+    with case.journal.transaction('org-a') as cursor:
+        assert case.journal.now(cursor) < case.plan.deadline_at
+    _set_pod_observation_finalizer(case.admin, pod_path, pod_uid, enabled=True)
+
+    stop = Event()
+    controller = RunnerDeadlineController(case.cleanup, case.api, 'org-a', authorize=lambda *_: True)
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        loop = worker.submit(controller.run, stop)
+        try:
+            terminated = _wait_for_document(case.admin, pod_path, lambda item: (
+                item if item['metadata'].get('deletionTimestamp')
+                and item['status']['containerStatuses'][0]['state'].get('terminated') else None
+            ), timeout=85)
+            assert terminated['metadata']['uid'] == pod_uid
+            status = terminated['status']['containerStatuses'][0]
+            assert status['containerID'] == container_id and status['restartCount'] == 0
+            assert status['state']['terminated']['finishedAt']
+        finally:
+            stop.set()
+            _set_pod_observation_finalizer(case.admin, pod_path, pod_uid, enabled=False)
+        loop.result(timeout=12)
+    for path in (pod_path, job_path):
+        _wait_for_document(case.admin, path, lambda item: None, timeout=25, absent=True)
+    current = case.journal.get('org-a', attempt)
+    assert current['revoked'] and current['state'] == 'Stopping'
+    with case.journal.transaction('org-a') as cursor:
+        cursor.execute('SELECT state, acknowledged_uid FROM sandbox_runner_cleanup')
+        receipt = cursor.fetchone()
+        assert (receipt['state'], receipt['acknowledged_uid']) == ('REQUEST_ACCEPTED', case.job.uid)
+
+
+def _wait_for_document(admin, path, select, *, timeout, absent=False):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        response = admin.get(path)
+        if absent and response.status_code == 404:
+            return
+        response.raise_for_status()
+        selected = select(response.json())
+        if selected:
+            return selected
+        time.sleep(0.2)
+    pytest.fail(f'Disposable Kubernetes observation timed out at {path}.')
+
+
+def _set_pod_observation_finalizer(admin, path, uid, *, enabled):
+    key = 'test.platform.ai/observe-termination'
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        response = admin.get(path)
+        if not enabled and response.status_code == 404:
+            return
+        response.raise_for_status()
+        metadata = response.json()['metadata']
+        assert metadata['uid'] == uid
+        finalizers = [value for value in metadata.get('finalizers', []) if value != key]
+        if enabled:
+            finalizers.append(key)
+        response = admin.patch(path, json={'metadata': {
+            'finalizers': finalizers, 'resourceVersion': metadata['resourceVersion'],
+        }}, headers={'Content-Type': 'application/merge-patch+json'})
+        if response.status_code == 409:
+            continue
+        response.raise_for_status()
+        return
+    pytest.fail('Could not update the disposable Pod observation finalizer.')
+
+
 def test_replaced_job_is_preserved_by_read_identity_guard(kube_case):
     case = kube_case
     path = resource_path(case.namespace, case.job)

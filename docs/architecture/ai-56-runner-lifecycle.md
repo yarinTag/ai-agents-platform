@@ -283,6 +283,12 @@ Job cleanup becomes eligible after 30 seconds. The caller owns starting and
 stopping the worker and the client lifecycle. Acknowledgement retains
 `Stopping`. Independent process termination and release evidence are still required.
 
+Disposable kind CI also exercises this path with a running, pinned fixture
+container under `runc`. It observes the same container's terminated status
+and removal of the owned Pod and Job after the controller's Stop. The fixture
+uses a longer Kubernetes Job duration to isolate the controller. Production VM
+termination and behavior during node partitions require independent evidence.
+
 ## Next implementation gates
 
 1. Complete approved AI-51/53 cluster profile, VM RuntimeClass/overhead/node proof,

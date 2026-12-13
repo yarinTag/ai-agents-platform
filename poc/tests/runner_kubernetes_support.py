@@ -21,6 +21,9 @@ from runner.models import OwnedResource
 from storage.runner_postgres_cleanup import PostgresRunnerCleanup
 from poc.tests.test_runner_postgres import plan
 
+_DEADLINE_FIXTURE_IMAGE = ('docker.io/library/python@sha256:'
+                          '44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64')
+
 
 @pytest.fixture(scope='session')
 def cluster(tmp_path_factory):
@@ -166,16 +169,37 @@ def verify_pod_deadline_admission(admin, cleanup, plan, job):
 
 @pytest.fixture
 def kube_case(cluster, journal, request):
+    variant = getattr(request, 'param', None)
+    running = variant == 'running-deadline'
     configured = plan(attempt=uuid.uuid4().hex)
+    admin = cluster.admin
+    runtime = None
+    runtime_classes = '/apis/node.k8s.io/v1/runtimeclasses'
+    if running:
+        profile = configured.profile.model_copy(update={
+            'image': _DEADLINE_FIXTURE_IMAGE, 'runtime_class': f'deadline-{configured.attempt.attempt_id}',
+        })
+        configured = configured.model_copy(update={
+            'profile': profile,
+            'attempt': configured.attempt.model_copy(update={'profile_sha256': profile.fingerprint()}),
+        })
     manifests = build_sandbox_bundle(configured.profile, configured.attempt)
     namespace = manifests[0]['metadata']['name']
-    admin = cluster.admin
     receipts = []
     role_name = 'cleanup-' + uuid.uuid4().hex
     cluster_binding = None
     client = None
     created_namespace = None
     try:
+        if running:
+            runtime = create(admin, runtime_classes, {
+                'apiVersion': 'node.k8s.io/v1', 'kind': 'RuntimeClass',
+                'metadata': {'name': configured.profile.runtime_class}, 'handler': 'runc',
+            })
+            with journal.transaction('org-a') as cursor:
+                now = journal.now(cursor)
+            configured = configured.model_copy(update={'requested_at': now, 'deadline_at': now + 55})
+            bind_manifest(manifests[0], configured)
         created_namespace = create(admin, '/api/v1/namespaces', manifests[0])
         for manifest in manifests:
             if manifest['kind'] == 'Namespace':
@@ -183,7 +207,17 @@ def kube_case(cluster, journal, request):
             else:
                 resource = OwnedResource(kind=manifest['kind'], name=manifest['metadata']['name'], uid='fixture')
                 endpoint = resource_path(namespace, resource).rsplit('/', 1)[0]
-                if manifest['kind'] == 'Job':
+                if running:
+                    bind_manifest(manifest, configured, created_namespace['metadata']['uid'])
+                if manifest['kind'] == 'Job' and running:
+                    # Keep the native relative deadline longer than this fixture's
+                    # absolute deadline so we can observe the controller's Stop.
+                    manifest['spec']['template']['spec']['containers'][0]['command'] = [
+                        'python', '-I', '-c',
+                        'import signal, sys, time; '
+                        'signal.signal(signal.SIGTERM, lambda *_: sys.exit(0)); time.sleep(300)',
+                    ]
+                elif manifest['kind'] == 'Job':
                     manifest['spec']['suspend'] = True
                 result = create(admin, endpoint, manifest)
             receipts.append(OwnedResource(kind=result['kind'], name=result['metadata']['name'],
@@ -218,11 +252,10 @@ def kube_case(cluster, journal, request):
         client = KubernetesCleanupApi(server=cluster.server, ca_file=cluster.ca_file,
                                      installation_id='install-a', token_provider=lambda: token)
         journal.register_installation('org-a', 'install-a')
-        lifetime = getattr(request, 'param', None)
-        if lifetime is not None:
+        if type(variant) is int:
             with journal.transaction('org-a') as cursor:
                 now = journal.now(cursor)
-            configured = configured.model_copy(update={'requested_at': now, 'deadline_at': now + lifetime})
+            configured = configured.model_copy(update={'requested_at': now, 'deadline_at': now + variant})
         row = journal.create(configured, 'install-a', 'execution-' + configured.attempt.attempt_id)
         # Seed real cluster-returned identities without asserting Ready or Running.
         with journal.transaction('org-a') as cursor:
@@ -245,3 +278,5 @@ def kube_case(cluster, journal, request):
                    observed.json()['metadata']['uid'])
         if created_namespace:
             delete(admin, '/api/v1/namespaces/' + namespace, created_namespace['metadata']['uid'])
+        if runtime:
+            delete(admin, f'{runtime_classes}/{configured.profile.runtime_class}', runtime['metadata']['uid'])

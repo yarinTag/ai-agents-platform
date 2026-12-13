@@ -202,6 +202,12 @@ Job intact, and that authorized expiry revokes the attempt and acknowledges
 foreground deletion for its exact UID while retaining `Stopping`.
 The same suite runs two installation deadline workers against one expiring Job
 and checks that they settle one UID-bound claim and stop on the shared event.
+The separate running-workload case uses a pinned Python image and a harmless
+sleep process under `runc` on disposable kind. Its native Job duration is
+longer than the journal deadline to isolate the controller Stop. A fixture-only
+Pod finalizer retains the exact container's termination status for observation
+before the Pod and Job disappear. The journal must remain `Stopping` without
+independently signed termination and release evidence.
 The same case installs the Namespace admission policy and verifies that the
 API rejects rewrites and removals of plan and Pod Security metadata, permits
 unrelated metadata changes, and completes Namespace deletion and recreation.
