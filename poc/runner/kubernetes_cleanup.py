@@ -37,7 +37,19 @@ def _identity(document, resource, manifest):
         raise KubernetesApiError('RESOURCE_IDENTITY_MISMATCH')
 
 
-def dispatch_cleanup(cleanup, api, org, attempt, revision, operation, resource, *, authorize):
+def dispatch_expired_job(cleanup, api, org, attempt, *, authorize):
+    """Stop the acknowledged Job of an expired attempt through the normal UID fence."""
+    row = cleanup.journal.get(org, attempt)
+    jobs = [OwnedResource.model_validate(item) for item in json.loads(row['resources_json'])
+            if item.get('kind') == 'Job']
+    if len(jobs) != 1:
+        raise RunnerConflict('Deadline Stop requires one acknowledged Job UID.')
+    return dispatch_cleanup(cleanup, api, org, attempt, row['revision'], 'Stop', jobs[0],
+                            authorize=authorize, expired_only=True)
+
+
+def dispatch_cleanup(cleanup, api, org, attempt, revision, operation, resource, *, authorize,
+                     expired_only=False):
     """The trusted caller supplies current cleanup policy, separate from run grants.
 
     Stop and Delete both request foreground deletion for an exact Job UID. Guard
@@ -45,7 +57,8 @@ def dispatch_cleanup(cleanup, api, org, attempt, revision, operation, resource, 
     and observed Job removal. API acceptance does not settle termination or release.
     """
     if (not isinstance(resource, OwnedResource) or operation not in {'Stop', 'Delete'}
-            or (operation == 'Stop' and resource.kind != 'Job') or type(revision) is not int):
+            or (operation == 'Stop' and resource.kind != 'Job') or type(revision) is not int
+            or type(expired_only) is not bool or (expired_only and operation != 'Stop')):
         raise RunnerConflict('Exact cleanup resource, operation and revision required.')
     resource = OwnedResource.model_validate(resource.model_dump())
     row = cleanup.journal.get(org, attempt)
@@ -64,9 +77,13 @@ def dispatch_cleanup(cleanup, api, org, attempt, revision, operation, resource, 
         raise RunnerConflict('Cleanup connection differs from the approved cluster.')
     if resource.kind != 'Job':
         cleanup.check_guard(org, attempt, revision)
-    if authorize(plan, operation, resource) is False:
-        raise RunnerConflict('Current cleanup policy denied.')
-    claim = cleanup.begin(org, attempt, revision, operation, resource)
+    def require_authorization():
+        decision = authorize(plan, operation, resource)
+        if decision is False or (expired_only and decision is not True):
+            raise RunnerConflict('Current cleanup policy denied.')
+
+    require_authorization()
+    claim = cleanup.begin(org, attempt, revision, operation, resource, expired_only=expired_only)
     args = (org, attempt, claim['cleanup_id'], claim['operation_token'])
     dispatched = False
     try:
@@ -86,8 +103,7 @@ def dispatch_cleanup(cleanup, api, org, attempt, revision, operation, resource, 
             return CleanupResult('NOT_DISPATCHED', 'RESOURCE_ABSENT_NOT_TERMINATION_PROOF')
         if resource.kind != 'Namespace':
             _identity(target, resource, expected[(resource.kind, resource.name)])
-        if authorize(plan, operation, resource) is False:
-            raise RunnerConflict('Current cleanup policy denied.')
+        require_authorization()
         cleanup.require_dispatch(*args)
         dispatched = True
         uid = api.delete(resource_path(namespace, resource), resource)

@@ -1,11 +1,12 @@
 """Real TLS Kubernetes API and PostgreSQL cleanup dispatch integration."""
 import json
+import time
 
 import pytest
 from cryptography.hazmat.primitives import serialization
 
 from runner.kubernetes_api import KubernetesApiError, KubernetesCleanupApi
-from runner.kubernetes_cleanup import dispatch_cleanup, resource_path, _identity
+from runner.kubernetes_cleanup import dispatch_cleanup, dispatch_expired_job, resource_path, _identity
 from runner.models import OwnedResource
 from storage.runner_postgres import RunnerConflict
 from poc.tests.kubernetes_https_support import authority_certificate
@@ -127,6 +128,43 @@ def test_real_uid_delete_is_acknowledged_without_claiming_release(kube_case, ope
         assert receipt['state'] == 'REQUEST_ACCEPTED'
     with pytest.raises(RunnerConflict, match='again'):
         dispatch(case, operation)
+
+
+@pytest.mark.parametrize('kube_case', [8], indirect=True)
+def test_deadline_stop_uses_db_time_and_retires_the_exact_job_uid(kube_case):
+    case = kube_case
+    attempt = case.plan.attempt.attempt_id
+    path = resource_path(case.namespace, case.job)
+    initial = case.journal.get('org-a', attempt)
+    with pytest.raises(RunnerConflict, match='expired immutable attempt deadline'):
+        dispatch_expired_job(case.cleanup, case.api, 'org-a', attempt, authorize=lambda *_: True)
+    assert case.journal.get('org-a', attempt)['revision'] == initial['revision']
+    assert case.admin.get(path).json()['metadata']['uid'] == case.job.uid
+
+    wait_until = time.monotonic() + 12
+    while time.monotonic() < wait_until:
+        with case.journal.transaction('org-a') as cursor:
+            if case.journal.now(cursor) >= case.plan.deadline_at:
+                break
+        time.sleep(0.15)
+    else:
+        pytest.fail('Disposable attempt did not expire in PostgreSQL.')
+    with pytest.raises(RunnerConflict, match='policy denied'):
+        dispatch_expired_job(case.cleanup, case.api, 'org-a', attempt, authorize=allow)
+    assert case.journal.get('org-a', attempt)['revision'] == initial['revision']
+
+    result = dispatch_expired_job(case.cleanup, case.api, 'org-a', attempt, authorize=lambda *_: True)
+    assert result.state == 'REQUEST_ACCEPTED'
+    assert result.reason == 'DELETE_ACCEPTED_NOT_TERMINATION_PROOF'
+    row = case.journal.get('org-a', attempt)
+    assert row['revoked'] and row['state'] == 'Stopping'
+    with case.journal.transaction('org-a') as cursor:
+        cursor.execute('SELECT acknowledged_uid FROM sandbox_runner_cleanup')
+        assert cursor.fetchone()['acknowledged_uid'] == case.job.uid
+        cursor.execute("SELECT count(*) AS count FROM sandbox_runner_history WHERE event='DEADLINE_STOP_STARTED'")
+        assert cursor.fetchone()['count'] == 1
+    with pytest.raises(RunnerConflict, match='again'):
+        dispatch_expired_job(case.cleanup, case.api, 'org-a', attempt, authorize=lambda *_: True)
 
 
 def test_replaced_job_is_preserved_by_read_identity_guard(kube_case):

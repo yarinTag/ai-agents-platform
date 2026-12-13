@@ -165,7 +165,7 @@ def verify_pod_deadline_admission(admin, cleanup, plan, job):
 
 
 @pytest.fixture
-def kube_case(cluster, journal):
+def kube_case(cluster, journal, request):
     configured = plan(attempt=uuid.uuid4().hex)
     manifests = build_sandbox_bundle(configured.profile, configured.attempt)
     namespace = manifests[0]['metadata']['name']
@@ -218,6 +218,11 @@ def kube_case(cluster, journal):
         client = KubernetesCleanupApi(server=cluster.server, ca_file=cluster.ca_file,
                                      installation_id='install-a', token_provider=lambda: token)
         journal.register_installation('org-a', 'install-a')
+        lifetime = getattr(request, 'param', None)
+        if lifetime is not None:
+            with journal.transaction('org-a') as cursor:
+                now = journal.now(cursor)
+            configured = configured.model_copy(update={'requested_at': now, 'deadline_at': now + lifetime})
         row = journal.create(configured, 'install-a', 'execution-' + configured.attempt.attempt_id)
         # Seed real cluster-returned identities without asserting Ready or Running.
         with journal.transaction('org-a') as cursor:

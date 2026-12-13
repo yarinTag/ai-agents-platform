@@ -266,6 +266,19 @@ machine sizes, including quota status and rejection of a second NetworkPolicy.
 The RuntimeClass fixture exercises API metadata with `runc`. VM execution and
 network enforcement require a separate acceptance cluster.
 
+## Deadline Stop
+
+An authorized installation controller can call `dispatch_expired_job` for a
+specific tenant and attempt. The coordinator selects the exact acknowledged
+Job UID from the journal. The locked PostgreSQL cleanup claim then checks the
+immutable plan deadline against the database clock and atomically revokes
+execution. The foreground DELETE and acknowledgement use the existing cleanup
+protocol. Missing or ambiguous Job ownership remains a reconciliation case.
+
+The controller still needs to invoke this path on expiry. Acknowledgement
+retains `Stopping`; independent process termination and release evidence are
+still required.
+
 ## Next implementation gates
 
 1. Complete approved AI-51/53 cluster profile, VM RuntimeClass/overhead/node proof,

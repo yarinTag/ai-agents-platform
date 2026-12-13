@@ -16,6 +16,12 @@ children and deterministic attempt Namespace. It requires separately signed
 release evidence for the exact attempt revision and cleanup receipts.
 [Release contract](../../docs/architecture/ai-56-runner-lifecycle.md#verified-termination-and-release)
 
+`dispatch_expired_job(cleanup, api, org, attempt, authorize=...)` explicitly
+retires the one acknowledged Job UID. It requires an affirmative cleanup
+authorization and reuses the foreground DELETE and receipt path. The journal
+uses PostgreSQL time and the immutable plan for the expiry decision before
+revoking execution. It does not schedule itself or assert termination.
+
 `PostgresClusterStarter.start(org, attempt, owner_token, owner_epoch, revision)`
 re-observes the approved cluster prerequisites, claims Start and submits a
 single Job through the durable create protocol shared with Provision. Its

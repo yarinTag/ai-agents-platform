@@ -576,6 +576,12 @@ reconciliation. The intent journal has no startup registration.
 
 ## AI-55/56 PostgreSQL cleanup intents
 
+`PostgresRunnerCleanup.begin(..., expired_only=True)` accepts only Stop on an
+exact acknowledged Job UID. After locking the attempt it checks that the plan
+fingerprint and persisted deadline agree and that PostgreSQL time reached the
+deadline. It shares the existing atomic revocation and cleanup claim and
+records `DEADLINE_STOP_STARTED`. Lease expiry alone does not authorize this path.
+
 runner_postgres_cleanup.PostgresRunnerCleanup.begin(org,attempt,revision,operation,resource)
 accepts Stop for an acknowledged Job or Delete for an acknowledged resource. Exact
 kind/name/UID and attempt revision are required. Installation -> attempt -> cleanup

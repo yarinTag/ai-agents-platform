@@ -43,9 +43,10 @@ class PostgresRunnerCleanup:
                 raise RunnerConflict('Stale cleanup revision.')
             require_guard_cleanup(j, cursor, row, installation, self.trust)
 
-    def begin(self, org, attempt, revision, operation, resource):
+    def begin(self, org, attempt, revision, operation, resource, *, expired_only=False):
         if (operation not in {'Stop', 'Delete'} or not isinstance(resource, OwnedResource)
-                or (operation == 'Stop' and resource.kind != 'Job')):
+                or (operation == 'Stop' and resource.kind != 'Job')
+                or type(expired_only) is not bool or (expired_only and operation != 'Stop')):
             raise RunnerConflict('Cleanup requires Stop on a Job or Delete on an owned resource.')
         resource = OwnedResource.model_validate(resource.model_dump())
         identity = json.dumps([operation, resource.kind, resource.name, resource.uid],
@@ -56,6 +57,11 @@ class PostgresRunnerCleanup:
             row, installation = j.locked_attempt(cursor, org, attempt)
             if type(revision) is not int or row['revision'] != revision or row['state'] == 'Released':
                 raise RunnerConflict('Stale revision or already released attempt.')
+            if expired_only:
+                plan = RunnerPlan.model_validate_json(row['plan_json'])
+                if (plan.fingerprint() != row['plan_sha256'] or plan.deadline_at != row['deadline_at']
+                        or plan.deadline_at > j.now(cursor)):
+                    raise RunnerConflict('Stop requires an expired immutable attempt deadline.')
             if resource.model_dump() not in json.loads(row['resources_json']):
                 raise RunnerConflict('Cleanup target has no exact acknowledged UID.')
             cursor.execute('SELECT 1 FROM sandbox_runner_cleanup WHERE organization_id=%s '
@@ -88,7 +94,8 @@ class PostgresRunnerCleanup:
                     (org, attempt, cleanup_id, operation, resource.kind, resource.name, resource.uid,
                      row['plan_sha256'], installation['recovery_epoch'], token, now))
             result = dict(cursor.fetchone())
-            j.history(cursor, stopped, 'CLEANUP_' + operation.upper() + '_STARTED', cleanup_id)
+            event = 'DEADLINE_STOP_STARTED' if expired_only else 'CLEANUP_' + operation.upper() + '_STARTED'
+            j.history(cursor, stopped, event, cleanup_id)
             return result
 
     def require_dispatch(self, org, attempt, cleanup_id, token):
