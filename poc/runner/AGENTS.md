@@ -21,6 +21,11 @@ retires the one acknowledged Job UID. It requires an affirmative cleanup
 authorization and reuses the foreground DELETE and receipt path. The journal
 uses PostgreSQL time and the immutable plan for the expiry decision before
 revoking execution. It does not schedule itself or assert termination.
+An installation can run `RunnerDeadlineController.run(stop_event)` with an
+explicit cleanup API and current policy. The loop scans only that organization
+and installation, passes each bounded page through the same Stop dispatch,
+and honors the caller's stop event between requests. Startup integration is
+owned by the installation.
 
 `PostgresClusterStarter.start(org, attempt, owner_token, owner_epoch, revision)`
 re-observes the approved cluster prerequisites, claims Start and submits a

@@ -275,9 +275,13 @@ immutable plan deadline against the database clock and atomically revokes
 execution. The foreground DELETE and acknowledgement use the existing cleanup
 protocol. Missing or ambiguous Job ownership remains a reconciliation case.
 
-The controller still needs to invoke this path on expiry. Acknowledgement
-retains `Stopping`; independent process termination and release evidence are
-still required.
+The opt-in `RunnerDeadlineController.run(stop_event)` polls a fixed organization
+and installation with an injected cleanup policy and HTTPS client. It uses
+bounded database pages and advances past candidates denied by current policy.
+An unresolved or accepted cleanup will not dispatch again. A definitely unsent
+Job cleanup becomes eligible after 30 seconds. The caller owns starting and
+stopping the worker and the client lifecycle. Acknowledgement retains
+`Stopping`. Independent process termination and release evidence are still required.
 
 ## Next implementation gates
 

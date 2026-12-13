@@ -43,6 +43,32 @@ class PostgresRunnerCleanup:
                 raise RunnerConflict('Stale cleanup revision.')
             require_guard_cleanup(j, cursor, row, installation, self.trust)
 
+    def expired_jobs(self, org, installation, *, after=None, limit=32):
+        """List bounded Stop candidates. Eligibility is rechecked by begin."""
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise RunnerConflict('Deadline Stop batch must contain 1..100 attempts.')
+        j = self.journal
+        with j.transaction(org) as cursor:
+            j.installation(cursor, org, installation)
+            now = j.now(cursor)
+            cursor.execute("""
+                SELECT a.deadline_at, a.attempt_id
+                FROM sandbox_runner_attempts a
+                WHERE a.organization_id=%s AND a.installation_id=%s
+                  AND a.deadline_at <= %s AND a.state <> 'Released'
+                  AND (a.deadline_at, a.attempt_id) > (%s, %s)
+                  AND a.resources_json::jsonb @> '[{"kind":"Job"}]'::jsonb
+                  AND NOT EXISTS (
+                    SELECT 1 FROM sandbox_runner_cleanup c
+                    WHERE c.organization_id=a.organization_id AND c.attempt_id=a.attempt_id
+                      AND (c.state IN ('STARTED','UNKNOWN') OR
+                           (c.resource_kind='Job' AND (c.state='REQUEST_ACCEPTED' OR
+                            (c.state='NOT_DISPATCHED' AND c.updated_at > %s))))
+                  )
+                ORDER BY a.deadline_at, a.attempt_id LIMIT %s
+            """, (org, installation, now, *(after or (0, '')), now - 30, limit))
+            return [(row['deadline_at'], row['attempt_id']) for row in cursor.fetchall()]
+
     def begin(self, org, attempt, revision, operation, resource, *, expired_only=False):
         if (operation not in {'Stop', 'Delete'} or not isinstance(resource, OwnedResource)
                 or (operation == 'Stop' and resource.kind != 'Job')

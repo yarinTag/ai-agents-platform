@@ -200,6 +200,8 @@ The PostgreSQL and kind cleanup test waits on the database clock to expire a
 test plan. It verifies that early and unauthorized deadline cleanup leave the
 Job intact, and that authorized expiry revokes the attempt and acknowledges
 foreground deletion for its exact UID while retaining `Stopping`.
+The same suite runs two installation deadline workers against one expiring Job
+and checks that they settle one UID-bound claim and stop on the shared event.
 The same case installs the Namespace admission policy and verifies that the
 API rejects rewrites and removals of plan and Pod Security metadata, permits
 unrelated metadata changes, and completes Namespace deletion and recreation.

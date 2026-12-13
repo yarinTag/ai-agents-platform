@@ -581,6 +581,11 @@ exact acknowledged Job UID. After locking the attempt it checks that the plan
 fingerprint and persisted deadline agree and that PostgreSQL time reached the
 deadline. It shares the existing atomic revocation and cleanup claim and
 records `DEADLINE_STOP_STARTED`. Lease expiry alone does not authorize this path.
+`expired_jobs` returns at most 100 candidates within the requested organization
+and installation, ordered by `(deadline_at, attempt_id)` using PostgreSQL time.
+It excludes Released attempts, unresolved cleanup and acknowledged Job deletes.
+Definitely unsent Job cleanup is eligible again after 30 seconds. Candidate
+enumeration does not acquire dispatch authority.
 
 runner_postgres_cleanup.PostgresRunnerCleanup.begin(org,attempt,revision,operation,resource)
 accepts Stop for an acknowledged Job or Delete for an acknowledged resource. Exact
