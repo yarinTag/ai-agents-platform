@@ -183,10 +183,10 @@ def test_restore_extracts_before_pipe_eof_and_publishes_after_validation(tmp_pat
         entry.size = 6
         archive.addfile(entry, io.BytesIO(b'locked'))
         entry = tarfile.TarInfo('another')
-        entry.size = 24_000
+        entry.size = 512 * 1024
         archive.addfile(entry, io.BytesIO(b'x' * entry.size))
     raw = tar.getvalue()
-    split = 16_384
+    split = 256 * 1024 if compressed else 16_384
     if compressed:
         encoded = io.BytesIO()
         with gzip.GzipFile(fileobj=encoded, mode='wb', compresslevel=0) as archive:

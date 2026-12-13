@@ -42,10 +42,9 @@ class ArchiveInput:
     def read(self, size):
         prefix = self.prefix[:size]
         self.prefix = self.prefix[len(prefix):]
-        # Gzip's bulk read can use whatever is available in the pipe. Tar
-        # headers and small gzip framing reads still require exact lengths.
-        read = self.source.read1 if self.header == GZIP_MAGIC and size >= 8192 else self.source.read
-        data = read(min(size - len(prefix), self.remaining + 1))
+        # Fill each requested block so short pipe reads do not split the
+        # decompressor's input into many small writes.
+        data = self.source.read(min(size - len(prefix), self.remaining + 1))
         if len(data) > self.remaining:
             raise ValueError('Dependency archive wire limit reached.')
         self.remaining -= len(data)
@@ -63,6 +62,15 @@ class BoundedTarReader:
     def seek(self, position):
         if not self.position <= position <= MAX_TAR_BYTES:
             raise ValueError('Expanded dependency archive limit reached.')
+        if isinstance(self.stream, gzip.GzipFile):
+            try:
+                observed = self.stream.seek(position)
+            except (OSError, EOFError, zlib.error) as exc:
+                raise ValueError('Invalid compressed dependency archive.') from exc
+            if observed != position:
+                raise ValueError('Truncated dependency archive.')
+            self.position = observed
+            return observed
         while self.position < position:
             if not self.read(min(position - self.position, CHUNK_BYTES)):
                 raise ValueError('Truncated dependency archive.')

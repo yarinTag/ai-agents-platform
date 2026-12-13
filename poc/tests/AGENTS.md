@@ -71,6 +71,7 @@ private files. It also covers separate compressed and expanded bounds and a
 truncated gzip trailer, which must fail before the destination is released.
 Real pipe tests keep the sender open while both archive formats begin
 extraction and check that only completed validation publishes the destination.
+The compressed case feeds multiple input blocks before withholding the final bytes.
 The directory-order cases accept implicit parents declared later and reject
 file or link collisions in either order.
 

@@ -33,7 +33,8 @@ extracts it into private tmpfs as bytes arrive and runs the script with stdin cl
 wrapper reports `hit` or `miss` before the bounded JSON result. This status is
 internal. New entries use gzip-compressed tar with limits of 128 MiB in transit,
 256 MiB expanded including archive headers and padding, and 25,000 members.
-Restore accepts existing uncompressed tar entries. It verifies the gzip trailer,
+Restore accepts existing uncompressed tar entries. Gzip transfers use full input
+blocks, and forward seeks consume archive padding through the decompressor. Restore verifies the gzip trailer,
 wire EOF and path and link constraints before releasing the private directory.
 If validation fails, it drains the remaining bounded wire input so the host
 transfer can settle before the script runs with a cache miss.
