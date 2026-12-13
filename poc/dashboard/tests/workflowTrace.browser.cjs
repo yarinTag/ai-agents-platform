@@ -118,6 +118,18 @@ async function verify({ appOrigin, apiOrigin, path, gateUrl, token, stopWorkflow
     await timeline.getByRole('button', { name: 'Older events', exact: true }).click();
     await timeline.getByText('Read', { exact: true }).waitFor();
     await timeline.getByText('Edit', { exact: true }).waitFor();
+    await timeline.getByRole('button', { name: 'Browse saved output', exact: true }).click();
+    await timeline.getByText('Page 1', { exact: true }).waitFor();
+    const nextPage = timeline.getByRole('button', { name: 'Next page', exact: true });
+    for (let pageNumber = 2; pageNumber <= 5; pageNumber++) {
+      await nextPage.click();
+      await timeline.getByText(`Page ${pageNumber}`, { exact: true }).waitFor();
+    }
+    assert.ok(await nextPage.isDisabled());
+    await timeline.getByText('browser-output-final-page', { exact: false }).waitFor();
+    assert.equal(await timeline.getByText('fixture-private-password', { exact: false }).count(), 0);
+    await timeline.getByRole('button', { name: 'Previous page', exact: true }).click();
+    await timeline.getByText('Page 4', { exact: true }).waitFor();
     await timeline.locator('summary').filter({ hasText: /File changes/ }).click();
     await added.waitFor();
     await timeline.getByRole('button', { name: 'Newer events', exact: true }).click();

@@ -1,5 +1,7 @@
 # Dashboard logic tests
 
+The Workflow Logs Chromium test loads redacted tool output from historical events and exercises forward and backward paging.
+
 `toolTimeline.test.mjs` checks exact IDs for interleaved same-name tools,
 attachment of connector evidence, and partial or ambiguous history.
 

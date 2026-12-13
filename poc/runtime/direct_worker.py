@@ -216,9 +216,17 @@ async def run_session(args, session):
                     redact = tools.sandbox.redact if tools.sandbox is not None else str
                     local_inputs = call['input'] if tools.connector is None else None
                     async with observe_tool_call(call['name'], turn, emit, inputs=local_inputs, redact=redact) as observation:
-                        output = await tools.call(call['name'], call['input'], observation)
-                        if tools.connector is None and tools.can_preview_output(call['name'], call['input']):
+                        preview_output = tools.connector is None and tools.can_preview_output(call['name'], call['input'])
+
+                        def capture(value):
+                            observation.record_snapshot(value, redact)
+
+                        output = await tools.call(call['name'], call['input'], observation,
+                                                  observe_output=capture if preview_output else None)
+                        if preview_output and tools.can_preview_output(call['name'], call['input']):
                             observation.record_output(output, redact)
+                        else:
+                            observation.snapshot = None
                     results.append((call, output, False))
                     if tools.connector is not None:
                         emit({'type': 'tool_use', **call, 'tool_call_id': observation.call_id})

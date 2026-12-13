@@ -117,7 +117,7 @@ class DirectTools:
         except (OSError, ValueError):
             return False
 
-    async def call(self, name, inputs, observe_diff=None):
+    async def call(self, name, inputs, observe_diff=None, *, observe_output=None):
         if name not in {t['name'] for t in self.inventory}:
             raise ValueError('Tool is not in this run’s authorized inventory.')
         if self.connector is not None:
@@ -129,7 +129,7 @@ class DirectTools:
             if not (explicitly_allowed or self.args.dangerously_skip_permissions):
                 raise PermissionError('Shell execution requires operator permission.')
         if self.sandbox is not None:
-            return await self.sandbox.call(name, inputs, observe_diff)  # Never touch the host filesystem.
+            return await self.sandbox.call(name, inputs, observe_diff, observe_output=observe_output)
         if name == 'Bash':
             env = self._shell_env()
             process = await asyncio.create_subprocess_exec('/bin/sh', '-c', inputs['command'], cwd=self.root,
@@ -140,7 +140,11 @@ class DirectTools:
                 process.kill()
                 await process.wait()
                 raise ValueError('Shell command exceeded the time limit.')
-            return f'Exit code: {process.returncode}\n' + output.decode(errors='replace')[-30000:]
+            prefix = f'Exit code: {process.returncode}\n'
+            text = output.decode(errors='replace')
+            if observe_output:
+                observe_output(prefix + text)
+            return prefix + text[-30000:]
         if name == 'Grep':
             root = self.path(inputs.get('path', '.'))
             pattern = re.compile(inputs['pattern'])
@@ -155,13 +159,19 @@ class DirectTools:
                         return '\n'.join(matches)
             return '\n'.join(matches)
         if name == 'Glob':
-            return '\n'.join(str(p.relative_to(self.root)) for p in self.root.glob(inputs['pattern'])
-                if p.is_file() and p.resolve().is_relative_to(self.root))[:30000]
+            text = '\n'.join(str(p.relative_to(self.root)) for p in self.root.glob(inputs['pattern'])
+                if p.is_file() and p.resolve().is_relative_to(self.root))
+            if observe_output:
+                observe_output(text)
+            return text[:30000]
         path = self.path(inputs['file_path'])
         if name == 'Read':
             if path.stat().st_size > 1_000_000:
                 raise ValueError('File exceeds the 1 MB read limit.')
-            return path.read_text(encoding='utf-8')[:30000]
+            text = path.read_text(encoding='utf-8')
+            if observe_output:
+                observe_output(text)
+            return text[:30000]
         if name == 'Write':
             display = preview_path(path.relative_to(self.root).as_posix()) if observe_diff else None
             before = _snapshot(path) if display else None

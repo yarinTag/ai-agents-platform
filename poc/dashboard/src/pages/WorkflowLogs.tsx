@@ -473,7 +473,7 @@ export const WorkflowLogsPage: React.FC = () => {
                                 {runText.events} ({step.events?.length || 0})
                               </summary>
                               <div style={{ marginTop: 8 }}>
-                                <StepEventTimeline events={step.events || []} active={step.status === 'RUNNING'} />
+                                <StepEventTimeline events={step.events || []} active={step.status === 'RUNNING'} outputScope={{ executionId: execution.id, stepId: step.id }} />
                                 {step.earlier_event_cursor != null && step.earlier_event_anchor && (
                                   <StepEventHistory executionId={execution.id} stepId={step.id} initialBefore={step.earlier_event_cursor}
                                     currentAnchor={step.earlier_event_anchor} refreshExecution={refresh} />

@@ -1,5 +1,9 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Saved workflow tool output is a separate diagnostic record. Keep its bytes out
+of runtime activity and event replay, and authorize each page using the workflow
+execution, linked task and observed call.
+
 Workflow step retries use the saved opt-in policy and fresh task identities.
 Only a clean worker exit after a first-request HTTP 429 qualifies for replay.
 See the [workflow engine guide](poc/workflows/AGENTS.md).

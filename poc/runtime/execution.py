@@ -16,7 +16,7 @@ from .models import AgentRun, TaskStatus
 from .questions import extract_supervisor_question
 from .finalization import finalize_run
 from .event_bridge import publish_runtime_activity
-from .tool_activity import TOOL_ACTIVITY_EVENTS
+from .tool_activity import TOOL_ACTIVITY_EVENTS, take_tool_output
 from .workflow_stop import workflow_stop_requested
 
 logger = logging.getLogger(__name__)
@@ -288,11 +288,11 @@ class TaskExecutor:
             checkpoint_length = len(run.events)
             next_workspace_check = last_checkpoint + 1
 
-            def checkpoint_events(immediate=False):
+            def checkpoint_events(immediate=False, tool_snapshot=None):
                 nonlocal last_checkpoint, checkpoint_length
                 now = time.monotonic()
                 if len(run.events) != checkpoint_length and (immediate or now - last_checkpoint >= 0.5):
-                    if db.checkpoint_task_run(run):
+                    if db.checkpoint_task_run(run, tool_snapshot=tool_snapshot):
                         for event in run.events[checkpoint_length:]:
                             publish_runtime_activity(adapter.services.emit, run, event)
                     last_checkpoint, checkpoint_length = now, len(run.events)
@@ -311,13 +311,16 @@ class TaskExecutor:
                         break  # A late model result cannot overwrite cancellation.
 
                     # Add event to run
+                    tool_snapshot = take_tool_output(
+                        event, backend.id.value == 'direct_api' and run_id.startswith('wf_task_'),
+                    )
                     run.events.append(event)
                     if event.get('type') == 'usage' and isinstance(event.get('cost_summary'), dict):
                         summary = event['cost_summary']
                         run.input_tokens = summary['input_tokens']
                         run.output_tokens = summary['output_tokens']
                         run.cost_usd = summary['known_cost_usd']
-                    checkpoint_events(event.get('type') in _CHECKPOINT_EVENTS)
+                    checkpoint_events(event.get('type') in _CHECKPOINT_EVENTS, tool_snapshot)
                     adapter._subscriptions.publish(run_id, event)
 
                     # Capture Claude session ID if emitted

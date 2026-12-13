@@ -210,7 +210,8 @@ def test_direct_read_edit_replays_after_a_real_disconnect(access_lab, monkeypatc
     conversation = db.create_agent_session(agent.id)
     workspace = tenant_workspace(org, department, create=True)
     document = workspace / 'notes.txt'
-    document.write_text('מצב לפני\n', encoding='utf-8')
+    suffix = 'x' * 40_000 + '\npage-only-marker\npassword=fixture-private-password\n' if entrypoint == 'workflow' else ''
+    document.write_text('מצב לפני\n' + suffix, encoding='utf-8')
     gates = [Event(), Event(), Event()]
     reasoning_gate = Event()
     prompts = []
@@ -251,8 +252,26 @@ def test_direct_read_edit_replays_after_a_real_disconnect(access_lab, monkeypatc
                     reasoning_gate.set()
                     first += through(events, lambda frame: frame[2].get('type') == 'tool_finished')
                 cursor, _, read = first[-1]
-                assert read['name'] == 'Read' and read['output_preview'] == 'מצב לפני\n'
-                assert document.read_text(encoding='utf-8') == 'מצב לפני\n'
+                assert read['name'] == 'Read' and read['output_preview'].startswith('מצב לפני\n')
+                assert document.read_text(encoding='utf-8') == 'מצב לפני\n' + suffix
+                assert (read.get('output_available') is True) == bool(suffix)
+                assert 'page-only-marker' not in str(first) and '_tool_output_snapshot' not in str(first)
+                if execution_path:
+                    step = client.get(execution_path, headers=member_headers).json()['step_runs'][0]
+                    route = f"{execution_path}/steps/{step['id']}/tool-output/{read['tool_call_id']}"
+                    output = []
+                    page = 0
+                    while page is not None:
+                        reply = client.get(route, params={'page': page}, headers=member_headers)
+                        assert reply.status_code == 200 and reply.headers['cache-control'] == 'no-store'
+                        chunk = reply.json()
+                        assert chunk['page'] == page and len(chunk['text']) <= 8192 and not chunk['truncated']
+                        output.append(chunk['text'])
+                        page = chunk['next_page']
+                    assert ''.join(output) == 'מצב לפני\n' + suffix.replace('fixture-private-password', '[REDACTED]')
+                    assert client.get(route, headers=headers(actors['boreal', 'ORG_ADMIN'])).status_code == 404
+                    assert client.get(route.replace(step['id'], 'other-step'), headers=member_headers).status_code == 404
+                    assert client.get(route, params={'page': len(output)}, headers=member_headers).status_code == 404
                 assert db.get_task_run(task_id).status == TaskStatus.RUNNING
                 assert any(frame[2].get('status') == 'available' and frame[2].get('preview_id') == preview_id
                            for frame in first)
@@ -267,7 +286,7 @@ def test_direct_read_edit_replays_after_a_real_disconnect(access_lab, monkeypatc
                     _, _, edit = replayed[-1]
                     assert edit['name'] == 'Edit'
                     assert '-מצב לפני' in edit['diff']['patch'] and '+מצב אחרי' in edit['diff']['patch']
-                    assert document.read_text(encoding='utf-8') == 'מצב אחרי\n'
+                    assert document.read_text(encoding='utf-8') == 'מצב אחרי\n' + suffix
                     assert db.get_task_run(task_id).status == TaskStatus.RUNNING
                     if execution_path:
                         with client.stream('GET', execution_path + '/stream',
@@ -288,7 +307,8 @@ def test_direct_read_edit_replays_after_a_real_disconnect(access_lab, monkeypatc
                 assert not any('fixture-private-signature' in str(frame) for frame in replayed)
                 assert db.get_task_run(task_id).result == 'הקובץ עודכן.'
                 assert db.get_task_run(task_id).status == TaskStatus.COMPLETED
-                assert prompts[1][-1]['content'][0]['content'] == 'מצב לפני\n'
+                model_read = prompts[1][-1]['content'][0]['content']
+                assert model_read == ('מצב לפני\n' + suffix)[:30_000]
                 assert prompts[2][-1]['content'][0]['content'] == 'File edited.'
                 if execution_path:
                     with client.stream('GET', execution_path + '/stream',

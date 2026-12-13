@@ -1,5 +1,7 @@
 # Test source organization
 
+The Direct workflow trace socket test reads multi-page UTF-8 output through the real runtime and checks redaction, model limits, SSE isolation, cross-tenant denial, and invalid step and page positions.
+
 `test_workflow_trace_browser.py` runs the built dashboard in Chromium against
 real FastAPI, SQLite and the Direct worker. The loopback model fixture releases
 each turn when the browser has verified the previous event. Dashboard CI sets

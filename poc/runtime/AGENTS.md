@@ -1,5 +1,7 @@
 # AGENTS.md - Runtime & Execution Service
 
+Successful Direct API workflow tool calls can retain redacted diagnostic output beyond the inline preview. Read, Glob and Bash supply text before model-side clipping. Worker snapshots are capped at 256 KiB after redaction, stripped from the private worker event before publication, and checkpointed separately. Connector output and paths excluded by preview policy are ineligible. Model tool result limits and content-free activity replay are preserved.
+
 Direct session resume acquires the saved transcript's cross-process lease
 before reading it. Windows uses `msvcrt.locking` and POSIX uses `fcntl.flock`.
 Session capture and assistant output follow the run's task-linked conversation

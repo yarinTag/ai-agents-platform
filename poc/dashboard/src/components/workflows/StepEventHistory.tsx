@@ -81,7 +81,7 @@ export function StepEventHistory({ executionId, stepId, initialBefore, currentAn
           setAnchor(undefined);
           refreshExecution();
         }}>{copy.refresh}</Button>} />}
-      {page && <StepEventTimeline key={before} events={page.events} />}
+      {page && <StepEventTimeline key={before} events={page.events} outputScope={{ executionId, stepId }} />}
     </Space>
   );
 }

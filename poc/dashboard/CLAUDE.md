@@ -1,5 +1,7 @@
 # CLAUDE.md - Frontend Guidelines (Dashboard)
 
+Saved tool output is loaded on demand with the execution, step and call IDs. Abort pending page requests when those identities change.
+
 Abort branch reads when department, connector or repository changes. Abort
 the PR diff read when its execution or evidence target changes.
 

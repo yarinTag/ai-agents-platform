@@ -50,7 +50,7 @@ class MaintenanceRepository:
                 "war_room_messages", "war_room_sessions",
                 "chat_messages", "agent_conversations",
                 "agent_messages", "agent_interactions",
-                "task_runs", "team_members", "agent_teams",
+                "task_tool_outputs", "task_runs", "team_members", "agent_teams",
                 "mcp_tool_calls", "mcp_agent_permissions",
                 "super_agent_configs", "project_memories",
                 "event_log", "audit_logs", "cron_jobs",

@@ -1,5 +1,7 @@
 # AGENTS.md - REST API Routers Architecture & Contracts
 
+`GET /api/v1/workflows/executions/{execution_id}/steps/{step_id}/tool-output/{call_id}?page=0` rechecks current execution and step-task access and requires a finished event with a saved output marker for the exact call. The uncached response contains `text`, `page`, `next_page` and `truncated`, with at most 8,192 Unicode code points per page. Missing output and out-of-range pages return 404. Activity replay and event history carry no saved page text.
+
 Workflow execution details include a one-based `step_runs[].attempt`
 for persisted task-backed attempts. Failed and successful attempts retain
 distinct step and task identifiers. Skipped steps without a task omit it.

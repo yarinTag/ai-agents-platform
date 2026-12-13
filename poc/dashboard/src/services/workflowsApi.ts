@@ -91,6 +91,20 @@ export const getWorkflowStepEvents = (
   { params: { before, anchor }, signal },
 );
 
+export interface WorkflowToolOutputPage {
+  text: string;
+  page: number;
+  next_page: number | null;
+  truncated: boolean;
+}
+
+export const getWorkflowToolOutput = (
+  executionId: string, stepId: string, callId: string, page: number, signal: AbortSignal,
+) => api.get<WorkflowToolOutputPage>(
+  `/api/v1/workflows/executions/${encodeURIComponent(executionId)}/steps/${encodeURIComponent(stepId)}/tool-output/${encodeURIComponent(callId)}`,
+  { params: { page }, signal },
+);
+
 export const reconcileSharedPublication = (executionId: string) =>
   api.post<{ state: 'PUSH_CONFIRMED' | 'PR_CONFIRMED' }>(
     `/api/v1/workflows/executions/${encodeURIComponent(executionId)}/shared-publication/reconcile`

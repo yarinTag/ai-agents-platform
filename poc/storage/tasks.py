@@ -142,14 +142,32 @@ class TasksRepository:
                 getattr(run, "model", None),
                 getattr(run, "organization_id", None)
             ))
+            if replace_events:
+                conn.execute("DELETE FROM task_tool_outputs WHERE task_id=?", (run.run_id,))
             if connection is None:
                 conn.commit()
 
-    def checkpoint_task_run(self, run: AgentRun) -> bool:
+    def checkpoint_task_run(self, run: AgentRun, *, tool_snapshot=None) -> bool:
         """Persist the current worker's events and usage without changing task state."""
         if run.started_at is None or run.created_at is None:
             return False
+        created_at = run.created_at.isoformat()
+        events = run.events
+        saved = False
         with self._get_connection() as conn:
+            if tool_snapshot is not None:
+                content, truncated = tool_snapshot
+                call_id = events[-1]["tool_call_id"]
+                saved = conn.execute("""
+                    INSERT INTO task_tool_outputs (task_id, call_id, task_created_at, content, truncated)
+                    SELECT run_id, ?, created_at, ?, ? FROM task_runs
+                    WHERE run_id=? AND created_at=? AND
+                        COALESCE((SELECT SUM(length(content)) FROM task_tool_outputs WHERE task_id=?), 0)
+                        + length(?) <= 1048576
+                    ON CONFLICT(task_id, call_id) DO NOTHING
+                """, (call_id, content, truncated, run.run_id, created_at, run.run_id, content)).rowcount == 1
+                if saved:
+                    events = [*events[:-1], {**events[-1], "output_available": True}]
             cursor = conn.execute("""
                 UPDATE task_runs SET events=?, input_tokens=?, output_tokens=?, cache_read_tokens=?,
                     cache_write_tokens=?, cost_usd=?, cost_source=?,
@@ -157,12 +175,25 @@ class TasksRepository:
                 WHERE run_id=? AND organization_id IS ? AND created_at=? AND started_at=?
                     AND status='running'
             """, (
-                json.dumps(run.events), run.input_tokens, run.output_tokens, run.cache_read_tokens,
+                json.dumps(events), run.input_tokens, run.output_tokens, run.cache_read_tokens,
                 run.cache_write_tokens, run.cost_usd, run.cost_source, run.session_id, run.run_id,
-                run.organization_id, run.created_at.isoformat(), run.started_at.isoformat(),
+                run.organization_id, created_at, run.started_at.isoformat(),
             ))
+            if cursor.rowcount != 1:
+                conn.rollback()
+                return False
             conn.commit()
-            return cursor.rowcount == 1
+        if saved:
+            run.events[-1]["output_available"] = True
+        return True
+
+    def read_tool_output(self, task_id: str, created_at: datetime, call_id: str):
+        with self._get_connection() as conn:
+            row = conn.execute("""
+                SELECT content, truncated FROM task_tool_outputs
+                WHERE task_id=? AND task_created_at=? AND call_id=?
+            """, (task_id, created_at.isoformat(), call_id)).fetchone()
+        return (row["content"].decode("utf-8"), bool(row["truncated"])) if row else None
 
     def get_task_run(self, run_id: str) -> Optional[AgentRun]:
         """Get a task run by ID."""

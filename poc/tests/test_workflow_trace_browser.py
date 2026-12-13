@@ -37,7 +37,8 @@ def test_chromium_recovers_workflow_trace_during_direct_run(access_lab, monkeypa
     config = api.app.dependency_overrides[get_config_manager]()
     auth = headers(operator, department=department)
     document = tenant_workspace(organization, department, create=True) / 'notes.txt'
-    document.write_text('מצב לפני\n', encoding='utf-8')
+    suffix = ('x' * 100 + '\n') * 340 + 'browser-output-final-page\npassword=fixture-private-password\n'
+    document.write_text('מצב לפני\n' + suffix, encoding='utf-8')
     thinking, read, edit, finish = Event(), Event(), Event(), Event()
     gates = {'thinking': thinking, 'read': read, 'edit': edit, 'finish': finish}
     observed = []
@@ -116,7 +117,7 @@ def test_chromium_recovers_workflow_trace_during_direct_run(access_lab, monkeypa
             assert result.returncode == 0, result.stderr
             assert len(observed) == 3
             assert db.get_task_run(task_id).status == TaskStatus.COMPLETED
-            assert document.read_text(encoding='utf-8') == 'מצב אחרי\n'
+            assert document.read_text(encoding='utf-8') == 'מצב אחרי\n' + suffix
             assert db.get_workflow_execution('row-cancel').status == 'CANCELLED'
             (stopped_id, process, sandbox), = stopped_processes
             assert db.get_workflow_execution(stopped_id).status == 'CANCELLED'

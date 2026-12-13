@@ -79,6 +79,8 @@ export function describeToolCall(call: ToolSlots, active: boolean) {
     input: started?.input_preview ?? request?.input,
     output: finished?.output_preview ?? result?.content,
     truncated: finished?.output_truncated === true,
+    outputCallId: finished?.output_available === true && typeof finished.tool_call_id === 'string'
+      ? finished.tool_call_id : undefined,
     diff: finished?.diff,
     evidence: result?.content,
     timestamp: started?._timestamp ?? request?._timestamp ?? finished?._timestamp ?? result?._timestamp,

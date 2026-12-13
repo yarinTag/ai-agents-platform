@@ -1,5 +1,7 @@
 # AGENTS.md - Security & Production Hardening Service
 
+Saved workflow tool output is a reviewed read route. The handler requires current access to both the execution and the task linked to its exact step.
+
 Workflow schedule read/write uses the current workflow resource scope, with manager
 scope and an authenticated personal principal required for changes. The queued
 Cron worker derives its principal from the durable receipt and rechecks current

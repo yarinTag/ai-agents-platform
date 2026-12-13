@@ -1,5 +1,9 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+Workflow Logs can page through saved, redacted Direct API tool output. A checkpoint
+publishes availability after the bounded SQLite write, and every page request
+uses the exact authorized execution, step and call. See [REST API](poc/backend/api/AGENTS.md).
+
 Task SSE reconnects to the retained SQLite trace with a task-bound cursor and
 checks current access throughout delivery. Direct and hosted runtime checkpoints
 update only the current running attempt. See the [REST API guide](poc/backend/api/AGENTS.md).

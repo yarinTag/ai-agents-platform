@@ -5,6 +5,7 @@ import { useWorkflowRunText } from '../../i18n/workflowRun';
 import { PrResultEvidence } from './PrEvidence';
 import { UnifiedDiffView } from './UnifiedDiffView';
 import { describeToolCall } from './toolTimeline';
+import { ToolOutputPages, type ToolOutputScope } from './ToolOutputPages';
 
 type ToolCall = Parameters<typeof describeToolCall>[0];
 const pane = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 260, overflow: 'auto', fontSize: 12 } as const;
@@ -14,11 +15,13 @@ function formatValue(value: unknown): string {
   return typeof value === 'string' ? value : JSON.stringify(value, null, 2);
 }
 
-export function ToolCallCard({ call, active, showRaw }: { call: ToolCall; active: boolean; showRaw: boolean }) {
+export function ToolCallCard({ call, active, showRaw, outputScope }: {
+  call: ToolCall; active: boolean; showRaw: boolean; outputScope?: ToolOutputScope;
+}) {
   const copy = useWorkflowRunText();
   const { locale } = useTranslation();
   const [raw, setRaw] = useState(false);
-  const { name, state, elapsed, input, output, diff, evidence, truncated, timestamp } = describeToolCall(call, active);
+  const { name, state, elapsed, input, output, diff, evidence, truncated, timestamp, outputCallId } = describeToolCall(call, active);
   const labels = {
     running: copy.toolRunning, returned: copy.toolReturned, failed: copy.toolFailed,
     permission_required: copy.toolPermissionRequired, interrupted: copy.toolInterrupted, unknown: copy.toolUnknown,
@@ -48,6 +51,9 @@ export function ToolCallCard({ call, active, showRaw }: { call: ToolCall; active
       <pre style={pane}>{result}</pre>
       {truncated && <Typography.Text type="secondary">{copy.toolOutputTruncated}</Typography.Text>}
     </details>}
+    {outputScope && outputCallId && <ToolOutputPages
+      key={JSON.stringify([outputScope.executionId, outputScope.stepId, outputCallId])}
+      {...outputScope} callId={outputCallId} />}
     {evidence != null && <PrResultEvidence value={evidence} />}
     <UnifiedDiffView value={diff} />
     {raw && <pre style={pane}>{JSON.stringify(call, null, 2)}</pre>}

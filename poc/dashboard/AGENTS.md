@@ -1,5 +1,7 @@
 # AGENTS.md - Frontend Architecture & UI Agents Guide
 
+Workflow Logs loads bounded saved Direct tool output on demand in recent and historical step timelines. Pages are scoped to the displayed execution, step and call.
+
 Mini-Chat displays its verified conversation's task trace using the shared
 workflow timeline. Readers close when the drawer, conversation, authenticated
 principal or selected department changes.

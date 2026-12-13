@@ -2,6 +2,7 @@ import { PrResultEvidence } from './PrEvidence';
 import { UnifiedDiffView } from './UnifiedDiffView';
 import { RuntimeMarkdown } from '../common/RuntimeMarkdown';
 import { ToolCallCard } from './ToolCallCard';
+import type { ToolOutputScope } from './ToolOutputPages';
 import { groupToolTimeline, type RuntimeEvent } from './toolTimeline';
 import React, { useState } from 'react';
 import { Button, Space, Tag, Typography } from 'antd';
@@ -192,8 +193,9 @@ const EventRow: React.FC<{ event: RuntimeEvent; showRaw: boolean; active: boolea
 
 export const StepEventTimeline: React.FC<{
   events: RuntimeEvent[]; eventKeys?: string[]; showRaw?: boolean; active?: boolean;
+  outputScope?: ToolOutputScope;
 }> = ({
-  events, eventKeys, showRaw = true, active = false,
+  events, eventKeys, showRaw = true, active = false, outputScope,
 }) => {
   const copy = useWorkflowRunText();
   if (!events.length) return <Text type="secondary">{copy.noEvents}</Text>;
@@ -206,7 +208,7 @@ export const StepEventTimeline: React.FC<{
   return <div style={{ maxHeight: 420, overflow: 'auto' }}>
     {timeline.map(entry => {
       if (entry.kind === 'tool') {
-        return <ToolCallCard key={entry.key} call={entry.call} active={active} showRaw={showRaw} />;
+        return <ToolCallCard key={entry.key} call={entry.call} active={active} showRaw={showRaw} outputScope={outputScope} />;
       }
       const { event, key } = entry;
       if ((event.type === EventKind.AssistantPreview || event.type === EventKind.ReasoningSummary)

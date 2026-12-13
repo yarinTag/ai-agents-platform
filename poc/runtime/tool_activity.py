@@ -14,6 +14,9 @@ _TOOL_NAME = re.compile(r'[a-zA-Z0-9_.:-]{1,128}')
 _CALL_ID = re.compile(r'[0-9a-f]{32}')
 _OUTCOMES = {'returned', 'failed', 'permission_required', 'interrupted'}
 _OUTPUT_BYTES = 30_000
+TOOL_OUTPUT_BYTES = 256 * 1024
+_CAPTURE_BYTES = 1024 * 1024 + 256
+TOOL_OUTPUT_WIRE_FIELD = '_tool_output_snapshot'
 _INPUT_FIELDS = {
     'Read': ('file_path',), 'Write': ('file_path',), 'Edit': ('file_path',),
     'Glob': ('pattern',), 'Grep': ('path', 'pattern'), 'Bash': ('command', 'timeout'),
@@ -70,6 +73,7 @@ class ToolObservation:
     diff: dict | None = None
     output: str | None = None
     output_truncated: bool = False
+    snapshot: tuple[str, bool] | None = None
 
     def __call__(self, value):
         self.diff = value
@@ -77,6 +81,28 @@ class ToolObservation:
     def record_output(self, value, redact):
         if isinstance(value, str):
             self.output, self.output_truncated = _bounded_text(redact_candidate(redact(value)), _OUTPUT_BYTES)
+            if self.output_truncated and self.snapshot is None:
+                self.record_snapshot(value, redact)
+
+    def record_snapshot(self, value, redact):
+        # Redact before truncating so a credential spanning the limit is removed.
+        if len(value) <= _CAPTURE_BYTES and len(value.encode('utf-8', errors='replace')) <= _CAPTURE_BYTES:
+            safe = redact_candidate(redact(value))
+            if len(safe.encode('utf-8', errors='replace')) > _OUTPUT_BYTES:
+                self.snapshot = _bounded_text(safe, TOOL_OUTPUT_BYTES)
+
+
+def take_tool_output(event, direct):
+    """Remove the private worker payload and any worker-supplied availability flag."""
+    snapshot = event.pop(TOOL_OUTPUT_WIRE_FIELD, None)
+    event.pop('output_available', None)
+    if (not direct or event.get('type') != 'tool_finished' or event.get('outcome') != 'returned'
+            or project_tool_activity(event) is None or not isinstance(snapshot, list)
+            or len(snapshot) != 2 or not isinstance(snapshot[0], str) or type(snapshot[1]) is not bool
+            or len(snapshot[0]) > TOOL_OUTPUT_BYTES):
+        return None
+    content = redact_candidate(snapshot[0]).encode('utf-8', errors='replace')
+    return (content, snapshot[1]) if 0 < len(content) <= TOOL_OUTPUT_BYTES else None
 
 
 @asynccontextmanager
@@ -112,4 +138,6 @@ async def observe_tool_call(name, turn, emit, *, inputs=None, redact=str):
                 event['diff'] = observation.diff
             if observation.output is not None:
                 event.update(output_preview=observation.output, output_truncated=observation.output_truncated)
+            if observation.snapshot is not None:
+                event[TOOL_OUTPUT_WIRE_FIELD] = list(observation.snapshot)
         emit(event)

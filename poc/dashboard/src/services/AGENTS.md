@@ -1,5 +1,7 @@
 # AGENTS.md - Networking & Real-Time Event Services
 
+`getWorkflowToolOutput` reads a single zero-based saved output page by execution, step and call ID. It accepts an AbortSignal and returns page text, the next page position and a storage truncation indicator.
+
 `sseFrames` parses bounded UTF-8 frames for workflow activity and task traces.
 `streamConversationTask` uses authenticated Axios with the selected
 `conversation_id` and `Last-Event-ID`. It validates the observed task and

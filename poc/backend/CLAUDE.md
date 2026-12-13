@@ -1,5 +1,7 @@
 # CLAUDE.md - Backend Guidelines (FastAPI & Services)
 
+Keep saved tool output behind the workflow step authorization route. Check the finished event and task creation identity on every page request.
+
 Keep runtime session capture bound to the task and agent with a compatible
 conversation project. Chat admission may link a task before dispatch, while
 runtime capture owns publication of its saved session ID.
