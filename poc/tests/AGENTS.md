@@ -223,8 +223,8 @@ On Standard, the kind check installs Pod admission and confirms an expired Pod
 and a missing UID binding are forbidden. It also observes an actual Job
 controller create a bound Pod with no eligible node. The Pod remains unscheduled.
 The same controller fixture installs the Pod isolation policy and verifies
-that dry-run requests cannot override the command, add an environment entry
-or volume, replace the image, or add an ephemeral container. The original
+that dry-run requests cannot override the command, add an environment entry,
+alter the scratch mount, replace the image, or add an ephemeral container. The original
 Pod spec and the real Job controller's Pod are accepted.
 
 `test_runner_provisioning.py` covers a TLS read failure with the PostgreSQL

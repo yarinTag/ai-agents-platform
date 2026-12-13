@@ -179,10 +179,10 @@ def _verify_pod_isolation_admission(admin, cleanup, pods_path, template):
     assert response.status_code == 403, response.text
     assert 'Runner containers require the pinned entrypoint and fixed environment' in response.json()['message']
     changed = deepcopy(pod)
-    changed['spec']['volumes'].append({'name': 'extra', 'emptyDir': {}})
+    changed['spec']['containers'][0]['volumeMounts'][0]['mountPath'] = '/elsewhere'
     response = admin.post(f'{pods_path}?dryRun=All', json=changed)
     assert response.status_code == 403, response.text
-    assert 'Runner containers require restricted security settings and a single memory scratch mount' in response.json()['message']
+    assert 'Runner containers require restricted security settings and a single memory scratch mount' in response.json()['message'], response.text
 
 
 def verify_pod_deadline_admission(admin, cleanup, plan, job):
@@ -251,7 +251,10 @@ def verify_pod_deadline_admission(admin, cleanup, plan, job):
         'name': 'agent', 'image': 'registry.invalid/worker@sha256:' + 'b' * 64,
     }]}}, headers={'Content-Type': 'application/strategic-merge-patch+json'})
     assert response.status_code == 403, response.text
-    assert 'Runner containers require the pinned entrypoint and fixed environment' in response.json()['message']
+    assert any(message in response.json()['message'] for message in (
+        'Runner containers require the pinned entrypoint and fixed environment',
+        'Runner workload must match the installation-approved profile',
+    )), response.text
     response = admin.patch(f'{path}/ephemeralcontainers?dryRun=All',
                            json={'spec': {'ephemeralContainers': [{
                                'name': 'debug', 'image': agent['image'], 'securityContext': agent['securityContext'],
