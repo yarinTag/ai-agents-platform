@@ -9,6 +9,9 @@ The disposable node uses a 1 GiB private shared-memory mount for the QEMU backen
 The same workflow installs pinned dual-stack Cilium. It compares a Kata Job
 without a policy with the Runner Job behind the generated deny-all policy and
 retains an ordinary Pod control on the Kata host node.
+The final Kata check uses temporary PostgreSQL with a restricted RLS role and
+loopback mTLS. It requires exact Kubernetes guard UID receipts, encrypted input
+delivery and signed read-back, durable Ready and acknowledgement of the Start Job.
 
 Core backend CI runs `test_workflow_controls.py` for operator list/detail flags,
 cancellation races, cleanup fencing and revision-bound rerun. The Chromium

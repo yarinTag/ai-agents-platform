@@ -301,6 +301,12 @@ The disposable Kata cluster also uses pinned Cilium to check IPv4 and IPv6
 TCP ingress, TCP egress and DNS. An unfiltered Kata control establishes network
 reachability first. The protected Runner Job starts with its deny-all policy
 already present, and the ordinary Pod control must remain reachable.
+The journal acceptance on this cluster records prerequisite resource UIDs
+through the real create transport. It stages and delivers the opaque input
+over private loopback mTLS, verifies the signed receiver read-back, settles
+Ready in PostgreSQL and dispatches an acknowledged Start Job. Its short-lived
+approval and keys belong to the disposable fixture. Guest consumption and
+signed Running, Stop and Released acceptance are later gates.
 
 The opt-in Job inspector uses acknowledged namespace and Job UIDs plus the
 bound workload template. It reads a single bounded, Job-UID-selected Pod list

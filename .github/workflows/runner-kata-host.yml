@@ -6,6 +6,7 @@ on:
       - 'poc/tests/runner_kvm_probe.c'
       - 'poc/tests/runner_kata_acceptance.py'
       - 'poc/tests/runner_cilium_acceptance.py'
+      - 'poc/tests/test_runner_kata_journal.py'
       - 'poc/governance/sandbox_manifests.py'
   workflow_dispatch:
 permissions:
@@ -20,6 +21,20 @@ jobs:
     timeout-minutes: 20
     env:
       RUNNER_KATA_DISPOSABLE_CLUSTER: ai56-kata
+      RUNNER_TEST_POSTGRES_DSN: postgresql://runner_ci:disposable-ci-runner@127.0.0.1:5432/runner_acceptance
+      RUNNER_TEST_REQUIRE_RLS: '1'
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-ci-admin
+          POSTGRES_DB: runner_acceptance
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d runner_acceptance"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     defaults:
       run:
         shell: bash
@@ -110,8 +125,22 @@ jobs:
           kubectl -n kube-system patch service kube-dns --type merge --patch '{"spec":{"ipFamilyPolicy":"RequireDualStack"}}'
       - name: Observe the Kata guest and its retirement
         run: |
-          uv sync --frozen --no-install-project
-          PYTHONPATH=poc uv run --no-sync python poc/tests/runner_kata_acceptance.py
+          uv sync --frozen --extra dev --extra postgres --no-install-project
+          PYTHONPATH=poc uv run --no-sync python -m poc.tests.runner_kata_acceptance | tee "$RUNNER_TEMP/kata-probe.log"
+          echo "RUNNER_KATA_GUEST_EVIDENCE=$RUNNER_TEMP/kata-probe.log" >> "$GITHUB_ENV"
+      - name: Settle signed Ready and dispatch Start on the Kata cluster
+        env:
+          TEST_ADMIN_DSN: postgresql://postgres:disposable-ci-admin@127.0.0.1:5432/runner_acceptance
+        run: |
+          uv run --no-sync python - <<'PY'
+          import os
+          import psycopg2
+          with psycopg2.connect(os.environ['TEST_ADMIN_DSN']) as conn:
+              with conn.cursor() as cursor:
+                  cursor.execute("CREATE ROLE runner_ci LOGIN PASSWORD 'disposable-ci-runner' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS")
+                  cursor.execute('GRANT CONNECT, CREATE ON DATABASE runner_acceptance TO runner_ci')
+          PY
+          uv run --no-sync python -m pytest --noconftest -q -s poc/tests/test_runner_kata_journal.py
       - name: Collect the disposable cluster events on failure
         if: failure()
         run: |

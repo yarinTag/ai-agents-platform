@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from governance.sandbox_manifests import build_sandbox_bundle
 from governance.sandbox_profile import SandboxAttempt, SandboxProfile
-from runner_cilium_acceptance import _PROBE, _SERVER, dual_stack
+from poc.tests.runner_cilium_acceptance import _PROBE, _SERVER, dual_stack
 
 CLUSTER = 'ai56-kata'
 NODE = f'{CLUSTER}-control-plane'
@@ -129,7 +129,7 @@ def verify_paths(paths, expected):
             print(f"{metadata['namespace']} {direction} IPv{family}: {expected}", flush=True)
 
 
-def main():
+def require_disposable_cluster():
     kubeconfig = Path(os.environ['KUBECONFIG'])
     if (os.environ.get('RUNNER_KATA_DISPOSABLE_CLUSTER') != CLUSTER or not kubeconfig.is_absolute()
             or not kubeconfig.is_file() or kubectl('config', 'current-context') != CONTEXT):
@@ -138,6 +138,10 @@ def main():
     server = urlsplit(config['clusters'][0]['cluster']['server'])
     if server.scheme != 'https' or server.hostname not in {'127.0.0.1', '::1', 'localhost'}:
         raise RuntimeError('The disposable cluster API must use loopback HTTPS.')
+
+
+def main():
+    require_disposable_cluster()
     assert not qemu_processes(), 'The isolated node already has a QEMU process.'
     host_kernel = node('uname', '-r')
     host_boot = node('cat', '/proc/sys/kernel/random/boot_id')

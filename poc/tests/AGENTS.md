@@ -9,6 +9,9 @@ The same test exercises the generated deny-all policy on a real Kata guest
 with dual-stack Cilium and compares it with unfiltered Kata and runc controls.
 The RuntimeClass and the colocated runc control explicitly tolerate the
 disposable control-plane node's scheduling taint.
+`test_runner_kata_journal.py` starts from the real Kata guest evidence, provisions
+the guard bundle through the Runner journal and verifies the signed input receiver,
+Ready transition and actual Start Job acknowledgement.
 
 Runner prerequisite tests query the real kind Job and its unschedulable Pod
 using a read-only token. They cover incorrect Job UID and invalid selectors.
