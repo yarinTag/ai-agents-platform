@@ -67,13 +67,16 @@ def _inspect_pod(body, namespace, job, template):
     pod, = pods
     meta = pod['metadata']
     owner, = meta['ownerReferences']
-    if ((pod.get('apiVersion'), pod.get('kind'), meta.get('namespace')) != ('v1', 'Pod', namespace)
+    # Items in a typed PodList can omit their own TypeMeta.
+    if ((pod.get('apiVersion', 'v1'), pod.get('kind', 'Pod'), meta.get('namespace')) != ('v1', 'Pod', namespace)
             or not isinstance(meta.get('uid'), str) or not meta['uid'] or
             (owner.get('apiVersion'), owner.get('kind'), owner.get('name'), owner.get('uid')) !=
-            ('batch/v1', 'Job', job.name, job.uid) or owner.get('controller') is not True
-            or not _template_metadata_matches(meta, template['metadata'])
-            or not matches_workload_spec(pod['spec'], template['spec'])):
-        return Inspection('UNKNOWN', 'POD_IDENTITY_OR_TEMPLATE_MISMATCH')
+            ('batch/v1', 'Job', job.name, job.uid) or owner.get('controller') is not True):
+        return Inspection('UNKNOWN', 'POD_IDENTITY_MISMATCH')
+    if not _template_metadata_matches(meta, template['metadata']):
+        return Inspection('UNKNOWN', 'POD_METADATA_MISMATCH')
+    if not matches_workload_spec(pod['spec'], template['spec']):
+        return Inspection('UNKNOWN', 'POD_TEMPLATE_MISMATCH')
     status = pod.get('status', {})
     if status.get('reason') == 'NodeLost':
         return Inspection('UNKNOWN', 'POD_NODE_LOST')

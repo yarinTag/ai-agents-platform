@@ -90,6 +90,28 @@ def test_job_conditions_report_diagnostics_without_lifecycle_settlement(conditio
     assert inspect_job(reader, plan, (*reader.owned, receipt)) == expected
 
 
+def test_pod_list_type_metadata_is_inherited_and_owner_uid_is_required():
+    plan = make_plan()
+    reader = RecordedCluster(plan)
+    namespace = reader.owned[0]
+    job = bind_manifest(build_sandbox_bundle(plan.profile, plan.attempt)[-1], plan, namespace.uid)
+    job['metadata'].update(uid='job-uid', resourceVersion='102')
+    reader.docs[reader.job_path] = job
+    receipt = OwnedResource(kind='Job', name='agent', uid='job-uid')
+    template = job['spec']['template']
+    pod = {**deepcopy(template), 'status': {
+        'phase': 'Pending',
+        'conditions': [{'type': 'PodScheduled', 'status': 'False', 'reason': 'Unschedulable'}],
+    }}
+    owner = {'apiVersion': 'batch/v1', 'kind': 'Job', 'name': 'agent', 'uid': receipt.uid, 'controller': True}
+    pod['metadata'].update(uid='pod-uid', namespace=namespace.name, ownerReferences=[owner])
+    reader.job_pods = lambda _: {'apiVersion': 'v1', 'kind': 'PodList', 'metadata': {}, 'items': [pod]}
+    owned = (*reader.owned, receipt)
+    assert inspect_job(reader, plan, owned) == Inspection('PENDING', 'POD_UNSCHEDULABLE')
+    owner['uid'] = 'foreign-job-uid'
+    assert inspect_job(reader, plan, owned) == Inspection('UNKNOWN', 'POD_IDENTITY_MISMATCH')
+
+
 @pytest.mark.parametrize(('change', 'reason'), [
     ('namespace-replaced', 'PREREQUISITE_UID_CHANGED'),
     ('namespace-terminating', 'NAMESPACE_NOT_ACTIVE'),

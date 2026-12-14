@@ -171,6 +171,7 @@ AI-52/53/55 remain prerequisite gates, not implicitly completed dependencies.
   `inspect_job` requires namespace and Job UID receipts and verifies the bound
   template with the shared workload comparison. It uses a bounded PodList
   selected by Job UID and checks the Pod's controller reference and template.
+  Items may inherit their type from the verified v1 PodList.
   It reports fixed categories for scheduling, image failures, node loss and
   Job conditions, then rechecks the Job revision and namespace identity.
   Authenticated 404 yields ABSENT only. Results carry no proof of VM
