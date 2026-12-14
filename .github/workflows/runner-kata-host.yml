@@ -1,9 +1,11 @@
-name: Runner Kata host preflight
+name: Runner Kata guest acceptance
 on:
   pull_request:
     paths:
       - '.github/workflows/runner-kata-host.yml'
       - 'poc/tests/runner_kvm_probe.c'
+      - 'poc/tests/runner_kata_acceptance.py'
+      - 'poc/governance/sandbox_manifests.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,9 +14,14 @@ concurrency:
   cancel-in-progress: true
 jobs:
   kvm:
-    name: Execute a KVM guest instruction
+    name: Boot and retire an isolated Kata Runner Job
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 20
+    env:
+      RUNNER_KATA_DISPOSABLE_CLUSTER: ai56-kata
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,3 +40,61 @@ jobs:
         run: |
           cc -std=c11 -Wall -Wextra -Werror poc/tests/runner_kvm_probe.c -o "$RUNNER_TEMP/runner-kvm-probe"
           sudo -n timeout 15s "$RUNNER_TEMP/runner-kvm-probe"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: true
+      - name: Fetch pinned kind and Kata releases
+        run: |
+          curl -fsSL --max-time 120 +            https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64 +            -o "$RUNNER_TEMP/kind"
+          echo 'eb244cbafcc157dff60cf68693c14c9a75c4e6e6fedaf9cd71c58117cb93e3fa  '"$RUNNER_TEMP/kind" | sha256sum --check
+          chmod 700 "$RUNNER_TEMP/kind"
+          curl -fsSL --max-time 300 +            https://github.com/kata-containers/kata-containers/releases/download/4.4.0/kata-static-4.4.0-amd64.tar.zst +            -o "$RUNNER_TEMP/kata.tar.zst"
+          echo 'ccbc0cbc591089d0c57012b78da64b23ef43e0bac0f869dc7bfebe8588c33986  '"$RUNNER_TEMP/kata.tar.zst" | sha256sum --check
+      - name: Start the disposable cluster and install Kata on its node
+        run: |
+          export KUBECONFIG="$RUNNER_TEMP/kata.kubeconfig"
+          cat > "$RUNNER_TEMP/kata-kind.yaml" <<'YAML'
+          kind: Cluster
+          apiVersion: kind.x-k8s.io/v1alpha4
+          containerdConfigPatches:
+          - |-
+            [plugins."io.containerd.cri.v1.runtime".containerd.runtimes.kata-qemu-ci]
+              runtime_type = "io.containerd.kata.v2"
+              runtime_path = "/opt/kata/runtime-rs/bin/containerd-shim-kata-v2"
+              [plugins."io.containerd.cri.v1.runtime".containerd.runtimes.kata-qemu-ci.options]
+                ConfigPath = "/opt/kata/share/defaults/kata-containers/runtime-rs/configuration-qemu-runtime-rs.toml"
+          nodes:
+          - role: control-plane
+            extraMounts:
+            - hostPath: /dev/kvm
+              containerPath: /dev/kvm
+          YAML
+          "$RUNNER_TEMP/kind" create cluster --name ai56-kata --kubeconfig "$KUBECONFIG" +            --config "$RUNNER_TEMP/kata-kind.yaml" --wait 120s +            --image kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f
+          chmod 600 "$KUBECONFIG"
+          docker exec ai56-kata-control-plane test -c /dev/kvm
+          zstd -dc "$RUNNER_TEMP/kata.tar.zst" | docker exec -i ai56-kata-control-plane tar -xf - -C /
+          docker exec ai56-kata-control-plane test -x /opt/kata/runtime-rs/bin/containerd-shim-kata-v2
+          docker exec ai56-kata-control-plane test -r +            /opt/kata/share/defaults/kata-containers/runtime-rs/configuration-qemu-runtime-rs.toml
+          echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
+      - name: Observe the Kata guest and its retirement
+        run: |
+          uv sync --frozen --no-install-project
+          PYTHONPATH=poc uv run --no-sync python poc/tests/runner_kata_acceptance.py
+      - name: Collect the disposable cluster events on failure
+        if: failure()
+        run: |
+          if [[ -s "$RUNNER_TEMP/kata.kubeconfig" ]]; then
+            kubectl --kubeconfig "$RUNNER_TEMP/kata.kubeconfig" get events -A --request-timeout=10s || true
+            docker exec ai56-kata-control-plane journalctl -u containerd --no-pager -n 100 || true
+          fi
+      - name: Delete the disposable cluster
+        if: always()
+        run: |
+          if [[ -x "$RUNNER_TEMP/kind" ]]; then
+            "$RUNNER_TEMP/kind" delete cluster --name ai56-kata --kubeconfig "$RUNNER_TEMP/kata.kubeconfig"
+          fi

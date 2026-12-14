@@ -1,0 +1,132 @@
+"""Boot the restricted Runner Job template on the disposable Kata-enabled kind node."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import time
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+from governance.sandbox_manifests import build_sandbox_bundle
+from governance.sandbox_profile import SandboxAttempt, SandboxProfile
+
+CLUSTER = 'ai56-kata'
+NODE = f'{CLUSTER}-control-plane'
+CONTEXT = f'kind-{CLUSTER}'
+RUNTIME = 'kata-qemu-ci'
+IMAGE = ('docker.io/library/python@sha256:'
+         '44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64')
+GUEST_PROBE = """import json, os, pathlib, sys, time
+print(json.dumps({
+    'attempt': sys.argv[1],
+    'kernel': os.uname().release,
+    'boot': pathlib.Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
+    'uid': os.getuid(),
+}), flush=True)
+time.sleep(240)
+"""
+
+
+def command(*args, document=None, timeout=25):
+    result = subprocess.run(args, input=json.dumps(document) if document is not None else None,
+                            capture_output=True, text=True, timeout=timeout, check=False)
+    if result.returncode:
+        raise RuntimeError(f'{args[0]} failed: {result.stderr[-3000:]}')
+    return result.stdout.strip()
+
+
+def kubectl(*args, **kwargs):
+    return command('kubectl', '--context', CONTEXT, *args, **kwargs)
+
+
+def node(*args):
+    return command('docker', 'exec', NODE, *args)
+
+
+def qemu_processes():
+    return set(node('sh', '-c', r'''
+        for entry in /proc/[0-9]*/exe; do
+            target=$(readlink "$entry") || continue
+            case "$target" in
+                */qemu-system-x86_64*) echo "$entry" ;;
+            esac
+        done
+    ''').splitlines())
+
+
+def wait_for(predicate, message, *, timeout=30):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        result = predicate()
+        if result:
+            return result
+        time.sleep(0.25)
+    raise AssertionError(message)
+
+
+def main():
+    kubeconfig = Path(os.environ['KUBECONFIG'])
+    if (os.environ.get('RUNNER_KATA_DISPOSABLE_CLUSTER') != CLUSTER or not kubeconfig.is_absolute()
+            or not kubeconfig.is_file() or kubectl('config', 'current-context') != CONTEXT):
+        raise RuntimeError('Explicit disposable Kata cluster configuration is required.')
+    config = json.loads(kubectl('config', 'view', '--minify', '-o', 'json'))
+    server = urlsplit(config['clusters'][0]['cluster']['server'])
+    if server.scheme != 'https' or server.hostname not in {'127.0.0.1', '::1', 'localhost'}:
+        raise RuntimeError('The disposable cluster API must use loopback HTTPS.')
+    assert not qemu_processes(), 'The isolated node already has a QEMU process.'
+    host_kernel = node('uname', '-r')
+    host_boot = node('cat', '/proc/sys/kernel/random/boot_id')
+    kubectl('create', '-f', '-', document={
+        'apiVersion': 'node.k8s.io/v1', 'kind': 'RuntimeClass', 'metadata': {'name': RUNTIME},
+        'handler': RUNTIME, 'overhead': {'podFixed': {'cpu': '100m', 'memory': '64Mi'}},
+        'scheduling': {'nodeSelector': {'kubernetes.io/hostname': NODE}},
+    })
+    profile = SandboxProfile(
+        profile_id='ci-kata', revision=1, isolation='vm-isolated', runtime_class=RUNTIME,
+        kubernetes_minor='v1.35', image=IMAGE, uid=1000, gid=1000, cpu_millis=500,
+        memory_mib=512, scratch_mib=32, runtime_cpu_overhead_millis=100,
+        runtime_memory_overhead_mib=64, deadline_seconds=240,
+    )
+    attempt = SandboxAttempt(organization_id='isolated-ci', attempt_id=uuid4().hex,
+                             profile_sha256=profile.fingerprint())
+    namespace, *guards, job = build_sandbox_bundle(profile, attempt)
+    name = namespace['metadata']['name']
+    job['spec']['template']['spec']['containers'][0]['command'] = [
+        'python', '-I', '-u', '-c', GUEST_PROBE, attempt.attempt_id,
+    ]
+    kubectl('create', '-f', '-', document=namespace)
+    try:
+        for document in guards:
+            kubectl('create', '-f', '-', document=document)
+        admitted = json.loads(kubectl('create', '-f', '-', '-o', 'json', document=job))
+        uid = admitted['metadata']['uid']
+        assert admitted['spec']['template']['spec']['runtimeClassName'] == RUNTIME
+        def owned_pods():
+            selected = kubectl('-n', name, 'get', 'pod', '-l',
+                               f'batch.kubernetes.io/controller-uid={uid}', '-o', 'json')
+            return json.loads(selected)['items']
+
+        pending, = wait_for(owned_pods, 'The Runner Job controller did not create its Pod.')
+        pod_ref = f"pod/{pending['metadata']['name']}"
+        kubectl('-n', name, 'wait', '--for=condition=Ready', pod_ref, '--timeout=150s', timeout=165)
+        pod = json.loads(kubectl('-n', name, 'get', pod_ref, '-o', 'json'))
+        owner, = pod['metadata']['ownerReferences']
+        assert owner['uid'] == uid and owner['kind'] == 'Job' and owner['controller'] is True
+        assert pod['spec']['runtimeClassName'] == RUNTIME and pod['spec']['nodeName'] == NODE
+        guest = json.loads(wait_for(lambda: kubectl('-n', name, 'logs', pod_ref), 'The guest did not report its identity.'))
+        assert guest['attempt'] == attempt.attempt_id and guest['uid'] == 1000
+        assert guest['kernel'] and guest['kernel'] != host_kernel
+        assert guest['boot'] and guest['boot'] != host_boot
+        vm, = wait_for(qemu_processes, 'Expected exactly one observable QEMU VM.')
+        assert vm in qemu_processes()
+        kubectl('-n', name, 'delete', 'job', 'agent', '--cascade=foreground', '--wait=true',
+                '--timeout=60s', timeout=70)
+        wait_for(lambda: not qemu_processes(), 'The Kata VM was still present after Job deletion.')
+        assert not kubectl('-n', name, 'get', 'pod', pod['metadata']['name'], '--ignore-not-found', '-o', 'name')
+        print('Runner Job used a distinct Kata guest kernel and boot ID; its owned Pod and QEMU process were removed.')
+    finally:
+        kubectl('delete', 'namespace', name, '--wait=true', '--timeout=60s', timeout=70)
+
+
+if __name__ == '__main__':
+    main()

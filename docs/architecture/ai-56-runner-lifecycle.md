@@ -291,10 +291,12 @@ termination and behavior during node partitions require independent evidence.
 
 ## Next implementation gates
 
-The disposable Ubuntu CI host preflight tests nested hardware virtualization
-through the kernel's KVM API. It creates a VM and vCPU and requires a guest HLT
-exit. Kata installation, isolation and the Runner lifecycle have their own
-cluster acceptance checks.
+Disposable Ubuntu CI tests nested hardware virtualization through the kernel's
+KVM API. It installs the pinned Kata distribution in a dedicated kind node,
+boots the Runner Job template using a test probe, and checks the distinct guest
+kernel and boot ID, expected workload UID and real QEMU process. Foreground
+Job deletion must remove both the owned Pod and the VM process. The production
+Runner acceptance uses the full signed input, launch and cleanup receipts.
 
 The opt-in Job inspector uses acknowledged namespace and Job UIDs plus the
 bound workload template. It reads a single bounded, Job-UID-selected Pod list

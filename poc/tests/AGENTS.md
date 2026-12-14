@@ -2,6 +2,9 @@
 
 `runner_kvm_probe.c` is a bounded Linux host test for the prospective Kata
 runner. It requires the guest vCPU to execute one HLT instruction via KVM.
+`runner_kata_acceptance.py` exercises real Kata guest boot and foreground Job
+deletion in the named disposable kind cluster. It verifies the guest kernel,
+boot ID and UID and observes the Kata QEMU process exit from the node.
 
 Runner prerequisite tests query the real kind Job and its unschedulable Pod
 using a read-only token. They cover incorrect Job UID and invalid selectors.

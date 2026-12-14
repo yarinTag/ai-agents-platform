@@ -1,9 +1,10 @@
 # GitHub automation
 
-`runner-kata-host.yml` checks hardware virtualization on a disposable x86_64
-Ubuntu runner. It opens the Linux KVM device, creates a VM and vCPU, and requires
-the guest instruction to exit through KVM. The workflow supplies host feasibility
-evidence for a later Kata installation and lifecycle test.
+`runner-kata-host.yml` verifies hardware virtualization on a disposable x86_64
+Ubuntu runner. It then installs digest-verified Kata 4.4.0 inside a dedicated
+kind node and launches the restricted Runner Job template with a fixed guest
+probe. The check compares the guest and host identities and independently
+observes the QEMU process and owned Pod disappearing after foreground Job deletion.
 
 Core backend CI runs `test_workflow_controls.py` for operator list/detail flags,
 cancellation races, cleanup fencing and revision-bound rerun. The Chromium
