@@ -1,0 +1,35 @@
+name: Runner Kata host preflight
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/runner-kata-host.yml'
+      - 'poc/tests/runner_kvm_probe.c'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: runner-kata-host-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  kvm:
+    name: Execute a KVM guest instruction
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open the runner's hardware virtualization device
+        run: |
+          if [[ ! -c /dev/kvm ]]; then
+            if grep -qw vmx /proc/cpuinfo; then
+              sudo -n modprobe kvm_intel
+            elif grep -qw svm /proc/cpuinfo; then
+              sudo -n modprobe kvm_amd
+            fi
+          fi
+          test -c /dev/kvm || { echo "::error::The disposable runner has no KVM character device"; exit 1; }
+      - name: Run an isolated one-instruction guest
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror poc/tests/runner_kvm_probe.c -o "$RUNNER_TEMP/runner-kvm-probe"
+          sudo -n timeout 15s "$RUNNER_TEMP/runner-kvm-probe"

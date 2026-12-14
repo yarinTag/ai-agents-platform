@@ -291,6 +291,11 @@ termination and behavior during node partitions require independent evidence.
 
 ## Next implementation gates
 
+The disposable Ubuntu CI host preflight tests nested hardware virtualization
+through the kernel's KVM API. It creates a VM and vCPU and requires a guest HLT
+exit. Kata installation, isolation and the Runner lifecycle have their own
+cluster acceptance checks.
+
 The opt-in Job inspector uses acknowledged namespace and Job UIDs plus the
 bound workload template. It reads a single bounded, Job-UID-selected Pod list
 and checks the Pod controller and planned settings. It reports known
