@@ -5,6 +5,7 @@ Ubuntu runner. It then installs digest-verified Kata 4.4.0 inside a dedicated
 kind node and launches the restricted Runner Job template with a fixed guest
 probe. The check compares the guest and host identities and independently
 observes the QEMU process and owned Pod disappearing after foreground Job deletion.
+The disposable node uses a 1 GiB private shared-memory mount for the QEMU backend.
 
 Core backend CI runs `test_workflow_controls.py` for operator list/detail flags,
 cancellation races, cleanup fencing and revision-bound rerun. The Chromium

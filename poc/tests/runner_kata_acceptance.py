@@ -124,6 +124,10 @@ def main():
         wait_for(lambda: not qemu_processes(), 'The Kata VM was still present after Job deletion.')
         assert not kubectl('-n', name, 'get', 'pod', pod['metadata']['name'], '--ignore-not-found', '-o', 'name')
         print('Runner Job used a distinct Kata guest kernel and boot ID; its owned Pod and QEMU process were removed.')
+    except Exception:
+        print(kubectl('-n', name, 'get', 'events', '--request-timeout=10s'))
+        print(kubectl('-n', name, 'get', 'pods', '-o', 'wide', '--request-timeout=10s'))
+        raise
     finally:
         kubectl('delete', 'namespace', name, '--wait=true', '--timeout=60s', timeout=70)
 

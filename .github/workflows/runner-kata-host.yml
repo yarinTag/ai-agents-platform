@@ -81,6 +81,11 @@ jobs:
           "$RUNNER_TEMP/kind" create cluster "${options[@]}" --wait 120s --image "$node_image"
           chmod 600 "$KUBECONFIG"
           docker exec ai56-kata-control-plane test -c /dev/kvm
+          docker exec ai56-kata-control-plane sh -ec '
+            test "$(findmnt --mountpoint /dev/shm -n -o FSTYPE)" = tmpfs
+            mount -o remount,size=1G /dev/shm
+            df -h /dev/shm
+          '
           zstd -dc "$RUNNER_TEMP/kata.tar.zst" | docker exec -i ai56-kata-control-plane tar -xf - -C /
           docker exec ai56-kata-control-plane test -x /opt/kata/runtime-rs/bin/containerd-shim-kata-v2
           kata_config='/opt/kata/share/defaults/kata-containers/runtime-rs/configuration-qemu-runtime-rs.toml'
