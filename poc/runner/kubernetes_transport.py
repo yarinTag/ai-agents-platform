@@ -44,6 +44,7 @@ class KubernetesTransport:
         self.paths = MappingProxyType({kind: path + '/' + self.manifests[kind]['metadata']['name']
                                       for kind, path in self.collections.items()})
         self.runtime_class_path = '/apis/node.k8s.io/v1/runtimeclasses/' + self.plan.profile.runtime_class
+        self.pods_path = f'/api/v1/namespaces/{self.namespace}/pods'
         self._read_paths = frozenset((*self.paths.values(), self.runtime_class_path, self.collections['NetworkPolicy']))
         self._create_paths = frozenset(self.collections.values())
         try:
@@ -79,7 +80,7 @@ class KubernetesTransport:
         if kind == 'Job' and payload['spec']['activeDeadlineSeconds'] > remaining:
             raise ClusterTransportError('JOB_LIFETIME_REQUIRES_REPLAN', 'NOT_DISPATCHED')
 
-    def _request(self, method, path, *, payload=None, kind=None, namespace_uid=None, pod_name=None):
+    def _request(self, method, path, *, payload=None, kind=None, namespace_uid=None, pod_name=None, job_uid=None):
         try:
             if validate_plan(self.plan).fingerprint() != self._plan_sha256:
                 raise ValueError()
@@ -88,7 +89,9 @@ class KubernetesTransport:
         allowed_paths = {'GET': self._read_paths, 'POST': self._create_paths, 'DELETE': self.paths.values()}
         named_pod = (method == 'GET' and pod_name is not None and
                      path == self._pod_path(pod_name))
-        if not named_pod and path not in allowed_paths.get(method, ()):
+        owned_pods = (method == 'GET' and path == self.pods_path and isinstance(job_uid, str)
+                      and re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?', job_uid))
+        if not named_pod and not owned_pods and path not in allowed_paths.get(method, ()):
             raise ClusterTransportError('PATH_OUTSIDE_PLAN', 'NOT_DISPATCHED')
         mutation = method != 'GET'
         body = None
@@ -119,7 +122,8 @@ class KubernetesTransport:
                 self._check_create_lifetime(kind, payload)
         deadline = time.monotonic() + self.connection.response_budget_seconds
         try:
-            with self.client.stream(method, path, content=body, headers={
+            params = {'labelSelector': f'batch.kubernetes.io/controller-uid={job_uid}', 'limit': '2'} if owned_pods else None
+            with self.client.stream(method, path, content=body, params=params, headers={
                     'Authorization': 'Bearer ' + token, 'Accept': 'application/json',
                     'Accept-Encoding': 'identity', 'Content-Type': 'application/json'}) as response:
                 if response.headers.get('content-encoding', 'identity').lower() != 'identity':
@@ -184,6 +188,12 @@ class KubernetesTransport:
             return None
         if status != 200:
             raise ClusterTransportError('POD_READ_REJECTED', 'READ_FAILED')
+        return body
+
+    def job_pods(self, job_uid):
+        status, body = self._request('GET', self.pods_path, job_uid=job_uid)
+        if status != 200:
+            raise ClusterTransportError('POD_LIST_REJECTED', 'READ_FAILED')
         return body
 
     def _namespace(self, receipt, *, for_create=False):

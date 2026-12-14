@@ -311,6 +311,7 @@ def verify_pod_deadline_admission(admin, cleanup, plan, job):
                            }]}}, headers={'Content-Type': 'application/merge-patch+json'})
     assert response.status_code == 403, response.text
     assert 'Runner Pods do not allow ephemeral containers' in response.json()['message']
+    return admitted
 
 
 @pytest.fixture

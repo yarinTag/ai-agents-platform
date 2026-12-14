@@ -1,5 +1,9 @@
 # Test source organization
 
+Runner prerequisite tests query the real kind Job and its unschedulable Pod
+using a read-only token. They cover incorrect Job UID and invalid selectors.
+Recorded Job conditions exercise terminal and contradictory status categories.
+
 The Direct workflow trace socket test reads multi-page UTF-8 output through the real runtime and checks redaction, model limits, SSE isolation, cross-tenant denial, and invalid step and page positions.
 
 The operational inventory test verifies that populated local tool output rows leave the archive digest and table set unchanged.

@@ -291,6 +291,14 @@ termination and behavior during node partitions require independent evidence.
 
 ## Next implementation gates
 
+The opt-in Job inspector uses acknowledged namespace and Job UIDs plus the
+bound workload template. It reads a single bounded, Job-UID-selected Pod list
+and checks the Pod controller and planned settings. It reports known
+scheduling, image and node failure categories without including provider
+messages. It rereads the Job resource version and namespace identity before
+returning a positive observation. Results are read-only and confer no
+authority to change lifecycle state or retire resources.
+
 1. Complete approved AI-51/53 cluster profile, VM RuntimeClass/overhead/node proof,
    CNI and fail-closed admission. AI-52/55 supply production state and fencing.
 2. Connect reviewed transport only after cluster admission/fencing and durable

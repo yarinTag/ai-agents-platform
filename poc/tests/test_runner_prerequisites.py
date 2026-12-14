@@ -13,6 +13,7 @@ from poc.tests.runner_kubernetes_support import (
     verify_runtimeclass_protection,
 )
 from poc.tests.test_runner_journal import make_plan
+from runner.kubernetes_inspect import Inspection, inspect_job
 from runner.kubernetes_prerequisites import RuntimeClassExpectation, inspect_prerequisites, scheduling_sha256
 from runner.kubernetes_protocol import ClusterConnection, ClusterTransportError, bind_manifest
 from runner.kubernetes_transport import KubernetesTransport
@@ -68,6 +69,25 @@ def test_prerequisites_match_bounded_canonical_kubernetes_quantities():
     plan = make_plan()
     cluster = RecordedCluster(plan)
     inspect_prerequisites(cluster, plan, cluster.owned, cluster.approved)
+
+
+@pytest.mark.parametrize(('conditions', 'expected'), [
+    ([{'type': 'Complete', 'status': 'True'}], Inspection('TERMINAL', 'JOB_COMPLETE_NOT_CLEANUP_PROOF')),
+    ([{'type': 'Failed', 'status': 'True', 'reason': 'DeadlineExceeded'}],
+     Inspection('TERMINAL', 'JOB_DEADLINE_EXCEEDED')),
+    ([{'type': 'FailureTarget', 'status': 'True'}], Inspection('PRESENT', 'JOB_TERMINATION_PENDING')),
+    ([{'type': 'Failed', 'status': 'True'}, {'type': 'Complete', 'status': 'True'}],
+     Inspection('UNKNOWN', 'CONTRADICTORY_JOB_CONDITIONS')),
+])
+def test_job_conditions_report_diagnostics_without_lifecycle_settlement(conditions, expected):
+    plan = make_plan()
+    reader = RecordedCluster(plan)
+    job = bind_manifest(build_sandbox_bundle(plan.profile, plan.attempt)[-1], plan, reader.owned[0].uid)
+    job['metadata'].update(uid='job-uid', resourceVersion='102')
+    job['status'] = {'conditions': conditions}
+    reader.docs[reader.job_path] = job
+    receipt = OwnedResource(kind='Job', name='agent', uid='job-uid')
+    assert inspect_job(reader, plan, (*reader.owned, receipt)) == expected
 
 
 @pytest.mark.parametrize(('change', 'reason'), [
@@ -178,6 +198,7 @@ def _reader_token(admin, namespace, runtime_class, cleanup):
             {'apiGroups': [''], 'resources': ['resourcequotas'], 'resourceNames': ['attempt'], 'verbs': ['get']},
             {'apiGroups': ['networking.k8s.io'], 'resources': ['networkpolicies'], 'verbs': ['get', 'list']},
             {'apiGroups': ['batch'], 'resources': ['jobs'], 'resourceNames': ['agent'], 'verbs': ['get']},
+            {'apiGroups': [''], 'resources': ['pods'], 'verbs': ['list']},
         ]),
     ):
         for resource in (
@@ -279,7 +300,22 @@ def test_disposable_cluster_prerequisites_and_policy_drift(cluster, machine_size
             assert error.value.outcome == 'READ_FAILED'
         if machine_size == 'Standard':
             verify_runtimeclass_protection(admin, sizes, runtime)
-            verify_pod_deadline_admission(admin, cleanup, plan, job)
+            admitted = verify_pod_deadline_admission(admin, cleanup, plan, job)
+            job_receipt = OwnedResource(kind='Job', name='agent', uid=admitted['metadata']['uid'])
+            with KubernetesTransport(plan, connection, lambda: token, lambda *_: False) as reader:
+                deadline = time.monotonic() + 15
+                while True:
+                    observed = inspect_job(reader, plan, (*receipts, job_receipt))
+                    if observed == Inspection('PENDING', 'POD_UNSCHEDULABLE'):
+                        break
+                    assert observed.reason in ('OWNED_POD_NOT_OBSERVED', 'JOB_PRESENT_NOT_AGENT_READINESS',
+                                               'JOB_CHANGED_DURING_INSPECTION'), observed
+                    assert time.monotonic() < deadline, observed
+                    time.sleep(0.2)
+                wrong = job_receipt.model_copy(update={'uid': 'foreign-uid'})
+                assert inspect_job(reader, plan, (*receipts, wrong)) == Inspection('UNKNOWN', 'JOB_IDENTITY_MISMATCH')
+                with pytest.raises(ClusterTransportError, match='PATH_OUTSIDE_PLAN'):
+                    reader.job_pods('uid,unrelated=true')
 
 
 def test_disposable_cluster_enforces_runner_network_policy_at_admission(cluster):
