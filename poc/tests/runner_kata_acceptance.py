@@ -16,6 +16,7 @@ CLUSTER = 'ai56-kata'
 NODE = f'{CLUSTER}-control-plane'
 CONTEXT = f'kind-{CLUSTER}'
 RUNTIME = 'kata-qemu-ci'
+NODE_TOLERATION = {'key': 'node-role.kubernetes.io/control-plane', 'operator': 'Exists', 'effect': 'NoSchedule'}
 IMAGE = ('docker.io/library/python@sha256:'
          '44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64')
 GUEST_PROBE = """import json, os, pathlib, sys
@@ -97,6 +98,8 @@ def start_peer(template, namespace, hostname):
     del spec['runtimeClassName']
     spec['serviceAccountName'] = 'default'
     spec['nodeSelector'] = {'kubernetes.io/hostname': hostname}
+    if hostname == NODE:
+        spec['tolerations'] = [NODE_TOLERATION]
     spec['containers'][0]['command'] = ['python', '-I', '-c', _SERVER]
     kubectl('create', '-f', '-', document={
         'apiVersion': 'v1', 'kind': 'Pod', 'metadata': {'name': 'peer', 'namespace': namespace},
@@ -141,7 +144,7 @@ def main():
     kubectl('create', '-f', '-', document={
         'apiVersion': 'node.k8s.io/v1', 'kind': 'RuntimeClass', 'metadata': {'name': RUNTIME},
         'handler': RUNTIME, 'overhead': {'podFixed': {'cpu': '100m', 'memory': '64Mi'}},
-        'scheduling': {'nodeSelector': {'kubernetes.io/hostname': NODE}},
+        'scheduling': {'nodeSelector': {'kubernetes.io/hostname': NODE}, 'tolerations': [NODE_TOLERATION]},
     })
     profile = SandboxProfile(
         profile_id='ci-kata', revision=1, isolation='vm-isolated', runtime_class=RUNTIME,
