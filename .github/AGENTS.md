@@ -6,6 +6,9 @@ kind node and launches the restricted Runner Job template with a fixed guest
 probe. The check compares the guest and host identities and independently
 observes the QEMU process and owned Pod disappearing after foreground Job deletion.
 The disposable node uses a 1 GiB private shared-memory mount for the QEMU backend.
+The same workflow installs pinned dual-stack Cilium. It compares a Kata Job
+without a policy with the Runner Job behind the generated deny-all policy and
+retains an ordinary Pod control on the Kata host node.
 
 Core backend CI runs `test_workflow_controls.py` for operator list/detail flags,
 cancellation races, cleanup fencing and revision-bound rerun. The Chromium

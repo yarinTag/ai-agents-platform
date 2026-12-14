@@ -5,6 +5,7 @@ on:
       - '.github/workflows/runner-kata-host.yml'
       - 'poc/tests/runner_kvm_probe.c'
       - 'poc/tests/runner_kata_acceptance.py'
+      - 'poc/tests/runner_cilium_acceptance.py'
       - 'poc/governance/sandbox_manifests.py'
   workflow_dispatch:
 permissions:
@@ -63,6 +64,9 @@ jobs:
           cat > "$RUNNER_TEMP/kata-kind.yaml" <<'YAML'
           kind: Cluster
           apiVersion: kind.x-k8s.io/v1alpha4
+          networking:
+            ipFamily: dual
+            disableDefaultCNI: true
           containerdConfigPatches:
           - |-
             [plugins."io.containerd.cri.v1.runtime".containerd.runtimes.kata-qemu-ci]
@@ -75,10 +79,11 @@ jobs:
             extraMounts:
             - hostPath: /dev/kvm
               containerPath: /dev/kvm
+          - role: worker
           YAML
           node_image='kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f'
           options=(--name ai56-kata --kubeconfig "$KUBECONFIG" --config "$RUNNER_TEMP/kata-kind.yaml")
-          "$RUNNER_TEMP/kind" create cluster "${options[@]}" --wait 120s --image "$node_image"
+          "$RUNNER_TEMP/kind" create cluster "${options[@]}" --image "$node_image"
           chmod 600 "$KUBECONFIG"
           docker exec ai56-kata-control-plane test -c /dev/kvm
           docker exec ai56-kata-control-plane sh -ec '
@@ -91,6 +96,18 @@ jobs:
           kata_config='/opt/kata/share/defaults/kata-containers/runtime-rs/configuration-qemu-runtime-rs.toml'
           docker exec ai56-kata-control-plane test -r "$kata_config"
           echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
+      - name: Install the pinned dual-stack Cilium datapath
+        run: |
+          cilium_args=(--namespace kube-system --wait --timeout 5m --set ipam.mode=kubernetes
+            --set ipv4.enabled=true --set ipv6.enabled=true --set operator.replicas=1
+            --set envoy.enabled=false --set image.useDigest=true
+            --set image.digest=sha256:aa72499f075ad729947ea91b026218aceba24f1a8e4534bf36b8368c7c561526
+            --set operator.image.useDigest=true
+            --set operator.image.genericDigest=sha256:c6e7de6665aa9701db86c4fe46828a75a0d167afe084a9ffb5bce34b2c4fa8c4)
+          helm install cilium oci://quay.io/cilium/charts/cilium --version 1.20.5 "${cilium_args[@]}"
+          kubectl wait --for=condition=Ready nodes --all --timeout=120s
+          kubectl -n kube-system rollout status deployment/coredns --timeout=120s
+          kubectl -n kube-system patch service kube-dns --type merge --patch '{"spec":{"ipFamilyPolicy":"RequireDualStack"}}'
       - name: Observe the Kata guest and its retirement
         run: |
           uv sync --frozen --no-install-project

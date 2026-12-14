@@ -297,6 +297,10 @@ boots the Runner Job template using a test probe, and checks the distinct guest
 kernel and boot ID, expected workload UID and real QEMU process. Foreground
 Job deletion must remove both the owned Pod and the VM process. The production
 Runner acceptance uses the full signed input, launch and cleanup receipts.
+The disposable Kata cluster also uses pinned Cilium to check IPv4 and IPv6
+TCP ingress, TCP egress and DNS. An unfiltered Kata control establishes network
+reachability first. The protected Runner Job starts with its deny-all policy
+already present, and the ordinary Pod control must remain reachable.
 
 The opt-in Job inspector uses acknowledged namespace and Job UIDs plus the
 bound workload template. It reads a single bounded, Job-UID-selected Pod list

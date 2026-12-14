@@ -4,11 +4,13 @@ import os
 from pathlib import Path
 import subprocess
 import time
+from copy import deepcopy
 from urllib.parse import urlsplit
 from uuid import uuid4
 
 from governance.sandbox_manifests import build_sandbox_bundle
 from governance.sandbox_profile import SandboxAttempt, SandboxProfile
+from runner_cilium_acceptance import _PROBE, _SERVER, dual_stack
 
 CLUSTER = 'ai56-kata'
 NODE = f'{CLUSTER}-control-plane'
@@ -16,15 +18,14 @@ CONTEXT = f'kind-{CLUSTER}'
 RUNTIME = 'kata-qemu-ci'
 IMAGE = ('docker.io/library/python@sha256:'
          '44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64')
-GUEST_PROBE = """import json, os, pathlib, sys, time
+GUEST_PROBE = """import json, os, pathlib, sys
 print(json.dumps({
     'attempt': sys.argv[1],
     'kernel': os.uname().release,
     'boot': pathlib.Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
     'uid': os.getuid(),
 }), flush=True)
-time.sleep(240)
-"""
+""" + _SERVER
 
 
 def command(*args, document=None, timeout=25):
@@ -64,6 +65,67 @@ def wait_for(predicate, message, *, timeout=30):
     raise AssertionError(message)
 
 
+def start_job(job):
+    name = job['metadata']['namespace']
+    admitted = json.loads(kubectl('create', '-f', '-', '-o', 'json', document=job))
+    uid = admitted['metadata']['uid']
+    assert admitted['spec']['template']['spec']['runtimeClassName'] == RUNTIME
+
+    def owned_pods():
+        selected = kubectl('-n', name, 'get', 'pod', '-l',
+                           f'batch.kubernetes.io/controller-uid={uid}', '-o', 'json')
+        return json.loads(selected)['items']
+
+    pending, = wait_for(owned_pods, 'The Runner Job controller did not create its Pod.')
+    pod_ref = f"pod/{pending['metadata']['name']}"
+    kubectl('-n', name, 'wait', '--for=condition=Ready', pod_ref, '--timeout=150s', timeout=165)
+    pod = json.loads(kubectl('-n', name, 'get', pod_ref, '-o', 'json'))
+    owner, = pod['metadata']['ownerReferences']
+    assert owner['uid'] == uid and owner['kind'] == 'Job' and owner['controller'] is True
+    assert pod['spec']['runtimeClassName'] == RUNTIME and pod['spec']['nodeName'] == NODE
+    return pod
+
+
+def delete_job(namespace):
+    kubectl('-n', namespace, 'delete', 'job', 'agent', '--cascade=foreground', '--wait=true',
+            '--timeout=60s', timeout=70)
+    wait_for(lambda: not qemu_processes(), 'The Kata VM was still present after Job deletion.')
+
+
+def start_peer(template, namespace, hostname):
+    spec = deepcopy(template['spec'])
+    del spec['runtimeClassName']
+    spec['serviceAccountName'] = 'default'
+    spec['nodeSelector'] = {'kubernetes.io/hostname': hostname}
+    spec['containers'][0]['command'] = ['python', '-I', '-c', _SERVER]
+    kubectl('create', '-f', '-', document={
+        'apiVersion': 'v1', 'kind': 'Pod', 'metadata': {'name': 'peer', 'namespace': namespace},
+        'spec': spec,
+    })
+    kubectl('-n', namespace, 'wait', '--for=condition=Ready', 'pod/peer', '--timeout=100s', timeout=110)
+    return json.loads(kubectl('-n', namespace, 'get', 'pod/peer', '-o', 'json'))
+
+
+def network_paths(guest, peer, dns):
+    guest_ips, peer_ips = [dual_stack(item['ip'] for item in pod['status']['podIPs']) for pod in (guest, peer)]
+    return (('egress', guest, 'tcp', peer_ips), ('ingress', peer, 'tcp', guest_ips),
+            ('DNS', guest, 'dns', dns))
+
+
+def verify_paths(paths, expected):
+    for direction, origin, mode, addresses in paths:
+        metadata = origin['metadata']
+        for family, address in addresses.items():
+            def observed():
+                outcome = kubectl('-n', metadata['namespace'], 'exec', metadata['name'], '--',
+                                  'python', '-I', '-c', _PROBE, mode, address)
+                assert outcome in ('allowed', 'timeout', 'refused'), outcome
+                return outcome == expected
+
+            wait_for(observed, f'Expected {expected} for {direction} IPv{family}.', timeout=25)
+            print(f"{metadata['namespace']} {direction} IPv{family}: {expected}", flush=True)
+
+
 def main():
     kubeconfig = Path(os.environ['KUBECONFIG'])
     if (os.environ.get('RUNNER_KATA_DISPOSABLE_CLUSTER') != CLUSTER or not kubeconfig.is_absolute()
@@ -94,34 +156,36 @@ def main():
     job['spec']['template']['spec']['containers'][0]['command'] = [
         'python', '-I', '-u', '-c', GUEST_PROBE, attempt.attempt_id,
     ]
+    baseline_namespace = 'kata-allow-control'
+    peer_namespace = 'kata-network-peer'
+    for control in (baseline_namespace, peer_namespace):
+        kubectl('create', 'namespace', control)
+    template = job['spec']['template']
+    dns = dual_stack(json.loads(kubectl('-n', 'kube-system', 'get', 'service/kube-dns', '-o', 'json'))['spec']['clusterIPs'])
+    peer = start_peer(template, peer_namespace, f'{CLUSTER}-worker')
+    observer = start_peer(template, baseline_namespace, NODE)
+    allowed_job = deepcopy(job)
+    allowed_job['metadata']['namespace'] = baseline_namespace
+    allowed_job['spec']['template']['spec']['serviceAccountName'] = 'default'
+    control = start_job(allowed_job)
+    verify_paths(network_paths(control, peer, dns), 'allowed')
+    delete_job(baseline_namespace)
+
     kubectl('create', '-f', '-', document=namespace)
     try:
         for document in guards:
             kubectl('create', '-f', '-', document=document)
-        admitted = json.loads(kubectl('create', '-f', '-', '-o', 'json', document=job))
-        uid = admitted['metadata']['uid']
-        assert admitted['spec']['template']['spec']['runtimeClassName'] == RUNTIME
-        def owned_pods():
-            selected = kubectl('-n', name, 'get', 'pod', '-l',
-                               f'batch.kubernetes.io/controller-uid={uid}', '-o', 'json')
-            return json.loads(selected)['items']
-
-        pending, = wait_for(owned_pods, 'The Runner Job controller did not create its Pod.')
-        pod_ref = f"pod/{pending['metadata']['name']}"
-        kubectl('-n', name, 'wait', '--for=condition=Ready', pod_ref, '--timeout=150s', timeout=165)
-        pod = json.loads(kubectl('-n', name, 'get', pod_ref, '-o', 'json'))
-        owner, = pod['metadata']['ownerReferences']
-        assert owner['uid'] == uid and owner['kind'] == 'Job' and owner['controller'] is True
-        assert pod['spec']['runtimeClassName'] == RUNTIME and pod['spec']['nodeName'] == NODE
+        pod = start_job(job)
+        pod_ref = f"pod/{pod['metadata']['name']}"
         guest = json.loads(wait_for(lambda: kubectl('-n', name, 'logs', pod_ref), 'The guest did not report its identity.'))
         assert guest['attempt'] == attempt.attempt_id and guest['uid'] == 1000
         assert guest['kernel'] and guest['kernel'] != host_kernel
         assert guest['boot'] and guest['boot'] != host_boot
         vm, = wait_for(qemu_processes, 'Expected exactly one observable QEMU VM.')
         assert vm in qemu_processes()
-        kubectl('-n', name, 'delete', 'job', 'agent', '--cascade=foreground', '--wait=true',
-                '--timeout=60s', timeout=70)
-        wait_for(lambda: not qemu_processes(), 'The Kata VM was still present after Job deletion.')
+        verify_paths(network_paths(pod, peer, dns), 'timeout')
+        verify_paths(network_paths(observer, peer, dns), 'allowed')
+        delete_job(name)
         assert not kubectl('-n', name, 'get', 'pod', pod['metadata']['name'], '--ignore-not-found', '-o', 'name')
         print('Runner Job used a distinct Kata guest kernel and boot ID; its owned Pod and QEMU process were removed.')
     except Exception:
