@@ -5,11 +5,13 @@ import json
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from governance.sandbox_manifests import build_sandbox_bundle
 from runner.engine_start_evidence import EngineStartObservation, sign_engine_start, verify_engine_start
 from runner.input_delivery import CompletedInputDelivery
 from runner.input_receiver import InputCapsuleBlobs, RunnerInputReceiver
 from runner.input_payload import encode_input_payload
-from runner.kubernetes_protocol import ClusterConnection, ClusterTransportError
+from runner.kubernetes_inspect import Inspection
+from runner.kubernetes_protocol import ClusterConnection, ClusterTransportError, bind_manifest
 from runner.models import RunnerPlan
 from runner.provisioning import PostgresClusterProvisioner
 from runner.readiness import ReadyEvidence, connection_sha256
@@ -217,7 +219,45 @@ def test_destination_and_workload_check_current_dispatch_and_sources(secured, jo
                       cluster_connection_sha256=approval.claims.cluster_connection_sha256)
     with pytest.raises(RunnerConflict, match='durable dispatch'):
         operations.finish(org, attempt, started['operation_token'], outcome='NOT_DISPATCHED')
+    requests = len(server.observed)
+    with pytest.raises(RunnerConflict, match='acknowledged resource inventory'):
+        starter.inspect_current_job(org, attempt, journal.get(org, attempt)['revision'])
+    assert len(server.observed) == requests
     PostgresClusterCreateReceipts(start_gate).acknowledge(start_digest, job)
+    current_row = journal.get(org, attempt)
+    revision = current_row['revision']
+    namespace_doc, *_, job_doc = build_sandbox_bundle(definition.profile, definition.attempt)
+    bind_manifest(namespace_doc, definition)
+    bind_manifest(job_doc, definition, namespace.uid)
+    namespace_doc.update(status={'phase': 'Active'})
+    namespace_doc['metadata'].update(uid=namespace.uid)
+    job_doc['metadata'].update(uid=job.uid, resourceVersion='101')
+    ns_path = f'/api/v1/namespaces/{namespace.name}'
+    server.read_documents.update({
+        ns_path: namespace_doc,
+        f'/apis/batch/v1/namespaces/{namespace.name}/jobs/agent': job_doc,
+        f'{ns_path}/pods': {'apiVersion': 'v1', 'kind': 'PodList', 'metadata': {}, 'items': []},
+    })
+    try:
+        with pytest.raises(RunnerConflict, match='current attempt revision'):
+            starter.inspect_current_job(org, attempt, revision - 1)
+        other = connection.model_copy(update={'server': 'https://other-cluster.invalid'})
+        elsewhere = PostgresClusterStarter(journal, other, lambda: pytest.fail('Credential request for wrong cluster'),
+                                          lambda *_: True, trust)
+        with pytest.raises(RunnerConflict, match='approved cluster'):
+            elsewhere.inspect_current_job(org, attempt, revision)
+        assert len(server.observed) == requests
+        assert starter.inspect_current_job(org, attempt, revision) == Inspection('PENDING', 'OWNED_POD_NOT_OBSERVED')
+        assert len(server.observed) == requests + 5
+        requests = len(server.observed)
+        revoked = PostgresClusterStarter(journal, connection, lambda: 'isolated-token',
+                                        lambda *_: len(server.observed) == requests, trust)
+        with pytest.raises(RunnerConflict, match='Current Job inspection policy denied'):
+            revoked.inspect_current_job(org, attempt, revision)
+        assert len(server.observed) == requests + 1
+        assert server.mutations == [] and journal.get(org, attempt) == current_row
+    finally:
+        server.read_documents.clear()
     with journal.transaction(org) as cursor:
         now = journal.now(cursor)
     claim = WorkloadInputClaim(organization_id=org, installation_id=binding.installation_id,

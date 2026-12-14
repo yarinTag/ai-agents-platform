@@ -39,6 +39,13 @@ single started, non-restarted container and repeats locked authority checks.
 The monitor and coordinator require explicit deployment integration.
 [Start contract](../../docs/architecture/ai-56-runner-lifecycle.md#starting-the-job-and-recording-running)
 
+`PostgresClusterStarter.inspect_current_job(org, attempt, revision)` uses the
+signed Ready installation for the Kubernetes HTTPS authority and CA. It checks
+the current policy, revision, recovery epoch and durable Namespace and Job
+dispatch receipts before providing credentials for each read and before returning
+the diagnostic. Inspection uses the historical cluster binding after the Ready
+window closes. The Start path applies its own freshness and execution gates.
+
 `PostgresClusterProvisioner.mark_ready(prepared, client, profiles, machine_size,
 approval, trust)` verifies the staged host input and exact machine profile,
 signed installation acceptance, current Kubernetes guard inventory, and signed

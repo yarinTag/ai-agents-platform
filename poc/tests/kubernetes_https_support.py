@@ -5,6 +5,7 @@ import ssl
 import threading
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import urlsplit
 
 import pytest
 from cryptography import x509
@@ -55,8 +56,10 @@ def tls_error_server(tmp_path):
                 code=self.server.response_status, reason=self.server.response_reason,
                 message='private-provider-body')
             status = self.server.response_status
-            if self.command == 'GET' and self.server.read_document is not None:
-                status, document = 200, self.server.read_document
+            if self.command == 'GET':
+                recorded = self.server.read_documents.get(urlsplit(self.path).path, self.server.read_document)
+                if recorded is not None:
+                    status, document = 200, recorded
             body = json.dumps(document).encode()
             self.send_response(status)
             self.send_header('Content-Type', 'application/json')
@@ -81,6 +84,7 @@ def tls_error_server(tmp_path):
     server.observed, server.response_status = [], 503
     server.mutations, server.response_reason = [], 'TransportProbe'
     server.mutation_bodies, server.read_document = [], None
+    server.read_documents = {}
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(certificate_path, key_path)
     server.socket = context.wrap_socket(server.socket, server_side=True)

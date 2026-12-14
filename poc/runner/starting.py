@@ -5,18 +5,19 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from storage.runner_cluster_dispatch import PostgresClusterCreateAuthority
 from storage.runner_postgres import PostgresRunnerJournal, RunnerConflict
+from storage.runner_postgres_effects import PostgresRunnerEffects
 from storage.runner_postgres_operations import PostgresRunnerOperations
-from storage.runner_ready import RunnerReadyTrust, require_current_ready
+from storage.runner_ready import RunnerReadyTrust, persisted_ready, require_current_ready
 from storage.runner_running import check_running_candidate, record_running
 from .cluster_create import submit_cluster_create
 from .engine_start_evidence import SignedEngineStart, verify_engine_start
-from .kubernetes_inspect import Inspection
+from .kubernetes_inspect import Inspection, inspect_job
 from .kubernetes_prerequisites import inspect_prerequisites
 from .kubernetes_protocol import ClusterConnection, ClusterTransportError
 from .kubernetes_transport import KubernetesTransport
 from .kubernetes_workload import verify_workload_objects
 from .models import OwnedResource, RunnerPlan
-from .readiness import connection_sha256
+from .readiness import connection_sha256, verify_installation
 
 
 class PostgresClusterStarter:
@@ -74,6 +75,61 @@ class PostgresClusterStarter:
                 except RunnerConflict:
                     pass
             raise
+
+    def inspect_current_job(self, org, attempt, revision):
+        """Read a job through the signed installation and current diagnostic authority."""
+        journal, trust = self.journal, self.ready_trust
+        connection = self.connection
+        cluster_digest = connection_sha256(connection)
+
+        def snapshot():
+            with journal.transaction(org) as cursor:
+                row, installation = journal.locked_attempt(cursor, org, attempt)
+                if (type(revision) is not int or row['revision'] != revision
+                        or row['recovery_epoch'] != installation['recovery_epoch']
+                        or row['state'] not in ('Ready', 'Running', 'Stopping', 'CleanupFailed')):
+                    raise RunnerConflict('Job inspection requires the current attempt revision.')
+                plan = RunnerPlan.model_validate_json(row['plan_json'])
+                if plan.fingerprint() != row['plan_sha256'] or self.current_policy(cursor, plan) is not True:
+                    raise RunnerConflict('Current Job inspection policy denied.')
+                resources = tuple(OwnedResource.model_validate(item) for item in json.loads(row['resources_json']))
+                if tuple(item.kind for item in resources) != PostgresClusterCreateAuthority.ORDER:
+                    raise RunnerConflict('Job inspection requires the acknowledged resource inventory.')
+                ready = persisted_ready(journal, cursor, row, trust)
+                # Prove the historical cluster binding. The observation grants no
+                # Start permission when the original Ready window has elapsed.
+                accepted = verify_installation(ready.installation, trust.installation_key, trust.receiver_key,
+                    plan, row['installation_id'], now=ready.preparation_started_at)
+                if (ready.preparation_started_at > journal.now(cursor) or ready.plan_sha256 != plan.fingerprint()
+                        or ready.resources != resources[:-1] or accepted.cluster_connection_sha256 != cluster_digest):
+                    raise RunnerConflict('Job inspection requires the approved cluster and Ready binding.')
+                acknowledgements = []
+                for resource in (resources[0], resources[-1]):
+                    effect = PostgresRunnerEffects.effect(cursor, org, row['execution_id'],
+                        PostgresClusterCreateAuthority.effect_id(attempt, resource.kind))
+                    if (effect['state'], effect['attempt_id'], effect['owner_epoch'], effect['recovery_epoch'],
+                            json.loads(effect['receipt_json'] or 'null')) != (
+                            'SUCCEEDED', attempt, row['owner_epoch'], row['recovery_epoch'],
+                            {'kind': 'kubernetes-create', 'resource': resource.model_dump()}):
+                        raise RunnerConflict('Job inspection requires durable create acknowledgements.')
+                    acknowledgements.append((effect['request_sha256'], effect['revision']))
+                return plan, resources, ready, tuple(acknowledgements)
+
+        captured = snapshot()
+        plan, resources, _, _ = captured
+
+        def recheck():
+            if snapshot() != captured:
+                raise RunnerConflict('Job inspection binding changed during cluster observation.')
+
+        def credentials():
+            recheck()
+            return self.token_provider()
+
+        with KubernetesTransport(plan, connection, credentials, lambda *_: False) as transport:
+            observed = inspect_job(transport, plan, resources)
+        recheck()
+        return observed
 
     def mark_running(self, proof, current_workload_policy, *, expected_revision=None):
         """Observe the signed engine's live container and settle Running atomically."""

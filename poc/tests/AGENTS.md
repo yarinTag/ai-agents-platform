@@ -4,6 +4,9 @@ Runner prerequisite tests query the real kind Job and its unschedulable Pod
 using a read-only token. They cover incorrect Job UID and invalid selectors.
 Recorded Job conditions exercise terminal and contradictory status categories.
 The PodList fixture also covers inherited type metadata and mismatched controller UIDs.
+The artifact input integration uses real PostgreSQL and loopback TLS to verify
+the diagnostic path, exact Ready cluster binding, successful create effect
+requirement, revision and policy changes during observation.
 
 The Direct workflow trace socket test reads multi-page UTF-8 output through the real runtime and checks redaction, model limits, SSE isolation, cross-tenant denial, and invalid step and page positions.
 

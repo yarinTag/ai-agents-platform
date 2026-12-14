@@ -299,6 +299,12 @@ messages. It rereads the Job resource version and namespace identity before
 returning a positive observation. Results are read-only and confer no
 authority to change lifecycle state or retire resources.
 
+The explicit PostgreSQL entry point `inspect_current_job(org, attempt, revision)`
+reads the historical signed Ready binding to pin the cluster and CA. It verifies
+the current recovery epoch, attempt revision, policy and immutable successful
+Namespace and Job create receipts before issuing cluster credentials and before
+returning a diagnostic. The historical binding supports post-deadline inspection.
+
 1. Complete approved AI-51/53 cluster profile, VM RuntimeClass/overhead/node proof,
    CNI and fail-closed admission. AI-52/55 supply production state and fencing.
 2. Connect reviewed transport only after cluster admission/fencing and durable
