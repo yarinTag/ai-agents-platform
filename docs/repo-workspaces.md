@@ -366,3 +366,19 @@ Docker CLI pipe. Input transfer and extraction can overlap. In a paired
 dashboard trial (CI run 49176620821), changing the Linux pipe from 64 KiB to
 256 KiB moved the median input boundary from 2.80 s to 2.75 s, while the full
 workflow went from 5.04 s to 5.15 s. The default pipe is used.
+
+The runtime CI report for commit `b818838` measured these median total
+workflow times across three runs per mode. The baseline disables dependency
+caching. The npm baseline uses the vendored, offline tarballs.
+
+| Fixture | Cache disabled | Warm cache | Time reduction |
+| --- | ---: | ---: | ---: |
+| Python virtual environment | 2.76 s | 1.97 s | 28.52% |
+| Small npm lockfile | 1.39 s | 1.24 s | 11.27% |
+| Dashboard npm lockfile | 5.49 s | 4.21 s | 23.41% |
+
+Warm dashboard runs reached the archive input boundary in about 2.25 s.
+That interval includes host-side preparation, Docker transfer, and any waiting
+for the extracting process. The 70–90% total-workflow improvement target
+remains open for these fixtures.
+[Runtime CI report](https://github.com/yarinTag/ai-agents-platform/actions/runs/49216985272)
