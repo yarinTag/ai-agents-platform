@@ -128,7 +128,7 @@ jobs:
           uv sync --frozen --extra dev --extra postgres --no-install-project
           PYTHONPATH=poc uv run --no-sync python -m poc.tests.runner_kata_acceptance | tee "$RUNNER_TEMP/kata-probe.log"
           echo "RUNNER_KATA_GUEST_EVIDENCE=$RUNNER_TEMP/kata-probe.log" >> "$GITHUB_ENV"
-      - name: Verify Runner Ready, Start and Stop on the Kata cluster
+      - name: Verify Runner Ready, Start, Stop and cluster cleanup on Kata
         env:
           TEST_ADMIN_DSN: postgresql://postgres:disposable-ci-admin@127.0.0.1:5432/runner_acceptance
         run: |

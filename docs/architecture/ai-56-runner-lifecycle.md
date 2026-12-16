@@ -308,10 +308,14 @@ Ready in PostgreSQL and dispatches an acknowledged Start Job. A pinned pause
 image keeps the owned Pod live. The test binds QEMU to the Pod's CRI sandbox,
 uses the scoped UID-bound Stop transport, and checks durable revocation and
 the acknowledgement. The fixture monitor signs only after observing the
-Job, Pods and QEMU gone and the CRI sandbox stopped. Delete for the deny-all
-policy is denied before the signed evidence and succeeds after verification.
+Job, Pods and QEMU gone and the CRI sandbox stopped. It also observes the
+owned Pod's Cilium endpoint and memory-backed kubelet scratch volume disappear.
+After termination verification, the same scoped transport deletes the
+NetworkPolicy, ResourceQuota, ServiceAccount and Namespace in that order.
+Each UID has a persisted cleanup acknowledgement and a live NotFound check.
 The attempt remains Stopping. The approval and keys belong to the disposable
-fixture. Guest input consumption, signed Running and Released remain later gates.
+fixture. Guest input consumption, signed Running and release evidence for
+private input storage and broker credentials remain later gates.
 
 The opt-in Job inspector uses acknowledged namespace and Job UIDs plus the
 bound workload template. It reads a single bounded, Job-UID-selected Pod list

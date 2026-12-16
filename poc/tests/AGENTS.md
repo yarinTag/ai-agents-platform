@@ -15,8 +15,11 @@ Ready transition and actual Start Job acknowledgement. Its pinned pause image
 keeps the owned Pod live for the UID-bound Stop request. The test verifies
 PostgreSQL revocation and the Stop receipt, observes the Job, Pod and QEMU
 disappear, and settles separately signed fixture termination. It asserts
-the deny-all policy is protected until termination and removable afterward.
-The fixture ends in Stopping.
+the deny-all policy is protected until termination. The owned Pod's Cilium
+endpoint and memory-backed scratch volume must disappear. The scoped cleanup
+transport then deletes the NetworkPolicy, ResourceQuota, ServiceAccount and
+Namespace, checking acknowledged UIDs and live absence. The fixture ends in
+Stopping pending private infrastructure release evidence.
 
 Runner prerequisite tests query the real kind Job and its unschedulable Pod
 using a read-only token. They cover incorrect Job UID and invalid selectors.

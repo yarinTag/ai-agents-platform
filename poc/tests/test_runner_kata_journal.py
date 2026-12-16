@@ -72,7 +72,8 @@ def temporary_credential(namespace):
     create({'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'ClusterRole', 'metadata': {'name': account},
             'rules': [
                 {'apiGroups': [''], 'resources': ['namespaces'], 'verbs': ['create']},
-                {'apiGroups': [''], 'resources': ['namespaces'], 'resourceNames': [namespace], 'verbs': ['get']},
+                {'apiGroups': [''], 'resources': ['namespaces'], 'resourceNames': [namespace],
+                 'verbs': ['get', 'delete']},
                 {'apiGroups': ['node.k8s.io'], 'resources': ['runtimeclasses'], 'resourceNames': [RUNTIME],
                  'verbs': ['get']},
             ]})
@@ -94,6 +95,10 @@ def authorize_namespace(namespace):
     create({'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'Role',
             'metadata': {'name': account, 'namespace': namespace}, 'rules': [
                 {'apiGroups': [''], 'resources': ['serviceaccounts', 'resourcequotas'], 'verbs': ['create', 'get']},
+                {'apiGroups': [''], 'resources': ['serviceaccounts'], 'resourceNames': ['sandbox'],
+                 'verbs': ['delete']},
+                {'apiGroups': [''], 'resources': ['resourcequotas'], 'resourceNames': ['attempt'],
+                 'verbs': ['delete']},
                 {'apiGroups': ['networking.k8s.io'], 'resources': ['networkpolicies'],
                  'verbs': ['create', 'get', 'list']},
                 {'apiGroups': ['networking.k8s.io'], 'resources': ['networkpolicies'],
@@ -172,24 +177,38 @@ def pod_sandboxes(namespace, pod):
     return [item for item in (json.loads(listed).get('items') or []) if item['metadata']['uid'] == pod['metadata']['uid']]
 
 
-def verify_stop_and_termination(journal, api, definition, owned_namespace, job, current_policy):
+def cilium_endpoint(namespace, pod_name):
+    endpoint = kubectl('-n', namespace, 'get', 'ciliumendpoint', pod_name, '--ignore-not-found', '-o', 'json')
+    return json.loads(endpoint) if endpoint else None
+
+
+def verify_stop_and_cleanup(journal, api, definition, owned_namespace, job, current_policy):
     namespace = owned_namespace.name
     org, attempt = definition.attempt.organization_id, definition.attempt.attempt_id
     pod = wait_for_job_pod(namespace, job.uid)
+    pod_uid, pod_name = pod['metadata']['uid'], pod['metadata']['name']
     sandbox, = pod_sandboxes(namespace, pod)
     assert sandbox['state'] == 'SANDBOX_READY'
     vm, = qemu_processes()
     assert f"sandbox-{sandbox['id']}" in node('cat', vm.removesuffix('/exe') + '/cmdline').split('\0')
+    scratch = f'/var/lib/kubelet/pods/{pod_uid}/volumes/kubernetes.io~empty-dir/scratch'
+    assert any(line.split()[4] == scratch and line.partition(' - ')[2].startswith('tmpfs ')
+               for line in node('cat', '/proc/self/mountinfo').splitlines()), 'Owned scratch was not mounted as tmpfs.'
+    endpoint = wait_for(lambda: cilium_endpoint(namespace, pod_name), 'Cilium did not publish a Pod endpoint.')
+    assert any(owner['kind'] == 'Pod' and owner['uid'] == pod_uid
+               for owner in endpoint['metadata']['ownerReferences'])
 
     monitor_key = Ed25519PrivateKey.generate()
     cleanup = PostgresRunnerCleanup(journal, trust=CleanupTrust(api.connection_sha256, monitor_key.public_key()))
     row = journal.get(org, attempt)
-    guard, = [OwnedResource.model_validate(item) for item in json.loads(row['resources_json'])
-              if item['kind'] == 'NetworkPolicy']
+    owned = {item['kind']: OwnedResource.model_validate(item) for item in json.loads(row['resources_json'])}
+    guards = [owned[kind] for kind in ('NetworkPolicy', 'ResourceQuota', 'ServiceAccount', 'Namespace')]
+    guard = owned['NetworkPolicy']
 
     def cleanup_policy(plan, operation, resource):
+        targets = {'Stop': [job], 'Delete': guards}
         with journal.transaction(org) as cursor:
-            return (operation, resource) in {('Stop', job), ('Delete', guard)} and current_policy(cursor, plan)
+            return resource in targets.get(operation, ()) and current_policy(cursor, plan)
 
     guard_path = resource_path(namespace, guard)
     with pytest.raises(RunnerConflict, match='Effect not found'):
@@ -235,14 +254,34 @@ def verify_stop_and_termination(journal, api, definition, owned_namespace, job, 
     ), monitor_key)
     verified = cleanup.verify_termination(org, attempt, fenced['revision'], proof, authorize=current_policy)
     assert (verified['state'], verified['reason']) == ('Stopping', 'TERMINATION_VERIFIED')
-    assert dispatch_cleanup(cleanup, api, org, attempt, verified['revision'], 'Delete', guard,
-                            authorize=cleanup_policy) == accepted
-    wait_for(lambda: api.get(guard_path) is None, 'The verified guard deletion did not remove the policy.')
-    assert journal.get(org, attempt)['state'] == 'Stopping'
-    print('UID-bound Stop, independently observed Kata termination and guard deletion verified.')
+    wait_for(lambda: cilium_endpoint(namespace, pod_name) is None,
+             'The Cilium endpoint outlived its owned Pod.', timeout=80)
+    wait_for(lambda: not node('sh', '-c', 'if [ -e "$1" ]; then echo present; fi', 'check-scratch', scratch),
+             'The kubelet did not remove the owned scratch volume.', timeout=80)
+    for resource in guards:
+        current = journal.get(org, attempt)
+        result = dispatch_cleanup(cleanup, api, org, attempt, current['revision'], 'Delete', resource,
+                                  authorize=cleanup_policy)
+        assert result == accepted, (resource.kind, result)
+        path = resource_path(namespace, resource)
+        wait_for(lambda: api.get(path) is None, f'{resource.kind} remained after its UID-bound deletion.', timeout=80)
+
+    current = journal.get(org, attempt)
+    assert (current['state'], current['revoked']) == ('Stopping', True)
+    with journal.transaction(org) as cursor:
+        cursor.execute('SELECT operation,resource_kind,resource_uid,state,acknowledged_uid '
+                       'FROM sandbox_runner_cleanup WHERE organization_id=%s AND attempt_id=%s', (org, attempt))
+        receipts = {(item['operation'], item['resource_kind'], item['resource_uid'],
+                     item['state'], item['acknowledged_uid']) for item in cursor.fetchall()}
+    targets = [('Stop', job)] + [('Delete', resource) for resource in guards]
+    assert receipts == {
+        (operation, resource.kind, resource.uid, 'REQUEST_ACCEPTED', resource.uid)
+        for operation, resource in targets
+    }
+    print('Kata workload and scratch retired, Cilium endpoint removed and all owned Kubernetes UIDs cleaned up.')
 
 
-def test_signed_ready_start_and_stop_on_the_kata_cluster(secured, journal, tmp_path):
+def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journal, tmp_path):
     evidence_path = os.environ.get('RUNNER_KATA_GUEST_EVIDENCE')
     if not evidence_path:
         if os.environ.get('RUNNER_KATA_DISPOSABLE_CLUSTER') == 'ai56-kata':
@@ -291,6 +330,7 @@ def test_signed_ready_start_and_stop_on_the_kata_cluster(secured, journal, tmp_p
                                          operation['operation_token'], policy)
     provisioner = PostgresClusterProvisioner(gate, connection, lambda: credential)
     assembler = PostgresArtifactInputAssembler(secured)
+    cleanup_verified = False
     try:
         owned_namespace = provisioner.provision_next()
         assert owned_namespace.kind == 'Namespace' and owned_namespace.name == namespace
@@ -359,8 +399,10 @@ def test_signed_ready_start_and_stop_on_the_kata_cluster(secured, journal, tmp_p
         cleanup_api = KubernetesCleanupApi(server=connection.server, ca_file=ca_file, installation_id='install-a',
                                            token_provider=lambda: credential)
         try:
-            verify_stop_and_termination(journal, cleanup_api, definition, owned_namespace, job, policy)
+            verify_stop_and_cleanup(journal, cleanup_api, definition, owned_namespace, job, policy)
+            cleanup_verified = True
         finally:
             cleanup_api.close()
     finally:
-        kubectl('delete', 'namespace', namespace, '--ignore-not-found', '--wait=true', '--timeout=60s', timeout=70)
+        if not cleanup_verified:
+            kubectl('delete', 'namespace', namespace, '--ignore-not-found', '--wait=true', '--timeout=60s', timeout=70)
