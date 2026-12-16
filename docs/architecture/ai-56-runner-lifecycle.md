@@ -304,9 +304,14 @@ already present, and the ordinary Pod control must remain reachable.
 The journal acceptance on this cluster records prerequisite resource UIDs
 through the real create transport. It stages and delivers the opaque input
 over private loopback mTLS, verifies the signed receiver read-back, settles
-Ready in PostgreSQL and dispatches an acknowledged Start Job. Its short-lived
-approval and keys belong to the disposable fixture. Guest consumption and
-signed Running, Stop and Released acceptance are later gates.
+Ready in PostgreSQL and dispatches an acknowledged Start Job. A pinned pause
+image keeps the owned Pod live. The test binds QEMU to the Pod's CRI sandbox,
+uses the scoped UID-bound Stop transport, and checks durable revocation and
+the acknowledgement. The fixture monitor signs only after observing the
+Job, Pods and QEMU gone and the CRI sandbox stopped. Delete for the deny-all
+policy is denied before the signed evidence and succeeds after verification.
+The attempt remains Stopping. The approval and keys belong to the disposable
+fixture. Guest input consumption, signed Running and Released remain later gates.
 
 The opt-in Job inspector uses acknowledged namespace and Job UIDs plus the
 bound workload template. It reads a single bounded, Job-UID-selected Pod list

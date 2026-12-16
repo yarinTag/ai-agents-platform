@@ -67,20 +67,21 @@ def wait_for(predicate, message, *, timeout=30):
 
 
 def start_job(job):
-    name = job['metadata']['namespace']
     admitted = json.loads(kubectl('create', '-f', '-', '-o', 'json', document=job))
-    uid = admitted['metadata']['uid']
     assert admitted['spec']['template']['spec']['runtimeClassName'] == RUNTIME
+    return wait_for_job_pod(admitted['metadata']['namespace'], admitted['metadata']['uid'])
 
+
+def wait_for_job_pod(namespace, uid):
     def owned_pods():
-        selected = kubectl('-n', name, 'get', 'pod', '-l',
+        selected = kubectl('-n', namespace, 'get', 'pod', '-l',
                            f'batch.kubernetes.io/controller-uid={uid}', '-o', 'json')
         return json.loads(selected)['items']
 
     pending, = wait_for(owned_pods, 'The Runner Job controller did not create its Pod.')
     pod_ref = f"pod/{pending['metadata']['name']}"
-    kubectl('-n', name, 'wait', '--for=condition=Ready', pod_ref, '--timeout=150s', timeout=165)
-    pod = json.loads(kubectl('-n', name, 'get', pod_ref, '-o', 'json'))
+    kubectl('-n', namespace, 'wait', '--for=condition=Ready', pod_ref, '--timeout=150s', timeout=165)
+    pod = json.loads(kubectl('-n', namespace, 'get', pod_ref, '-o', 'json'))
     owner, = pod['metadata']['ownerReferences']
     assert owner['uid'] == uid and owner['kind'] == 'Job' and owner['controller'] is True
     assert pod['spec']['runtimeClassName'] == RUNTIME and pod['spec']['nodeName'] == NODE

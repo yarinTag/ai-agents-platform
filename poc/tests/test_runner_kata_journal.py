@@ -1,4 +1,4 @@
-"""Provision, settle signed Ready and dispatch Start through the real Kata CI API."""
+"""Verify Runner startup and workload termination on the disposable Kata cluster."""
 import asyncio
 import base64
 from contextlib import contextmanager
@@ -20,15 +20,20 @@ from fastapi import FastAPI
 
 from governance.sandbox_manifests import build_sandbox_bundle
 from poc.tests.kubernetes_https_support import authority_certificate
-from poc.tests.runner_kata_acceptance import IMAGE, RUNTIME, kubectl, require_disposable_cluster, wait_for
+from poc.tests.runner_kata_acceptance import (
+    RUNTIME, kubectl, node, qemu_processes, require_disposable_cluster, wait_for, wait_for_job_pod,
+)
 from poc.tests.test_artifact_access import bind, secured
 from poc.tests.test_artifact_postgres import args, artifacts
 from poc.tests.test_runner_input_payload import SOURCE
 from poc.tests.test_runner_monitor import certificate
 from poc.tests.test_runner_postgres import journal, plan
+from runner.cleanup_evidence import TerminationObservation, sign_cleanup_observation
 from runner.input_delivery_http import RunnerInputDeliveryClient, input_delivery_router, ready_input_router
 from runner.input_payload import canonical, encode_input_payload, MAX_INPUT_BYTES
 from runner.input_receiver import InputCapsuleBlobs, RunnerInputReceiver
+from runner.kubernetes_api import KubernetesCleanupApi
+from runner.kubernetes_cleanup import CleanupResult, dispatch_cleanup, resource_path
 from runner.kubernetes_inspect import Inspection
 from runner.kubernetes_prerequisites import RuntimeClassExpectation, scheduling_sha256
 from runner.kubernetes_protocol import ClusterConnection, ClusterTransportError
@@ -37,10 +42,19 @@ from runner.provisioning import PostgresClusterProvisioner
 from runner.readiness import InstallationAcceptance, connection_sha256, receiver_key_sha256, sign_installation
 from runner.starting import PostgresClusterStarter
 from storage.artifact_input_assembly import PostgresArtifactInputAssembler
+from storage.runner_cleanup_evidence import CleanupTrust
 from storage.runner_cluster_dispatch import PostgresClusterCreateAuthority
 from storage.runner_input_dispatch import destination_resolver, readiness_input_resolver
+from storage.runner_postgres import RunnerConflict
+from storage.runner_postgres_cleanup import PostgresRunnerCleanup
+from storage.runner_postgres_effects import PostgresRunnerEffects
 from storage.runner_postgres_operations import PostgresRunnerOperations
 from storage.runner_ready import RunnerReadyTrust
+
+
+# Kubernetes pause 3.10.1 stays alive until the controller stops the Job.
+PAUSE_IMAGE = ('registry.k8s.io/pause@sha256:'
+               '278fb9dbcca9518083ad1e11276933a2e96f23de604a3a08cc3c80002767d24c')
 
 
 def digest(value):
@@ -82,7 +96,10 @@ def authorize_namespace(namespace):
                 {'apiGroups': [''], 'resources': ['serviceaccounts', 'resourcequotas'], 'verbs': ['create', 'get']},
                 {'apiGroups': ['networking.k8s.io'], 'resources': ['networkpolicies'],
                  'verbs': ['create', 'get', 'list']},
+                {'apiGroups': ['networking.k8s.io'], 'resources': ['networkpolicies'],
+                 'resourceNames': ['deny-all'], 'verbs': ['delete']},
                 {'apiGroups': ['batch'], 'resources': ['jobs'], 'verbs': ['create', 'get']},
+                {'apiGroups': ['batch'], 'resources': ['jobs'], 'resourceNames': ['agent'], 'verbs': ['delete']},
                 {'apiGroups': [''], 'resources': ['pods'], 'verbs': ['list']},
             ]})
     bind_role('Role', account, namespace)
@@ -150,7 +167,82 @@ def private_receiver(tmp_path, assembler, signer):
         assert not thread.is_alive()
 
 
-def test_signed_ready_and_start_on_the_kata_cluster(secured, journal, tmp_path):
+def pod_sandboxes(namespace, pod):
+    listed = node('crictl', 'pods', '--namespace', namespace, '--name', pod['metadata']['name'], '-o', 'json')
+    return [item for item in (json.loads(listed).get('items') or []) if item['metadata']['uid'] == pod['metadata']['uid']]
+
+
+def verify_stop_and_termination(journal, api, definition, owned_namespace, job, current_policy):
+    namespace = owned_namespace.name
+    org, attempt = definition.attempt.organization_id, definition.attempt.attempt_id
+    pod = wait_for_job_pod(namespace, job.uid)
+    sandbox, = pod_sandboxes(namespace, pod)
+    assert sandbox['state'] == 'SANDBOX_READY'
+    vm, = qemu_processes()
+    assert f"sandbox-{sandbox['id']}" in node('cat', vm.removesuffix('/exe') + '/cmdline').split('\0')
+
+    monitor_key = Ed25519PrivateKey.generate()
+    cleanup = PostgresRunnerCleanup(journal, trust=CleanupTrust(api.connection_sha256, monitor_key.public_key()))
+    row = journal.get(org, attempt)
+    guard, = [OwnedResource.model_validate(item) for item in json.loads(row['resources_json'])
+              if item['kind'] == 'NetworkPolicy']
+
+    def cleanup_policy(plan, operation, resource):
+        with journal.transaction(org) as cursor:
+            return (operation, resource) in {('Stop', job), ('Delete', guard)} and current_policy(cursor, plan)
+
+    guard_path = resource_path(namespace, guard)
+    with pytest.raises(RunnerConflict, match='Effect not found'):
+        dispatch_cleanup(cleanup, api, org, attempt, row['revision'], 'Delete', guard, authorize=cleanup_policy)
+    assert api.get(guard_path)['metadata']['uid'] == guard.uid
+
+    accepted = CleanupResult('REQUEST_ACCEPTED', 'DELETE_ACCEPTED_NOT_TERMINATION_PROOF')
+    assert dispatch_cleanup(cleanup, api, org, attempt, row['revision'], 'Stop', job,
+                            authorize=cleanup_policy) == accepted
+    fenced = journal.get(org, attempt)
+    assert (fenced['state'], fenced['revoked'], fenced['reason']) == ('Stopping', True, 'CLEANUP_REQUEST_ACCEPTED')
+
+    def workloads_gone():
+        remaining_pods = json.loads(kubectl('-n', namespace, 'get', 'pods', '-o', 'json'))['items']
+        return (api.get(resource_path(namespace, job)) is None and not remaining_pods
+                and not qemu_processes()
+                and not any(item['state'] == 'SANDBOX_READY' for item in pod_sandboxes(namespace, pod)))
+
+    wait_for(workloads_gone, 'Job, Pods and Kata VM must be gone before signing termination.', timeout=80)
+    assert api.get(guard_path)['metadata']['uid'] == guard.uid
+    with pytest.raises(RunnerConflict, match='Effect not found'):
+        dispatch_cleanup(cleanup, api, org, attempt, fenced['revision'], 'Delete', guard, authorize=cleanup_policy)
+    with journal.transaction(org) as cursor:
+        effect = PostgresRunnerEffects.effect(cursor, org, fenced['execution_id'],
+                                              PostgresClusterCreateAuthority.effect_id(attempt, 'Job'))
+        cursor.execute("SELECT cleanup_id,state,acknowledged_uid FROM sandbox_runner_cleanup "
+                       "WHERE organization_id=%s AND attempt_id=%s AND operation='Stop'", (org, attempt))
+        receipt = dict(cursor.fetchone())
+        assert (receipt['state'], receipt['acknowledged_uid']) == ('REQUEST_ACCEPTED', job.uid)
+        observed_at = journal.now(cursor)
+    proof = sign_cleanup_observation(TerminationObservation(
+        organization_id=org, installation_id=api.installation_id, attempt_id=attempt,
+        plan_sha256=fenced['plan_sha256'], cluster_connection_sha256=api.connection_sha256,
+        recovery_epoch=fenced['recovery_epoch'], observed_at=observed_at,
+        namespace_uid=owned_namespace.uid, job_uid=job.uid, job_request_sha256=effect['request_sha256'],
+        execution_fence_sha256=digest(canonical({
+            'revision': fenced['revision'], 'state': fenced['state'], 'revoked': fenced['revoked'], 'stop': receipt,
+        })),
+        all_workloads_terminated_sha256=digest(canonical({
+            'job_uid': job.uid, 'pod_uid': pod['metadata']['uid'], 'sandbox_id': sandbox['id'],
+            'qemu': vm, 'job_absent': True, 'namespace_pods_empty': True, 'vm_absent': True, 'sandbox_stopped': True,
+        })),
+    ), monitor_key)
+    verified = cleanup.verify_termination(org, attempt, fenced['revision'], proof, authorize=current_policy)
+    assert (verified['state'], verified['reason']) == ('Stopping', 'TERMINATION_VERIFIED')
+    assert dispatch_cleanup(cleanup, api, org, attempt, verified['revision'], 'Delete', guard,
+                            authorize=cleanup_policy) == accepted
+    wait_for(lambda: api.get(guard_path) is None, 'The verified guard deletion did not remove the policy.')
+    assert journal.get(org, attempt)['state'] == 'Stopping'
+    print('UID-bound Stop, independently observed Kata termination and guard deletion verified.')
+
+
+def test_signed_ready_start_and_stop_on_the_kata_cluster(secured, journal, tmp_path):
     evidence_path = os.environ.get('RUNNER_KATA_GUEST_EVIDENCE')
     if not evidence_path:
         if os.environ.get('RUNNER_KATA_DISPOSABLE_CLUSTER') == 'ai56-kata':
@@ -161,7 +253,7 @@ def test_signed_ready_and_start_on_the_kata_cluster(secured, journal, tmp_path):
     assert b'owned Pod and QEMU process were removed' in guest_evidence
     assert b'DNS IPv4: timeout' in guest_evidence and b'DNS IPv6: timeout' in guest_evidence
     other = plan(attempt=uuid4().hex)
-    profile = other.profile.model_copy(update={'runtime_class': RUNTIME, 'image': IMAGE})
+    profile = other.profile.model_copy(update={'runtime_class': RUNTIME, 'image': PAUSE_IMAGE})
     candidate = other.model_copy(update={
         'profile': profile, 'attempt': other.attempt.model_copy(update={'profile_sha256': profile.fingerprint()}),
     })
@@ -253,6 +345,7 @@ def test_signed_ready_and_start_on_the_kata_cluster(secured, journal, tmp_path):
                     Inspection('READY', 'PREPARATION_VERIFIED'))
         row = journal.get(org, attempt)
         assert row['state'] == 'Ready' and row['operation_state'] == 'IDLE'
+        assert not qemu_processes(), 'The isolated Kata node already has a QEMU process.'
         starter = PostgresClusterStarter(journal, connection, lambda: credential, policy, trust)
         job = starter.start(*args(owner), row['revision'])
         persisted = journal.get(org, attempt)
@@ -261,5 +354,13 @@ def test_signed_ready_and_start_on_the_kata_cluster(secured, journal, tmp_path):
         live = json.loads(kubectl('-n', namespace, 'get', 'job', job.name, '-o', 'json'))
         assert live['metadata']['uid'] == job.uid and live['spec']['template']['spec']['runtimeClassName'] == RUNTIME
         print('Signed Ready and acknowledged Start settled against PostgreSQL and the real Kata cluster API.')
+        ca_file = tmp_path / 'kube-ca.pem'
+        ca_file.write_bytes(connection.ca_pem.encode('ascii'))
+        cleanup_api = KubernetesCleanupApi(server=connection.server, ca_file=ca_file, installation_id='install-a',
+                                           token_provider=lambda: credential)
+        try:
+            verify_stop_and_termination(journal, cleanup_api, definition, owned_namespace, job, policy)
+        finally:
+            cleanup_api.close()
     finally:
         kubectl('delete', 'namespace', namespace, '--ignore-not-found', '--wait=true', '--timeout=60s', timeout=70)

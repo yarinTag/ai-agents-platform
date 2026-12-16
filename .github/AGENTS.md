@@ -12,6 +12,10 @@ retains an ordinary Pod control on the Kata host node.
 The final Kata check uses temporary PostgreSQL with a restricted RLS role and
 loopback mTLS. It requires exact Kubernetes guard UID receipts, encrypted input
 delivery and signed read-back, durable Ready and acknowledgement of the Start Job.
+It stops the live Job through the UID-fenced journal, ties the live QEMU process
+to the owned Pod's CRI sandbox and observes workload absence before signing
+termination with a fixture key. The deny-all policy can be deleted only after
+that proof is recorded.
 
 Core backend CI runs `test_workflow_controls.py` for operator list/detail flags,
 cancellation races, cleanup fencing and revision-bound rerun. The Chromium

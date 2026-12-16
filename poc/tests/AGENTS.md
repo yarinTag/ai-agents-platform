@@ -11,7 +11,12 @@ The RuntimeClass and the colocated runc control explicitly tolerate the
 disposable control-plane node's scheduling taint.
 `test_runner_kata_journal.py` starts from the real Kata guest evidence, provisions
 the guard bundle through the Runner journal and verifies the signed input receiver,
-Ready transition and actual Start Job acknowledgement.
+Ready transition and actual Start Job acknowledgement. Its pinned pause image
+keeps the owned Pod live for the UID-bound Stop request. The test verifies
+PostgreSQL revocation and the Stop receipt, observes the Job, Pod and QEMU
+disappear, and settles separately signed fixture termination. It asserts
+the deny-all policy is protected until termination and removable afterward.
+The fixture ends in Stopping.
 
 Runner prerequisite tests query the real kind Job and its unschedulable Pod
 using a read-only token. They cover incorrect Job UID and invalid selectors.
