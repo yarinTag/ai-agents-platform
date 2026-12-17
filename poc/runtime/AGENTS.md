@@ -77,6 +77,9 @@ Workflow task launch checks the durable cancellation state before dispatch.
 `stop_workflow_task` targets owned tasks and waits for thread and process
 cleanup. A cancelled task flag alone does not prove exit. A live process
 handle is retained if finalization cannot confirm process exit.
+Cancellation sets the task status before signalling or terminating its worker.
+Finalization preserves an explicit stop signal across concurrent EOF and
+provider errors before persisting task and chat state.
 
 `PLATFORM_STREAM_CHAT_COMPLETIONS=true` enables the OpenAI-compatible chat
 transport for Direct OpenAI Chat Completions, OpenRouter and NVIDIA NIM.

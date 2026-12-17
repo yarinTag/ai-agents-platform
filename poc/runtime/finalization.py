@@ -71,6 +71,12 @@ def finalize_run(adapter, run: AgentRun, *, playground: bool = False, private_se
                  personal_hosted=False, hosted_session_clean=None):
     run_id = run.run_id
     terminal = (TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED)
+    # Only explicit cancellation sets this event before finalization. A reader
+    # or provider failure concurrent with the stop must preserve that decision.
+    stop_event = adapter._stop_events.get(run_id)
+    if stop_event is not None and stop_event.is_set():
+        run.status = TaskStatus.CANCELLED
+        run.error = "Task cancelled"
     run.ended_at = datetime.now() if run.status in terminal else None
     saved = False
     try:

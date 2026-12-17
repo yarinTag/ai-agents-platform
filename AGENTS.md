@@ -137,6 +137,8 @@ Unthreaded Direct Anthropic streams by default with an explicit JSON opt-out.
 Direct Chat Completions supports opt-in streaming.
 Workflow operators can cancel before admission, request a stop for an eligible
 active run, or rerun a finished manual execution with its stored input.
+Explicit runtime cancellation marks the attempt before process termination and
+survives concurrent provider EOF during task finalization.
 See [execution controls](poc/backend/api/AGENTS.md).
 See [the REST API contract](poc/backend/api/AGENTS.md) and [the dashboard behavior](poc/dashboard/src/pages/AGENTS.md).
 

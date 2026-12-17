@@ -16,6 +16,8 @@ The isolated replay suite uses temporary SQLite and signed HTTP requests.
 The isolated Direct trace acceptance suite exercises the real worker through
 Chat and Workflow routes using a scripted loopback inference endpoint.
 It covers UTF-8 previews, file changes and reconnects over HTTP.
+Runtime cancellation marks the task before process termination. A concurrent
+worker EOF cannot change an accepted stop into a failed task during finalization.
 
 The global dashboard stream uses SQLite event order for replay and live
 catch-up. Runtime activity frames carry scoped metadata, while the task

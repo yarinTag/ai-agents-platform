@@ -447,18 +447,19 @@ class ClaudeCodeRuntimeAdapter:
         if run.status in [TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED]:
             return False  # Already finished
 
-        # Signal cancellation
-        if run_id in self._stop_events:
-            self._stop_events[run_id].set()
-
-        # Terminate process
-        if run_id in self._processes:
-            process = self._processes[run_id]
-            terminate_process(process)
-
+        # Mark the attempt before waking its reader or terminating its process.
         run.status = TaskStatus.CANCELLED
         run.ended_at = datetime.now()
         run.error = "Task cancelled"
+        stop_event = self._stop_events.get(run_id)
+        if stop_event is not None:
+            stop_event.set()
+
+        # Terminate process
+        process = self._processes.get(run_id)
+        if process is not None:
+            terminate_process(process)
+
         try:
             self.services.database().save_task_run(run)
         except Exception:
