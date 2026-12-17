@@ -7,6 +7,7 @@ on:
       - 'poc/tests/runner_kata_acceptance.py'
       - 'poc/tests/runner_cilium_acceptance.py'
       - 'poc/tests/test_runner_kata_journal.py'
+      - 'poc/tests/kata_workload_client.py'
       - 'poc/governance/sandbox_manifests.py'
   workflow_dispatch:
 permissions:
@@ -128,6 +129,52 @@ jobs:
           uv sync --frozen --extra dev --extra postgres --no-install-project
           PYTHONPATH=poc uv run --no-sync python -m poc.tests.runner_kata_acceptance | tee "$RUNNER_TEMP/kata-probe.log"
           echo "RUNNER_KATA_GUEST_EVIDENCE=$RUNNER_TEMP/kata-probe.log" >> "$GITHUB_ENV"
+      - name: Build the pinned private bootstrap fixture image
+        run: |
+          docker run -d --name ai56-kata-registry --network kind -p 127.0.0.1:5001:5000 docker.io/library/registry@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+          docker exec ai56-kata-control-plane mkdir -p /etc/containerd/certs.d/localhost:5001
+          docker exec -i ai56-kata-control-plane sh -c 'cat > /etc/containerd/certs.d/localhost:5001/hosts.toml' <<'TOML'
+          server = "http://ai56-kata-registry:5000"
+          [host."http://ai56-kata-registry:5000"]
+            capabilities = ["pull", "resolve"]
+          TOML
+          fixture="$RUNNER_TEMP/kata-workload-image"
+          mkdir "$fixture"
+          cp -r poc/runner poc/governance "$fixture/"
+          cp poc/tests/kata_workload_client.py "$fixture/"
+          python - "$fixture/requirements.txt" <<'PY'
+          import sys, tomllib
+          from pathlib import Path
+          packages = {row['name']: row for row in tomllib.loads(Path('uv.lock').read_text())['package']}
+          selected = set()
+          pending = ['httpx', 'fastapi', 'cryptography', 'pydantic']
+          while pending:
+              name = pending.pop()
+              if name in selected:
+                  continue
+              selected.add(name)
+              pending.extend(dep['name'] for dep in packages[name].get('dependencies', []))
+          with open(sys.argv[1], 'w') as output:
+              for name in sorted(selected):
+                  row = packages[name]
+                  hashes = ' '.join('--hash=' + wheel['hash'] for wheel in row['wheels'])
+                  output.write(f"{name}=={row['version']} {hashes}\n")
+          PY
+          cat > "$fixture/Dockerfile" <<'DOCKERFILE'
+          FROM docker.io/library/python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+          ENV PYTHONPATH=/app PYTHONDONTWRITEBYTECODE=1
+          COPY requirements.txt /app/requirements.txt
+          RUN python -m pip install --no-cache-dir --only-binary=:all: --no-deps --require-hashes -r /app/requirements.txt
+          COPY runner /app/runner
+          COPY governance /app/governance
+          COPY kata_workload_client.py /app/kata_workload_client.py
+          CMD ["python", "-B", "/app/kata_workload_client.py", "engine"]
+          DOCKERFILE
+          docker build --platform linux/amd64 -t localhost:5001/kata-workload:fixture "$fixture"
+          docker push localhost:5001/kata-workload:fixture
+          image="$(docker inspect --format '{{index .RepoDigests 0}}' localhost:5001/kata-workload:fixture)"
+          [[ "$image" =~ ^localhost:5001/kata-workload@sha256:[a-f0-9]{64}$ ]]
+          echo "RUNNER_KATA_WORKLOAD_IMAGE=$image" >> "$GITHUB_ENV"
       - name: Verify Runner Ready, Start, Stop and cluster cleanup on Kata
         env:
           TEST_ADMIN_DSN: postgresql://postgres:disposable-ci-admin@127.0.0.1:5432/runner_acceptance
@@ -154,3 +201,4 @@ jobs:
           if [[ -x "$RUNNER_TEMP/kind" ]]; then
             "$RUNNER_TEMP/kind" delete cluster --name ai56-kata --kubeconfig "$RUNNER_TEMP/kata.kubeconfig"
           fi
+          docker rm -f ai56-kata-registry || true

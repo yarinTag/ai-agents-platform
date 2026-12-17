@@ -1,7 +1,7 @@
 """Verify Runner startup and workload termination on the disposable Kata cluster."""
 import asyncio
 import base64
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 import hashlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
@@ -19,9 +19,10 @@ from cryptography.x509.oid import ExtendedKeyUsageOID
 from fastapi import FastAPI
 
 from governance.sandbox_manifests import build_sandbox_bundle
+from poc.tests.kata_workload_client import fetch_inside_guest
 from poc.tests.kubernetes_https_support import authority_certificate
 from poc.tests.runner_kata_acceptance import (
-    RUNTIME, kubectl, node, qemu_processes, require_disposable_cluster, wait_for, wait_for_job_pod,
+    CONTEXT, RUNTIME, kubectl, node, qemu_processes, require_disposable_cluster, wait_for, wait_for_job_pod,
 )
 from poc.tests.test_artifact_access import bind, secured
 from poc.tests.test_artifact_postgres import args, artifacts
@@ -29,7 +30,10 @@ from poc.tests.test_runner_input_payload import SOURCE
 from poc.tests.test_runner_monitor import certificate
 from poc.tests.test_runner_postgres import journal, plan
 from runner.cleanup_evidence import TerminationObservation, sign_cleanup_observation
-from runner.input_delivery_http import RunnerInputDeliveryClient, input_delivery_router, ready_input_router
+from runner.engine_start_evidence import EngineStartObservation, sign_engine_start
+from runner.input_delivery_http import (
+    RunnerInputDeliveryClient, input_delivery_router, ready_input_router, workload_input_router,
+)
 from runner.input_payload import canonical, encode_input_payload, MAX_INPUT_BYTES
 from runner.input_receiver import InputCapsuleBlobs, RunnerInputReceiver
 from runner.kubernetes_api import KubernetesCleanupApi
@@ -37,10 +41,15 @@ from runner.kubernetes_cleanup import CleanupResult, dispatch_cleanup, resource_
 from runner.kubernetes_inspect import Inspection
 from runner.kubernetes_prerequisites import RuntimeClassExpectation, scheduling_sha256
 from runner.kubernetes_protocol import ClusterConnection, ClusterTransportError
+from runner.kubernetes_workload import KubernetesWorkloadObserver
 from runner.models import OwnedResource, RunnerMachineProfiles
 from runner.provisioning import PostgresClusterProvisioner
 from runner.readiness import InstallationAcceptance, connection_sha256, receiver_key_sha256, sign_installation
 from runner.starting import PostgresClusterStarter
+from runner.workload_input_broker import RunnerWorkloadInputBroker
+from runner.workload_input_identity import (
+    WORKLOAD_INPUT_PATH, WORKLOAD_PROOF_HEADER, WorkloadInputClaim, encode_workload_proof, sign_workload,
+)
 from storage.artifact_input_assembly import PostgresArtifactInputAssembler
 from storage.runner_cleanup_evidence import CleanupTrust
 from storage.runner_cluster_dispatch import PostgresClusterCreateAuthority
@@ -51,11 +60,7 @@ from storage.runner_postgres_effects import PostgresRunnerEffects
 from storage.runner_postgres_operations import PostgresRunnerOperations
 from storage.runner_ready import RunnerReadyTrust
 from storage.runner_release import capsule_retirement_resolver
-
-
-# Kubernetes pause 3.10.1 stays alive until the controller stops the Job.
-PAUSE_IMAGE = ('registry.k8s.io/pause@sha256:'
-               '278fb9dbcca9518083ad1e11276933a2e96f23de604a3a08cc3c80002767d24c')
+from storage.runner_workload_input import workload_input_resolver
 
 
 def digest(value):
@@ -106,13 +111,13 @@ def authorize_namespace(namespace):
                  'resourceNames': ['deny-all'], 'verbs': ['delete']},
                 {'apiGroups': ['batch'], 'resources': ['jobs'], 'verbs': ['create', 'get']},
                 {'apiGroups': ['batch'], 'resources': ['jobs'], 'resourceNames': ['agent'], 'verbs': ['delete']},
-                {'apiGroups': [''], 'resources': ['pods'], 'verbs': ['list']},
+                {'apiGroups': [''], 'resources': ['pods'], 'verbs': ['get', 'list']},
             ]})
     bind_role('Role', account, namespace)
 
 
 @contextmanager
-def private_receiver(tmp_path, assembler, signer):
+def private_receiver(tmp_path, assembler, signer, attester, observe_workload, workload_policy, workload_peer):
     root = tmp_path / 'receiver'
     root.mkdir(mode=0o700)
     receiver = RunnerInputReceiver('receiver-a', InputCapsuleBlobs(root), os.urandom(64), signer,
@@ -122,10 +127,14 @@ def private_receiver(tmp_path, assembler, signer):
     app = FastAPI()
     app.include_router(input_delivery_router(receiver, lambda request: request.state.peer))
     app.include_router(ready_input_router(receiver, lambda request: request.state.peer, ready_resolver))
+    broker = RunnerWorkloadInputBroker(receiver, attester.public_key(),
+        workload_input_resolver(assembler, workload_policy), observe_workload)
+    app.include_router(workload_input_router(broker, lambda request: request.state.peer))
     ca_key, ca = authority_certificate()
     ca_pem = ca.public_bytes(serialization.Encoding.PEM).decode()
     server_cert = certificate(tmp_path, ca_key, ca, 'kata-receiver', ExtendedKeyUsageOID.SERVER_AUTH)
     client_cert = certificate(tmp_path, ca_key, ca, 'kata-controller', ExtendedKeyUsageOID.CLIENT_AUTH)
+    workload_cert = certificate(tmp_path, ca_key, ca, workload_peer, ExtendedKeyUsageOID.CLIENT_AUTH)
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
@@ -165,7 +174,8 @@ def private_receiver(tmp_path, assembler, signer):
     thread.start()
     try:
         connection = ClusterConnection(server=f'https://127.0.0.1:{server.server_port}', ca_pem=ca_pem)
-        yield RunnerInputDeliveryClient(connection, 'receiver-a', *client_cert, signer.public_key()), receiver, root
+        yield (RunnerInputDeliveryClient(connection, 'receiver-a', *client_cert, signer.public_key()),
+               receiver, root, workload_cert)
     finally:
         server.shutdown()
         server.server_close()
@@ -178,6 +188,67 @@ def pod_sandboxes(namespace, pod):
     return [item for item in (json.loads(listed).get('items') or []) if item['metadata']['uid'] == pod['metadata']['uid']]
 
 
+def assert_owned_kata_vm(namespace, pod):
+    sandbox, = pod_sandboxes(namespace, pod)
+    assert sandbox['state'] == 'SANDBOX_READY'
+    vm, = qemu_processes()
+    assert f"sandbox-{sandbox['id']}" in node('cat', vm.removesuffix('/exe') + '/cmdline').split('\0')
+    return sandbox, vm
+
+
+def consume_and_start_engine(starter, definition, journal, owned_namespace, job, private_connection,
+                             workload_cert, workload_peer, attester, monitor, workload_policy):
+    org, attempt = definition.attempt.organization_id, definition.attempt.attempt_id
+    namespace = owned_namespace.name
+    pod = wait_for_job_pod(namespace, job.uid)
+    pod_name = pod['metadata']['name']
+    assert_owned_kata_vm(namespace, pod)
+    row = journal.get(org, attempt)
+    with journal.transaction(org) as cursor:
+        now = journal.now(cursor)
+    claim = WorkloadInputClaim(
+        organization_id=org, installation_id=row['installation_id'], receiver_id='receiver-a', attempt_id=attempt,
+        plan_sha256=definition.fingerprint(), namespace_uid=owned_namespace.uid, job_uid=job.uid,
+        pod_name=pod_name, pod_uid=pod['metadata']['uid'], node_name=pod['spec']['nodeName'],
+        peer_sha256=digest(workload_peer.encode()), owner_epoch=row['owner_epoch'], recovery_epoch=row['recovery_epoch'],
+        start_operation_sha256=digest(row['operation_token'].encode()), issued_at=now,
+        expires_at=min(now + 50, row['lease_until'], row['deadline_at']))
+    proof = sign_workload(claim, attester)
+    fetch_inside_guest(CONTEXT, namespace, pod_name, definition, proof, private_connection, workload_cert)
+
+    def engine_started():
+        log = kubectl('-n', namespace, 'logs', pod_name, '-c', 'agent')
+        return json.loads(log) if log else None
+
+    observed = wait_for(engine_started, 'The fixture engine did not consume the input in the guest.')
+    assert observed['input_sha256'] == definition.input_sha256
+    assert observed['uid'] == definition.profile.uid
+    assert observed['boot'] != node('cat', '/proc/sys/kernel/random/boot_id')
+    assert_owned_kata_vm(namespace, pod)
+    pod = json.loads(kubectl('-n', namespace, 'get', 'pod', pod_name, '-o', 'json'))
+    container, = pod['status']['containerStatuses']
+    with journal.transaction(org) as cursor:
+        now = journal.now(cursor)
+    engine_proof = sign_engine_start(EngineStartObservation(
+        workload=claim, consumed_input_sha256=observed['input_sha256'], container_id=container['containerID'],
+        started_at=observed['started_at'], observed_at=now), monitor)
+    assert starter.mark_running(engine_proof, workload_policy, expected_revision=row['revision']) == (
+        Inspection('RUNNING', 'ENGINE_START_VERIFIED'))
+    running = journal.get(org, attempt)
+    assert (running['state'], running['operation_state'], running['operation_token']) == ('Running', 'IDLE', None)
+
+    # The same still-current proof and TLS identity must receive an explicit denial after settlement.
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    tls.load_verify_locations(cadata=private_connection.ca_pem)
+    tls.load_cert_chain(*workload_cert)
+    assert running['updated_at'] < claim.expires_at
+    with httpx.Client(verify=tls, trust_env=False, timeout=10) as client:
+        response = client.post(private_connection.server + WORKLOAD_INPUT_PATH, content=b'',
+            headers={WORKLOAD_PROOF_HEADER: encode_workload_proof(proof)})
+    assert response.status_code == 403
+    print('The Kata guest consumed the exact input through mTLS, settled signed Running and closed bootstrap access.')
+
+
 def cilium_endpoint(namespace, pod_name):
     endpoint = kubectl('-n', namespace, 'get', 'ciliumendpoint', pod_name, '--ignore-not-found', '-o', 'json')
     return json.loads(endpoint) if endpoint else None
@@ -188,10 +259,7 @@ def verify_stop_and_cleanup(journal, api, definition, owned_namespace, job, curr
     org, attempt = definition.attempt.organization_id, definition.attempt.attempt_id
     pod = wait_for_job_pod(namespace, job.uid)
     pod_uid, pod_name = pod['metadata']['uid'], pod['metadata']['name']
-    sandbox, = pod_sandboxes(namespace, pod)
-    assert sandbox['state'] == 'SANDBOX_READY'
-    vm, = qemu_processes()
-    assert f"sandbox-{sandbox['id']}" in node('cat', vm.removesuffix('/exe') + '/cmdline').split('\0')
+    sandbox, vm = assert_owned_kata_vm(namespace, pod)
     scratch = f'/var/lib/kubelet/pods/{pod_uid}/volumes/kubernetes.io~empty-dir/scratch'
     assert any(line.split()[4] == scratch and line.partition(' - ')[2].startswith('tmpfs ')
                for line in node('cat', '/proc/self/mountinfo').splitlines()), 'Owned scratch was not mounted as tmpfs.'
@@ -294,7 +362,9 @@ def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journa
     assert b'owned Pod and QEMU process were removed' in guest_evidence
     assert b'DNS IPv4: timeout' in guest_evidence and b'DNS IPv6: timeout' in guest_evidence
     other = plan(attempt=uuid4().hex)
-    profile = other.profile.model_copy(update={'runtime_class': RUNTIME, 'image': PAUSE_IMAGE})
+    image = os.environ['RUNNER_KATA_WORKLOAD_IMAGE']
+    assert image.startswith('localhost:5001/kata-workload@sha256:')
+    profile = other.profile.model_copy(update={'runtime_class': RUNTIME, 'image': image})
     candidate = other.model_copy(update={
         'profile': profile, 'attempt': other.attempt.model_copy(update={'profile_sha256': profile.fingerprint()}),
     })
@@ -328,11 +398,17 @@ def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journa
         permission = cursor.fetchone()
         return current == definition and permission is not None and permission['allowed'] is True
 
+    workload_peer = f'kata-workload-{attempt}'
+
+    def workload_policy(cursor, row, current, claim):
+        return claim.peer_sha256 == digest(workload_peer.encode()) and policy(cursor, current)
+
     gate = PostgresClusterCreateAuthority(journal, definition, owner['claim_token'], owner['owner_epoch'],
                                          operation['operation_token'], policy)
     provisioner = PostgresClusterProvisioner(gate, connection, lambda: credential)
     assembler = PostgresArtifactInputAssembler(secured)
     cleanup_verified = False
+    receiver_stack = ExitStack()
     try:
         owned_namespace = provisioner.provision_next()
         assert owned_namespace.kind == 'Namespace' and owned_namespace.name == namespace
@@ -365,30 +441,35 @@ def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journa
         wait_for(prerequisites_observed, 'Kubernetes did not report the provisioned quota.')
         sender = Ed25519PrivateKey.generate()
         installer = Ed25519PrivateKey.generate()
+        attester = Ed25519PrivateKey.generate()
+        monitor = Ed25519PrivateKey.generate()
         trust = RunnerReadyTrust(installer.public_key(), sender.public_key(), assembler)
-        with private_receiver(tmp_path, assembler, sender) as (client, receiver, blob_root):
-            with provisioner.prepare_input(assembler, tmp_path, sources=sources) as prepared:
-                delivery = provisioner.deliver_input(assembler, prepared, client)
-                assert journal.get(org, attempt)['state'] == 'Preparing'
-                with journal.transaction(org) as cursor:
-                    now = journal.now(cursor)
-                approval = sign_installation(InstallationAcceptance(
-                    organization_id=org, installation_id='install-a', profile_sha256=profile.fingerprint(),
-                    cluster_connection_sha256=connection_sha256(connection),
-                    receiver_connection_sha256=connection_sha256(client.connection), receiver_id='receiver-a',
-                    receiver_key_sha256=receiver_key_sha256(trust.receiver_key), runtime_class=runtime,
-                    vm_isolation_sha256=digest(guest_evidence),
-                    admission_fencing_sha256=digest(fencing_evidence),
-                    network_enforcement_sha256=digest(guest_evidence),
-                    bootstrap_input_sha256=digest(canonical(delivery.model_dump())),
-                    accepted_at=now - 1, expires_at=now + 90, observation_max_age_seconds=60,
-                ), installer)
-                assert provisioner.mark_ready(prepared, client, profiles, 'Standard', approval, trust) == (
-                    Inspection('READY', 'PREPARATION_VERIFIED'))
+        receiver_session = private_receiver(tmp_path, assembler, sender, attester,
+            KubernetesWorkloadObserver(connection, lambda: credential), workload_policy, workload_peer)
+        client, receiver, blob_root, workload_cert = receiver_stack.enter_context(receiver_session)
+        with provisioner.prepare_input(assembler, tmp_path, sources=sources) as prepared:
+            delivery = provisioner.deliver_input(assembler, prepared, client)
+            assert journal.get(org, attempt)['state'] == 'Preparing'
+            with journal.transaction(org) as cursor:
+                now = journal.now(cursor)
+            approval = sign_installation(InstallationAcceptance(
+                organization_id=org, installation_id='install-a', profile_sha256=profile.fingerprint(),
+                cluster_connection_sha256=connection_sha256(connection),
+                receiver_connection_sha256=connection_sha256(client.connection), receiver_id='receiver-a',
+                receiver_key_sha256=receiver_key_sha256(trust.receiver_key), runtime_class=runtime,
+                vm_isolation_sha256=digest(guest_evidence),
+                admission_fencing_sha256=digest(fencing_evidence),
+                network_enforcement_sha256=digest(guest_evidence),
+                bootstrap_input_sha256=digest(canonical(delivery.model_dump())),
+                accepted_at=now - 1, expires_at=now + 90, observation_max_age_seconds=60,
+            ), installer)
+            assert provisioner.mark_ready(prepared, client, profiles, 'Standard', approval, trust) == (
+                Inspection('READY', 'PREPARATION_VERIFIED'))
         row = journal.get(org, attempt)
         assert row['state'] == 'Ready' and row['operation_state'] == 'IDLE'
         assert not qemu_processes(), 'The isolated Kata node already has a QEMU process.'
-        starter = PostgresClusterStarter(journal, connection, lambda: credential, policy, trust)
+        starter = PostgresClusterStarter(journal, connection, lambda: credential, policy, trust,
+                                        monitor_key=monitor.public_key())
         job = starter.start(*args(owner), row['revision'])
         persisted = journal.get(org, attempt)
         assert (persisted['state'], persisted['operation'], persisted['operation_state']) == ('Ready', 'Start', 'STARTED')
@@ -396,6 +477,8 @@ def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journa
         live = json.loads(kubectl('-n', namespace, 'get', 'job', job.name, '-o', 'json'))
         assert live['metadata']['uid'] == job.uid and live['spec']['template']['spec']['runtimeClassName'] == RUNTIME
         print('Signed Ready and acknowledged Start settled against PostgreSQL and the real Kata cluster API.')
+        consume_and_start_engine(starter, definition, journal, owned_namespace, job, client.connection,
+                                 workload_cert, workload_peer, attester, monitor, workload_policy)
         ca_file = tmp_path / 'kube-ca.pem'
         ca_file.write_bytes(connection.ca_pem.encode('ascii'))
         cleanup_api = KubernetesCleanupApi(server=connection.server, ca_file=ca_file, installation_id='install-a',
@@ -424,5 +507,6 @@ def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journa
         assert not stored.exists()
         print('The exact encrypted Runner input capsule was durably retired after verified cleanup.')
     finally:
+        receiver_stack.close()
         if not cleanup_verified:
             kubectl('delete', 'namespace', namespace, '--ignore-not-found', '--wait=true', '--timeout=60s', timeout=70)

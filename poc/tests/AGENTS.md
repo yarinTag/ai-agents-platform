@@ -11,8 +11,13 @@ The RuntimeClass and the colocated runc control explicitly tolerate the
 disposable control-plane node's scheduling taint.
 `test_runner_kata_journal.py` starts from the real Kata guest evidence, provisions
 the guard bundle through the Runner journal and verifies the signed input receiver,
-Ready transition and actual Start Job acknowledgement. Its pinned pause image
-keeps the owned Pod live for the UID-bound Stop request. The test verifies
+Ready transition and actual Start Job acknowledgement. The locally built
+digest-pinned fixture image runs `kata_workload_client.py`. The guest's actual
+bootstrap client fetches the plan-bound input over mutual TLS through an
+exec-channel relay. The engine process consumes the verified bytes from
+private tmpfs and emits a content-free digest and boot identity. The test
+settles signed Running and verifies that the valid bootstrap proof receives
+HTTP 403 after Running. The owned Pod stays live for the UID-bound Stop. It verifies
 PostgreSQL revocation and the Stop receipt, observes the Job, Pod and QEMU
 disappear, and settles separately signed fixture termination. It asserts
 the deny-all policy is protected until termination. The owned Pod's Cilium

@@ -304,8 +304,14 @@ already present, and the ordinary Pod control must remain reachable.
 The journal acceptance on this cluster records prerequisite resource UIDs
 through the real create transport. It stages and delivers the opaque input
 over private loopback mTLS, verifies the signed receiver read-back, settles
-Ready in PostgreSQL and dispatches an acknowledged Start Job. A pinned pause
-image keeps the owned Pod live. The test binds QEMU to the Pod's CRI sandbox,
+Ready in PostgreSQL and dispatches an acknowledged Start Job. The fixture image
+uses a pinned Python base and the exact local source and locked wheels. A
+CI-only exec-channel relay carries the bootstrap client's end-to-end TLS
+records to the private receiver. The fixture engine reads the verified
+input from its memory-backed scratch, reports the input digest and guest boot
+identity, and supplies the observed container identity to the independently
+signed Running gate. The same valid input credential receives HTTP 403
+after Running. The test binds QEMU to the Pod's CRI sandbox,
 uses the scoped UID-bound Stop transport, and checks durable revocation and
 the acknowledgement. The fixture monitor signs only after observing the
 Job, Pods and QEMU gone and the CRI sandbox stopped. It also observes the
@@ -315,9 +321,9 @@ NetworkPolicy, ResourceQuota, ServiceAccount and Namespace in that order.
 Each UID has a persisted cleanup acknowledgement and a live NotFound check.
 The attempt remains Stopping. The approval and keys belong to the disposable
 fixture. The test also retires the settled encrypted capsule through current
-PostgreSQL authority and verifies its signed receipt. Guest input consumption,
-signed Running, broker credential revocation and assembled release evidence
-remain later gates.
+PostgreSQL authority and verifies its signed receipt. The production workload
+ingress, attestation issuer, broker credential revocation and assembled release
+evidence remain installation acceptance gates.
 
 The opt-in Job inspector uses acknowledged namespace and Job UIDs plus the
 bound workload template. It reads a single bounded, Job-UID-selected Pod list

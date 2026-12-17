@@ -18,6 +18,11 @@ termination with a fixture key. It observes the owned Pod's Cilium endpoint
 and memory-backed scratch volume disappear. After the proof is recorded, the
 scoped cleanup transport removes the deny-all policy, quota, service account
 and namespace, with matching UID receipts and live absence checks.
+The workload fixture is built from pinned Python and lockfile wheel hashes and
+published to a disposable loopback registry. A CI-only Kubernetes exec tunnel
+relays the encrypted TLS records between the guest bootstrap client and the
+private receiver. The fixture engine consumes the verified input in tmpfs,
+emits its digest and guest boot identity, and uses the signed Running gate.
 
 Core backend CI runs `test_workflow_controls.py` for operator list/detail flags,
 cancellation races, cleanup fencing and revision-bound rerun. The Chromium

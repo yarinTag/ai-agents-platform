@@ -121,8 +121,13 @@ current workload authorization.
 The bootstrap client uses explicit mutual TLS and checks the returned bytes
 against its trusted immutable Runner plan. The data remains opaque and
 untrusted. The private route, attestation issuer, and VM image integration
-remain deployment work. A Pod being in Running phase supplies no evidence
-of VM isolation or successful input consumption by the engine.
+remain deployment work. Disposable Kata CI uses the actual bootstrap client
+inside a digest-pinned fixture image. Its privileged test relay carries TLS
+records through the exact owned Pod's exec channel, preserving private
+network denial. The fixture engine reads the verified input and emits a
+digest and boot identity for the test monitor before signed Running.
+A Pod being in Running phase alone supplies no evidence of VM isolation or
+successful input consumption by the engine.
 
 Ready remains a pre-Job decision. It requires current installed input and
 admission prerequisites. The private `POST /internal/runner/input/v1/observe`
