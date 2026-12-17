@@ -152,8 +152,12 @@ including after receiver restart, and must remain in the receiver store.
 
 The receiver returns an Ed25519 receipt over the delivery digest, ciphertext
 digest, attempt revision and retirement time. Independent release monitoring
-can verify this receipt as storage evidence. Broker credential revocation and
-the independent release decision have separate evidence requirements.
+can verify this receipt as storage evidence. Disposable Kata acceptance also
+exercises a signed client-certificate revocation list on the private receiver,
+verifies the specific workload credential is rejected at TLS while the
+controller remains authenticated, and settles Released through the independent
+monitor channel. Installation-specific credential issuance and revocation
+policy remain deployment responsibilities.
 [Ready contract](ai-56-runner-lifecycle.md#verified-preparation-and-ready)
 
 There is no model tool, default credentials, input file extraction, restored

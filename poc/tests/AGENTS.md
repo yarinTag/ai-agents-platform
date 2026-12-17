@@ -27,7 +27,13 @@ Namespace, checking acknowledged UIDs and live absence. The receiver rejects
 the controller identity and a stale revision, then retires the exact capsule
 and verifies its signed receipt. The capsule storage test reopens the store
 and verifies its durable marker denies republication across instances.
-The Kata fixture stays Stopping pending broker and release evidence.
+`kata_private_services.py` supplies independent fixture mTLS transport and a
+real signed CRL. The revoked-attempt fence and signed CRL deny the workload
+while a distinct control certificate still completes the TLS handshake.
+The test observes the Cilium agent endpoint and CRI sandbox disappear,
+assembles independent release evidence and verifies typed Kubernetes absence
+with the read-only observer. The monitor authorizes the exact revision and
+cleanup receipts. The Released journal and evidence survive recovery rotation.
 
 Runner prerequisite tests query the real kind Job and its unschedulable Pod
 using a read-only token. They cover incorrect Job UID and invalid selectors.

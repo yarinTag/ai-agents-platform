@@ -8,6 +8,7 @@ on:
       - 'poc/tests/runner_cilium_acceptance.py'
       - 'poc/tests/test_runner_kata_journal.py'
       - 'poc/tests/kata_workload_client.py'
+      - 'poc/tests/kata_private_services.py'
       - 'poc/governance/sandbox_manifests.py'
   workflow_dispatch:
 permissions:
@@ -175,7 +176,7 @@ jobs:
           image="$(docker inspect --format '{{index .RepoDigests 0}}' localhost:5001/kata-workload:fixture)"
           [[ "$image" =~ ^localhost:5001/kata-workload@sha256:[a-f0-9]{64}$ ]]
           echo "RUNNER_KATA_WORKLOAD_IMAGE=$image" >> "$GITHUB_ENV"
-      - name: Verify Runner Ready, Start, Stop and cluster cleanup on Kata
+      - name: Verify Runner lifecycle through Released on Kata
         env:
           TEST_ADMIN_DSN: postgresql://postgres:disposable-ci-admin@127.0.0.1:5432/runner_acceptance
         run: |

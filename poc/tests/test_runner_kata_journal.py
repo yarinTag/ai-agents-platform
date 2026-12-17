@@ -1,14 +1,11 @@
 """Verify Runner startup and workload termination on the disposable Kata cluster."""
-import asyncio
 import base64
 from contextlib import contextmanager, ExitStack
 import hashlib
-from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 from pathlib import Path
 import ssl
-from threading import Thread
 from uuid import uuid4
 
 import httpx
@@ -19,6 +16,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID
 from fastapi import FastAPI
 
 from governance.sandbox_manifests import build_sandbox_bundle
+from poc.tests.kata_private_services import private_https, private_monitor, revoke_certificate
 from poc.tests.kata_workload_client import fetch_inside_guest
 from poc.tests.kubernetes_https_support import authority_certificate
 from poc.tests.runner_kata_acceptance import (
@@ -29,12 +27,12 @@ from poc.tests.test_artifact_postgres import args, artifacts
 from poc.tests.test_runner_input_payload import SOURCE
 from poc.tests.test_runner_monitor import certificate
 from poc.tests.test_runner_postgres import journal, plan
-from runner.cleanup_evidence import TerminationObservation, sign_cleanup_observation
+from runner.cleanup_evidence import ReleaseObservation, TerminationObservation, sign_cleanup_observation
 from runner.engine_start_evidence import EngineStartObservation, sign_engine_start
 from runner.input_delivery_http import (
     RunnerInputDeliveryClient, input_delivery_router, ready_input_router, workload_input_router,
 )
-from runner.input_payload import canonical, encode_input_payload, MAX_INPUT_BYTES
+from runner.input_payload import canonical, encode_input_payload
 from runner.input_receiver import InputCapsuleBlobs, RunnerInputReceiver
 from runner.kubernetes_api import KubernetesCleanupApi
 from runner.kubernetes_cleanup import CleanupResult, dispatch_cleanup, resource_path
@@ -43,8 +41,11 @@ from runner.kubernetes_prerequisites import RuntimeClassExpectation, scheduling_
 from runner.kubernetes_protocol import ClusterConnection, ClusterTransportError
 from runner.kubernetes_workload import KubernetesWorkloadObserver
 from runner.models import OwnedResource, RunnerMachineProfiles
+from runner.monitor_evidence import monitor_scope
+from runner.monitor_http import MonitorChannelError
 from runner.provisioning import PostgresClusterProvisioner
 from runner.readiness import InstallationAcceptance, connection_sha256, receiver_key_sha256, sign_installation
+from runner.releasing import PostgresClusterReleaser
 from runner.starting import PostgresClusterStarter
 from runner.workload_input_broker import RunnerWorkloadInputBroker
 from runner.workload_input_identity import (
@@ -83,6 +84,23 @@ def temporary_credential(namespace):
                 {'apiGroups': ['node.k8s.io'], 'resources': ['runtimeclasses'], 'resourceNames': [RUNTIME],
                  'verbs': ['get']},
             ]})
+    bind_role('ClusterRole', account)
+    return kubectl('-n', 'default', 'create', 'token', account, '--duration=10m')
+
+
+def read_only_release_credential(namespace):
+    account = 'kata-release-monitor'
+    create({'apiVersion': 'v1', 'kind': 'ServiceAccount',
+            'metadata': {'name': account, 'namespace': 'default'}, 'automountServiceAccountToken': False})
+    resources = [('', 'namespaces', namespace), ('', 'serviceaccounts', 'sandbox'),
+                 ('', 'resourcequotas', 'attempt'), ('networking.k8s.io', 'networkpolicies', 'deny-all'),
+                 ('batch', 'jobs', 'agent')]
+    rules = [{'apiGroups': [group], 'resources': [kind], 'resourceNames': [name], 'verbs': ['get']}
+             for group, kind, name in resources]
+    # The named disposable installation permits post-namespace reads through a
+    # distinct observer credential. The mutation credential remains namespace-scoped.
+    create({'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'ClusterRole',
+            'metadata': {'name': account}, 'rules': rules})
     bind_role('ClusterRole', account)
     return kubectl('-n', 'default', 'create', 'token', account, '--duration=10m')
 
@@ -136,51 +154,12 @@ def private_receiver(tmp_path, assembler, signer, attester, observe_workload, wo
     client_cert = certificate(tmp_path, ca_key, ca, 'kata-controller', ExtendedKeyUsageOID.CLIENT_AUTH)
     workload_cert = certificate(tmp_path, ca_key, ca, workload_peer, ExtendedKeyUsageOID.CLIENT_AUTH)
 
-    class Handler(BaseHTTPRequestHandler):
-        def do_POST(self):
-            peer = dict(item[0] for item in self.connection.getpeercert()['subject'])['commonName']
-            size = int(self.headers['Content-Length'])
-            if not 0 <= size <= MAX_INPUT_BYTES:
-                self.send_error(400)
-                return
-            body = self.rfile.read(size)
+    with private_https(app, ca_pem, server_cert) as (connection, context):
+        def revoke():
+            return revoke_certificate(tmp_path, context, connection, ca_key, ca, workload_cert, client_cert)
 
-            async def forward():
-                async def authenticated_app(scope, receive, send):
-                    scope['state'] = {'peer': peer}
-                    await app(scope, receive, send)
-
-                async with httpx.AsyncClient(transport=httpx.ASGITransport(app=authenticated_app),
-                                             base_url='http://receiver.internal') as client:
-                    return await client.post(self.path, content=body, headers=list(self.headers.items()))
-
-            result = asyncio.run(forward())
-            self.send_response(result.status_code)
-            self.send_header('Content-Type', result.headers['content-type'])
-            self.send_header('Content-Length', str(len(result.content)))
-            self.end_headers()
-            self.wfile.write(result.content)
-
-        def log_message(self, *_):
-            pass
-
-    server = HTTPServer(('127.0.0.1', 0), Handler)
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    context.load_cert_chain(*server_cert)
-    context.load_verify_locations(cadata=ca_pem)
-    context.verify_mode = ssl.CERT_REQUIRED
-    server.socket = context.wrap_socket(server.socket, server_side=True)
-    thread = Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        connection = ClusterConnection(server=f'https://127.0.0.1:{server.server_port}', ca_pem=ca_pem)
         yield (RunnerInputDeliveryClient(connection, 'receiver-a', *client_cert, signer.public_key()),
-               receiver, root, workload_cert)
-    finally:
-        server.shutdown()
-        server.server_close()
-        thread.join(5)
-        assert not thread.is_alive()
+               receiver, root, workload_cert, revoke)
 
 
 def pod_sandboxes(namespace, pod):
@@ -196,8 +175,22 @@ def assert_owned_kata_vm(namespace, pod):
     return sandbox, vm
 
 
+def assert_bootstrap_denied(proof, private_connection, workload_cert, journal):
+    org = proof.claim.organization_id
+    with journal.transaction(org) as cursor:
+        assert journal.now(cursor) < proof.claim.expires_at
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    tls.load_verify_locations(cadata=private_connection.ca_pem)
+    tls.load_cert_chain(*workload_cert)
+    with httpx.Client(verify=tls, trust_env=False, timeout=10) as client:
+        response = client.post(private_connection.server + WORKLOAD_INPUT_PATH, content=b'',
+            headers={WORKLOAD_PROOF_HEADER: encode_workload_proof(proof)})
+    assert response.status_code == 403
+
+
 def consume_and_start_engine(starter, definition, journal, owned_namespace, job, private_connection,
-                             workload_cert, workload_peer, attester, monitor, workload_policy):
+                             workload_cert, workload_peer, attester, monitor, workload_policy,
+                             lifecycle, observations):
     org, attempt = definition.attempt.organization_id, definition.attempt.attempt_id
     namespace = owned_namespace.name
     pod = wait_for_job_pod(namespace, job.uid)
@@ -212,7 +205,7 @@ def consume_and_start_engine(starter, definition, journal, owned_namespace, job,
         pod_name=pod_name, pod_uid=pod['metadata']['uid'], node_name=pod['spec']['nodeName'],
         peer_sha256=digest(workload_peer.encode()), owner_epoch=row['owner_epoch'], recovery_epoch=row['recovery_epoch'],
         start_operation_sha256=digest(row['operation_token'].encode()), issued_at=now,
-        expires_at=min(now + 50, row['lease_until'], row['deadline_at']))
+        expires_at=min(now + 90, row['lease_until'], row['deadline_at']))
     proof = sign_workload(claim, attester)
     fetch_inside_guest(CONTEXT, namespace, pod_name, definition, proof, private_connection, workload_cert)
 
@@ -229,24 +222,21 @@ def consume_and_start_engine(starter, definition, journal, owned_namespace, job,
     container, = pod['status']['containerStatuses']
     with journal.transaction(org) as cursor:
         now = journal.now(cursor)
+        installation = journal.installation(cursor, org, row['installation_id'])
     engine_proof = sign_engine_start(EngineStartObservation(
         workload=claim, consumed_input_sha256=observed['input_sha256'], container_id=container['containerID'],
         started_at=observed['started_at'], observed_at=now), monitor)
-    assert starter.mark_running(engine_proof, workload_policy, expected_revision=row['revision']) == (
+    scope = monitor_scope('engine-start', row, installation, connection_sha256(starter.connection))
+    observations[scope] = engine_proof
+    assert lifecycle.observe_running(starter, *args(row), row['revision'], workload_policy) == (
         Inspection('RUNNING', 'ENGINE_START_VERIFIED'))
     running = journal.get(org, attempt)
     assert (running['state'], running['operation_state'], running['operation_token']) == ('Running', 'IDLE', None)
 
     # The same still-current proof and TLS identity must receive an explicit denial after settlement.
-    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    tls.load_verify_locations(cadata=private_connection.ca_pem)
-    tls.load_cert_chain(*workload_cert)
-    assert running['updated_at'] < claim.expires_at
-    with httpx.Client(verify=tls, trust_env=False, timeout=10) as client:
-        response = client.post(private_connection.server + WORKLOAD_INPUT_PATH, content=b'',
-            headers={WORKLOAD_PROOF_HEADER: encode_workload_proof(proof)})
-    assert response.status_code == 403
+    assert_bootstrap_denied(proof, private_connection, workload_cert, journal)
     print('The Kata guest consumed the exact input through mTLS, settled signed Running and closed bootstrap access.')
+    return proof
 
 
 def cilium_endpoint(namespace, pod_name):
@@ -254,7 +244,13 @@ def cilium_endpoint(namespace, pod_name):
     return json.loads(endpoint) if endpoint else None
 
 
-def verify_stop_and_cleanup(journal, api, definition, owned_namespace, job, current_policy):
+def cilium_agent_endpoints(agent_pod):
+    return json.loads(kubectl('-n', 'kube-system', 'exec', agent_pod, '-c', 'cilium-agent',
+                             '--', 'cilium-dbg', 'endpoint', 'list', '-o', 'json'))
+
+
+def verify_stop_and_cleanup(journal, api, definition, owned_namespace, job, current_policy,
+                            monitor_key, lifecycle, observations, retire_broker):
     namespace = owned_namespace.name
     org, attempt = definition.attempt.organization_id, definition.attempt.attempt_id
     pod = wait_for_job_pod(namespace, job.uid)
@@ -266,8 +262,12 @@ def verify_stop_and_cleanup(journal, api, definition, owned_namespace, job, curr
     endpoint = wait_for(lambda: cilium_endpoint(namespace, pod_name), 'Cilium did not publish a Pod endpoint.')
     assert any(owner['kind'] == 'Pod' and owner['uid'] == pod_uid
                for owner in endpoint['metadata']['ownerReferences'])
+    agent, = json.loads(kubectl('-n', 'kube-system', 'get', 'pods', '-l', 'k8s-app=cilium',
+        '--field-selector', f"spec.nodeName={pod['spec']['nodeName']}", '-o', 'json'))['items']
+    agent_name = agent['metadata']['name']
+    endpoint_id = endpoint['status']['id']
+    assert any(item['id'] == endpoint_id for item in cilium_agent_endpoints(agent_name))
 
-    monitor_key = Ed25519PrivateKey.generate()
     cleanup = PostgresRunnerCleanup(journal, trust=CleanupTrust(api.connection_sha256, monitor_key.public_key()))
     row = journal.get(org, attempt)
     owned = {item['kind']: OwnedResource.model_validate(item) for item in json.loads(row['resources_json'])}
@@ -289,6 +289,7 @@ def verify_stop_and_cleanup(journal, api, definition, owned_namespace, job, curr
                             authorize=cleanup_policy) == accepted
     fenced = journal.get(org, attempt)
     assert (fenced['state'], fenced['revoked'], fenced['reason']) == ('Stopping', True, 'CLEANUP_REQUEST_ACCEPTED')
+    broker_evidence = retire_broker()
 
     def workloads_gone():
         remaining_pods = json.loads(kubectl('-n', namespace, 'get', 'pods', '-o', 'json'))['items']
@@ -308,6 +309,7 @@ def verify_stop_and_cleanup(journal, api, definition, owned_namespace, job, curr
         receipt = dict(cursor.fetchone())
         assert (receipt['state'], receipt['acknowledged_uid']) == ('REQUEST_ACCEPTED', job.uid)
         observed_at = journal.now(cursor)
+        installation = journal.installation(cursor, org, fenced['installation_id'])
     proof = sign_cleanup_observation(TerminationObservation(
         organization_id=org, installation_id=api.installation_id, attempt_id=attempt,
         plan_sha256=fenced['plan_sha256'], cluster_connection_sha256=api.connection_sha256,
@@ -321,10 +323,16 @@ def verify_stop_and_cleanup(journal, api, definition, owned_namespace, job, curr
             'qemu': vm, 'job_absent': True, 'namespace_pods_empty': True, 'vm_absent': True, 'sandbox_stopped': True,
         })),
     ), monitor_key)
-    verified = cleanup.verify_termination(org, attempt, fenced['revision'], proof, authorize=current_policy)
+    scope = monitor_scope('termination', fenced, installation, api.connection_sha256)
+    observations[scope] = proof
+    verified = lifecycle.observe_termination(cleanup, org, attempt, fenced['revision'], authorize=current_policy)
     assert (verified['state'], verified['reason']) == ('Stopping', 'TERMINATION_VERIFIED')
     wait_for(lambda: cilium_endpoint(namespace, pod_name) is None,
              'The Cilium endpoint outlived its owned Pod.', timeout=80)
+    wait_for(lambda: all(item['id'] != endpoint_id for item in cilium_agent_endpoints(agent_name)),
+             'Cilium agent retained the retired endpoint.', timeout=80)
+    wait_for(lambda: not pod_sandboxes(namespace, pod),
+             'The CRI sandbox was not removed after termination.', timeout=80)
     wait_for(lambda: not node('sh', '-c', 'if [ -e "$1" ]; then echo present; fi', 'check-scratch', scratch),
              'The kubelet did not remove the owned scratch volume.', timeout=80)
     for resource in guards:
@@ -348,7 +356,57 @@ def verify_stop_and_cleanup(journal, api, definition, owned_namespace, job, curr
         for operation, resource in targets
     }
     print('Kata workload and scratch retired, Cilium endpoint removed and all owned Kubernetes UIDs cleaned up.')
-    return cleanup.trust
+    return cleanup, {
+        'runtime': {'termination': proof.model_dump(), 'scratch_path': scratch, 'scratch_absent': True,
+                    'cri_sandbox_id': sandbox['id'], 'cri_sandbox_absent': True},
+        'network': {'endpoint_uid': endpoint['metadata']['uid'], 'endpoint_id': endpoint_id,
+                    'agent_uid': agent['metadata']['uid'], 'endpoint_absent': True, 'agent_endpoint_absent': True,
+                    'guard_uid': guard.uid, 'guard_absent': True, 'namespace_uid': owned_namespace.uid},
+        'broker': broker_evidence,
+    }
+
+
+def settle_release(journal, cleanup, observer, definition, current_policy, lifecycle, observations,
+                   monitor_key, evidence, retired):
+    org, attempt = definition.attempt.organization_id, definition.attempt.attempt_id
+    row = journal.get(org, attempt)
+    namespace = build_sandbox_bundle(definition.profile, definition.attempt)[0]['metadata']['name']
+    resources = tuple(OwnedResource.model_validate(item) for item in json.loads(row['resources_json']))
+    assert all(observer.get(resource_path(namespace, item)) is None for item in resources)
+    releaser = PostgresClusterReleaser(cleanup, observer, current_policy)
+    revision = row['revision']
+    receipts = releaser.receipts_sha256(org, attempt, revision)
+    with journal.transaction(org) as cursor:
+        now = journal.now(cursor)
+        installation = journal.installation(cursor, org, row['installation_id'])
+    proof = sign_cleanup_observation(ReleaseObservation(
+        organization_id=org, installation_id=row['installation_id'], attempt_id=attempt,
+        plan_sha256=definition.fingerprint(), cluster_connection_sha256=observer.connection_sha256,
+        recovery_epoch=row['recovery_epoch'], observed_at=now, attempt_revision=revision, receipts_sha256=receipts,
+        runtime_and_storage_removed_sha256=digest(canonical({
+            'runtime': evidence['runtime'], 'retirement': retired.model_dump(),
+        })),
+        network_removed_sha256=digest(canonical(evidence['network'])),
+        broker_credentials_revoked_sha256=digest(canonical(evidence['broker'])),
+    ), monitor_key)
+    scope = monitor_scope('release', row, installation, observer.connection_sha256, receipts_sha256=receipts)
+    with pytest.raises(MonitorChannelError, match='MONITOR_OBSERVATION_UNAVAILABLE'):
+        lifecycle.observe_release(releaser, org, attempt, revision)
+    assert journal.get(org, attempt) == row
+    observations[scope] = proof
+    released = lifecycle.observe_release(releaser, org, attempt, revision)
+    assert (released['state'], released['reason'], released['revoked']) == ('Released', 'RELEASE_VERIFIED', True)
+    assert (released['operation_state'], released['operation_token'], released['claim_token'], released['lease_until']) == (
+        'IDLE', None, None, 0)
+    with journal.transaction(org) as cursor:
+        effect = PostgresRunnerEffects.effect(cursor, org, row['execution_id'], 'runner-release:' + attempt)
+        assert effect['state'] == 'SUCCEEDED'
+        assert json.loads(effect['receipt_json']) == proof.model_dump()
+    with pytest.raises(RunnerConflict):
+        lifecycle.observe_release(releaser, org, attempt, released['revision'])
+    journal.rotate_recovery_epoch(org, row['installation_id'])
+    assert journal.get(org, attempt) == released
+    print('Runner Released settled from the independent signed monitor and live absence of every owned UID.')
 
 
 def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journal, tmp_path):
@@ -383,6 +441,7 @@ def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journa
     admission = Path(__file__).resolve().parents[1] / 'governance' / 'sandbox-network-admission.yaml'
     kubectl('apply', '-f', str(admission))
     credential = temporary_credential(namespace)
+    observer_credential = read_only_release_credential(namespace)
     journal.register_installation(org, 'install-a')
     row = journal.create(definition, 'install-a', 'kata-journal-ci')
     owner = journal.claim(org, attempt, row['revision'], 240)
@@ -443,10 +502,13 @@ def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journa
         installer = Ed25519PrivateKey.generate()
         attester = Ed25519PrivateKey.generate()
         monitor = Ed25519PrivateKey.generate()
+        cleanup_monitor = Ed25519PrivateKey.generate()
+        observations = {}
+        lifecycle = receiver_stack.enter_context(private_monitor(tmp_path / 'monitor', observations))
         trust = RunnerReadyTrust(installer.public_key(), sender.public_key(), assembler)
         receiver_session = private_receiver(tmp_path, assembler, sender, attester,
             KubernetesWorkloadObserver(connection, lambda: credential), workload_policy, workload_peer)
-        client, receiver, blob_root, workload_cert = receiver_stack.enter_context(receiver_session)
+        client, receiver, blob_root, workload_cert, revoke_workload_cert = receiver_stack.enter_context(receiver_session)
         with provisioner.prepare_input(assembler, tmp_path, sources=sources) as prepared:
             delivery = provisioner.deliver_input(assembler, prepared, client)
             assert journal.get(org, attempt)['state'] == 'Preparing'
@@ -477,20 +539,27 @@ def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journa
         live = json.loads(kubectl('-n', namespace, 'get', 'job', job.name, '-o', 'json'))
         assert live['metadata']['uid'] == job.uid and live['spec']['template']['spec']['runtimeClassName'] == RUNTIME
         print('Signed Ready and acknowledged Start settled against PostgreSQL and the real Kata cluster API.')
-        consume_and_start_engine(starter, definition, journal, owned_namespace, job, client.connection,
-                                 workload_cert, workload_peer, attester, monitor, workload_policy)
+        workload_proof = consume_and_start_engine(starter, definition, journal, owned_namespace, job, client.connection,
+            workload_cert, workload_peer, attester, monitor, workload_policy, lifecycle, observations)
+
+        def retire_broker():
+            assert_bootstrap_denied(workload_proof, client.connection, workload_cert, journal)
+            revocation = revoke_workload_cert()
+            return {**revocation, 'workload_proof_sha256': digest(canonical(workload_proof.model_dump())),
+                    'revoked_attempt_http_status': 403}
         ca_file = tmp_path / 'kube-ca.pem'
         ca_file.write_bytes(connection.ca_pem.encode('ascii'))
         cleanup_api = KubernetesCleanupApi(server=connection.server, ca_file=ca_file, installation_id='install-a',
                                            token_provider=lambda: credential)
         try:
-            cleanup_trust = verify_stop_and_cleanup(journal, cleanup_api, definition, owned_namespace, job, policy)
+            cleanup, evidence = verify_stop_and_cleanup(journal, cleanup_api, definition, owned_namespace, job,
+                policy, cleanup_monitor, lifecycle, observations, retire_broker)
             cleanup_verified = True
         finally:
             cleanup_api.close()
         stored, = blob_root.rglob(delivery.capsule_sha256)
         resolve = capsule_retirement_resolver(
-            journal, cleanup_trust, lambda cursor, peer, plan: peer == 'kata-cleanup' and policy(cursor, plan))
+            journal, cleanup.trust, lambda cursor, peer, plan: peer == 'kata-cleanup' and policy(cursor, plan))
         revision = journal.get(org, attempt)['revision']
         with pytest.raises(RunnerConflict, match='Current release policy denied'):
             receiver.retire('kata-controller', org, attempt, revision, resolve=resolve)
@@ -506,6 +575,13 @@ def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journa
         retired.verify(sender.public_key(), settled_delivery, revision, now=retired.retired_at)
         assert not stored.exists()
         print('The exact encrypted Runner input capsule was durably retired after verified cleanup.')
+        observer = KubernetesCleanupApi(server=connection.server, ca_file=ca_file, installation_id='install-a',
+                                        token_provider=lambda: observer_credential)
+        try:
+            settle_release(journal, cleanup, observer, definition, policy, lifecycle, observations,
+                           cleanup_monitor, evidence, retired)
+        finally:
+            observer.close()
     finally:
         receiver_stack.close()
         if not cleanup_verified:

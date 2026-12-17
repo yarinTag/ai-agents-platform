@@ -319,11 +319,20 @@ owned Pod's Cilium endpoint and memory-backed kubelet scratch volume disappear.
 After termination verification, the same scoped transport deletes the
 NetworkPolicy, ResourceQuota, ServiceAccount and Namespace in that order.
 Each UID has a persisted cleanup acknowledgement and a live NotFound check.
-The attempt remains Stopping. The approval and keys belong to the disposable
-fixture. The test also retires the settled encrypted capsule through current
-PostgreSQL authority and verifies its signed receipt. The production workload
-ingress, attestation issuer, broker credential revocation and assembled release
-evidence remain installation acceptance gates.
+The test repeats the still-fresh bootstrap proof after Stop and verifies
+HTTP 403. The private receiver installs the attempt's signed CRL and
+observes TLS certificate-revocation rejection with a successful control
+certificate handshake. The fixture monitor observes the CRI sandbox and
+Cilium agent endpoint also disappear. The test retires the settled encrypted
+capsule through current PostgreSQL authority and verifies its signed receipt.
+An independent monitor endpoint with distinct challenge-signing and evidence
+keys supplies engine-start, termination and release observations. The
+release coordinator rereads every recorded UID with a distinct read-only
+credential that permits the fixed resource names after namespace removal.
+The exact revoked revision settles Released, and recovery epoch rotation
+preserves it. The approval, registry, certificate authority and observer
+role belong to the disposable fixture. Production workload ingress, attestation
+issuer and installation-specific lifecycle monitoring remain acceptance gates.
 
 The opt-in Job inspector uses acknowledged namespace and Job UIDs plus the
 bound workload template. It reads a single bounded, Job-UID-selected Pod list

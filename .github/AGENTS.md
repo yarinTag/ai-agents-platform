@@ -23,6 +23,13 @@ published to a disposable loopback registry. A CI-only Kubernetes exec tunnel
 relays the encrypted TLS records between the guest bootstrap client and the
 private receiver. The fixture engine consumes the verified input in tmpfs,
 emits its digest and guest boot identity, and uses the signed Running gate.
+The independent fixture monitor serves Running, termination and release
+observations over its own challenge-bound mTLS endpoint. The receiver loads a
+signed CRL and demonstrates that the workload certificate is rejected while
+the control certificate remains usable. The Cilium agent endpoint inventory,
+CRI sandbox, scratch and capsule absence feed a signed release observation.
+The distinct read-only observer credential verifies live Kubernetes NotFound
+for all owned objects before the journal settles Released.
 
 Core backend CI runs `test_workflow_controls.py` for operator list/detail flags,
 cancellation races, cleanup fencing and revision-bound rerun. The Chromium
