@@ -59,8 +59,8 @@ HTTPS authority and CA. [Ready contract](../../docs/architecture/ai-56-runner-li
 
 `RunnerInputReceiver.retire` uses a trusted scoped resolver and the original
 signed read-back to remove the exact ciphertext. Receiver processes serialize
-publication and removal on the POSIX tenant directory. A durable digest marker
-precedes unlink and denies later publication of the same capsule. The signed
+publication and removal on the POSIX tenant directory. A durable delivery
+marker precedes unlink and denies later writes for the same binding. The signed
 retirement receipt binds the delivery, ciphertext and attempt revision. This
 in-process entry point can provide evidence to the release monitor.
 

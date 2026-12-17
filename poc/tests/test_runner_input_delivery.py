@@ -137,8 +137,11 @@ def test_retirement_fences_retransmission_after_receiver_restarts(tmp_path, deli
         tampered.verify(public_key, completed, 8, now=int(time.time()))
     assert not stored.exists()
     restarted = InputCapsuleBlobs(root)
-    restarted.retire(binding.organization_id, receipt.capsule_sha256)
+    restarted.retire(binding, receipt.capsule_sha256)
     with pytest.raises(InputDeliveryError, match='CAPSULE_RETIRED'):
-        restarted.put(binding.organization_id, encrypted)
+        restarted.put_capsule(binding, encrypted)
+    with pytest.raises(InputDeliveryError, match='CAPSULE_RETIRED'):
+        restarted.put_capsule(binding, b'different ciphertext for the same delivery')
     assert not stored.exists()
-    assert restarted.put('other-tenant', encrypted) == receipt.capsule_sha256
+    other = binding.model_copy(update={'organization_id': 'other-tenant'})
+    assert restarted.put_capsule(other, encrypted) == receipt.capsule_sha256

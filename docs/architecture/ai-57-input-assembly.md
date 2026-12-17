@@ -140,7 +140,7 @@ from the original signed read-back. A PostgreSQL resolver holds the exact
 revoked revision while it checks the cleanup peer, termination evidence,
 settled effects and owned Namespace UID. An expired delivery can supply its
 historical read-back. The receiver serializes publication and retirement within
-the tenant's private POSIX directory, persists a zero-byte digest marker,
+the tenant's private POSIX directory, persists a zero-byte delivery marker,
 unlinks the ciphertext and syncs the directory again. A repeated request may
 complete a prior interrupted removal. The marker blocks delayed publication,
 including after receiver restart, and must remain in the receiver store.

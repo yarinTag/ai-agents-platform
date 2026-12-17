@@ -1,5 +1,4 @@
 """Private destination-side opaque delivery. No route is registered by default."""
-import hashlib
 import os
 import stat
 import time
@@ -42,21 +41,20 @@ class InputCapsuleBlobs(LocalArtifactBlobs):
             fcntl.flock(directory, fcntl.LOCK_EX)
             yield directory
 
-    def put(self, org, content):
-        if type(content) is not bytes or len(content) > self.MAX_BYTES:
-            raise InputDeliveryError('INPUT_DELIVERY_STORAGE_UNCONFIRMED')
-        digest = hashlib.sha256(content).hexdigest()
-        with self._locked_tenant(org) as directory:
+    def put_capsule(self, binding, content):
+        binding = InputDeliveryBinding.model_validate(binding.model_dump())
+        with self._locked_tenant(binding.organization_id) as directory:
             try:
-                os.stat('.retired-' + digest, dir_fd=directory, follow_symlinks=False)
+                os.stat('.retired-' + binding.fingerprint(), dir_fd=directory, follow_symlinks=False)
             except FileNotFoundError:
-                return super().put(org, content)
+                return super().put(binding.organization_id, content)
             raise InputDeliveryError('INPUT_CAPSULE_RETIRED')
 
-    def retire(self, org, digest):
+    def retire(self, binding, digest):
+        binding = InputDeliveryBinding.model_validate(binding.model_dump())
         self._digest(digest)
-        with self._locked_tenant(org) as directory:
-            marker = '.retired-' + digest
+        with self._locked_tenant(binding.organization_id) as directory:
+            marker = '.retired-' + binding.fingerprint()
             try:
                 descriptor = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
                                      0o600, dir_fd=directory)
@@ -109,7 +107,7 @@ class RunnerInputReceiver:
         aad = [b'platform-runner-input-capsule/v1', canonical(binding.model_dump())]
         encrypted = self._cipher.encrypt(payload, aad)
         try:
-            locator = self._blobs.put(binding.organization_id, encrypted)
+            locator = self._blobs.put_capsule(binding, encrypted)
         except (InvalidTag, ValueError, OSError, AttributeError):
             raise InputDeliveryError('INPUT_DELIVERY_STORAGE_UNCONFIRMED') from None
         restored = self._read_capsule(binding, locator, aad)
@@ -154,7 +152,7 @@ class RunnerInputReceiver:
             receipt = verify_readback(binding, delivery.readback, self._sign.public_key(),
                                       now=min(now, binding.deadline_at - 1), not_before=delivery.dispatched_at)
             try:
-                self._blobs.retire(organization_id, receipt.capsule_sha256)
+                self._blobs.retire(binding, receipt.capsule_sha256)
             except (OSError, ValueError):
                 raise InputDeliveryError('INPUT_CAPSULE_RETIREMENT_UNCONFIRMED') from None
             proof = InputCapsuleRetirement(delivery_sha256=receipt.delivery_sha256,
