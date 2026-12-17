@@ -57,6 +57,13 @@ Ready. Job create authorization receives the concrete transport's
 `cluster_connection_sha256` keyword and matches it against the accepted
 HTTPS authority and CA. [Ready contract](../../docs/architecture/ai-56-runner-lifecycle.md#verified-preparation-and-ready)
 
+`RunnerInputReceiver.retire` uses a trusted scoped resolver and the original
+signed read-back to remove the exact ciphertext. Receiver processes serialize
+publication and removal on the POSIX tenant directory. A durable digest marker
+precedes unlink and denies later publication of the same capsule. The signed
+retirement receipt binds the delivery, ciphertext and attempt revision. This
+in-process entry point can provide evidence to the release monitor.
+
 `RunnerWorkloadInputBroker` reopens the settled capsule only for a
 short-lived attestation bound to the authenticated transport peer. It
 requires the current Start receipt, exact Namespace/Job/Pod and node,

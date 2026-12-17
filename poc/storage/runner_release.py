@@ -1,12 +1,14 @@
 """A revoked attempt is releasable only with settled effects and complete evidence."""
 import hashlib
 import json
+from contextlib import contextmanager
 
 from runner.cleanup_evidence import ReleaseObservation, verify_cleanup_observation
 from runner.input_payload import canonical
 from runner.models import OwnedResource, RunnerPlan
-from .runner_cleanup_evidence import insert_evidence, require_guard_cleanup, verify_binding
-from .runner_postgres import RunnerConflict
+from .runner_cleanup_evidence import CleanupTrust, insert_evidence, require_guard_cleanup, verify_binding
+from .runner_input_dispatch import locked_delivery
+from .runner_postgres import PostgresRunnerJournal, RunnerConflict
 
 
 def release_snapshot(journal, cursor, org, attempt, revision, trust, authorize):
@@ -39,6 +41,28 @@ def check_release_observation(journal, cursor, snapshot, proof, trust):
     verify_binding(now, row, installation, trust, observation, not_before=row['updated_at'])
     if (observation.attempt_revision, observation.receipts_sha256) != (row['revision'], receipts_sha256):
         raise RunnerConflict('Release evidence does not match the current cleanup receipts.')
+
+
+def capsule_retirement_resolver(journal, trust, authorize_peer):
+    """Hold exact revoked-attempt authority across the receiver's durable removal."""
+    if (not isinstance(journal, PostgresRunnerJournal) or not isinstance(trust, CleanupTrust)
+            or not callable(authorize_peer)):
+        raise TypeError('Explicit journal, cleanup trust and receiver peer policy required.')
+
+    @contextmanager
+    def resolve(peer, org, attempt, revision):
+        def authorize(cursor, plan):
+            return authorize_peer(cursor, peer, plan)
+
+        with journal.transaction(org) as cursor:
+            row, _, plan, owned, _ = release_snapshot(journal, cursor, org, attempt, revision, trust, authorize)
+            delivery = locked_delivery(cursor, row, plan)
+            parents = [resource.uid for resource in owned if resource.kind == 'Namespace']
+            if parents != [delivery.binding.namespace_uid]:
+                raise RunnerConflict('Input capsule belongs to another Namespace.')
+            yield delivery
+
+    return resolve
 
 
 def record_released(journal, cursor, snapshot, proof):

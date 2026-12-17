@@ -61,6 +61,31 @@ class CompletedInputDelivery(FrozenContract):
     dispatched_at: int = Field(ge=1, lt=2**63)
 
 
+class InputCapsuleRetirement(FrozenContract):
+    kind: Literal['runner-input-retirement'] = 'runner-input-retirement'
+    delivery_sha256: Digest
+    capsule_sha256: Digest
+    attempt_revision: int = Field(ge=1, lt=2**63)
+    retired_at: int = Field(ge=1, lt=2**63)
+    signature: str = Field(pattern=r'^[0-9a-f]{128}$')
+
+    def message(self):
+        return b'platform-runner-input-retirement/v1\x00' + canonical(self.model_dump(exclude={'signature'}))
+
+    def verify(self, public_key, delivery, revision, *, now):
+        proof = InputCapsuleRetirement.model_validate(self.model_dump())
+        if (not isinstance(public_key, Ed25519PublicKey) or type(revision) is not int or type(now) is not int
+                or (proof.delivery_sha256, proof.capsule_sha256, proof.attempt_revision) != (
+                    delivery.binding.fingerprint(), delivery.readback.capsule_sha256, revision)
+                or not delivery.readback.verified_at <= proof.retired_at <= now):
+            raise InputDeliveryError('INPUT_CAPSULE_RETIREMENT_SCOPE_DENIED')
+        try:
+            public_key.verify(bytes.fromhex(proof.signature), proof.message())
+        except InvalidSignature:
+            raise InputDeliveryError('INPUT_CAPSULE_RETIREMENT_SIGNATURE_DENIED') from None
+        return proof
+
+
 def check_delivery(binding, plan, payload):
     plan = validate_plan(plan)
     if (binding.organization_id, binding.attempt_id, binding.plan_sha256, binding.input_sha256, binding.deadline_at) != (

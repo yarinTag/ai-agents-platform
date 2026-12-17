@@ -26,6 +26,10 @@ previous log. Both paths use the existing task table and JSON format.
 `runner_cleanup_evidence.py` records `runner-termination:<attempt_id>:<epoch>`
 for a revoked attempt and exact acknowledged Job request. Guard reservation and
 dispatch both recheck the receipt and unresolved cluster creation.
+`capsule_retirement_resolver` in `runner_release.py` holds the current revoked
+attempt revision under lock while the private receiver removes its input.
+It checks the independent termination gate, settled effects, peer policy,
+original delivery receipt and exact owned Namespace UID.
 `runner_release.py` binds the signed observation to the cleanup receipt digest
 and atomically commits `runner-release:<attempt_id>`, the Released revision
 and `RELEASE_VERIFIED` history. Recovery rotation leaves Released terminal.

@@ -18,8 +18,11 @@ disappear, and settles separately signed fixture termination. It asserts
 the deny-all policy is protected until termination. The owned Pod's Cilium
 endpoint and memory-backed scratch volume must disappear. The scoped cleanup
 transport then deletes the NetworkPolicy, ResourceQuota, ServiceAccount and
-Namespace, checking acknowledged UIDs and live absence. The fixture ends in
-Stopping pending private infrastructure release evidence.
+Namespace, checking acknowledged UIDs and live absence. The receiver rejects
+the controller identity and a stale revision, then retires the exact capsule
+and verifies its signed receipt. The capsule storage test reopens the store
+and verifies its durable marker denies republication across instances.
+The Kata fixture stays Stopping pending broker and release evidence.
 
 Runner prerequisite tests query the real kind Job and its unschedulable Pod
 using a read-only token. They cover incorrect Job UID and invalid selectors.

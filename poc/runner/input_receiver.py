@@ -1,7 +1,9 @@
 """Private destination-side opaque delivery. No route is registered by default."""
+import hashlib
 import os
 import stat
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from cryptography.exceptions import InvalidTag
@@ -9,7 +11,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.ciphers.aead import AESSIV
 
 from storage.artifact_blobs import LocalArtifactBlobs
-from .input_delivery import CompletedInputDelivery, InputDeliveryBinding, InputDeliveryError, check_delivery, sign_readback, verify_readback
+from .input_delivery import (CompletedInputDelivery, InputCapsuleRetirement, InputDeliveryBinding,
+    InputDeliveryError, check_delivery, sign_readback, verify_readback)
 from .input_payload import MAX_INPUT_BYTES, canonical
 from .models import validate_plan
 from .readiness import sign_input_observation
@@ -30,6 +33,49 @@ class InputCapsuleBlobs(LocalArtifactBlobs):
         if os.name == 'posix' and (info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) & 0o077):
             raise InputDeliveryError('INPUT_DELIVERY_STORAGE_ROOT_DENIED')
         super().__init__(root)
+
+    @contextmanager
+    def _locked_tenant(self, organization_id):
+        import fcntl
+
+        with self._directory(organization_id, create=True) as directory:
+            fcntl.flock(directory, fcntl.LOCK_EX)
+            yield directory
+
+    def put(self, org, content):
+        if type(content) is not bytes or len(content) > self.MAX_BYTES:
+            raise InputDeliveryError('INPUT_DELIVERY_STORAGE_UNCONFIRMED')
+        digest = hashlib.sha256(content).hexdigest()
+        with self._locked_tenant(org) as directory:
+            try:
+                os.stat('.retired-' + digest, dir_fd=directory, follow_symlinks=False)
+            except FileNotFoundError:
+                return super().put(org, content)
+            raise InputDeliveryError('INPUT_CAPSULE_RETIRED')
+
+    def retire(self, org, digest):
+        self._digest(digest)
+        with self._locked_tenant(org) as directory:
+            marker = '.retired-' + digest
+            try:
+                descriptor = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                                     0o600, dir_fd=directory)
+            except FileExistsError:
+                info = os.stat(marker, dir_fd=directory, follow_symlinks=False)
+                if not stat.S_ISREG(info.st_mode) or info.st_size != 0 or info.st_nlink != 1:
+                    raise InputDeliveryError('INPUT_CAPSULE_RETIREMENT_UNCONFIRMED')
+            else:
+                try:
+                    os.fsync(descriptor)
+                finally:
+                    os.close(descriptor)
+            # Persist the write fence before unlinking, including when resuming an interrupted retirement.
+            os.fsync(directory)
+            try:
+                os.unlink(digest, dir_fd=directory)
+            except FileNotFoundError:
+                pass
+            os.fsync(directory)
 
 
 class RunnerInputReceiver:
@@ -92,6 +138,30 @@ class RunnerInputReceiver:
         aad = [b'platform-runner-input-capsule/v1', canonical(binding.model_dump())]
         body = self._read_capsule(binding, delivery.readback.capsule_sha256, aad)
         return body, check_delivery(binding, plan, body)
+
+    def retire(self, peer, organization_id, attempt_id, revision, *, resolve):
+        """Retire one settled capsule while the trusted resolver holds attempt authority."""
+        if type(revision) is not int or not 0 < revision < 2**63:
+            raise InputDeliveryError('INPUT_CAPSULE_RETIREMENT_SCOPE_DENIED')
+        with resolve(peer, organization_id, attempt_id, revision) as delivery:
+            delivery = CompletedInputDelivery.model_validate(delivery.model_dump())
+            binding = delivery.binding
+            if (binding.organization_id, binding.attempt_id, binding.receiver_id) != (
+                    organization_id, attempt_id, self.receiver_id):
+                raise InputDeliveryError('INPUT_CAPSULE_RETIREMENT_SCOPE_DENIED')
+            now = int(time.time())
+            # A settled receipt remains authentic after the original delivery deadline.
+            receipt = verify_readback(binding, delivery.readback, self._sign.public_key(),
+                                      now=min(now, binding.deadline_at - 1), not_before=delivery.dispatched_at)
+            try:
+                self._blobs.retire(organization_id, receipt.capsule_sha256)
+            except (OSError, ValueError):
+                raise InputDeliveryError('INPUT_CAPSULE_RETIREMENT_UNCONFIRMED') from None
+            proof = InputCapsuleRetirement(delivery_sha256=receipt.delivery_sha256,
+                                          capsule_sha256=receipt.capsule_sha256, attempt_revision=revision,
+                                          retired_at=int(time.time()), signature='0' * 128)
+            signed = proof.model_copy(update={'signature': self._sign.sign(proof.message()).hex()})
+        return signed
 
     def observe_ready_input(self, peer, binding, challenge, resolve):
         """Read a settled capsule for a Preparing observer and return signed metadata."""

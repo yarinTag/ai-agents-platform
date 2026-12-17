@@ -132,6 +132,23 @@ digests, the request challenge and the observed timestamp, without returning
 payload bytes. An authenticated Start-phase fetch happens after the owned Job
 exists, before an independent engine-start observation can settle Running.
 Running closes the Start-phase input broker window.
+
+## Private capsule retirement
+
+The receiver's in-process retirement operation derives the ciphertext digest
+from the original signed read-back. A PostgreSQL resolver holds the exact
+revoked revision while it checks the cleanup peer, termination evidence,
+settled effects and owned Namespace UID. An expired delivery can supply its
+historical read-back. The receiver serializes publication and retirement within
+the tenant's private POSIX directory, persists a zero-byte digest marker,
+unlinks the ciphertext and syncs the directory again. A repeated request may
+complete a prior interrupted removal. The marker blocks delayed publication,
+including after receiver restart, and must remain in the receiver store.
+
+The receiver returns an Ed25519 receipt over the delivery digest, ciphertext
+digest, attempt revision and retirement time. Independent release monitoring
+can verify this receipt as storage evidence. Broker credential revocation and
+the independent release decision have separate evidence requirements.
 [Ready contract](ai-56-runner-lifecycle.md#verified-preparation-and-ready)
 
 There is no model tool, default credentials, input file extraction, restored

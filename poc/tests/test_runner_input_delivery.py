@@ -2,6 +2,7 @@
 import hashlib
 import os
 import time
+from contextlib import contextmanager
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -9,8 +10,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from poc.tests.test_runner_prepared_input import payload, INSTALLATION
-from runner.input_delivery import (BINDING_HEADER, DELIVERY_PATH, InputDeliveryBinding, InputDeliveryError,
-    InputDeliveryReceipt, decode_binding, encode_binding, sign_readback, verify_readback)
+from runner.input_delivery import (BINDING_HEADER, DELIVERY_PATH, CompletedInputDelivery, InputDeliveryBinding,
+    InputDeliveryError, InputDeliveryReceipt, decode_binding, encode_binding, sign_readback, verify_readback)
 from runner.input_delivery_http import input_delivery_router
 from runner.input_receiver import InputCapsuleBlobs, RunnerInputReceiver
 
@@ -104,3 +105,40 @@ def test_destination_real_storage_readback_and_same_binding_retransmission(tmp_p
     encrypted = stored.read_bytes()
     assert body not in encrypted and hashlib.sha256(encrypted).hexdigest() == proof.capsule_sha256
     assert sum(inventory is not None for inventory in seen) == 4
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='durable capsule storage uses POSIX descriptor-relative I/O')
+def test_retirement_fences_retransmission_after_receiver_restarts(tmp_path, delivery):
+    _, body, binding = delivery
+    receiver, public_key, _, root = make_receiver(tmp_path, delivery)
+    started = int(time.time())
+    receipt = receiver.receive('approved-mtls-peer', binding, body)
+    completed = CompletedInputDelivery(binding=binding, readback=receipt, dispatched_at=started)
+    stored, = root.rglob(receipt.capsule_sha256)
+    encrypted = stored.read_bytes()
+
+    @contextmanager
+    def resolve(peer, organization_id, attempt_id, revision):
+        if (peer, organization_id, attempt_id, revision) != (
+                'cleanup-monitor', binding.organization_id, binding.attempt_id, 8):
+            raise PermissionError('Cleanup denied.')
+        yield completed
+
+    scope = (binding.organization_id, binding.attempt_id, 8)
+    with pytest.raises(PermissionError, match='Cleanup denied'):
+        receiver.retire('approved-mtls-peer', *scope, resolve=resolve)
+    assert stored.read_bytes() == encrypted
+    proof = receiver.retire('cleanup-monitor', *scope, resolve=resolve)
+    assert proof.verify(public_key, completed, 8, now=int(time.time())) == proof
+    with pytest.raises(InputDeliveryError, match='SCOPE_DENIED'):
+        proof.verify(public_key, completed, 9, now=int(time.time()))
+    tampered = proof.model_copy(update={'signature': '1' * 128})
+    with pytest.raises(InputDeliveryError, match='SIGNATURE_DENIED'):
+        tampered.verify(public_key, completed, 8, now=int(time.time()))
+    assert not stored.exists()
+    restarted = InputCapsuleBlobs(root)
+    restarted.retire(binding.organization_id, receipt.capsule_sha256)
+    with pytest.raises(InputDeliveryError, match='CAPSULE_RETIRED'):
+        restarted.put(binding.organization_id, encrypted)
+    assert not stored.exists()
+    assert restarted.put('other-tenant', encrypted) == receipt.capsule_sha256

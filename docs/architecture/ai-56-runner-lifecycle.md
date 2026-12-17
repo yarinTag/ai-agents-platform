@@ -314,8 +314,10 @@ After termination verification, the same scoped transport deletes the
 NetworkPolicy, ResourceQuota, ServiceAccount and Namespace in that order.
 Each UID has a persisted cleanup acknowledgement and a live NotFound check.
 The attempt remains Stopping. The approval and keys belong to the disposable
-fixture. Guest input consumption, signed Running and release evidence for
-private input storage and broker credentials remain later gates.
+fixture. The test also retires the settled encrypted capsule through current
+PostgreSQL authority and verifies its signed receipt. Guest input consumption,
+signed Running, broker credential revocation and assembled release evidence
+remain later gates.
 
 The opt-in Job inspector uses acknowledged namespace and Job UIDs plus the
 bound workload template. It reads a single bounded, Job-UID-selected Pod list

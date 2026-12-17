@@ -44,12 +44,13 @@ from runner.starting import PostgresClusterStarter
 from storage.artifact_input_assembly import PostgresArtifactInputAssembler
 from storage.runner_cleanup_evidence import CleanupTrust
 from storage.runner_cluster_dispatch import PostgresClusterCreateAuthority
-from storage.runner_input_dispatch import destination_resolver, readiness_input_resolver
+from storage.runner_input_dispatch import destination_resolver, locked_delivery, readiness_input_resolver
 from storage.runner_postgres import RunnerConflict
 from storage.runner_postgres_cleanup import PostgresRunnerCleanup
 from storage.runner_postgres_effects import PostgresRunnerEffects
 from storage.runner_postgres_operations import PostgresRunnerOperations
 from storage.runner_ready import RunnerReadyTrust
+from storage.runner_release import capsule_retirement_resolver
 
 
 # Kubernetes pause 3.10.1 stays alive until the controller stops the Job.
@@ -164,7 +165,7 @@ def private_receiver(tmp_path, assembler, signer):
     thread.start()
     try:
         connection = ClusterConnection(server=f'https://127.0.0.1:{server.server_port}', ca_pem=ca_pem)
-        yield RunnerInputDeliveryClient(connection, 'receiver-a', *client_cert, signer.public_key())
+        yield RunnerInputDeliveryClient(connection, 'receiver-a', *client_cert, signer.public_key()), receiver, root
     finally:
         server.shutdown()
         server.server_close()
@@ -279,6 +280,7 @@ def verify_stop_and_cleanup(journal, api, definition, owned_namespace, job, curr
         for operation, resource in targets
     }
     print('Kata workload and scratch retired, Cilium endpoint removed and all owned Kubernetes UIDs cleaned up.')
+    return cleanup.trust
 
 
 def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journal, tmp_path):
@@ -364,7 +366,7 @@ def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journa
         sender = Ed25519PrivateKey.generate()
         installer = Ed25519PrivateKey.generate()
         trust = RunnerReadyTrust(installer.public_key(), sender.public_key(), assembler)
-        with private_receiver(tmp_path, assembler, sender) as client:
+        with private_receiver(tmp_path, assembler, sender) as (client, receiver, blob_root):
             with provisioner.prepare_input(assembler, tmp_path, sources=sources) as prepared:
                 delivery = provisioner.deliver_input(assembler, prepared, client)
                 assert journal.get(org, attempt)['state'] == 'Preparing'
@@ -399,10 +401,28 @@ def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journa
         cleanup_api = KubernetesCleanupApi(server=connection.server, ca_file=ca_file, installation_id='install-a',
                                            token_provider=lambda: credential)
         try:
-            verify_stop_and_cleanup(journal, cleanup_api, definition, owned_namespace, job, policy)
+            cleanup_trust = verify_stop_and_cleanup(journal, cleanup_api, definition, owned_namespace, job, policy)
             cleanup_verified = True
         finally:
             cleanup_api.close()
+        stored, = blob_root.rglob(delivery.capsule_sha256)
+        resolve = capsule_retirement_resolver(
+            journal, cleanup_trust, lambda cursor, peer, plan: peer == 'kata-cleanup' and policy(cursor, plan))
+        revision = journal.get(org, attempt)['revision']
+        with pytest.raises(RunnerConflict, match='Current release policy denied'):
+            receiver.retire('kata-controller', org, attempt, revision, resolve=resolve)
+        assert stored.is_file()
+        with pytest.raises(RunnerConflict, match='current revoked attempt revision'):
+            receiver.retire('kata-cleanup', org, attempt, revision - 1, resolve=resolve)
+        assert stored.is_file()
+        retired = receiver.retire('kata-cleanup', org, attempt, revision, resolve=resolve)
+        with journal.transaction(org) as cursor:
+            current, _ = journal.locked_attempt(cursor, org, attempt)
+            settled_delivery = locked_delivery(cursor, current, definition)
+        assert settled_delivery.readback == delivery
+        retired.verify(sender.public_key(), settled_delivery, revision, now=retired.retired_at)
+        assert not stored.exists()
+        print('The exact encrypted Runner input capsule was durably retired after verified cleanup.')
     finally:
         if not cleanup_verified:
             kubectl('delete', 'namespace', namespace, '--ignore-not-found', '--wait=true', '--timeout=60s', timeout=70)
