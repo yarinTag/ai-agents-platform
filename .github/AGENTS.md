@@ -5,7 +5,7 @@ Ubuntu runner. It then installs digest-verified Kata 4.4.0 inside a dedicated
 kind node and launches the restricted Runner Job template with a fixed guest
 probe. The check compares the guest and host identities and independently
 observes the QEMU process and owned Pod disappearing after foreground Job deletion.
-The disposable node uses a 1 GiB private shared-memory mount for the QEMU backend.
+The disposable node uses a 4 GiB private shared-memory mount for the QEMU backend.
 The same workflow installs pinned dual-stack Cilium. It compares a Kata Job
 without a policy with the Runner Job behind the generated deny-all policy and
 retains an ordinary Pod control on the Kata host node.
@@ -30,6 +30,10 @@ the control certificate remains usable. The Cilium agent endpoint inventory,
 CRI sandbox, scratch and capsule absence feed a signed release observation.
 The distinct read-only observer credential verifies live Kubernetes NotFound
 for all owned objects before the journal settles Released.
+The lifecycle acceptance runs for distinct Standard, Large and X-Large
+profiles (500m/512Mi, 1000m/1024Mi, 2000m/2048Mi) in sequence. It checks
+the actual charged quota, containerd OCI resources, QEMU's kubelet Pod
+cgroup limits and the guest CPU capacity before completing each run.
 
 Core backend CI runs `test_workflow_controls.py` for operator list/detail flags,
 cancellation races, cleanup fencing and revision-bound rerun. The Chromium

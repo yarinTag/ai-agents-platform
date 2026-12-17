@@ -34,6 +34,12 @@ The test observes the Cilium agent endpoint and CRI sandbox disappear,
 assembles independent release evidence and verifies typed Kubernetes absence
 with the read-only observer. The monitor authorizes the exact revision and
 cleanup receipts. The Released journal and evidence survive recovery rotation.
+Each machine-size label uses its own immutable test profile and isolated
+attempt. The fixture rejects a different size at preparation, confirms
+live quota usage, CRI-reported container limits and actual Pod CPU and
+memory cgroup limits at the owned QEMU process. The guest reports its
+online CPU and memory capacity. Each size completes Released before the
+next attempt starts.
 
 Runner prerequisite tests query the real kind Job and its unschedulable Pod
 using a read-only token. They cover incorrect Job UID and invalid selectors.

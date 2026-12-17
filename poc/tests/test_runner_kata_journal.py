@@ -1,10 +1,11 @@
 """Verify Runner startup and workload termination on the disposable Kata cluster."""
 import base64
 from contextlib import contextmanager, ExitStack
+from fractions import Fraction
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import ssl
 from uuid import uuid4
 
@@ -37,7 +38,7 @@ from runner.input_receiver import InputCapsuleBlobs, RunnerInputReceiver
 from runner.kubernetes_api import KubernetesCleanupApi
 from runner.kubernetes_cleanup import CleanupResult, dispatch_cleanup, resource_path
 from runner.kubernetes_inspect import Inspection
-from runner.kubernetes_prerequisites import RuntimeClassExpectation, scheduling_sha256
+from runner.kubernetes_prerequisites import RuntimeClassExpectation, resource_quantities, scheduling_sha256
 from runner.kubernetes_protocol import ClusterConnection, ClusterTransportError
 from runner.kubernetes_workload import KubernetesWorkloadObserver
 from runner.models import OwnedResource, RunnerMachineProfiles
@@ -72,8 +73,16 @@ def create(document):
     return json.loads(kubectl('create', '-f', '-', '-o', 'json', document=document))
 
 
+def controller_account(namespace):
+    return 'kata-journal-' + namespace[-12:]
+
+
+def release_account(namespace):
+    return 'kata-release-' + namespace[-12:]
+
+
 def temporary_credential(namespace):
-    account = 'kata-journal-fixture'
+    account = controller_account(namespace)
     create({'apiVersion': 'v1', 'kind': 'ServiceAccount',
             'metadata': {'name': account, 'namespace': 'default'}, 'automountServiceAccountToken': False})
     create({'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'ClusterRole', 'metadata': {'name': account},
@@ -89,7 +98,7 @@ def temporary_credential(namespace):
 
 
 def read_only_release_credential(namespace):
-    account = 'kata-release-monitor'
+    account = release_account(namespace)
     create({'apiVersion': 'v1', 'kind': 'ServiceAccount',
             'metadata': {'name': account, 'namespace': 'default'}, 'automountServiceAccountToken': False})
     resources = [('', 'namespaces', namespace), ('', 'serviceaccounts', 'sandbox'),
@@ -115,7 +124,7 @@ def bind_role(kind, name, namespace=None):
 
 
 def authorize_namespace(namespace):
-    account = 'kata-journal-fixture'
+    account = controller_account(namespace)
     create({'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'Role',
             'metadata': {'name': account, 'namespace': namespace}, 'rules': [
                 {'apiGroups': [''], 'resources': ['serviceaccounts', 'resourcequotas'], 'verbs': ['create', 'get']},
@@ -175,6 +184,49 @@ def assert_owned_kata_vm(namespace, pod):
     return sandbox, vm
 
 
+def verify_live_machine_resources(definition, namespace, pod, vm):
+    profile = definition.profile
+    _, _, _, quota_manifest, job_manifest = build_sandbox_bundle(profile, definition.attempt)
+    desired = job_manifest['spec']['template']['spec']['containers'][0]['resources']
+    actual = pod['spec']['containers'][0]['resources']
+    assert {key: resource_quantities(value) for key, value in actual.items()} == {
+        key: resource_quantities(value) for key, value in desired.items()}
+    quota_expected = resource_quantities(quota_manifest['spec']['hard'])
+
+    def charged_quota():
+        quota = json.loads(kubectl('-n', namespace, 'get', 'resourcequota', 'attempt', '-o', 'json'))
+        return resource_quantities(quota['status'].get('used', {})) == quota_expected
+
+    wait_for(charged_quota, 'The live Pod did not consume its exact configured quota.')
+
+    container, = pod['status']['containerStatuses']
+    container_id = container['containerID'].split('://', 1)[1]
+    cri = json.loads(node('crictl', 'inspect', container_id))
+    assert cri['status']['id'] == container_id and cri['status']['state'] == 'CONTAINER_RUNNING'
+    limits = cri['info']['runtimeSpec']['linux']['resources']
+    assert Fraction(limits['cpu']['quota'], limits['cpu']['period']) == Fraction(profile.cpu_millis, 1000), limits
+    assert limits['memory']['limit'] == profile.memory_mib * 1024**2, limits
+
+    # The physical QEMU process must be in the actual kubelet Pod cgroup.
+    lines = node('cat', vm.removesuffix('/exe') + '/cgroup').splitlines()
+    unified, = [line.removeprefix('0::') for line in lines if line.startswith('0::')]
+    process_group = PurePosixPath(unified)
+    assert process_group.is_absolute()
+    pod_id = pod['metadata']['uid']
+    pod_groups = [group for group in (process_group, *process_group.parents)
+                  if group.name in {f'pod{pod_id}', f'kubepods-pod{pod_id.replace("-", "_")}.slice',
+                                   f'kubepods-burstable-pod{pod_id.replace("-", "_")}.slice',
+                                   f'kubepods-besteffort-pod{pod_id.replace("-", "_")}.slice'}]
+    assert len(pod_groups) == 1, unified
+    pod_group = PurePosixPath('/sys/fs/cgroup') / str(pod_groups[0]).lstrip('/')
+    cpu_quota, period = map(int, node('cat', str(pod_group / 'cpu.max')).split())
+    memory = int(node('cat', str(pod_group / 'memory.max')))
+    assert Fraction(cpu_quota, period) == Fraction(profile.cpu_millis + profile.runtime_cpu_overhead_millis, 1000)
+    assert memory == (profile.memory_mib + profile.runtime_memory_overhead_mib) * 1024**2
+    print(f'Live Kata limits {profile.profile_id}: {profile.cpu_millis}m CPU, {profile.memory_mib}Mi memory; '
+          f'kubelet Pod cgroup {cpu_quota}/{period} CPU and {memory} bytes.')
+
+
 def assert_bootstrap_denied(proof, private_connection, workload_cert, journal):
     org = proof.claim.organization_id
     with journal.transaction(org) as cursor:
@@ -195,7 +247,8 @@ def consume_and_start_engine(starter, definition, journal, owned_namespace, job,
     namespace = owned_namespace.name
     pod = wait_for_job_pod(namespace, job.uid)
     pod_name = pod['metadata']['name']
-    assert_owned_kata_vm(namespace, pod)
+    _, vm = assert_owned_kata_vm(namespace, pod)
+    verify_live_machine_resources(definition, namespace, pod, vm)
     row = journal.get(org, attempt)
     with journal.transaction(org) as cursor:
         now = journal.now(cursor)
@@ -217,6 +270,9 @@ def consume_and_start_engine(starter, definition, journal, owned_namespace, job,
     assert observed['input_sha256'] == definition.input_sha256
     assert observed['uid'] == definition.profile.uid
     assert observed['boot'] != node('cat', '/proc/sys/kernel/random/boot_id')
+    assert observed['guest_cpus'] >= (definition.profile.cpu_millis + 999) // 1000
+    assert observed['guest_memory_kib'] > 0
+    print(f"Observed guest capacity: {observed['guest_cpus']} CPUs, {observed['guest_memory_kib']} KiB.")
     assert_owned_kata_vm(namespace, pod)
     pod = json.loads(kubectl('-n', namespace, 'get', 'pod', pod_name, '-o', 'json'))
     container, = pod['status']['containerStatuses']
@@ -409,7 +465,8 @@ def settle_release(journal, cleanup, observer, definition, current_policy, lifec
     print('Runner Released settled from the independent signed monitor and live absence of every owned UID.')
 
 
-def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journal, tmp_path):
+@pytest.mark.parametrize('machine_size', ['Standard', 'Large', 'X-Large'])
+def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journal, tmp_path, machine_size):
     evidence_path = os.environ.get('RUNNER_KATA_GUEST_EVIDENCE')
     if not evidence_path:
         if os.environ.get('RUNNER_KATA_DISPOSABLE_CLUSTER') == 'ai56-kata':
@@ -422,7 +479,15 @@ def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journa
     other = plan(attempt=uuid4().hex)
     image = os.environ['RUNNER_KATA_WORKLOAD_IMAGE']
     assert image.startswith('localhost:5001/kata-workload@sha256:')
-    profile = other.profile.model_copy(update={'runtime_class': RUNTIME, 'image': image})
+    profiles = RunnerMachineProfiles.model_validate({
+        label: {**other.profile.model_dump(), 'profile_id': f'kata-{label.lower()}',
+                'runtime_class': RUNTIME, 'image': image, 'cpu_millis': cpu, 'memory_mib': memory}
+        for label, cpu, memory in (
+            ('Standard', 500, 512), ('Large', 1000, 1024), ('X-Large', 2000, 2048),
+        )
+    })
+    profile = profiles.for_size(machine_size)
+    print(f'Validating full Kata lifecycle for {machine_size}.')
     candidate = other.model_copy(update={
         'profile': profile, 'attempt': other.attempt.model_copy(update={'profile_sha256': profile.fingerprint()}),
     })
@@ -433,7 +498,6 @@ def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journa
     node_class = json.loads(kubectl('get', 'runtimeclass', RUNTIME, '-o', 'json'))
     runtime = RuntimeClassExpectation(uid=node_class['metadata']['uid'], handler=RUNTIME,
                                       scheduling_sha256=scheduling_sha256(node_class['scheduling']))
-    profiles = RunnerMachineProfiles(Standard=profile, Large=profile, **{'X-Large': profile})
     config = json.loads(kubectl('config', 'view', '--raw', '--minify', '-o', 'json'))['clusters'][0]['cluster']
     connection = ClusterConnection(server=config['server'],
                                    ca_pem=base64.b64decode(config['certificate-authority-data'], validate=True).decode())
@@ -491,13 +555,16 @@ def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journa
 
         def prerequisites_observed():
             try:
-                return provisioner.verify_prerequisites(profiles, 'Standard', runtime)
+                return provisioner.verify_prerequisites(profiles, machine_size, runtime)
             except ClusterTransportError as error:
                 if error.code != 'QUOTA_NOT_OBSERVED':
                     raise
                 return None
 
         wait_for(prerequisites_observed, 'Kubernetes did not report the provisioned quota.')
+        different_size = next(size for size in ('Standard', 'Large', 'X-Large') if size != machine_size)
+        with pytest.raises(RunnerConflict, match='Machine profile'):
+            provisioner.verify_prerequisites(profiles, different_size, runtime)
         sender = Ed25519PrivateKey.generate()
         installer = Ed25519PrivateKey.generate()
         attester = Ed25519PrivateKey.generate()
@@ -525,7 +592,7 @@ def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journa
                 bootstrap_input_sha256=digest(canonical(delivery.model_dump())),
                 accepted_at=now - 1, expires_at=now + 90, observation_max_age_seconds=60,
             ), installer)
-            assert provisioner.mark_ready(prepared, client, profiles, 'Standard', approval, trust) == (
+            assert provisioner.mark_ready(prepared, client, profiles, machine_size, approval, trust) == (
                 Inspection('READY', 'PREPARATION_VERIFIED'))
         row = journal.get(org, attempt)
         assert row['state'] == 'Ready' and row['operation_state'] == 'IDLE'
@@ -580,9 +647,14 @@ def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journa
         try:
             settle_release(journal, cleanup, observer, definition, policy, lifecycle, observations,
                            cleanup_monitor, evidence, retired)
+            print(f'{machine_size} completed the full Kata Runner lifecycle.')
         finally:
             observer.close()
     finally:
         receiver_stack.close()
         if not cleanup_verified:
             kubectl('delete', 'namespace', namespace, '--ignore-not-found', '--wait=true', '--timeout=60s', timeout=70)
+        accounts = (controller_account(namespace), release_account(namespace))
+        kubectl('delete', 'serviceaccounts', *accounts, '-n', 'default', '--ignore-not-found')
+        kubectl('delete', 'clusterrolebindings', *accounts, '--ignore-not-found')
+        kubectl('delete', 'clusterroles', *accounts, '--ignore-not-found')

@@ -24,9 +24,12 @@ def engine():
     while not INPUT.exists():
         time.sleep(0.1)
     payload = INPUT.read_bytes()
+    memory = next(line.split()[1] for line in Path('/proc/meminfo').read_text().splitlines()
+                  if line.startswith('MemTotal:'))
     print(json.dumps({'input_sha256': hashlib.sha256(payload).hexdigest(),
                       'boot': Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
-                      'uid': os.getuid(), 'started_at': int(time.time())}), flush=True)
+                      'uid': os.getuid(), 'started_at': int(time.time()), 'guest_cpus': os.cpu_count(),
+                      'guest_memory_kib': int(memory)}), flush=True)
     while True:
         time.sleep(1)
 

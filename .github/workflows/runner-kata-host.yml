@@ -105,7 +105,7 @@ jobs:
           docker exec ai56-kata-control-plane test -c /dev/kvm
           docker exec ai56-kata-control-plane sh -ec '
             test "$(findmnt --mountpoint /dev/shm -n -o FSTYPE)" = tmpfs
-            mount -o remount,size=1G /dev/shm
+            mount -o remount,size=4G /dev/shm
             df -h /dev/shm
           '
           zstd -dc "$RUNNER_TEMP/kata.tar.zst" | docker exec -i ai56-kata-control-plane tar -xf - -C /

@@ -333,6 +333,14 @@ The exact revoked revision settles Released, and recovery epoch rotation
 preserves it. The approval, registry, certificate authority and observer
 role belong to the disposable fixture. Production workload ingress, attestation
 issuer and installation-specific lifecycle monitoring remain acceptance gates.
+The lifecycle fixture runs three independent profiles in sequence with
+Standard 500m/512Mi, Large 1000m/1024Mi and X-Large 2000m/2048Mi.
+It rejects a different label for the captured plan, checks live quota
+usage against Pod resources and RuntimeClass overhead, compares the CRI
+container's OCI limits, and checks the actual kubelet Pod CPU/memory cgroup
+of the owned QEMU process. The guest reports observable CPU and memory
+capacity during input consumption. The operator remains responsible for
+choosing size allocations in an installation.
 
 The opt-in Job inspector uses acknowledged namespace and Job UIDs plus the
 bound workload template. It reads a single bounded, Job-UID-selected Pod list
