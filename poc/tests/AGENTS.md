@@ -1119,8 +1119,11 @@ delivery, arrival before publication settlement, merge timing, review dedup,
 tenant isolation and unanchored provider identities.
 The publication acceptance case pushes a draft branch through the workflow
 publisher to a disposable Git repository and uses a local FastAPI provider.
-It delivers a signed event from the real merge, then reconciles a real revert
-through the scoped API. Duplicate deliveries and scans preserve single counts.
+The required Linux Docker variant starts the saved workflow through the actual
+execution API and Direct worker, uses sandbox Edit, checks its diff and server
+publication receipt, and asserts workspace release. Both variants deliver a
+signed event from the real merge, then reconcile a real revert through the
+scoped API. Duplicate deliveries and scans preserve single counts.
 
 `test_github_revert_evidence.py` compares actual local Git objects across
 merge, off-branch revert, and exact inverse history. The FastAPI impact tests

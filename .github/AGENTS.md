@@ -84,6 +84,10 @@ runtime suite also runs the Chat resume acceptance.
 The Linux runtime suite preloads the pinned Python image for the repository
 script acceptance. It uses temporary Git history, a real Docker container
 and the saved DAG through approval. The core suite runs branch contracts.
+The runtime suite also selects the Docker workflow-impact case, which drives a
+sandboxed Direct API edit, draft publication and workspace release before the
+real local Git merge and revert reconciliation. The security suite retains the
+publisher-only variant.
 The Docker stop case verifies a running script via an in-container marker, then
 checks container absence, workspace release and cancellation of the successor.
 The parallel repository case uses two repository-scoped tokens from a local

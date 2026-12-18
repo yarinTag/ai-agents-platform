@@ -34,6 +34,10 @@ impact receipts pending an impact migration inventory.
 The isolated acceptance case uses the workflow publisher with a disposable Git
 repository and a local provider. It verifies that a signed merge event updates
 the metric and that the reconciliation API counts an exact Git revert once.
+The Docker variant starts the saved write workflow through the execution API,
+performs an actual sandboxed Edit through the Direct worker, and requires the
+server to publish a draft receipt and release the workspace. Both variants
+merge and revert the real Git commits before checking the scoped impact API.
 Live GitHub delivery and reconciliation remain separate acceptance checks.
 
 ## Reconcile a publication

@@ -1,21 +1,31 @@
 """Workflow impact on real guarded FastAPI and SQLite, with signed GitHub deliveries."""
 from datetime import datetime, timezone
+import base64
 import hashlib
 import hmac
 import json
+import os
+from pathlib import Path
 import time
 
 import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
+from backend.dependencies import get_config_manager
+from backend.runtime_wiring import configure_runtime
+from events import EventBus, EventService
 from integrations import github_prs, repo_workspace
 from integrations.github_impact import project_impact
 from integrations.tool_scopes import prepare_execution_context
+from poc.tests.test_direct_trace_acceptance import (
+    LoopbackDirectRuntime, configure_workflow_engine, listen_on_loopback,
+)
 from poc.tests.test_generic_governance_api import auth, baseline
 from poc.tests.test_github_revert_evidence import LocalGitObjects
 from poc.tests.test_repo_cache import git
 from storage.external_identities import connector_settings
+from storage.runtime_settings import OrganizationRuntimeSettings
 from storage.workflow_impact import record_observations
 from workflows.parser import WorkflowParser
 
@@ -136,28 +146,24 @@ def test_unanchored_provider_pr_remains_unobserved(baseline, monkeypatch):
     assert row['average_time_to_merge_seconds'] is None
 
 
-def test_workflow_publication_and_real_git_history_update_impact(baseline, monkeypatch, tmp_path):
+@pytest.mark.parametrize('execution_mode', ['publisher', 'workflow'])
+def test_workflow_publication_and_real_git_history_update_impact(baseline, monkeypatch, tmp_path, execution_mode):
     db, client = baseline
     configure(db, monkeypatch)
-    monkeypatch.setenv('PLATFORM_SANDBOX_IMAGE', 'example.invalid/impact@sha256:' + 'a' * 64)
+    image = os.environ.get('WORKFLOW_SCRIPT_TEST_IMAGE') if execution_mode == 'workflow' else None
+    if execution_mode == 'workflow' and not image:
+        pytest.skip('Requires the pinned disposable Docker host image.')
+    monkeypatch.setenv('PLATFORM_SANDBOX_IMAGE', image or 'example.invalid/impact@sha256:' + 'a' * 64)
+    monkeypatch.setattr(repo_workspace, '_ROOT', tmp_path / 'workspaces')
+    monkeypatch.setenv('PLATFORM_REPO_CACHE_DIR', str(tmp_path / 'cache'))
     department = 'atlas_engineering'
     db.grant_department_mcp_access(department, CONNECTOR, ['clone_repository', 'open_pull_request', 'get_pull_request'],
                                   organization_id='atlas')
     definition = {'steps': [{'key': 'publish', 'agent_id': department, 'prompt_template': 'Publish the report.',
-        'params': {'workspace': {'connector_id': CONNECTOR, 'repository': REPOSITORY, 'mode': 'write'}}}]}
+        'params': {'workspace': {'connector_id': CONNECTOR, 'repository': REPOSITORY, 'mode': 'write', 'ref': 'main'},
+                   'required_outcome': 'pull_request'}}]}
     workflow = db.create_workflow(id='impact', name='Impact', department_id=department,
                                   organization_id='atlas', definition_json=json.dumps(definition))
-    execution = db.create_workflow_execution(execution_id='impact-run', workflow_id=workflow.id,
-                                             department_id=department, trigger_type='MANUAL')
-    parsed = WorkflowParser.from_dict(definition)
-    prepare_execution_context(db, execution, workflow, parsed, {'sub': 'atlas_ORG_ADMIN'})
-    db.update_workflow_execution(execution.id, status='RUNNING')
-    now = int(time.time())
-    with db._get_connection() as conn:
-        conn.execute("""INSERT INTO task_runs(run_id,agent_id,organization_id,prompt,status,created_at)
-            VALUES ('impact-task',?,'atlas','Publish the report.','completed',?)""", (department, stamp(now)))
-        conn.execute("""INSERT INTO workflow_step_runs(id,execution_id,step_key,agent_id,status,task_run_id)
-            VALUES ('impact-step',?,'publish',?,'COMPLETED','impact-task')""", (execution.id, department))
 
     remote = tmp_path / 'remote'
     worktree, gitdir = tmp_path / 'worktree', tmp_path / 'gitdir'
@@ -168,12 +174,7 @@ def test_workflow_publication_and_real_git_history_update_impact(baseline, monke
     git(remote, 'add', 'report.txt')
     git(remote, 'commit', '--no-gpg-sign', '-m', 'Initial report')
     base = git(remote, 'rev-parse', 'HEAD')
-    git(tmp_path, '-c', 'protocol.file.allow=always', 'clone', f'--separate-git-dir={gitdir}',
-        remote.as_uri(), str(worktree))
-    (worktree / 'report.txt').write_text('Updated report\n', encoding='utf-8')
-    workspace = {'worktree': str(worktree), 'gitdir': str(gitdir), 'connector_id': CONNECTOR,
-                 'repository': REPOSITORY, 'execution_id': execution.id, 'task_id': 'impact-task',
-                 'base_branch': 'main', 'commit': base}
+    now = int(time.time())
 
     run_git = repo_workspace._run
 
@@ -184,6 +185,27 @@ def test_workflow_publication_and_real_git_history_update_impact(baseline, monke
 
     provider = FastAPI()
     pull = {}
+    model_calls = []
+
+    @provider.post('/v1/messages')
+    async def messages(request: Request):
+        assert request.headers['x-api-key'] == 'isolated-impact-fixture'
+        body = await request.json()
+        model_calls.append(body['messages'])
+        assert body['stream'] is False
+        result = {'id': 'fixture-model-response', 'role': 'assistant',
+                  'usage': {'input_tokens': 12, 'output_tokens': 4}}
+        if len(model_calls) == 1:
+            assert body['messages'][-1]['content'] == 'Publish the report.'
+            assert any(tool['name'] == 'Edit' for tool in body['tools'])
+            return {**result, 'stop_reason': 'tool_use', 'content': [{
+                'type': 'tool_use', 'id': 'tool_edit_report', 'name': 'Edit', 'input': {
+                    'file_path': 'report.txt', 'old_string': 'Initial report', 'new_string': 'Updated report',
+                },
+            }]}
+        assert len(model_calls) == 2
+        assert body['messages'][-1]['content'][0]['content'] == 'File edited.'
+        return {**result, 'stop_reason': 'end_turn', 'content': [{'type': 'text', 'text': 'Report updated.'}]}
 
     @provider.post('/repos/owner/repository/pulls', status_code=201)
     async def open_pull(request: Request):
@@ -191,7 +213,8 @@ def test_workflow_publication_and_real_git_history_update_impact(baseline, monke
         draft = await request.json()
         assert draft['draft'] is True and draft['base'] == 'main'
         assert git(remote, 'rev-parse', 'main') == base
-        pull.update(branch=draft['head'], head=git(remote, 'rev-parse', f"refs/heads/{draft['head']}"))
+        pull.update(branch=draft['head'], head=git(remote, 'rev-parse', f"refs/heads/{draft['head']}"),
+                    created_at=int(time.time()))
         return {'number': 17, 'html_url': f'https://github.com/{REPOSITORY}/pull/17'}
 
     with TestClient(provider) as github:
@@ -203,10 +226,64 @@ def test_workflow_publication_and_real_git_history_update_impact(baseline, monke
 
         monkeypatch.setattr(repo_workspace, '_run', local_git)
         monkeypatch.setattr(repo_workspace, 'request_json', open_draft)
-        receipt = repo_workspace.publish_workspace(db, parsed.steps[0], workspace, 'Fixture update.')
+        if execution_mode == 'workflow':
+            monkeypatch.setenv('PLATFORM_SECRETS_KEY', base64.b64encode(b'i' * 32).decode())
+            monkeypatch.setenv('PLATFORM_STREAM_ANTHROPIC', 'false')
+            monkeypatch.setenv('NO_PROXY', '127.0.0.1')
+            OrganizationRuntimeSettings(db, 'atlas').save({'runtime_provider': 'direct_anthropic'},
+                {'direct_anthropic': 'isolated-impact-fixture'}, 'atlas_ORG_ADMIN')
+            agent = db.get_agent(department)
+            agent.runtime_provider = 'direct_anthropic'
+            agent.model = 'claude-sonnet-4-6'
+            agent.allowed_tools = ['Edit']
+            db.save_agent(agent)
+            with listen_on_loopback(provider) as endpoint:
+                runtime = LoopbackDirectRuntime(endpoint + '/v1')
+                bus = EventBus()
+                config = client.app.dependency_overrides[get_config_manager]()
+                configure_runtime(runtime, db, config, EventService(db, bus), bus)
+                configure_workflow_engine(db, runtime, client.app)
+                try:
+                    response = client.post('/api/v1/workflows/impact/execute?use_queue=false', headers=auth(), json={})
+                    assert response.status_code == 200, response.text
+                    execution = db.get_workflow_execution(response.json()['id'])
+                    detail = client.get(f'/api/v1/workflows/executions/{execution.id}', headers=auth()).json()
+                    assert detail['status'] == 'COMPLETED', detail
+                    step, = detail['step_runs']
+                    assert step['status'] == 'COMPLETED' and 'Draft pull request' in step['output_data']
+                    task_id = step['task_run_id']
+                    workspace = repo_workspace.load_workspace(db, task_id)
+                    assert workspace['state'] == 'RELEASED' and not Path(workspace['root']).exists()
+                    assert [(event['name'], event['diff']['path']) for event in step['events']
+                            if event['type'] == 'tool_finished'] == [('Edit', 'report.txt')]
+                    assert len(model_calls) == 2
+                finally:
+                    runtime.shutdown()
+        else:
+            execution = db.create_workflow_execution(execution_id='impact-run', workflow_id=workflow.id,
+                                                     department_id=department, trigger_type='MANUAL')
+            parsed = WorkflowParser.from_dict(definition)
+            prepare_execution_context(db, execution, workflow, parsed, {'sub': 'atlas_ORG_ADMIN'})
+            db.update_workflow_execution(execution.id, status='RUNNING')
+            task_id = 'impact-task'
+            with db._get_connection() as conn:
+                conn.execute("""INSERT INTO task_runs(run_id,agent_id,organization_id,prompt,status,created_at)
+                    VALUES (?,?, 'atlas','Publish the report.','completed',?)""", (task_id, department, stamp(now)))
+                conn.execute("""INSERT INTO workflow_step_runs(id,execution_id,step_key,agent_id,status,task_run_id)
+                    VALUES ('impact-step',?,'publish',?,'COMPLETED',?)""", (execution.id, department, task_id))
+            git(tmp_path, '-c', 'protocol.file.allow=always', 'clone', f'--separate-git-dir={gitdir}',
+                remote.as_uri(), str(worktree))
+            (worktree / 'report.txt').write_text('Updated report\n', encoding='utf-8')
+            workspace = {'worktree': str(worktree), 'gitdir': str(gitdir), 'connector_id': CONNECTOR,
+                         'repository': REPOSITORY, 'execution_id': execution.id, 'task_id': task_id,
+                         'base_branch': 'main', 'commit': base}
+            repo_workspace.publish_workspace(db, parsed.steps[0], workspace, 'Fixture update.')
+            db.update_workflow_execution(execution.id, status='COMPLETED')
 
+    evidence, = [call for call in db.list_mcp_tool_calls(task_id=task_id) if (call.arguments or {}).get('branch') == pull['branch']]
+    assert evidence.status == 'COMPLETED'
+    receipt = json.loads(evidence.result)
     assert receipt['draft'] is True and receipt['commit'] == pull['head'] and receipt['branch'] == pull['branch']
-    db.update_workflow_execution(execution.id, status='COMPLETED')
     before, = client.get(METRICS, headers=auth()).json()['workflows']
     assert (before['pull_requests'], before['merged'], before['unobserved']) == (1, 0, 1)
 
@@ -216,12 +293,12 @@ def test_workflow_publication_and_real_git_history_update_impact(baseline, monke
     assert (remote / 'report.txt').read_text(encoding='utf-8') == 'Updated report\n'
     completed = payload(now, sha=pull['head'], branch=pull['branch'], merge_sha=merge_sha)
     merged_at = int(git(remote, 'show', '-s', '--format=%ct', merge_sha))
-    completed['pull_request'].update(created_at=stamp(now), updated_at=stamp(merged_at), merged_at=stamp(merged_at))
+    completed['pull_request'].update(created_at=stamp(pull['created_at']), updated_at=stamp(merged_at), merged_at=stamp(merged_at))
     for _ in range(2):
         assert deliver(client, completed).status_code == 200
     after, = client.get(METRICS, headers=auth()).json()['workflows']
     assert (after['pull_requests'], after['merged'], after['unobserved']) == (1, 1, 0)
-    assert after['average_time_to_merge_seconds'] == merged_at - now
+    assert after['average_time_to_merge_seconds'] == merged_at - pull['created_at']
 
     git(remote, 'revert', '--no-edit', '-m', '1', merge_sha)
     revert_sha = git(remote, 'rev-parse', 'HEAD')
@@ -248,7 +325,6 @@ def test_workflow_publication_and_real_git_history_update_impact(baseline, monke
             return response.json()
 
         monkeypatch.setattr(github_prs, 'request_json', read_evidence)
-        evidence, = db.list_mcp_tool_calls(task_id='impact-task')
         for _ in range(2):
             scan = client.post(f'/api/v1/workflows/executions/{execution.id}/impact/reconcile', headers=auth(),
                                json={'evidence_id': evidence.id, 'revert_candidate_sha': revert_sha})
@@ -256,7 +332,7 @@ def test_workflow_publication_and_real_git_history_update_impact(baseline, monke
             assert scan.json()['revert_verified'] is True
 
     reverted, = client.get(METRICS, headers=auth()).json()['workflows']
-    assert (reverted['merged'], reverted['reverted'], reverted['average_time_to_merge_seconds']) == (1, 1, merged_at - now)
+    assert (reverted['merged'], reverted['reverted'], reverted['average_time_to_merge_seconds']) == (1, 1, merged_at - pull['created_at'])
 
 
 def test_revert_receipt_counts_once_and_preserves_historical_merge(baseline, monkeypatch):

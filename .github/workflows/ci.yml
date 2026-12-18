@@ -125,6 +125,7 @@ jobs:
               poc/tests/test_mcp_https_acceptance.py
               poc/tests/test_workflow_script.py
               poc/tests/test_workflow_script_docker.py poc/tests/test_workflow_script_stop_docker.py
+              poc/tests/test_workflow_impact.py::test_workflow_publication_and_real_git_history_update_impact[workflow]
               poc/tests/test_workflow_npm_cache_docker.py::test_npm_cache_restores_locked_node_modules_in_docker[small]
               poc/tests/test_workflow_npm_cache_docker.py::test_npm_cache_restores_locked_node_modules_in_docker[dashboard]
               poc/tests/test_repo_deps_cache.py
