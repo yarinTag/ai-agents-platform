@@ -18,6 +18,7 @@ from poc.tests.test_access_policy import access_lab, headers
 from poc.tests.test_repo_cache import git
 from poc.tests.test_workflow_script_docker import REPOSITORY, _benchmark_phases, _commit, _use_local_origin
 from workflows.engine import WorkflowEngine
+from workflows import script_dependencies
 from workflows.repo_sandbox import require_docker
 from workflows.sandbox import SandboxManager
 from workflows.script_dependencies import DependencyCache
@@ -181,7 +182,24 @@ def test_npm_cache_restores_locked_node_modules_in_docker(
     script['dependency_cache'] = {'kind': 'npm'}
     workflow = db.update_workflow(workflow.id, definition_json=json.dumps(definition), expected_revision=workflow.revision)
     run('cold', cache_hit=False, updated_manifest=False)
-    warm = [run(f'warm_{index}', cache_hit=True, updated_manifest=False) for index in range(1, 4)]
+    if dependency_set == 'dashboard':
+        # Compare the same encrypted cache entry, host and workflow with only
+        # the input read strategy changed. Alternate the execution order.
+        sequential_worker = tmp_path / 'sequential_dependency_worker.py'
+        sequential_worker.write_text(script_dependencies._WORKER.read_text(encoding='utf-8')
+            + '\nfrom contextlib import nullcontext as ArchivePrefetch\n', encoding='utf-8')
+        warm, sequential = [], []
+        for index in range(1, 4):
+            modes = ('warm', 'sequential') if index % 2 else ('sequential', 'warm')
+            for mode in modes:
+                with monkeypatch.context() as patch:
+                    if mode == 'sequential':
+                        patch.setattr(script_dependencies, '_WORKER', sequential_worker)
+                    elapsed = run(f'{mode}_{index}', cache_hit=True, updated_manifest=False)
+                (warm if mode == 'warm' else sequential).append(elapsed)
+        record_property('median_prefetch_reduction_pct', round(100 * (1 - median(warm) / median(sequential)), 2))
+    else:
+        warm = [run(f'warm_{index}', cache_hit=True, updated_manifest=False) for index in range(1, 4)]
     record_property('median_reduction_vs_uncached_pct', round(100 * (1 - median(warm) / median(baseline)), 2))
     if dependency_set == 'dashboard':
         entry, = (db.db_path.parent / 'repo_dependency_cache').rglob('*.enc')

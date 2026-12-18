@@ -1,5 +1,10 @@
 # Test source organization
 
+Dependency cache pipe coverage uses a real bounded pipe for gzip, legacy tar,
+truncated and oversized entries. The Docker dashboard trial alternates
+prefetched and sequential warm input against the same encrypted entry and
+records both total time and input completion.
+
 `runner_kvm_probe.c` is a bounded Linux host test for the prospective Kata
 runner. It requires the guest vCPU to execute one HLT instruction via KVM.
 `runner_kata_acceptance.py` exercises real Kata guest boot and foreground Job

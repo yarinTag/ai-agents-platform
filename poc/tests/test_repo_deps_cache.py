@@ -148,6 +148,42 @@ def test_dependency_archive_rejects_damaged_gzip_trailer_before_release(tmp_path
     assert not target.exists()
 
 
+@pytest.mark.parametrize('mode', ['gzip', 'legacy', 'truncated', 'oversized'])
+def test_prefetched_archive_pipe_finishes_before_releasing_files(tmp_path, monkeypatch, mode):
+    source = tmp_path / 'source'
+    source.mkdir()
+    content = os.urandom(2 * 1024 * 1024)
+    (source / 'dependency').write_bytes(content)
+    raw = dependency_cache_worker.pack(source)
+    if mode == 'legacy':
+        raw = gzip.decompress(raw)
+    elif mode == 'truncated':
+        raw = raw[:-1]
+    elif mode == 'oversized':
+        monkeypatch.setattr(dependency_cache_worker, 'MAX_BYTES', len(raw) - 1)
+    read_fd, write_fd = os.pipe()
+
+    def send():
+        with os.fdopen(write_fd, 'wb') as pipe:
+            pipe.write(raw)
+
+    target = tmp_path / 'restored'
+    with ThreadPoolExecutor(max_workers=1) as executor, os.fdopen(read_fd, 'rb') as pipe:
+        written = executor.submit(send)
+        with dependency_cache_worker.ArchivePrefetch(pipe) as incoming:
+            if mode in ('truncated', 'oversized'):
+                with pytest.raises(ValueError, match='compressed dependency archive|wire limit'):
+                    dependency_cache_worker.restore(incoming, target)
+            else:
+                assert dependency_cache_worker.restore(incoming, target)
+        written.result(timeout=5)
+        assert not incoming.thread.is_alive()
+    if mode in ('truncated', 'oversized'):
+        assert not target.exists()
+    else:
+        assert (target / 'dependency').read_bytes() == content
+
+
 @pytest.mark.parametrize('legacy', [False, True])
 def test_dependency_archive_preserves_pax_payloads_and_private_file_modes(tmp_path, legacy):
     archive_bytes = io.BytesIO()

@@ -34,7 +34,10 @@ wrapper reports `hit` or `miss` before the bounded JSON result. This status is
 internal. New entries use gzip-compressed tar with limits of 128 MiB in transit,
 256 MiB expanded including archive headers and padding, and 25,000 members.
 Restore accepts existing uncompressed tar entries. Gzip transfers use full input
-blocks, and forward seeks consume archive padding through the decompressor. Restore verifies the gzip trailer,
+blocks, and forward seeks consume archive padding through the decompressor.
+The restore wrapper prefetches the bounded input in a separate reader with a
+queue of four 256 KiB blocks plus its current input block. The reader must
+settle before repository code can start. Restore verifies the gzip trailer,
 wire EOF and path and link constraints before releasing the private directory.
 If validation fails, it drains the remaining bounded wire input so the host
 transfer can settle before the script runs with a cache miss.

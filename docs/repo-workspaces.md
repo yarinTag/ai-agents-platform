@@ -343,9 +343,10 @@ rechecks the digest on its read-only mount before restoring the archive and
 before launching repository code. The check runs within those operations.
 Each archive is limited to 128 MiB and 25,000 entries. Ciphertext is stored
 beside the platform database under `repo_dependency_cache/`. The host authenticates
-the archive before sending any bytes. The container extracts it from the pipe
-as it arrives and exposes the dependency directory after EOF, format, path and
-link validation. Publication
+the archive before sending any bytes. The container prefetches the bounded pipe
+into a four-block queue (256 KiB per block) while extracting earlier bytes.
+It exposes the dependency directory after EOF, format, path and link validation
+and waits for the input reader to settle before executing the script. Publication
 requires a successful task receipt, confirmed container cleanup and current
 authority. [Authenticated encryption reference](https://cryptography.io/en/stable/hazmat/primitives/aead/)
 
@@ -366,6 +367,8 @@ Docker CLI pipe. Input transfer and extraction can overlap. In a paired
 dashboard trial (CI run 49176620821), changing the Linux pipe from 64 KiB to
 256 KiB moved the median input boundary from 2.80 s to 2.75 s, while the full
 workflow went from 5.04 s to 5.15 s. The default pipe is used.
+The dashboard benchmark also alternates the prefetch reader and sequential
+input against the exact same cached archive on the same Docker host.
 
 The runtime CI report for commit `b818838` measured these median total
 workflow times across three runs per mode. The baseline disables dependency

@@ -38,10 +38,11 @@ def read_output(path):
 
 def prepare_script_dependencies(config, repository, kind):
     verify_lock(repository, *config['dependency_lock'])
-    try:
-        hit = restore(sys.stdin.buffer, dependency_directory(kind))
-    except (OSError, RuntimeError, ValueError, tarfile.TarError):
-        hit = False
+    with ArchivePrefetch(sys.stdin.buffer) as source:
+        try:
+            hit = restore(source, dependency_directory(kind))
+        except (OSError, RuntimeError, ValueError, tarfile.TarError):
+            hit = False
     verify_lock(repository, *config['dependency_lock'])
     return hit
 

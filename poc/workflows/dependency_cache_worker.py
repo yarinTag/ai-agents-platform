@@ -5,16 +5,20 @@ import io
 import os
 from pathlib import Path, PurePosixPath
 import posixpath
+from queue import Full, Queue
 import re
 import stat
 import sys
 import tarfile
 import tempfile
+from threading import Event, Thread
 import zlib
 
 MAX_BYTES = 128 * 1024 * 1024
 MAX_TAR_BYTES = 256 * 1024 * 1024
 CHUNK_BYTES = 64 * 1024
+PREFETCH_BYTES = 256 * 1024
+PREFETCH_BLOCKS = 4
 GZIP_MAGIC = b'\x1f\x8b'
 MAX_FILES = 25_000
 MAX_LOCKFILE = 8 * 1024 * 1024
@@ -51,6 +55,73 @@ class ArchiveInput:
             raise ValueError('Dependency archive wire limit reached.')
         self.remaining -= len(data)
         return prefix + data if prefix else data
+
+
+class ArchivePrefetch:
+    """Drain the bounded Docker pipe while the extractor works on earlier bytes."""
+
+    def __init__(self, source):
+        self.source = source
+        self.queue = Queue(maxsize=PREFETCH_BLOCKS)
+        self.stop = Event()
+        self.thread = Thread(target=self._read_source, daemon=True)
+        self.pending = memoryview(b'')
+        self.eof = False
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *_):
+        self.stop.set()
+        self.thread.join(timeout=2)
+        if self.thread.is_alive():
+            raise RuntimeError('Dependency archive input did not settle.')
+
+    def _publish(self, value):
+        while not self.stop.is_set():
+            try:
+                self.queue.put(value, timeout=0.1)
+                return True
+            except Full:
+                continue
+        return False
+
+    def _read_source(self):
+        remaining = MAX_BYTES + 1
+        try:
+            while remaining and not self.stop.is_set():
+                block = self.source.read(min(PREFETCH_BYTES, remaining))
+                if not block:
+                    break
+                remaining -= len(block)
+                if not self._publish(block):
+                    return
+        except Exception as error:
+            self._publish(error)
+        else:
+            self._publish(None)
+
+    def read(self, size):
+        if not 0 <= size <= MAX_BYTES + 1:
+            raise ValueError('Invalid dependency input read size.')
+        result = bytearray()
+        while len(result) < size:
+            if not self.pending:
+                if self.eof:
+                    break
+                block = self.queue.get()
+                if block is None:
+                    self.eof = True
+                    break
+                if isinstance(block, Exception):
+                    self.eof = True
+                    raise block
+                self.pending = memoryview(block)
+            count = min(size - len(result), len(self.pending))
+            result.extend(self.pending[:count])
+            self.pending = self.pending[count:]
+        return bytes(result)
 
 
 class BoundedTarReader:
