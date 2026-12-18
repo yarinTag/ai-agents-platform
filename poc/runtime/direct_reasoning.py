@@ -79,6 +79,11 @@ def responses_result(data, model):
 def reasoning_event(response, provider, turn):
     """Do not expose signatures, encrypted reasoning, or entire provider responses."""
     summaries = response.get('reasoning') or []
-    return {'type': 'reasoning_summary', 'provider': provider, 'model': response['model'],
-            'turn': turn, 'status': 'available' if summaries else 'not_returned',
-            'content': '\n\n'.join(summaries)}
+    event = {'type': 'reasoning_summary', 'provider': provider, 'model': response['model'],
+             'turn': turn, 'status': 'available' if summaries else 'not_returned',
+             'content': '\n\n'.join(summaries)}
+    timing = response.get('reasoning_timing') or {}
+    if (summaries and isinstance(timing, dict) and type(timing.get('duration_ms')) is int and timing['duration_ms'] >= 0
+            and timing.get('duration_source') in ('observed_blocks', 'observed_deltas')):
+        event.update(duration_ms=timing['duration_ms'], duration_source=timing['duration_source'])
+    return event

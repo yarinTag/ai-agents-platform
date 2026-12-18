@@ -1,6 +1,7 @@
 # AGENTS.md - Internationalization (i18n) Engine
 
 `workflowRun.ts` provides English and Hebrew labels for saved tool output paging, retry, and storage truncation.
+It localizes observed reasoning block time and reasoning delta delivery span.
 
 `repositoryBrowser.ts` localizes the branch discovery retry action in English
 and Hebrew.

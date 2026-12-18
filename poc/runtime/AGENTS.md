@@ -115,6 +115,11 @@ and credential redaction as assistant previews. Anthropic thinking text and
 Chat Completions visible reasoning fields feed the preview. Signatures and
 opaque reasoning details remain in the provider transcript. A validated final
 summary reuses the preview ID. Connector-scoped turns keep final summaries only.
+Final visible streamed reasoning can carry `duration_ms` and `duration_source`.
+`observed_blocks` sums monotonic intervals between paired Anthropic thinking
+block boundaries. `observed_deltas` measures the span between first and last
+visible Chat Completions reasoning deltas. A single delta, JSON response,
+missing summary or unknown block boundary supplies no elapsed-time claim.
 The platform event bus carries only the existing final reasoning metadata.
 Hosted Claude also uses the bounded summary preview for explicitly summarized
 thinking and redacts its provider credential and broker capability.

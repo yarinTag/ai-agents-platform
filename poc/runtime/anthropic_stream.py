@@ -34,10 +34,11 @@ def _events(chunks):
 
 
 class _Message:
-    def __init__(self, notify, on_text, on_reasoning):
+    def __init__(self, notify, on_text, on_reasoning, timing):
         self.notify = notify
         self.on_text = on_text
         self.on_reasoning = on_reasoning
+        self.timing = timing
         self.message = None
         self.blocks = []
         self.open_index = None
@@ -83,6 +84,14 @@ class _Message:
         self.blocks.append(block.copy())
         self.open_index = index
         self.fragments = {}
+        if block['type'] == 'thinking':
+            initial = block.get('thinking', '')
+            if not isinstance(initial, str):
+                raise _invalid()
+            if self.timing is not None:
+                self.timing.block_started(index)
+            if self.on_reasoning is not None and initial:
+                self.on_reasoning(initial)
         if self.on_text is not None and block['type'] == 'text':
             initial = block.get('text', '')
             if not isinstance(initial, str):
@@ -132,6 +141,8 @@ class _Message:
         if block['type'] == 'tool_use' and (not isinstance(block.get('input'), dict)
                 or not isinstance(block.get('id'), str) or not isinstance(block.get('name'), str)):
             raise _invalid()
+        if self.timing is not None and block['type'] == 'thinking':
+            self.timing.block_finished(self.open_index)
         self.open_index = None
 
     def consume(self, event):
@@ -170,8 +181,8 @@ class _Message:
         return None
 
 
-def assemble_anthropic_message(chunks, notify=None, on_text=None, on_reasoning=None):
-    message = _Message(notify, on_text, on_reasoning)
+def assemble_anthropic_message(chunks, notify=None, on_text=None, on_reasoning=None, *, timing=None):
+    message = _Message(notify, on_text, on_reasoning, timing)
     for event in _events(chunks):
         result = message.consume(event)
         if result is not None:

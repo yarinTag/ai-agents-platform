@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Button, Space, Tag, Typography } from 'antd';
+import { ApiOutlined, CodeOutlined, EditOutlined, FileAddOutlined, FileTextOutlined,
+  FolderOpenOutlined, LoadingOutlined, SearchOutlined, ToolOutlined } from '@ant-design/icons';
 import { useTranslation } from '../../i18n';
 import { useWorkflowRunText } from '../../i18n/workflowRun';
 import { PrResultEvidence } from './PrEvidence';
@@ -9,6 +11,23 @@ import { ToolOutputPages, type ToolOutputScope } from './ToolOutputPages';
 
 type ToolCall = Parameters<typeof describeToolCall>[0];
 const pane = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 260, overflow: 'auto', fontSize: 12 } as const;
+
+const TOOL_ICONS = {
+  Read: <FileTextOutlined aria-hidden="true" />,
+  Write: <FileAddOutlined aria-hidden="true" />,
+  Edit: <EditOutlined aria-hidden="true" />,
+  Bash: <CodeOutlined aria-hidden="true" />,
+  Glob: <FolderOpenOutlined aria-hidden="true" />,
+  Grep: <SearchOutlined aria-hidden="true" />,
+};
+
+function toolIcon(name: unknown) {
+  if (typeof name === 'string' && Object.prototype.hasOwnProperty.call(TOOL_ICONS, name)) {
+    return TOOL_ICONS[name as keyof typeof TOOL_ICONS];
+  }
+  return typeof name === 'string' && name.startsWith('mcp__')
+    ? <ApiOutlined aria-hidden="true" /> : <ToolOutlined aria-hidden="true" />;
+}
 
 function formatValue(value: unknown): string {
   if (value == null) return '';
@@ -36,8 +55,10 @@ export function ToolCallCard({ call, active, showRaw, outputScope }: {
   return <div style={{ paddingBlock: 5, borderBottom: '1px solid rgba(128,128,128,0.15)' }}>
     <Space size={6} wrap>
       {time && <Typography.Text type="secondary" style={{ fontSize: 11 }}>{time}</Typography.Text>}
+      {toolIcon(name)}
       <Typography.Text strong style={{ fontSize: 12 }}>{typeof name === 'string' ? name : copy.toolCall}</Typography.Text>
-      <Tag color={color} style={{ marginInlineEnd: 0 }}>{label}</Tag>
+      <Tag color={color} icon={state === 'running' ? <LoadingOutlined spin aria-hidden="true" /> : undefined}
+        style={{ marginInlineEnd: 0 }}>{label}</Tag>
       {elapsed !== undefined && Number.isFinite(elapsed) && <Typography.Text type="secondary" style={{ fontSize: 11 }}>
         {elapsed.toLocaleString(locale)} ms
       </Typography.Text>}

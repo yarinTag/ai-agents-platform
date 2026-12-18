@@ -20,6 +20,11 @@ are checked before each block of at most 64 events. On denial the stream sends
 with an empty SSE ID and `after_seq: 0`, then closes. Replay does not require
 an available execution adapter.
 
+Final persisted `reasoning_summary` events may include a nonnegative
+`duration_ms` and `duration_source` (`observed_blocks` or `observed_deltas`).
+Scoped task replay and workflow step detail preserve this observed stream
+timing metadata. Older and partial events may omit both fields.
+
 Mini-Chat passes the optional `conversation_id` query parameter. Admission
 and each block require that the conversation still identifies the same task,
 agent and effective project. This mode binds the replay cursor to the exact

@@ -297,9 +297,9 @@ def test_hosted_stream_projects_only_requested_reasoning(hosted, summarized, con
     credential = 'raw-provider-fixture-value'
     prefix = _hosted_stream_wire(
         {'type': 'message_start', 'message': {'usage': {'input_tokens': 1, 'output_tokens': 0}}},
-        {'type': 'content_block_start', 'index': 0, 'content_block': {'type': 'thinking'}},
+        {'type': 'content_block_start', 'index': 0, 'content_block': {'type': 'thinking', 'thinking': 'Checking '}},
         {'type': 'content_block_delta', 'index': 0,
-         'delta': {'type': 'thinking_delta', 'thinking': 'Checking raw-provider-'}},
+         'delta': {'type': 'thinking_delta', 'thinking': 'raw-provider-'}},
         {'type': 'content_block_delta', 'index': 0,
          'delta': {'type': 'thinking_delta', 'thinking': f'fixture-value and {broker.token}\n'}},
     )
@@ -323,6 +323,7 @@ def test_hosted_stream_projects_only_requested_reasoning(hosted, summarized, con
         assert [event['status'] for event in reasoning_events()] == (
             ['streaming'] if summarized and not connector else [])
         if complete:
+            time.sleep(0.03)
             yield tail
 
     def send(frame):
@@ -351,6 +352,10 @@ def test_hosted_stream_projects_only_requested_reasoning(hosted, summarized, con
     if summarized:
         assert all(event['turn'] == 1 for event in public)
         assert all(event['content'].startswith('Checking [REDACTED] and [REDACTED]\n') for event in public)
+    assert all('duration_ms' not in event for event in public if event['status'] == 'streaming')
+    if summarized and complete:
+        assert public[-1]['duration_source'] == 'observed_blocks'
+        assert public[-1]['duration_ms'] >= 20
     if summarized and complete and not connector:
         streaming, final = public
         assert streaming['preview_id'] == final['preview_id']

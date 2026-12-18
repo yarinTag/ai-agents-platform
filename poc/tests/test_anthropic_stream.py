@@ -1,9 +1,11 @@
 """Wire contract tests for incremental Anthropic Messages assembly."""
 import json
+import time
 
 import pytest
 
 from runtime.anthropic_stream import AnthropicStreamError, assemble_anthropic_message
+from runtime.reasoning_timing import ReasoningTiming
 
 
 def frames(*events):
@@ -46,6 +48,40 @@ def test_anthropic_stream_assembles_private_thinking_and_tools_before_return():
     assert response['content'][0] == {'type': 'thinking', 'thinking': 'סיכום', 'signature': 'opaque'}
     assert response['content'][2]['input'] == {'file_path': 'source.txt'}
     assert response['usage'] == {'input_tokens': 8, 'output_tokens': 6}
+
+
+def test_reasoning_duration_sums_closed_thinking_intervals_without_the_gap():
+    timing = ReasoningTiming()
+
+    def chunks():
+        yield from frames(start())
+        for index in (0, 1):
+            yield from frames({'type': 'content_block_start', 'index': index,
+                               'content_block': {'type': 'thinking', 'thinking': 'Visible'}})
+            assert timing.metadata() == {}
+            time.sleep(0.025)
+            yield from frames({'type': 'content_block_stop', 'index': index})
+            time.sleep(0.1)
+        yield from frames({'type': 'message_delta', 'delta': {'stop_reason': 'end_turn'},
+                           'usage': {'output_tokens': 6}}, {'type': 'message_stop'})
+
+    started = time.monotonic_ns()
+    assemble_anthropic_message(chunks(), timing=timing)
+    elapsed_ms = (time.monotonic_ns() - started) // 1_000_000
+    result = timing.metadata()
+    assert result['duration_source'] == 'observed_blocks'
+    assert 40 <= result['duration_ms'] <= elapsed_ms - 180
+
+
+def test_reasoning_duration_withholds_ambiguous_or_unclosed_blocks():
+    timing = ReasoningTiming()
+    timing.block_started(0)
+    assert timing.metadata() == {}
+    timing.block_finished(0)
+    assert timing.metadata()['duration_source'] == 'observed_blocks'
+    timing.block_started(0)
+    timing.block_finished(0)
+    assert timing.metadata() == {}
 
 
 @pytest.mark.parametrize('tail', [

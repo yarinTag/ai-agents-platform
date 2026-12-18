@@ -75,6 +75,10 @@ async function verify({ appOrigin, apiOrigin, path, gateUrl, token, stopWorkflow
     await release('read');
     await timeline.getByText('Read', { exact: true }).waitFor();
     await reasoning.locator('.anticon-loading').waitFor({ state: 'hidden' });
+    const reasoningTime = timeline.getByText(/^Observed reasoning time · [\d,]+ ms$/);
+    await reasoningTime.waitFor();
+    const recordedTime = await reasoningTime.textContent();
+    assert.equal(await timeline.locator('.anticon-file-text[aria-hidden="true"]').count(), 1);
     assert.equal(await reasoning.count(), 1);
     assert.equal(await timeline.getByText('בודק את הקובץ', { exact: true }).count(), 1);
 
@@ -85,12 +89,14 @@ async function verify({ appOrigin, apiOrigin, path, gateUrl, token, stopWorkflow
     await timeline.getByText('Read', { exact: true }).waitFor();
     assert.equal(await timeline.getByText('Read', { exact: true }).count(), 1);
     assert.equal(await reasoning.count(), 1);
+    assert.equal(await reasoningTime.textContent(), recordedTime);
     await timeline.locator('.ant-space').filter({ has: reasoningTag })
       .getByRole('button', { name: 'More', exact: true }).click();
     await timeline.getByText('בודק את הקובץ', { exact: true }).waitFor();
 
     await release('edit');
     await timeline.getByText('Edit', { exact: true }).waitFor();
+    assert.equal(await timeline.locator('.anticon-edit[aria-hidden="true"]').count(), 1);
     await timeline.locator('summary').filter({ hasText: /File changes/ }).click();
     const added = timeline.getByText('+מצב אחרי', { exact: true });
     const removed = timeline.getByText('-מצב לפני', { exact: true });

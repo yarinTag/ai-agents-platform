@@ -4,6 +4,10 @@ The hosted executor checkpoints public activity and usage roughly once per
 second, including when the SDK becomes idle. Model progress and reasoning
 summaries, authorized tool activity and assistant messages trigger an immediate
 checkpoint. The global EventService receives only scoped activity metadata.
+After successful stream settlement the final visible reasoning summary may
+include `duration_ms` with `duration_source: observed_blocks`, measured by
+the broker across completed thinking blocks. Interrupted or ambiguous block
+boundaries have no completed-duration field.
 Native transcript pipe frames remain private, and terminal events are
 reconciled against saved task status.
 

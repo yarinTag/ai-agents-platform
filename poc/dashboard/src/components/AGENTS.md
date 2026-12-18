@@ -24,12 +24,19 @@ message; oversized, unlabeled and unknown fences preserve their text. Language
 autodetection is disabled. Highlighted markup remains escaped.
 Raw HTML is skipped. Images render alt text without requesting the source.
 Available reasoning summaries appear when their timeline row is expanded.
+Completed reasoning rows show recorded `duration_ms` only with a recognized
+`duration_source`. Observed block time and visible delta delivery span have
+distinct localized labels. Provisional and historical rows without timing
+evidence omit elapsed time.
 
 `StepEventTimeline` groups tool observations and connector details by the
 exact observation ID. Legacy SDK records use their explicit provider call
 ID. Ambiguous records stay separate. A card can expose parameters, output,
 elapsed time, outcome, PR evidence and the unified diff. It only shows a
 running state when a start is visible and the enclosing execution is live.
+Read, Write, Edit, Bash, Glob, Grep and MCP tools use distinct decorative
+icons; unknown tool names fall back to a generic icon. A known live tool
+displays a running spinner.
 History pages can display an incomplete call without inventing its outcome.
 
 Workflow builder types preserve `git.clone` source arrays and

@@ -171,11 +171,17 @@ const EventRow: React.FC<{ event: RuntimeEvent; showRaw: boolean; active: boolea
       ? toolLabels[outcome as keyof typeof toolLabels] : label;
   const color = kind === EventKind.ToolFinished && outcome === 'failed' ? 'error' : COLORS[kind] || 'default';
   const reasoningLive = active && kind === EventKind.ReasoningSummary && event.status === 'streaming';
+  const reasoningDuration = kind === EventKind.ReasoningSummary && event.status === 'available'
+    && typeof event.duration_ms === 'number' && Number.isSafeInteger(event.duration_ms) && event.duration_ms >= 0
+    && (event.duration_source === 'observed_blocks' || event.duration_source === 'observed_deltas')
+    ? `${event.duration_source === 'observed_blocks' ? copy.reasoningObservedTime : copy.reasoningObservedSpan} · ${event.duration_ms.toLocaleString(locale)} ms`
+    : '';
   const time = typeof event._timestamp === 'number' ? new Date(event._timestamp * 1000).toLocaleTimeString(locale) : '';
   return <div style={{ padding: '4px 0', borderBottom: '1px solid rgba(128,128,128,0.15)' }}>
-    <Space size={6} align="start" style={{ width: '100%' }}>
+    <Space size={6} align="start" wrap style={{ width: '100%' }}>
       <Text type="secondary" style={{ fontFamily: 'monospace', fontSize: 11, minWidth: 72, display: 'inline-block' }}>{time}</Text>
       <Tag color={color} icon={reasoningLive ? <LoadingOutlined spin /> : undefined} style={{ marginInlineEnd: 0 }}>{displayLabel}</Tag>
+      {reasoningDuration && <Text type="secondary" style={{ fontSize: 11 }}>{reasoningDuration}</Text>}
       {!assistantText && <Text style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{summary}</Text>}
       {detail && !assistantText && <Button size="small" type="link" onClick={() => setOpen(open === 'detail' ? 'none' : 'detail')}>{open === 'detail' ? copy.less : copy.more}</Button>}
       {showRaw && <Button size="small" type="link" onClick={() => setOpen(open === 'raw' ? 'none' : 'raw')}>{open === 'raw' ? copy.hideJson : 'JSON'}</Button>}

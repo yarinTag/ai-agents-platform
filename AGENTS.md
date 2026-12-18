@@ -27,7 +27,8 @@ links, images and HTML follow the
 [dashboard rendering contract](poc/dashboard/src/components/AGENTS.md).
 
 The shared timeline groups each tool invocation by ID and shows bounded
-trace details, outcome and diffs together. Global and paged activity stay
+trace details, outcome and diffs together. It displays the recorded duration
+of completed visible reasoning streams. Global and paged activity stay
 metadata-only. See the [runtime guide](poc/runtime/AGENTS.md).
 
 Workflows can opt into tool-free model evaluation of selected completed step

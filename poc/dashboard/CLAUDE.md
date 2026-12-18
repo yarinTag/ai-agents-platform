@@ -18,6 +18,8 @@ plain and oversized fences preserve their supplied text.
 Use the tool observation ID to join Direct call details in Workflow Logs and
 Mini-Chat. Hosted calls use their explicit provider IDs. Background and
 historical views must represent unknown outcomes without showing a live state.
+Display reasoning duration only from finalized recognized observed timing
+metadata, with the source-specific label and no inferred client-side timer.
 
 Keep named runtime activity subscribed through the shared `eventStream`
 client so it participates in existing reconnect sequence tracking.

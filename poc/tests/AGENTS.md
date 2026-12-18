@@ -193,12 +193,15 @@ case verifies that the execution stream and step detail reach completion.
 The loopback provider also pauses between a complete reasoning preview line
 and the signed block's final frames. Both entry points observe the preview
 before the model can finish and match it to the final summary's identity.
+They check that only the completed frame has measured thinking-block time.
 The harness uses no vendor credentials, Docker or external inference.
 `test_chat_completions_trace_acceptance.py` runs the HTTP disconnect and replay
 path with a loopback OpenAI-compatible provider. It assembles split tool
 arguments and reads the owned file. An interrupted second stream cannot dispatch
 its tool or retry. List and detail cost projections retain the known first-turn
 charge and mark the total incomplete.
+The fixture holds the second visible reasoning delta until the first has
+arrived and verifies the completed delivery span in the replayed event.
 
 Tool diff tests use actual temporary UTF-8 files to verify redacted
 parameter/output samples, byte limits, private-path suppression and exclusion
@@ -321,7 +324,8 @@ attempt still Preparing.
 `test_claude_hosted.py` drives the broker projection along a fragmented
 reasoning response against real SQLite accounting. It checks provisional
 redaction, final replacement, connector-only suppression and interruption
-before settlement. The wire stays private and unchanged.
+before settlement, including observed completed block duration. The wire stays
+private and unchanged.
 
 `test_hosted_personal_sessions.py` covers the private checkpoint wire,
 authenticated encryption, per-task lease contention, tenant budget attribution

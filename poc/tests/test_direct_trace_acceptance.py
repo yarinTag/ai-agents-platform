@@ -248,7 +248,9 @@ def test_direct_read_edit_replays_after_a_real_disconnect(access_lab, monkeypatc
                                      and frame[2].get('status') == 'streaming')
                     assert first[-1][2]['content'] == 'בודק את הקובץ\n'
                     preview_id = first[-1][2]['preview_id']
+                    assert 'duration_ms' not in first[-1][2]
                     assert db.get_task_run(task_id).status == TaskStatus.RUNNING
+                    time.sleep(0.03)
                     reasoning_gate.set()
                     first += through(events, lambda frame: frame[2].get('type') == 'tool_finished')
                 cursor, _, read = first[-1]
@@ -273,8 +275,10 @@ def test_direct_read_edit_replays_after_a_real_disconnect(access_lab, monkeypatc
                     assert client.get(route.replace(step['id'], 'other-step'), headers=member_headers).status_code == 404
                     assert client.get(route, params={'page': len(output)}, headers=member_headers).status_code == 404
                 assert db.get_task_run(task_id).status == TaskStatus.RUNNING
-                assert any(frame[2].get('status') == 'available' and frame[2].get('preview_id') == preview_id
-                           for frame in first)
+                final_reasoning, = [frame[2] for frame in first if frame[2].get('status') == 'available'
+                                    and frame[2].get('preview_id') == preview_id]
+                assert final_reasoning['duration_source'] == 'observed_blocks'
+                assert final_reasoning['duration_ms'] >= 20
                 assert 'fixture-private-signature' not in str(first)
 
                 with client.stream('GET', path, params=params,
@@ -322,6 +326,10 @@ def test_direct_read_edit_replays_after_a_real_disconnect(access_lab, monkeypatc
                     assert step['status'] == 'COMPLETED'
                     assert step['task_run_id'] == task_id and step['output_data'] == 'הקובץ עודכן.'
                     assert [event['name'] for event in step['events'] if event['type'] == 'tool_finished'] == ['Read', 'Edit']
+                    saved_reasoning, = [event for event in step['events'] if event.get('preview_id') == preview_id
+                                        and event.get('status') == 'available']
+                    assert saved_reasoning['duration_ms'] == final_reasoning['duration_ms']
+                    assert saved_reasoning['duration_source'] == final_reasoning['duration_source']
         finally:
             reasoning_gate.set()
             for gate in gates:

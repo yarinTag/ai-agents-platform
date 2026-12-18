@@ -99,6 +99,8 @@ Direct worker. Only the model responses come from a loopback fixture. A response
 remains open until Chromium sees the live preview. The browser reloads between
 the `Read` and `Edit` calls, sees one recovered `Read` event, opens the colored
 diff before completion and observes the DAG transition to `COMPLETED`.
+It verifies provider-observed reasoning duration after settlement, its stable
+value following reload, and the Read and Edit tool icons.
 At completion it checks different computed syntax colors in a labeled Python
 code fence. The rendered code remains visible after page reload.
 The terminal fixture then extends the saved history beyond 500 events. After

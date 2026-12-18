@@ -3,6 +3,8 @@
 The Workflow Logs Chromium test loads redacted tool output from historical events and exercises forward and backward paging.
 It verifies actual computed syntax colors in assistant Markdown at completion
 and the same code fence after page reload.
+It checks the finalized observed reasoning duration survives reload and the
+Read/Edit cards render their distinct decorative icons.
 
 `toolTimeline.test.mjs` checks exact IDs for interleaved same-name tools,
 attachment of connector evidence, and partial or ambiguous history.

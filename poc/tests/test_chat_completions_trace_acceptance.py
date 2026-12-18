@@ -1,6 +1,7 @@
 """Verify Chat Completions SSE through the worker, workflow and scoped APIs."""
 import asyncio
 import json
+import time
 from threading import Event
 
 import httpx
@@ -34,6 +35,7 @@ def test_chat_completions_replays_and_keeps_incomplete_usage_unknown(access_lab,
     workspace = tenant_workspace('atlas', agent.department_id, create=True)
     (workspace / 'notes.txt').write_text('exact read result\n', encoding='utf-8')
     resume = Event()
+    reasoning_resume = Event()
     calls = []
 
     @api.app.post('/fixture-provider/v1/chat/completions')
@@ -55,6 +57,8 @@ def test_chat_completions_replays_and_keeps_incomplete_usage_unknown(access_lab,
                 yield frame({'role': 'assistant', 'content': 'I will read the notes.\n'})
                 assert await asyncio.to_thread(resume.wait, 15)
                 yield frame({'reasoning_content': 'Checking the owned workspace.\n'})
+                assert await asyncio.to_thread(reasoning_resume.wait, 15)
+                yield frame({'reasoning_content': 'Confirmed.'})
                 yield frame({'tool_calls': [{'index': 0, 'id': 'read-notes', 'type': 'function',
                                              'function': {'name': 'Read', 'arguments': '{"file_path":'}}]})
                 yield frame({'tool_calls': [{'index': 0, 'function': {'arguments': '"notes.txt"}'}}]})
@@ -89,12 +93,21 @@ def test_chat_completions_replays_and_keeps_incomplete_usage_unknown(access_lab,
                 assert first[-1][2]['text'] == 'I will read the notes.\n'
                 resume.set()
                 with client.stream('GET', path, headers={**auth, 'Last-Event-ID': first[-1][0]}) as stream:
-                    replay = list(frames(stream))
+                    reader = frames(stream)
+                    replay = through(reader, lambda frame: frame[2].get('type') == 'reasoning_summary'
+                                     and frame[2].get('status') == 'streaming')
+                    time.sleep(0.03)
+                    reasoning_resume.set()
+                    replay += list(reader)
                 assert replay[-1][1] == 'close'
                 thinking = [frame[2] for frame in replay if frame[2].get('type') == 'reasoning_summary'
-                            and frame[2].get('content') == 'Checking the owned workspace.\n']
+                            and frame[2].get('content', '').startswith('Checking the owned workspace.\n')]
                 assert [event['status'] for event in thinking] == ['streaming', 'available']
                 assert thinking[0]['preview_id'] == thinking[1]['preview_id']
+                assert 'duration_ms' not in thinking[0]
+                assert thinking[1]['content'] == 'Checking the owned workspace.\nConfirmed.'
+                assert thinking[1]['duration_source'] == 'observed_deltas'
+                assert thinking[1]['duration_ms'] >= 20
                 reads = [frame[2] for frame in replay if frame[2].get('type') == 'tool_finished']
                 assert [(call['name'], call['output_preview']) for call in reads] == [('Read', 'exact read result\n')]
                 assert sum(frame[2].get('type') == 'tool_started' for frame in replay) == 1
@@ -120,4 +133,5 @@ def test_chat_completions_replays_and_keeps_incomplete_usage_unknown(access_lab,
                     assert (run.input_tokens, run.output_tokens) == (24, 10)
         finally:
             resume.set()
+            reasoning_resume.set()
             runtime.shutdown()

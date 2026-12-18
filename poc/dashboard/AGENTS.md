@@ -9,6 +9,8 @@ principal or selected department changes.
 Workflow Logs and Mini-Chat use `RuntimeMarkdown` to render model prose as
 GitHub-flavored Markdown with syntax colors for explicitly labeled code fences.
 Structured JSON output and diagnostic fields retain their literal presentation.
+The shared timeline displays observed reasoning time or delivery span on
+completed summaries and uses type-specific tool icons with live status.
 
 The workflow builder preserves `git.clone` repository options and
 `script.run` checkout-source references when editing YAML.

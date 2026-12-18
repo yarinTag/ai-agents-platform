@@ -17,6 +17,7 @@ import httpx
 from runtime.direct_pricing import pricing, totals
 from runtime.direct_reasoning import anthropic_thinking
 from runtime.mcp_bridge import MCPBridge
+from runtime.reasoning_timing import ReasoningTiming
 from runtime.stream_preview import StreamReasoningPreview
 from storage.hosted_budget import reserve, settle, task_usage
 from .broker_stream import MAX_RESPONSE, StreamUsage, forward_stream, project_usage, sse_frames
@@ -112,14 +113,16 @@ class CredentialBroker:
 
         preview = (StreamReasoningPreview(None, turn, publish, private_values=(credential, self.token))
                    if self.on_progress and summarized else None)
+        timing = ReasoningTiming() if preview else None
 
         def reasoning(summary):
             publish(preview.finalize({'type': 'reasoning_summary', 'status': 'available',
-                                      'turn': turn, 'content': summary}))
+                                      'turn': turn, 'content': summary, **timing.metadata()}))
 
         forward_stream(chunks, send, finish, progress if self.on_progress else None,
                        reasoning if preview else None,
-                       on_reasoning_delta=preview.accept if preview and not self.context.connector_only else None)
+                       on_reasoning_delta=preview.accept if preview and not self.context.connector_only else None,
+                       reasoning_timing=timing)
 
     def _response_chunks(self, response):
         size = 0

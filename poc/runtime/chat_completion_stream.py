@@ -16,9 +16,10 @@ def _invalid():
 
 
 class _Completion:
-    def __init__(self, progress, on_text, on_reasoning):
+    def __init__(self, progress, on_text, on_reasoning, timing):
         self.progress, self.on_text = progress, on_text
         self.on_reasoning = on_reasoning
+        self.timing = timing
         self.fragments = {}
         self.tools = {}
         self.reasoning = []
@@ -52,13 +53,15 @@ class _Completion:
     def _reasoning_detail(self, value):
         if not isinstance(value, dict) or not isinstance(value.get('type'), str):
             raise _invalid()
+        visible_field = {'reasoning.summary': 'summary', 'reasoning.text': 'text'}.get(value['type'])
+        visible = bool(visible_field and isinstance(value.get(visible_field), str) and value[visible_field])
         index = value.get('index')
         if index is None:
             if any(value.get(field) is not None and not isinstance(value[field], str)
                    for field in _REASONING_FRAGMENTS):
                 raise _invalid()
             self.reasoning.append(value)
-            return
+            return visible
         if type(index) is not int or not 0 <= index < 256:
             raise _invalid()
         key = (index, value['type'])
@@ -75,6 +78,7 @@ class _Completion:
                 if field in item and item[field] != part:
                     raise _invalid()
                 item[field] = part
+        return visible
 
     def _delta(self, delta):
         if not isinstance(delta, dict) or delta.get('role') not in (None, 'assistant') or delta.get('function_call'):
@@ -91,13 +95,19 @@ class _Completion:
         visible = delta.get('reasoning_content') or delta.get('reasoning')
         if self.on_reasoning and visible:
             self.on_reasoning(visible)
+        visible_detail = False
         for field, observe in (('tool_calls', self._tool), ('reasoning_details', self._reasoning_detail)):
             values = delta.get(field)
             if values is not None:
                 if not isinstance(values, list):
                     raise _invalid()
                 for value in values:
-                    observe(value)
+                    if field == 'reasoning_details':
+                        visible_detail = observe(value) or visible_detail
+                    else:
+                        observe(value)
+        if self.timing is not None and (visible or visible_detail):
+            self.timing.visible_delta()
 
     def observe(self, event):
         if not isinstance(event, dict) or event.get('error') is not None:
@@ -170,8 +180,8 @@ class _Completion:
                 'choices': [{'message': raw, 'finish_reason': finish_reason}]}
 
 
-def assemble_chat_completion(chunks, progress=None, on_text=None, on_reasoning=None):
-    completion = _Completion(progress, on_text, on_reasoning)
+def assemble_chat_completion(chunks, progress=None, on_text=None, on_reasoning=None, *, timing=None):
+    completion = _Completion(progress, on_text, on_reasoning, timing)
     try:
         for payload in sse_payloads(chunks):
             if payload == b'[DONE]':

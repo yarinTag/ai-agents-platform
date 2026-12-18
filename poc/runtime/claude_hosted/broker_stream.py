@@ -94,10 +94,20 @@ class StreamUsage:
 
 
 class _ThinkingSummary:
-    def __init__(self):
+    def __init__(self, timing):
         self.blocks = set()
         self.parts = []
         self.size = 0
+        self.timing = timing
+
+    def _append(self, text):
+        if not isinstance(text, str) or not text:
+            return None
+        self.size += len(text)
+        if self.size <= 16_000:
+            self.parts.append(text)
+            return text
+        self.parts.clear()
 
     def observe(self, event):
         kind, index = event['type'], event.get('index')
@@ -107,27 +117,26 @@ class _ThinkingSummary:
             block = event.get('content_block')
             if isinstance(block, dict) and block.get('type') == 'thinking':
                 self.blocks.add(index)
+                if self.timing is not None:
+                    self.timing.block_started(index)
+                return self._append(block.get('thinking', ''))
         elif kind == 'content_block_stop':
+            if index in self.blocks and self.timing is not None:
+                self.timing.block_finished(index)
             self.blocks.discard(index)
         elif kind == 'content_block_delta' and index in self.blocks:
             delta = event.get('delta')
             if isinstance(delta, dict) and delta.get('type') == 'thinking_delta':
-                text = delta.get('thinking')
-                if isinstance(text, str):
-                    self.size += len(text)
-                    if self.size <= 16_000:
-                        self.parts.append(text)
-                        return text
-                    else:
-                        self.parts.clear()
+                return self._append(delta.get('thinking'))
 
 
-def forward_stream(chunks, send, settle, on_progress=None, on_reasoning=None, *, on_reasoning_delta=None):
+def forward_stream(chunks, send, settle, on_progress=None, on_reasoning=None, *, on_reasoning_delta=None,
+                   reasoning_timing=None):
     """Forward provisional frames and release message_stop only after settlement."""
     usage = StreamUsage()
     terminal = None
     generating = False
-    reasoning = _ThinkingSummary() if on_reasoning else None
+    reasoning = _ThinkingSummary(reasoning_timing) if on_reasoning else None
     for frame, event in sse_frames(chunks):
         usage.observe(event)
         if reasoning is not None:

@@ -18,6 +18,7 @@ def test_reasoning_summary_does_not_leak_opaque_continuation_or_become_answer():
     assert response['text'] == 'Finished.'
     assert event['content'] == 'Checking repository evidence.'
     assert event['turn'] == 2
+    assert 'duration_ms' not in event
     assert 'private-continuation' not in json.dumps(event)
     assert response['input_tokens'] == 10
     assert response['output_tokens'] == 20
@@ -56,6 +57,7 @@ def test_no_visible_summary_is_explicit_and_incomplete_is_not_success():
     event = reasoning_event(response, 'direct_openai', 1)
     assert event['status'] == 'not_returned'
     assert event['content'] == ''
+    assert 'duration_ms' not in event
 
 
 def test_thinking_configuration_is_model_specific_and_within_token_limit():

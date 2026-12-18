@@ -7,6 +7,7 @@ from .direct_config import configuration
 from .completion_validation import tool_input
 from .direct_reasoning import (anthropic_thinking, compatible_reasoning,
                                openai_reasoning_model, responses_body, responses_result)
+from .reasoning_timing import ReasoningTiming
 
 
 class DirectAPIError(ValueError):
@@ -26,12 +27,14 @@ def _stream_response(client, url, headers, body, decoder, progress, on_text, on_
         with client.stream('POST', url, headers={**headers, 'Accept-Encoding': 'identity'},
                            json={**body, 'stream': True}) as response:
             if response.status_code >= 300:
-                return response, None
+                return response, None, {}
             content_type = response.headers.get('Content-Type', '').split(';', 1)[0].strip().lower()
             encoding = response.headers.get('Content-Encoding', 'identity').strip().lower()
             if content_type != 'text/event-stream' or encoding != 'identity':
                 raise DirectStreamError('The API returned an unexpected stream format.')
-            return response, decoder(response.iter_raw(), progress, on_text, on_reasoning)
+            timing = ReasoningTiming()
+            data = decoder(response.iter_raw(), progress, on_text, on_reasoning, timing=timing)
+            return response, data, timing.metadata()
     except (AnthropicStreamError, ChatCompletionStreamError, httpx.HTTPError) as exc:
         raise DirectStreamError('Model streaming ended before usage could be confirmed.') from exc
 
@@ -77,6 +80,7 @@ def request(provider, model, system, messages, tools, max_tokens, session=None, 
                              'reason': 'thread_unsupported_request', 'messages_sent': len(messages),
                              'request_bytes': len(json.dumps(body, ensure_ascii=False).encode())}
     streamed_data = None
+    reasoning_timing = {}
     try:
         # No implicit retries: retries can duplicate paid work or external actions.
         with httpx.Client(timeout=httpx.Timeout(120, connect=15), follow_redirects=False) as client:
@@ -86,8 +90,8 @@ def request(provider, model, system, messages, tools, max_tokens, session=None, 
             if not threaded and not responses and progress is not None:
                 decoder = assemble_anthropic_message if anthropic else assemble_chat_completion
                 stream_body = body if anthropic else {**body, 'stream_options': {'include_usage': True}}
-                response, streamed_data = _stream_response(client, base + endpoint, headers, stream_body,
-                                                           decoder, progress, on_text, on_reasoning)
+                response, streamed_data, reasoning_timing = _stream_response(
+                    client, base + endpoint, headers, stream_body, decoder, progress, on_text, on_reasoning)
             else:
                 response = client.post(base + endpoint, headers=headers, json=body)
             if threaded and response.status_code in (400, 404):
@@ -167,6 +171,7 @@ def request(provider, model, system, messages, tools, max_tokens, session=None, 
         truncated = stop_reason in ('length', 'content_filter')
     return {'stop_reason': stop_reason, 'transport': transport, 'streamed': streamed_data is not None,
         'response_id': data.get('id'), 'text': text, 'calls': calls, 'message': message, 'truncated': truncated, 'reasoning': reasoning,
+        'reasoning_timing': reasoning_timing if reasoning else {},
         'provider_cost_usd': usage.get('cost') if provider == 'direct_openrouter' else None,
         'model': data.get('model', model),
         'input_tokens': int(usage.get('input_tokens', usage.get('prompt_tokens', 0))),
