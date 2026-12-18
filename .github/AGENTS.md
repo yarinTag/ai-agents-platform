@@ -1,5 +1,10 @@
 # GitHub automation
 
+Required backend CI runs the native npm build benchmark in an independent
+matrix shard using the same pinned Node image as the small and dashboard
+cache cases. The native report is `backend-tests-native-cache`; the ordinary
+cache timing and runtime regressions remain in `backend-tests-runtime`.
+
 `runner-kata-host.yml` verifies hardware virtualization on a disposable x86_64
 Ubuntu runner. It then installs digest-verified Kata 4.4.0 inside a dedicated
 kind node and launches the restricted Runner Job template with a fixed guest
