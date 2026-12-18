@@ -114,6 +114,8 @@ while the fixture's SSE response is held open. Both the running node and its
 unadmitted successor show `CANCELLED` after the worker and sandbox are gone.
 An administrator then edits retry settings on a Direct API step, checks the
 generated YAML, saves the next revision and reloads it in the visual builder.
+The same journey edits a `script.run` step that consumes an exact checkout,
+checks its confirmed-exit help and verifies the saved script and source reference.
 
 Run from the repository root in the isolated Python test environment.
 

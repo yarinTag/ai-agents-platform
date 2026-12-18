@@ -5,6 +5,8 @@ It verifies actual computed syntax colors in assistant Markdown at completion
 and the same code fence after page reload.
 It checks the finalized observed reasoning duration survives reload and the
 Read/Edit cards render their distinct decorative icons.
+The authoring journey exercises both ordinary Direct and read-only script
+retry controls, including localized script-specific help and saved YAML.
 
 `toolTimeline.test.mjs` checks exact IDs for interleaved same-name tools,
 attachment of connector evidence, and partial or ambiguous history.

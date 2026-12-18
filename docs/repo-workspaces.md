@@ -26,6 +26,10 @@ Later retry ordinals are included in the dependency-cache configuration key.
 Cancellation prevents a fresh attempt during backoff. An optional script
 failure permits independent branches after a confirmed exit and release;
 malformed output, an uncertain sandbox exit or cleanup failure stops the run.
+All five Docker retry scenarios passed on `1b586ca`, covering the original
+single-workspace and checkout commit, a moved branch, optional and malformed
+outputs, and source revocation during backoff.
+[Required CI and runtime report](https://github.com/yarinTag/ai-agents-platform/actions/runs/50362459235).
 
 ```yaml
 steps:

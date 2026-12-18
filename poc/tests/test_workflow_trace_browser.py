@@ -68,6 +68,28 @@ def test_chromium_recovers_workflow_trace_during_direct_run(access_lab, monkeypa
             {'key': 'approval', 'name': 'Approval', 'agent_id': agent.id, 'depends_on': ['analyze'],
              'params': {'dag_approval': {'mode': 'CONTINUATION'}}},
         ]}))
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    private_key = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
+                                    serialization.NoEncryption()).decode()
+    monkeypatch.setenv('PLATFORM_GITHUB_APP_PRIVATE_PROFILES', json.dumps({organization: {'script-browser-fixture': {
+        'app_id': 71, 'installation_id': 81, 'private_key': private_key, 'repositories': {'team/browser-fixture': 901},
+    }}}))
+    db.save_mcp_connector({'id': 'script-browser-fixture', 'name': 'Script browser fixture',
+        'organization_id': organization, 'provider': 'github', 'status': 'CONNECTED',
+        'configuration': {'github_auth_mode': 'app', 'allowed_repos': ['team/browser-fixture']}})
+    db.grant_department_mcp_access(department, 'script-browser-fixture', ['clone_repository', 'run_repository_script'],
+                                  organization_id=organization)
+    script_retry_workflow = db.create_workflow(id='script-attempt-editor', name='Script retry editor',
+        organization_id=organization, department_id=department, definition_json=json.dumps({'steps': [
+            {'key': 'verify', 'name': 'Verify', 'type': 'script.run', 'agent_id': agent.id, 'depends_on': ['checkout'],
+             'params': {'checkout_sources': {'step': 'checkout', 'repository': 'app'},
+                        'script': {'interpreter': 'python', 'path': 'verify.py'}}},
+            {'key': 'checkout', 'name': 'Checkout', 'type': 'git.clone', 'agent_id': agent.id,
+             'params': {'repos': [{'alias': 'app', 'connector_id': 'script-browser-fixture',
+                                  'repository': 'team/browser-fixture', 'ref': 'main'}]}},
+        ]}))
 
     @api.app.post('/fixture-provider/browser-release/{stage}')
     def release(stage: str, request: Request, execution_id: str | None = None):
@@ -114,6 +136,7 @@ def test_chromium_recovers_workflow_trace_during_direct_run(access_lab, monkeypa
                 'path': '/workflows/trace-acceptance/logs?execution=' + execution.rsplit('/', 1)[1],
                 'stopWorkflowId': stop_workflow.id,
                 'retryWorkflowId': retry_workflow.id, 'authorToken': headers(author)['Authorization'].removeprefix('Bearer '),
+                'scriptRetryWorkflowId': script_retry_workflow.id,
             }), capture_output=True, text=True, encoding='utf-8', timeout=60, check=False)
             assert result.returncode == 0, result.stderr
             assert len(observed) == 3
@@ -128,6 +151,13 @@ def test_chromium_recovers_workflow_trace_during_direct_run(access_lab, monkeypa
             first_step = json.loads(saved.definition_json)['steps'][0]
             assert saved.revision == retry_workflow.revision + 1
             assert (first_step['max_retries'], first_step['retry_backoff_seconds'], first_step['allow_failure']) == (2, 12, True)
+            saved_script = db.get_workflow(script_retry_workflow.id)
+            script = json.loads(saved_script.definition_json)['steps'][0]
+            assert saved_script.revision == script_retry_workflow.revision + 1
+            assert (script['max_retries'], script['retry_backoff_seconds'], script['allow_failure']) == (2, 12, True)
+            assert script['type'] == 'script.run'
+            assert script['params']['script']['path'] == 'verify.py'
+            assert script['params']['checkout_sources'] == {'step': 'checkout', 'repository': 'app'}
         finally:
             stop_provider.set()
             for gate in gates.values():

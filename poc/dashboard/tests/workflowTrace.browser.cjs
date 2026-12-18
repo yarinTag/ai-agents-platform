@@ -3,18 +3,20 @@ const { readFileSync } = require('node:fs');
 const { chromium } = require(process.env.WORKFLOW_TRACE_PLAYWRIGHT_MODULE);
 const { openContext } = require('./isolatedBrowserContext.cjs');
 
-async function verifyAttemptEditor(browser, appOrigin, apiOrigin, token, workflowId) {
+async function verifyAttemptEditor(browser, appOrigin, apiOrigin, token, workflowId, script = false) {
   const context = await openContext(browser, appOrigin, apiOrigin, token);
   try {
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
     const route = appOrigin + '/workflows?' + new URLSearchParams({ edit: workflowId });
     await page.goto(route);
+    await page.locator('button:not([disabled])').filter({ hasText: /^Save changes$/ }).waitFor();
     const settings = page.getByText('Step settings', { exact: true });
     await settings.first().click();
     await settings.nth(1).click();
     const retries = page.getByRole('combobox', { name: 'Maximum retries', exact: true });
     assert.equal(await retries.count(), 1);
+    if (script) await page.getByText('Script retries require a confirmed unsuccessful exit and released sandbox. They reuse the exact source and image.').waitFor();
     const backoff = page.getByRole('spinbutton', { name: 'Delay between retries (seconds)', exact: true });
     assert.equal(await backoff.isEnabled(), false);
     await retries.click();
@@ -22,12 +24,14 @@ async function verifyAttemptEditor(browser, appOrigin, apiOrigin, token, workflo
     await backoff.fill('12');
     const allowFailure = page.getByRole('checkbox', { name: 'Allow failure', exact: true });
     await allowFailure.check();
+    if (script) await page.getByText('A confirmed unsuccessful exit can be optional after sandbox release. Required dependents are skipped.').waitFor();
     await page.locator('button:not([disabled])').filter({ hasText: /^Save changes$/ }).waitFor();
     await page.getByText('Advanced · YAML', { exact: true }).click();
     const yaml = await page.getByRole('textbox', { name: 'Workflow YAML' }).inputValue();
     assert.match(yaml, /max_retries: 2/);
     assert.match(yaml, /retry_backoff_seconds: 12/);
     assert.match(yaml, /allow_failure: true/);
+    if (script) assert.match(yaml, /type: script\.run/);
     const saved = page.waitForResponse(response => response.request().method() === 'PUT'
       && new URL(response.url()).pathname === '/api/v1/workflows/' + workflowId);
     await page.getByRole('button', { name: 'Save changes', exact: true }).click();
@@ -42,7 +46,7 @@ async function verifyAttemptEditor(browser, appOrigin, apiOrigin, token, workflo
   }
 }
 
-async function verify({ appOrigin, apiOrigin, path, gateUrl, token, stopWorkflowId, retryWorkflowId, authorToken }) {
+async function verify({ appOrigin, apiOrigin, path, gateUrl, token, stopWorkflowId, retryWorkflowId, scriptRetryWorkflowId, authorToken }) {
   const browser = await chromium.launch();
   try {
     const context = await openContext(browser, appOrigin, apiOrigin, token);
@@ -193,6 +197,7 @@ async function verify({ appOrigin, apiOrigin, path, gateUrl, token, stopWorkflow
     assert.deepEqual(errors, []);
     await context.close();
     await verifyAttemptEditor(browser, appOrigin, apiOrigin, authorToken, retryWorkflowId);
+    await verifyAttemptEditor(browser, appOrigin, apiOrigin, authorToken, scriptRetryWorkflowId, true);
     process.stdout.write('Verified workflow history, run controls, and retry authoring in Chromium.\n');
   } finally {
     await browser.close();

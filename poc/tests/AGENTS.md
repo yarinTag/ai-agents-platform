@@ -1144,6 +1144,8 @@ single-repository and exact checkout inputs, a moving real Git branch,
 distinct task attempts and evaluation lineage. An optional validated exit
 permits independent downstream scripts; malformed output cannot retry or
 become optional. A revoked source grant prevents retry during backoff.
+`test_workflow_script.py` also verifies the persisted retry proof rejects
+missing exit events and changed workspace cleanup state, commit and image.
 
 `test_workflow_online_evaluation.py` covers strict numeric responses, saved
 revision binding, tenant scope, rubric preservation, lack of runtime and budget
