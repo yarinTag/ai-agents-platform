@@ -38,6 +38,8 @@ The Docker variant starts the saved write workflow through the execution API,
 performs an actual sandboxed Edit through the Direct worker, and requires the
 server to publish a draft receipt and release the workspace. Both variants
 merge and revert the real Git commits before checking the scoped impact API.
+[Both acceptance variants passed on commit `e8a5ce2`](https://github.com/yarinTag/ai-agents-platform/actions/runs/50259097715)
+in the security and runtime reports, respectively.
 Live GitHub delivery and reconciliation remain separate acceptance checks.
 
 ## Reconcile a publication

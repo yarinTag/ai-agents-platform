@@ -70,7 +70,9 @@ prompt between two revisions while retaining the rubric. The same loopback
 endpoint delivers scripted task and evaluator responses. The scheduler grades
 one run and repeated API samples reach the remaining runs across both revisions.
 The test verifies redaction, budget reservation and settlement, comparison
-scores, and deduplication across both entry points. Live provider grading remains open.
+scores, and deduplication across both entry points.
+[The security CI case passed on `e8a5ce2`](https://github.com/yarinTag/ai-agents-platform/actions/runs/50259097715).
+Live provider grading remains open.
 
 The Chromium case saves a rubric through the settings drawer, executes two
 production revisions in temporary FastAPI and SQLite, and compares the judge's

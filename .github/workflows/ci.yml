@@ -68,7 +68,11 @@ jobs:
               poc/tests/test_workflow_playground.py
               poc/tests/test_direct_reasoning.py
               poc/tests/test_direct_pricing.py
+              poc/tests/test_anthropic_stream.py
+              poc/tests/test_chat_completion_stream.py
+              poc/tests/test_stream_preview.py
               poc/tests/test_repo_cache.py
+              poc/tests/test_workflow_git_clone.py
               poc/tests/test_github_revert_evidence.py
           - suite: security
             files: >-
@@ -114,6 +118,8 @@ jobs:
               poc/tests/test_execution_backends.py
               poc/tests/test_claude_hosted.py
               poc/tests/test_hosted_usage_evidence.py
+              poc/tests/test_hosted_personal_sessions.py
+              poc/tests/test_hosted_workflow_sessions.py
               poc/tests/test_completion_validation.py
               poc/tests/test_sandbox_diagnostics.py
               poc/tests/test_direct_runtime.py

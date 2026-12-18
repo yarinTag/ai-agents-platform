@@ -81,6 +81,10 @@ locked SDK's Streamable HTTP and SSE transports.
 The required backend matrix includes `windows-resume` for Direct Chat resume,
 cross-process session locking, and persisted Anthropic thread state. The Linux
 runtime suite also runs the Chat resume acceptance.
+The core suite includes the raw Anthropic and OpenAI-compatible stream parsing,
+redacted preview, and multi-repository checkout contract cases. The Linux
+runtime suite includes the personal and interactive workflow Hosted session
+cases, including their encrypted checkpoint, identity, and accounting gates.
 The Linux runtime suite preloads the pinned Python image for the repository
 script acceptance. It uses temporary Git history, a real Docker container
 and the saved DAG through approval. The core suite runs branch contracts.
