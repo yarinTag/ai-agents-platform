@@ -399,6 +399,24 @@ caching. The npm baseline uses the vendored, offline tarballs.
 
 Warm dashboard runs reached the archive input boundary in about 2.25 s.
 That interval includes host-side preparation, Docker transfer, and any waiting
-for the extracting process. The 70–90% total-workflow improvement target
-remains open for these fixtures.
+for the extracting process.
 [Runtime CI report](https://github.com/yarinTag/ai-agents-platform/actions/runs/49216985272)
+
+The executable dependency mount acceptance at commit `33ba13a` measured
+three uncached and three warm samples per fixture. The Python case executed
+its copied virtual-environment interpreter. The native case compiled
+better-sqlite3 from its locked source with the pinned Node image, verified
+the private mount and loaded the same cached native binding to query SQLite.
+
+| Fixture | Cache disabled | Warm cache | Time reduction |
+| --- | ---: | ---: | ---: |
+| Python virtual environment | 3.19 s | 2.15 s | 32.49% |
+| Small npm lockfile | 1.49 s | 1.33 s | 11.22% |
+| Dashboard npm lockfile | 4.97 s | 3.72 s | 25.04% |
+| Native npm build | 66.64 s | 1.89 s | 97.16% |
+
+The native build exceeds the 70–90% repeated-workflow target. The lighter
+fixtures have a smaller installation cost and remain below that target;
+performance depends on the dependency set and the fixed workflow overhead.
+The native encrypted entry was 4.81 MB, with a cold cached run of 67.38 s.
+[Runtime and native-cache CI reports](https://github.com/yarinTag/ai-agents-platform/actions/runs/50256562979)
