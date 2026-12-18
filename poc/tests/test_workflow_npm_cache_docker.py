@@ -299,7 +299,33 @@ def test_npm_cache_restores_locked_node_modules_in_docker(
     else:
         warm = [run(f'warm_{index}', cache_hit=True, updated_manifest=False) for index in range(1, 4)]
     record_property('median_reduction_vs_uncached_pct', round(100 * (1 - median(warm) / median(baseline)), 2))
-    if dependency_set in ('dashboard', 'native'):
+    if dependency_set == 'dashboard':
+        cache_root = db.db_path.parent / 'repo_dependency_cache'
+        ordinary_entry, = cache_root.rglob('*.enc')
+        record_property('encrypted_archive_bytes', ordinary_entry.stat().st_size)
+        ordinary_workflow = workflow
+        strong_worker = tmp_path / 'strong_compression_worker.py'
+        worker_source = script_dependencies._WORKER.read_text(encoding='utf-8')
+        assert worker_source.count('compresslevel=1') == 1
+        strong_worker.write_text(worker_source.replace('compresslevel=1', 'compresslevel=6'), encoding='utf-8')
+        strong_workflow = db.create_workflow(id='dashboard-compression-six', name='Dashboard compression trial',
+            organization_id=actor.organization_id, department_id=department, is_active=True,
+            definition_json=json.dumps(definition))
+        workflow = strong_workflow
+        with monkeypatch.context() as patch:
+            patch.setattr(script_dependencies, '_WORKER', strong_worker)
+            run('compression6_cold', cache_hit=False, updated_manifest=False)
+        strong_entry, = set(cache_root.rglob('*.enc')) - {ordinary_entry}
+        record_property('compression6_archive_bytes', strong_entry.stat().st_size)
+        paired = {1: [], 6: []}
+        for index in range(1, 4):
+            for level in ((1, 6) if index % 2 else (6, 1)):
+                workflow = ordinary_workflow if level == 1 else strong_workflow
+                elapsed = run(f'compression{level}_warm_{index}', cache_hit=True, updated_manifest=False)
+                paired[level].append(elapsed)
+        record_property('median_compression6_reduction_pct', round(100 * (1 - median(paired[6]) / median(paired[1])), 2))
+        return
+    if dependency_set == 'native':
         entry, = (db.db_path.parent / 'repo_dependency_cache').rglob('*.enc')
         record_property('encrypted_archive_bytes', entry.stat().st_size)
         return

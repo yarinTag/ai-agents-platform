@@ -10,6 +10,10 @@ removes compiler intermediates and runs a real SQLite query. Warm runs check
 the exact native binding digest from the cache publication.
 The native fixture emits a bounded diagnostic if compilation or its
 query fails, and the test rejects that result before accepting a sample.
+The Dashboard benchmark also compares gzip levels 1 and 6 using separately
+scoped cold archives and alternating warm runs on the same Docker host with
+identical sources, image and script. The level-6 trial changes only the
+test fixture's compression level and records both archive sizes and timings.
 The native case asserts actual mount types, uid/mode, nosuid/nodev and the
 noexec scratch boundary before loading SQLite. The Python Docker case executes
 the cached copied venv interpreter. Invalid executable-mount combinations fail
