@@ -360,6 +360,12 @@ The npm Docker check vendors tarballs pinned by the dashboard lockfile and
 performs `npm ci --offline --ignore-scripts` in a writable prefix whose
 `node_modules` directory is the cache target. A second run resolves the same
 packages through `NODE_PATH`. A changed lockfile forces an installation.
+The native-dependency trial uses a pinned better-sqlite3 source package and
+the pinned Node image's toolchain and headers. It compiles inside the
+networkless sandbox, removes compiler intermediates, queries SQLite through
+the installed binding, and verifies the same binary digest on warm runs.
+This measures repeated native-build workloads alongside the offline
+dashboard and small package trials.
 The npm benchmark records each run's checkout and policy, container start,
 cache preparation, script, publication and cleanup times where applicable.
 For warm runs, it also measures when the host has handed the archive to the
@@ -369,6 +375,12 @@ dashboard trial (CI run 49176620821), changing the Linux pipe from 64 KiB to
 workflow went from 5.04 s to 5.15 s. The default pipe is used.
 The dashboard benchmark also alternates the prefetch reader and sequential
 input against the exact same cached archive on the same Docker host.
+In runtime CI run 50252319340 the median dashboard warm run fell from
+6.41 s with sequential input to 5.90 s with prefetch (7.99%). The median
+archive-input boundary fell from 3.78 s to 2.76 s (27.1%), and the median
+uncached run took 8.71 s. The prefetched warm run reduced that uncached time
+by 32.30%. The encrypted entry was 77.2 MB.
+[Paired runtime CI report](https://github.com/yarinTag/ai-agents-platform/actions/runs/50252319340)
 
 The runtime CI report for commit `b818838` measured these median total
 workflow times across three runs per mode. The baseline disables dependency

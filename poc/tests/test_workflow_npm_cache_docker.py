@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 from statistics import median
 from textwrap import dedent
@@ -69,6 +70,14 @@ def _stage_dashboard(directory):
     (directory / 'package-lock.json').write_text(json.dumps(lock), encoding='utf-8')
 
 
+def _stage_native(directory):
+    lock = json.loads(Path(__file__).with_name('npm_native_cache_lock.json').read_text(encoding='utf-8'))
+    selected = {name: package for name, package in lock['packages'].items() if name}
+    lock['packages'].update(_vendor_selected(directory, selected))
+    (directory / 'package.json').write_text(json.dumps(lock['packages']['']), encoding='utf-8')
+    (directory / 'package-lock.json').write_text(json.dumps(lock), encoding='utf-8')
+
+
 def _write_manifest(directory, packages):
     root = {'name': 'npm-cache-fixture', 'version': '1.0.0',
             'dependencies': {name: entry['version'] for name, entry in packages.items()}}
@@ -78,7 +87,7 @@ def _write_manifest(directory, packages):
     (directory / 'package-lock.json').write_text(json.dumps(lock), encoding='utf-8')
 
 
-@pytest.mark.parametrize('dependency_set', ['small', 'dashboard'])
+@pytest.mark.parametrize('dependency_set', ['small', 'dashboard', 'native'])
 def test_npm_cache_restores_locked_node_modules_in_docker(
     npm_image, access_lab, tmp_path, monkeypatch, record_property, dependency_set,
 ):
@@ -86,6 +95,8 @@ def test_npm_cache_restores_locked_node_modules_in_docker(
     git(tmp_path, 'init', '--template=', '--initial-branch=main', str(source))
     if dependency_set == 'dashboard':
         _stage_dashboard(source)
+    elif dependency_set == 'native':
+        _stage_native(source)
     else:
         packages = _vendor_packages(source, ('react', 'react-dom', 'scheduler', 'dayjs', 'react-is'))
         _write_manifest(source, {name: entry for name, entry in packages.items() if name != 'react-is'})
@@ -103,16 +114,53 @@ def test_npm_cache_restores_locked_node_modules_in_docker(
             ln -s "$PWD/vendor" "$prefix/vendor"
             "$node" /usr/local/lib/node_modules/npm/bin/npm-cli.js ci --prefix "$prefix" \
                 --offline --ignore-scripts --no-audit --no-fund
+            if [ "$1" = native ]; then
+                (
+                    cd "$NODE_PATH/better-sqlite3"
+                    export PATH="/usr/local/bin:$PATH"
+                    "$node" /usr/local/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js \
+                        rebuild --release --jobs=2 --nodedir=/usr/local
+                    # Keep the installed native bindings and remove compiler intermediates.
+                    test -f build/Release/better_sqlite3.node
+                    release="$prefix/native-release"
+                    mkdir "$release"
+                    for binary in build/Release/*.node; do
+                        test -f "$binary" && test ! -L "$binary"
+                        cp "$binary" "$release/"
+                    done
+                    rm -rf build
+                    mkdir -p build/Release
+                    mv "$release"/*.node build/Release/
+                    rmdir "$release"
+                )
+            fi
         fi
         "$node" ./verify.cjs "$1"
     '''), encoding='utf-8')
     (source / 'verify.cjs').write_text(dedent('''\
         const assert = require('node:assert/strict');
-        const {lstatSync, writeFileSync} = require('node:fs');
+        const {lstatSync, readFileSync, writeFileSync} = require('node:fs');
         const modules = process.env.NODE_PATH;
         const {dependencies} = require('./package.json');
         for (const name of Object.keys(dependencies)) {
             assert.ok(require.resolve(name).startsWith(modules + '/'));
+        }
+        if (process.argv[2] === 'native') {
+            const Database = require('better-sqlite3');
+            const db = new Database(':memory:');
+            db.exec('CREATE TABLE fixture (value INTEGER); INSERT INTO fixture VALUES (42)');
+            const row = db.prepare('SELECT value FROM fixture').get();
+            assert.equal(row.value, 42);
+            db.close();
+            const native = readFileSync(modules + '/better-sqlite3/build/Release/better_sqlite3.node');
+            const digest = require('node:crypto').createHash('sha256').update(native).digest('hex');
+            writeFileSync(process.env.PLATFORM_OUTPUT_FILE, JSON.stringify({
+                cache_hit: process.env.PLATFORM_DEPENDENCY_CACHE_HIT === '1',
+                rendered: 'sqlite:42',
+                updated_manifest: false,
+                native_binding_sha256: digest,
+            }));
+            process.exit(0);
         }
         if (process.argv[2] === 'dashboard') {
             assert.equal(process.platform, 'linux');
@@ -145,7 +193,8 @@ def test_npm_cache_restores_locked_node_modules_in_docker(
                                   organization_id=actor.organization_id)
     script = {'interpreter': 'bash', 'path': 'verify.sh', 'args': [dependency_set]}
     definition = {'steps': [
-        {'key': 'verify', 'type': 'script.run', 'agent_id': 'atlas_engineering_agent', 'timeout_seconds': 120,
+        {'key': 'verify', 'type': 'script.run', 'agent_id': 'atlas_engineering_agent',
+         'timeout_seconds': 300 if dependency_set == 'native' else 120,
          'params': {'workspace': {'connector_id': connector, 'repository': REPOSITORY, 'ref': 'main', 'mode': 'read'},
                     'script': script}},
     ]}
@@ -156,8 +205,10 @@ def test_npm_cache_restores_locked_node_modules_in_docker(
     client.app.dependency_overrides[get_workflow_engine] = lambda: engine
     auth = headers(actor, department=department)
     phases = _benchmark_phases(monkeypatch)
+    native_digest = None
 
     def run(label, *, cache_hit, updated_manifest):
+        nonlocal native_digest
         phases.clear()
         start = perf_counter_ns()
         response = client.post(f'/api/v1/workflows/{workflow.id}/execute?use_queue=false&force_rerun=true',
@@ -168,9 +219,18 @@ def test_npm_cache_restores_locked_node_modules_in_docker(
         result = client.get(f"/api/v1/workflows/executions/{response.json()['id']}", headers=auth).json()
         step, = result['step_runs']
         assert result['status'] == 'COMPLETED', step
-        assert json.loads(step['output_data'])['data'] == {
-            'cache_hit': cache_hit, 'rendered': '<time>2026-01-01</time>', 'updated_manifest': updated_manifest,
-        }
+        data = json.loads(step['output_data'])['data']
+        expected = {'cache_hit': cache_hit, 'rendered': '<time>2026-01-01</time>',
+                    'updated_manifest': updated_manifest}
+        if dependency_set == 'native':
+            expected['rendered'] = 'sqlite:42'
+            observed = data.pop('native_binding_sha256')
+            assert re.fullmatch('[0-9a-f]{64}', observed)
+            if label == 'cold':
+                native_digest = observed
+            elif cache_hit:
+                assert observed == native_digest
+        assert data == expected
         container_ns = phases.pop('container_start')
         checkout_ns = phases.pop('workspace_open') - container_ns
         for phase, duration in {**phases, 'checkout_and_policy': checkout_ns, 'container_start': container_ns}.items():
@@ -201,7 +261,7 @@ def test_npm_cache_restores_locked_node_modules_in_docker(
     else:
         warm = [run(f'warm_{index}', cache_hit=True, updated_manifest=False) for index in range(1, 4)]
     record_property('median_reduction_vs_uncached_pct', round(100 * (1 - median(warm) / median(baseline)), 2))
-    if dependency_set == 'dashboard':
+    if dependency_set in ('dashboard', 'native'):
         entry, = (db.db_path.parent / 'repo_dependency_cache').rglob('*.enc')
         record_property('encrypted_archive_bytes', entry.stat().st_size)
         return
