@@ -8,6 +8,8 @@ The native npm case vendors the public, hash-pinned `npm_native_cache_lock.json`
 set, compiles better-sqlite3 locally with the pinned Node image and headers,
 removes compiler intermediates and runs a real SQLite query. Warm runs check
 the exact native binding digest from the cache publication.
+The native fixture emits a bounded diagnostic if compilation or its
+query fails, and the test rejects that result before accepting a sample.
 
 `runner_kvm_probe.c` is a bounded Linux host test for the prospective Kata
 runner. It requires the guest vCPU to execute one HLT instruction via KVM.

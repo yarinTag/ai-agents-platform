@@ -103,6 +103,25 @@ def test_npm_cache_restores_locked_node_modules_in_docker(
     (source / 'verify.sh').write_text(dedent('''\
         set -eu
         node=/usr/local/bin/node
+        if [ "$1" = native ]; then
+            diagnostic=/tmp/native-cache-build.log
+            record_native_failure() {
+                status=$?
+                if [ "$status" -ne 0 ]; then
+                    trap - EXIT
+                    "$node" -e 'const fs = require("node:fs");
+                        const log = fs.readFileSync(process.argv[1], "utf8");
+                        fs.writeFileSync(process.env.PLATFORM_OUTPUT_FILE, JSON.stringify({
+                            native_build_failure: Number(process.argv[2]),
+                            diagnostic: log.slice(-6000),
+                        }));' "$diagnostic" "$status"
+                    exit 0
+                fi
+            }
+            trap record_native_failure EXIT
+            exec > "$diagnostic" 2>&1
+            set -x
+        fi
         export PLATFORM_DEPENDENCIES_DIR="${PLATFORM_DEPENDENCIES_DIR:-/tmp/platform-dependencies/node_modules}"
         export NODE_PATH="${NODE_PATH:-$PLATFORM_DEPENDENCIES_DIR}"
         prefix="${PLATFORM_DEPENDENCIES_DIR%/node_modules}"
@@ -220,6 +239,8 @@ def test_npm_cache_restores_locked_node_modules_in_docker(
         step, = result['step_runs']
         assert result['status'] == 'COMPLETED', step
         data = json.loads(step['output_data'])['data']
+        if 'native_build_failure' in data:
+            pytest.fail(f"Native fixture exited {data['native_build_failure']}: {data['diagnostic']}")
         expected = {'cache_hit': cache_hit, 'rendered': '<time>2026-01-01</time>',
                     'updated_manifest': updated_manifest}
         if dependency_set == 'native':
