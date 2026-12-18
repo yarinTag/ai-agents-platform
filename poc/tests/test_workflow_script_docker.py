@@ -267,7 +267,7 @@ def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_cha
         import time
         from pathlib import Path
 
-        directory = Path(os.environ.get("PLATFORM_DEPENDENCIES_DIR", "/tmp/uncached-dependencies/.venv"))
+        directory = Path(os.environ.get("PLATFORM_DEPENDENCIES_DIR", "/tmp/platform-dependencies/.venv"))
         result = Path(os.environ["PLATFORM_OUTPUT_FILE"])
         hit = os.environ.get("PLATFORM_DEPENDENCY_CACHE_HIT") == "1"
         install_ns = 0
@@ -292,16 +292,17 @@ def test_dependency_cache_restores_installed_package_and_invalidates_on_lock_cha
                                 "--no-index", "--require-hashes", "--no-compile", "--find-links=wheels",
                                 "--target", str(packages), "-r", "requirements.txt"])
             install_ns = time.perf_counter_ns() - start
-        version = run_command("imports", [sys.executable, "-I", "-B", "-c", """
+        version = run_command("imports", [str(directory / "bin/python"), "-I", "-B", "-c", """
         import sys
-        sys.path.insert(0, sys.argv[1])
+        from pathlib import Path
+        assert Path(sys.prefix).resolve() == Path(sys.argv[1]).resolve()
         import httpx, requests, verify_dep
         from rich.markdown import Markdown
         assert httpx.URL('https://example.test').host == 'example.test'
         assert requests.Request('GET', 'https://example.test').prepare().method == 'GET'
         assert Markdown('# Dependency check')
         print(verify_dep.VERSION)
-        """, str(packages)]).strip()
+        """, str(directory)]).strip()
         if hit:
             (directory / "warm-marker").write_text("script-local change", encoding="utf-8")
         result.write_text(

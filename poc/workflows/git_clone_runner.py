@@ -141,7 +141,7 @@ def open_checkout_workspace(db, execution_id, task, step, configuration, commits
             recorded = True
         require_active()
         start_container(checkout / 'sources', image, MACHINE_SIZES[settings.machine_size],
-                        read_only=True, multiple_sources=True, name=workspace['container'])
+                        read_only=True, multiple_sources=True, name=workspace['container'], dependency_mount=True)
         return workspace
     except Exception:
         if recorded:

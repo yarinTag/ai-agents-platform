@@ -33,6 +33,12 @@ extracts it into private tmpfs as bytes arrive and runs the script with stdin cl
 wrapper reports `hit` or `miss` before the bounded JSON result. This status is
 internal. New entries use gzip-compressed tar with limits of 128 MiB in transit,
 256 MiB expanded including archive headers and padding, and 25,000 members.
+The read-only, networkless `script.run` container has an owner-private,
+executable 512 MiB dependency tmpfs at `/tmp/platform-dependencies` with
+nosuid/nodev. General `/tmp` stays noexec. This permits native package loading
+and copied Python venv interpreters within the same container resource limits.
+The dedicated mount is rejected for write, network-enabled or secret-bearing
+sandboxes.
 Restore accepts existing uncompressed tar entries. Gzip transfers use full input
 blocks, and forward seeks consume archive padding through the decompressor.
 The restore wrapper prefetches the bounded input in a separate reader with a

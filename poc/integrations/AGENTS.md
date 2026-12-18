@@ -40,7 +40,9 @@ ordinary triggers keep their existing routing.
 `script.run` uses the existing governed repository checkout and clone audit. Its
 additional `run_repository_script` capability requires an explicit department grant. Its
 workspace receipt records the reserved container name before launch. The mode uses
-a read-only mount, no egress proxy and no workflow secrets. If container removal
+a read-only mount, no egress proxy and no workflow secrets. The script receives
+the isolated executable dependency tmpfs; its ordinary scratch remains noexec.
+If container removal
 is unconfirmed, retain the private checkout and `CLEANUP_UNCONFIRMED` receipt.
 
 ## Deployment-managed MCP

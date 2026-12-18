@@ -95,7 +95,8 @@ using the same bounded tree/blob transport as the Runner reader.
 Declared submodule paths resolve through independently authorized source
 aliases at the exact gitlinks recorded by their parents.
 `script.run` can reuse encrypted, lockfile-scoped installed dependencies
-through the script container's private temporary filesystem.
+through an owner-private executable dependency tmpfs in its networkless
+read-only container. General scratch stays noexec.
 
 Governed GitHub Git and PR operations support repository-scoped installation
 tokens from host-managed GitHub App profiles alongside connector PATs. See

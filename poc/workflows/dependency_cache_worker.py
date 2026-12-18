@@ -344,6 +344,10 @@ def dependency_directory(kind):
     ROOT.mkdir(mode=0o700, exist_ok=True)
     if ROOT.is_symlink() or ROOT.resolve() != ROOT:
         raise ValueError('Invalid dependency cache directory.')
+    info = ROOT.stat()
+    if (not stat.S_ISDIR(info.st_mode) or os.name == 'posix'
+            and (info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077)):
+        raise ValueError('Dependency cache directory must be private to the script user.')
     return ROOT / DIRECTORIES[kind]
 
 

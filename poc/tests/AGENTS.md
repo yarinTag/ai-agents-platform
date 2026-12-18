@@ -10,6 +10,10 @@ removes compiler intermediates and runs a real SQLite query. Warm runs check
 the exact native binding digest from the cache publication.
 The native fixture emits a bounded diagnostic if compilation or its
 query fails, and the test rejects that result before accepting a sample.
+The native case asserts actual mount types, uid/mode, nosuid/nodev and the
+noexec scratch boundary before loading SQLite. The Python Docker case executes
+the cached copied venv interpreter. Invalid executable-mount combinations fail
+before any Docker dispatch.
 
 `runner_kvm_probe.c` is a bounded Linux host test for the prospective Kata
 runner. It requires the guest vCPU to execute one HLT instruction via KVM.

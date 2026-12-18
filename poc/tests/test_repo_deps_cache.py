@@ -64,6 +64,18 @@ def test_python_dependency_cache_accepts_explicit_lockfiles():
         DependencyCacheConfig(kind='python', lockfile='../external.lock')
 
 
+@pytest.mark.parametrize('options', [
+    {'read_only': False}, {'read_only': True, 'secrets': {'fixture': 'value'}},
+    {'read_only': True, 'egress': {'network': 'isolated'}},
+])
+def test_executable_dependency_mount_requires_isolated_read_only_script(tmp_path, options):
+    from integrations.tool_definitions import ToolAccessError
+    from workflows.repo_sandbox import start_container
+
+    with pytest.raises(ToolAccessError, match='networkless script sandbox'):
+        start_container(tmp_path, IMAGE, {}, dependency_mount=True, **options)
+
+
 def test_encrypted_cache_rejects_short_long_and_corrupt_records(tmp_path, deployment):
     db = SimpleNamespace(db_path=tmp_path / 'platform.sqlite')
     workflow = SimpleNamespace(organization_id='org', department_id='dept', id='one', revision=3)

@@ -137,10 +137,14 @@ def remove_egress(egress):
 
 
 def start_container(worktree: Path, image: str, size: dict, secrets=None, egress=None, *,
-                    read_only=False, name=None, multiple_sources=False) -> str:
+                    read_only=False, name=None, multiple_sources=False, dependency_mount=False) -> str:
     name = name or 'repo_sbx_' + uuid.uuid4().hex[:24]
     if not CONTAINER_NAME.fullmatch(name):
         raise ToolAccessError('Invalid repository container identity.')
+    if multiple_sources and (not read_only or secrets or egress):
+        raise ToolAccessError('Multiple sources require a read-only sandbox without secrets or egress.')
+    if dependency_mount and (not read_only or secrets or egress):
+        raise ToolAccessError('Executable dependency storage requires a read-only networkless script sandbox.')
     network = ['--network', egress['network']] if egress else ['--network', 'none']
     proxy = []
     if egress:
@@ -148,18 +152,22 @@ def start_container(worktree: Path, image: str, size: dict, secrets=None, egress
         for key in ('HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy'):
             proxy += ['--env', f'{key}={url}']
     secret_flags = [flag for key in sorted(secrets or {}) for flag in ('--env', key)]  # Values via env only.
-    if multiple_sources and (not read_only or secrets or egress):
-        raise ToolAccessError('Multiple sources require a read-only sandbox without secrets or egress.')
     workdir = '/workspace' if multiple_sources else CONTAINER_WORKDIR
     mount = f'type=bind,source={worktree.resolve()},target={workdir}'
     if read_only:
         mount += ',readonly'
+    user = _container_user(worktree)
+    dependency_flags = []
+    if dependency_mount:
+        uid, gid = user.split(':')
+        dependency_flags = ['--tmpfs',
+            f'/tmp/platform-dependencies:rw,exec,nosuid,nodev,size=512m,mode=0700,uid={uid},gid={gid}']
     command = ['run', '--detach', '--rm', '--name', name, *network,
                *(['--pull', 'never', '--log-driver', 'none'] if read_only else []),
                '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges',
-               '--read-only', '--tmpfs', '/tmp:rw,nosuid,nodev,size=512m',
+               '--read-only', '--tmpfs', '/tmp:rw,noexec,nosuid,nodev,size=512m', *dependency_flags,
                '--pids-limit', size['pids'], '--memory', size['memory'], '--cpus', size['cpus'],
-               '--user', _container_user(worktree), '--env', 'HOME=/tmp', *proxy, *secret_flags,
+               '--user', user, '--env', 'HOME=/tmp', *proxy, *secret_flags,
                '--mount', mount,
                '--workdir', workdir, '--entrypoint', 'sleep', image, '3600']
     try:

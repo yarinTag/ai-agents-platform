@@ -272,7 +272,7 @@ def open_workspace(db, task_id, execution_id, step, config):
                 conn.execute('INSERT INTO workflow_repo_workspaces(task_id, execution_id, workspace_json) VALUES (?, ?, ?)',
                              (task_id, execution_id, json.dumps(workspace)))
             start_container(root / 'repo', image, MACHINE_SIZES[settings.machine_size], read_only=True,
-                            name=workspace['container'])
+                            name=workspace['container'], dependency_mount=True)
         elif not hosted:
             workspace['container'] = start_container(root / 'repo', image, MACHINE_SIZES[settings.machine_size],
                                                      secrets, workspace['egress'])

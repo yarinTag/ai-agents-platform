@@ -158,13 +158,30 @@ def test_npm_cache_restores_locked_node_modules_in_docker(
     '''), encoding='utf-8')
     (source / 'verify.cjs').write_text(dedent('''\
         const assert = require('node:assert/strict');
-        const {lstatSync, readFileSync, writeFileSync} = require('node:fs');
+        const {lstatSync, readFileSync, statSync, writeFileSync} = require('node:fs');
         const modules = process.env.NODE_PATH;
         const {dependencies} = require('./package.json');
         for (const name of Object.keys(dependencies)) {
             assert.ok(require.resolve(name).startsWith(modules + '/'));
         }
         if (process.argv[2] === 'native') {
+            const mountInfo = readFileSync('/proc/self/mountinfo', 'utf8').trim().split('\\n');
+            const mounts = new Map(mountInfo.map(line => {
+                const fields = line.split(' ');
+                return [fields[4], {options: fields[5].split(','), fstype: line.split(' - ')[1].split(' ')[0]}];
+            }));
+            const scratch = mounts.get('/tmp');
+            const dependencies = mounts.get('/tmp/platform-dependencies');
+            assert.equal(scratch.fstype, 'tmpfs');
+            assert.equal(dependencies.fstype, 'tmpfs');
+            for (const mount of [scratch, dependencies]) {
+                assert.ok(mount.options.includes('nosuid') && mount.options.includes('nodev'));
+            }
+            assert.ok(scratch.options.includes('noexec'));
+            assert.ok(!dependencies.options.includes('noexec'));
+            const root = statSync('/tmp/platform-dependencies');
+            assert.equal(root.uid, process.getuid());
+            assert.equal(root.mode & 0o777, 0o700);
             const Database = require('better-sqlite3');
             const db = new Database(':memory:');
             db.exec('CREATE TABLE fixture (value INTEGER); INSERT INTO fixture VALUES (42)');
