@@ -28,6 +28,7 @@ export enum EventKind {
   ToolResult = 'tool_result',
   ToolStarted = 'tool_started',
   ToolFinished = 'tool_finished',
+  ScriptExit = 'script_exit',
   Assistant = 'assistant',
   AssistantNote = 'assistant_note',
   AssistantPreview = 'assistant_preview',
@@ -120,6 +121,8 @@ export const describeEvent = (event: RuntimeEvent, locale = 'en'): EventDescript
       return { kind, label, summary: text(event.name) };
     case EventKind.ToolFinished:
       return { kind, label, summary: `${text(event.name)} · ${text(event.duration_ms)} ms` };
+    case EventKind.ScriptExit:
+      return { kind, label, summary: text(event.exit_code) };
     case EventKind.Assistant:
     case EventKind.User:
       return withDetail(kind, label, messageText(event) || kind);
@@ -165,11 +168,13 @@ const EventRow: React.FC<{ event: RuntimeEvent; showRaw: boolean; active: boolea
     : kind === EventKind.ModelProgress
     ? (event.phase === 'generating' ? copy.modelGenerating : copy.modelResponding)
     : kind === EventKind.ReasoningSummary ? copy.reasoning
+    : kind === EventKind.ScriptExit ? copy.scriptExit
     : kind === EventKind.ToolStarted ? copy.toolStarted
     : kind === EventKind.ToolFinished && typeof outcome === 'string'
       && Object.prototype.hasOwnProperty.call(toolLabels, outcome)
       ? toolLabels[outcome as keyof typeof toolLabels] : label;
-  const color = kind === EventKind.ToolFinished && outcome === 'failed' ? 'error' : COLORS[kind] || 'default';
+  const color = kind === EventKind.ScriptExit ? (event.status === 'COMPLETED' ? 'success' : 'error')
+    : kind === EventKind.ToolFinished && outcome === 'failed' ? 'error' : COLORS[kind] || 'default';
   const reasoningLive = active && kind === EventKind.ReasoningSummary && event.status === 'streaming';
   const reasoningDuration = kind === EventKind.ReasoningSummary && event.status === 'available'
     && typeof event.duration_ms === 'number' && Number.isSafeInteger(event.duration_ms) && event.duration_ms >= 0

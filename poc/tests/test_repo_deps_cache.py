@@ -339,7 +339,7 @@ def test_dependency_cache_used_by_script_then_invalidated_by_lockfile(baseline, 
         status = b'hit\n' if stdin_data else b'miss\n'
         return status + json.dumps({'exit_code': exit_code, 'data': {'checked': exit_code == 0}}).encode()
 
-    monkeypatch.setattr(script_runner, 'open_workspace', lambda *args: workspace)
+    monkeypatch.setattr(script_runner, 'open_workspace', lambda *args, pinned_commit=None: workspace)
     monkeypatch.setattr(script_runner, 'close_workspace', lambda *args: True)
     monkeypatch.setattr(script_runner, 'capture_container_output', script_io)
     monkeypatch.setattr(script_dependencies, 'capture_container_output', dependency_io)

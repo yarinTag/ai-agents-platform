@@ -419,7 +419,7 @@ export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWork
                           />
                         </Col>
                         </Row>
-                      <WorkflowStepAttemptFields step={st} workflowRestricted={workflowRestricted}
+                      <WorkflowStepAttemptFields step={st} workflowRestricted={workflowRestricted} sharedWorkflow={Boolean(model.sharedWorkspace)}
                         workflowBackend={model.executionBackend} onChange={changes => handleUpdateStep(idx, changes)} />
                       <PrPermissionSummary step={st} />
                       {/* MCP and Skill assignment per step */}

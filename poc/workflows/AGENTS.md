@@ -1,15 +1,25 @@
 # AGENTS.md - Workflows Engine & Playbooks Service
 
-Ordinary Direct API steps may set `max_retries` (0–3),
+Ordinary Direct API and read-only `script.run` steps may set `max_retries` (0–3),
 `retry_backoff_seconds` (0–60) and `allow_failure` in YAML or JSON.
-Defaults are zero and false. The parser rejects these options for scoped
-connectors, repository workspaces, shared runs, approvals and other
-specialized actions. Automatic retry requires a first-request HTTP 429
-and a clean exit of the original worker. The new task has its own trace
+Defaults are zero and false. Model-step options require the ordinary Direct
+scope without connectors or external actions. Script retries require a
+validated unsuccessful exit, the exact released workspace receipt and the
+same source commits and sandbox image. A single repository retry fetches its
+original recorded commit; a checkout consumer reuses its exact source receipt.
+An ordinary Direct retry requires a first-request HTTP 429 and a clean worker
+exit. Each new task has its own trace
 and the execution sums usage across attempts. Cancellation interrupts the
-backoff. Retry rechecks the captured revision, current initiator and budget.
+backoff. Retry rechecks the captured revision, current initiator and budget;
+script retries also recheck current source grants and pinned image.
 An allowed failure stays FAILED. Its output is excluded and required
-dependents are skipped. Independent branches may continue.
+dependents are skipped. Independent branches may continue. Script optional
+failure requires the same confirmed exit and release evidence, so invalid
+outputs and infrastructure/cleanup failures stop the execution.
+The script receives `PLATFORM_STEP_ATTEMPT` (one-based, 1–4). The cache key
+retains the original first-attempt options; later attempts include the ordinal.
+Final `script_exit` events contain the attempt, exit code, status, source
+digest and image digest after validated output, release and current policy.
 
 `git.clone` is a model-free step. `params.repos` declares 1–8 authorized
 sources and their depth, branch and sparse options. The step stores JSON
@@ -482,8 +492,10 @@ numeric criterion scores with a tool-free Direct API judge. Statistics are
 grouped by immutable revision, rubric digest, provider and model.
 For a retried step, the evaluator verifies distinct, contiguous task attempts
 within the pinned retry limit and the same tenant and agent. Earlier attempts
-must have the worker's confirmed first-request rate-limit evidence. The final
-completed attempt supplies the output sent for grading.
+must have the worker's confirmed first-request rate-limit evidence for Direct,
+or confirmed script exits and released workspace receipts bound to identical
+source and image digests for scripts. The final completed attempt supplies the
+output sent for grading.
 [Automatic sampling](../../docs/workflow-online-evaluation.md#automatic-sampling)
 uses a deterministic execution/rubric bucket and supports a saved 0–100 percent.
 Changing the sample percentage preserves score comparability.

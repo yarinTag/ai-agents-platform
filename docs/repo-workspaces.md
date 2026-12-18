@@ -17,6 +17,16 @@ Downstream conditions can check `outputs.verify.exit_code` or fields under
 `outputs.verify.data`. Include a nonzero status in `success_exit_codes` when that
 observed exit is meant to choose a branch instead of failing the run.
 
+Set `max_retries` (0–3), `retry_backoff_seconds` (0–60) or `allow_failure` on
+a script step. A retry requires a validated unsuccessful exit and confirmed
+workspace release. It opens a fresh sandbox with the original commit or
+exact `git.clone` source receipt and the original pinned image, rechecking
+current source grants. The script receives `PLATFORM_STEP_ATTEMPT` (1–4).
+Later retry ordinals are included in the dependency-cache configuration key.
+Cancellation prevents a fresh attempt during backoff. An optional script
+failure permits independent branches after a confirmed exit and release;
+malformed output, an uncertain sandbox exit or cleanup failure stops the run.
+
 ```yaml
 steps:
   - key: verify

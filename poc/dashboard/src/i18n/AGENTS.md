@@ -2,6 +2,8 @@
 
 `workflowRun.ts` provides English and Hebrew labels for saved tool output paging, retry, and storage truncation.
 It localizes observed reasoning block time and reasoning delta delivery span.
+`workflowChat.ts` localizes deterministic script retry and optional-failure
+help. `workflowRun.ts` labels the confirmed script exit code.
 
 `repositoryBrowser.ts` localizes the branch discovery retry action in English
 and Hebrew.

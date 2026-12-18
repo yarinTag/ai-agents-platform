@@ -189,7 +189,7 @@ def _finish(db, identifier, result=None, error=None):
         completed_at=datetime.now().isoformat())
 
 
-def open_workspace(db, task_id, execution_id, step, config):
+def open_workspace(db, task_id, execution_id, step, config, *, pinned_commit=None):
     """Authorize, clone and start the sandbox container. Fails closed without Docker."""
     from workflows.repo_sandbox import (proxy_image, remove_container, remove_egress, require_docker,
                                         sandbox_image, start_container, start_egress)
@@ -203,6 +203,8 @@ def open_workspace(db, task_id, execution_id, step, config):
         raise ToolAccessError(f'Workflow settings are invalid: {exc}') from exc
     from workflows.backend_policy import step_backend
     script = getattr(step, 'type', None) == 'script.run'
+    if pinned_commit is not None and (not script or config.mode != 'read'):
+        raise ToolAccessError('A pinned retry checkout requires a read-only script workspace.')
     backend = 'script.run' if script else step_backend(settings, step).value
     hosted = backend == 'claude_code'
     if hosted:
@@ -247,7 +249,7 @@ def open_workspace(db, task_id, execution_id, step, config):
             cache_root, workflow.organization_id, connector.id, config.repository, config.ref,
             root / 'repo', root / 'git', run=_run, git_env=_git_env,
             token=lambda: credential.issue(CLONE_ACCESS, authorize_cache_use)[0],
-            authorize=authorize_cache_use)
+            authorize=authorize_cache_use, pinned_commit=pinned_commit)
         workspace['commit'] = _git(workspace, 'rev-parse', 'HEAD').strip()
         try:
             workspace['base_branch'] = _git(workspace, 'symbolic-ref', '--short', 'HEAD').strip()

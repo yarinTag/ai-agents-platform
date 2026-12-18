@@ -28,6 +28,9 @@ input excludes execution payloads, prompts, tool logs and secret records.
 If an output step retried after a confirmed first-request rate limit, grading
 uses its final completed output after verifying the recorded attempts against
 the pinned revision. Ambiguous or incomplete attempt histories are ineligible.
+Retried `script.run` outputs require the recorded unsuccessful and successful
+script exits, confirmed workspace release, and identical source and image
+digests across attempts before the final completed output can be graded.
 The model returns one integer from 0 to 100 for each criterion. The server
 validates the exact criterion set and computes the weighted mean.
 

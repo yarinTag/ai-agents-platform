@@ -1,5 +1,6 @@
 """Run an actual repository script and route its output on a disposable Docker host."""
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 import base64
 from functools import wraps
 import hashlib
@@ -9,7 +10,7 @@ from pathlib import Path
 from statistics import median
 from textwrap import dedent
 from threading import Barrier
-from time import perf_counter_ns
+from time import monotonic, perf_counter_ns, sleep
 import tomllib
 from zipfile import ZipFile
 
@@ -420,6 +421,168 @@ def _commit(root, message):
     git(root, '-c', 'user.name=Script fixture', '-c', 'user.email=fixture@example.test',
         'commit', '--no-gpg-sign', '-m', message)
     return git(root, 'rev-parse', 'HEAD')
+
+
+def _retry_origin(tmp_path):
+    root = tmp_path / 'retry-origin'
+    repo_workspace._run(['git', 'init', '--template=', '--initial-branch=main', str(root)],
+                        repo_workspace._git_env(root))
+    (root / 'version.txt').write_text('original', encoding='utf-8')
+    (root / 'verify.py').write_text(dedent('''
+        import json
+        import os
+        import sys
+        from pathlib import Path
+
+        mode, = sys.argv[1:]
+        attempt = int(os.environ["PLATFORM_STEP_ATTEMPT"])
+        output = Path(os.environ["PLATFORM_OUTPUT_FILE"])
+        if mode == "invalid":
+            output.write_text("[]", encoding="utf-8")
+            sys.exit(7)
+        output.write_text(json.dumps({"attempt": attempt, "version": Path("version.txt").read_text()}), encoding="utf-8")
+        sys.exit(7 if mode == "fail" or mode == "retry" and attempt == 1 else 0)
+    '''), encoding='utf-8')
+    return root, _commit(root, 'Pinned retry fixture')
+
+
+def _retry_workflow(access_lab, tmp_path, raw):
+    db, api, actors = access_lab
+    department = 'atlas_engineering'
+    actor = actors['atlas', 'ORG_ADMIN']
+    db.save_mcp_connector({'id': 'script-fixture', 'name': 'Script retry', 'organization_id': actor.organization_id,
+        'provider': 'github', 'status': 'CONNECTED',
+        'configuration': {'token': 'unused-local-fixture', 'allowed_repos': [REPOSITORY]}})
+    db.grant_department_mcp_access(department, 'script-fixture', ['clone_repository', 'run_repository_script'],
+                                  organization_id=actor.organization_id)
+    workflow = db.update_workflow('atlas_engineering_workflow', definition_json=json.dumps(raw), is_active=True)
+    sandbox = SandboxManager(str(tmp_path / 'retry-sandbox'))
+    sandbox._docker_available = False
+    api.app.dependency_overrides[get_workflow_engine] = lambda: WorkflowEngine(db, sandbox_manager=sandbox)
+    auth = headers(actor, department=department)
+    response = api.post(f'/api/v1/workflows/{workflow.id}/execute?use_queue=false', json={}, headers=auth)
+    assert response.status_code == 200, response.text
+    detail = api.get(f"/api/v1/workflows/executions/{response.json()['id']}", headers=auth)
+    assert detail.status_code == 200, detail.text
+    return db, workflow, detail.json()
+
+
+def _script_step(key, mode, *, source=None, depends_on=(), **options):
+    params = {'script': {'interpreter': 'python', 'path': 'verify.py', 'args': [mode]}}
+    if source:
+        params['checkout_sources'] = {'step': source, 'repository': 'app'}
+    else:
+        params['workspace'] = {'connector_id': 'script-fixture', 'repository': REPOSITORY, 'ref': 'main', 'mode': 'read'}
+    return {'key': key, 'type': 'script.run', 'agent_id': 'atlas_engineering_agent', 'params': params,
+            'depends_on': list(depends_on), 'timeout_seconds': 45, **options}
+
+
+@pytest.mark.parametrize('source_mode', ['workspace', 'checkout'])
+def test_retry_script_keeps_original_source_and_evaluation_lineage(docker_image, access_lab, tmp_path, monkeypatch, source_mode):
+    from storage.workflow_online_evaluations import candidates
+    from workflows.evaluator import evidence
+
+    root, original = _retry_origin(tmp_path)
+    _use_local_origin(tmp_path, monkeypatch, root)
+    local_git = repo_workspace._run
+    advanced = []
+    pinned_fetches = []
+
+    def tracked_git(args, env, timeout=180, *, stdin=None):
+        if 'fetch' in args and f'+{original}:refs/cache/tip' in args:
+            pinned_fetches.append(original)
+            if len(pinned_fetches) == (2 if source_mode == 'checkout' else 1):
+                (root / 'version.txt').write_text('advanced', encoding='utf-8')
+                advanced.append(_commit(root, 'Move branch before retry'))
+        return local_git(args, env, timeout, stdin=stdin)
+
+    monkeypatch.setattr(repo_workspace, '_run', tracked_git)
+    monkeypatch.setattr(git_clone_step, '_run', tracked_git)
+    steps = []
+    if source_mode == 'checkout':
+        steps.append({'key': 'checkout', 'type': 'git.clone', 'agent_id': 'atlas_engineering_agent',
+                      'params': {'repos': [{'alias': 'app', 'connector_id': 'script-fixture',
+                                            'repository': REPOSITORY, 'ref': 'main'}]}})
+        steps.append(_script_step('verify', 'retry', source='checkout', depends_on=['checkout'], max_retries=1))
+    else:
+        steps.append(_script_step('verify', 'retry', max_retries=1))
+    raw = {'steps': steps, 'settings': {'online_evaluation': {'output_steps': ['verify'],
+           'criteria': [{'id': 'quality', 'instruction': 'Inspect the bounded result.', 'weight': 1}]}}}
+    db, workflow, detail = _retry_workflow(access_lab, tmp_path, raw)
+    assert detail['status'] == 'COMPLETED', detail
+    attempts = [step for step in detail['step_runs'] if step['step_key'] == 'verify']
+    assert [(step['attempt'], step['status']) for step in attempts] == [(1, 'FAILED'), (2, 'COMPLETED')]
+    assert len({step['task_run_id'] for step in attempts}) == 2
+    assert json.loads(attempts[1]['output_data']) == {'exit_code': 0, 'data': {'attempt': 2, 'version': 'original'}}
+    assert len(advanced) == 1 and advanced[0] != original and git(root, 'rev-parse', 'HEAD') == advanced[0]
+    exits = []
+    for step in attempts:
+        workspace = repo_workspace.load_workspace(db, step['task_run_id'])
+        assert workspace['state'] == 'RELEASED' and not Path(workspace['root']).exists()
+        if source_mode == 'workspace':
+            assert workspace['commit'] == original
+        event, = [event for event in step['events'] if event['type'] == 'script_exit']
+        exits.append(event)
+    assert [event['exit_code'] for event in exits] == [7, 0]
+    assert len({(event['source_sha256'], event['image_sha256']) for event in exits}) == 1
+    pinned, = candidates(db, 'atlas', workflow.id, workflow.revision)
+    _, prompt, _ = evidence(db, pinned)
+    assert json.loads(json.loads(prompt)['untrusted_outputs']['verify'])['data']['version'] == 'original'
+    with db._get_connection() as connection:
+        connection.execute("UPDATE task_runs SET events='[]' WHERE run_id=?", (attempts[0]['task_run_id'],))
+    with pytest.raises(ValueError, match='exact retry evidence'):
+        evidence(db, pinned)
+
+
+@pytest.mark.parametrize('mode', ['fail', 'invalid'])
+def test_script_allow_failure_requires_confirmed_exit_and_release(docker_image, access_lab, tmp_path, monkeypatch, mode):
+    root, _ = _retry_origin(tmp_path)
+    _use_local_origin(tmp_path, monkeypatch, root)
+    raw = {'steps': [
+        _script_step('verify', mode, max_retries=1, allow_failure=True),
+        _script_step('independent', 'pass'),
+        _script_step('dependent', 'pass', depends_on=['verify']),
+        _script_step('continue', 'pass', depends_on=['independent']),
+    ]}
+    db, _, detail = _retry_workflow(access_lab, tmp_path, raw)
+    attempts = [row for row in detail['step_runs'] if row['step_key'] == 'verify']
+    assert all(row['status'] == 'FAILED' for row in attempts)
+    if mode == 'fail':
+        assert [row['attempt'] for row in attempts] == [1, 2]
+        assert detail['status'] == 'COMPLETED', detail
+        states = {row['step_key']: row['status'] for row in detail['step_runs']}
+        assert states['dependent'] == 'SKIPPED' and states['continue'] == 'COMPLETED'
+    else:
+        assert [row['attempt'] for row in attempts] == [1]
+        assert detail['status'] == 'FAILED', detail
+        assert not any(event['type'] == 'script_exit' for event in attempts[0]['events'])
+    for row in attempts:
+        workspace = repo_workspace.load_workspace(db, row['task_run_id'])
+        assert workspace['state'] == 'RELEASED' and not Path(workspace['root']).exists()
+
+
+def test_script_retry_rechecks_revoked_source_grant(docker_image, access_lab, tmp_path, monkeypatch):
+    root, _ = _retry_origin(tmp_path)
+    _use_local_origin(tmp_path, monkeypatch, root)
+    raw = {'steps': [_script_step('verify', 'fail', max_retries=1, retry_backoff_seconds=5)]}
+    db = access_lab[0]
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(_retry_workflow, access_lab, tmp_path, raw)
+        deadline = monotonic() + 45
+        while monotonic() < deadline and not future.done():
+            with db._get_connection() as connection:
+                failed = connection.execute("SELECT 1 FROM workflow_step_runs WHERE step_key='verify' AND status='FAILED'").fetchone()
+            if failed:
+                break
+            sleep(0.05)
+        else:
+            pytest.fail('The first script exit was not observed during the retry interval.')
+        db.revoke_department_mcp_access('atlas_engineering', 'script-fixture')
+        _, _, detail = future.result(timeout=45)
+    assert detail['status'] == 'FAILED', detail
+    attempt, = detail['step_runs']
+    assert attempt['attempt'] == 1 and attempt['status'] == 'FAILED'
+    assert repo_workspace.load_workspace(db, attempt['task_run_id'])['state'] == 'RELEASED'
 
 
 def test_multi_repo_script_uses_saved_commits_after_branch_moves(

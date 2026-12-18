@@ -115,6 +115,8 @@ webhooks use a durable coalescing queue. See [workflow contracts](poc/workflows/
 Deterministic `script.run` steps run a saved Bash or Python file in the governed
 repository sandbox and return validated JSON for later DAG steps. See the
 [repository workspace guide](docs/repo-workspaces.md).
+Explicit script retries reuse the original commits and image only after a
+validated unsuccessful exit and a released workspace receipt.
 
 Workflow DAGs support validated step and edge conditions with persisted `SKIPPED`
 decisions and approval continuation. See the [workflow guide](poc/workflows/AGENTS.md).

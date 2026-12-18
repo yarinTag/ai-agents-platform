@@ -69,7 +69,8 @@ class BranchRouting:
         return ready
 
     def record_result(self, step, result, outputs):
-        if step.allow_failure and result.status == 'FAILED':
+        if (step.allow_failure and result.status == 'FAILED'
+                and (step.type != 'script.run' or result.confirmed_script_failure)):
             self.skipped.add(step.key)
             return True
         outputs[result.step_key] = result.output or ''

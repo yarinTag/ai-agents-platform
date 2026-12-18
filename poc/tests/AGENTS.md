@@ -1139,6 +1139,12 @@ Discovery covers a misleading trailer and a recent inverse with custom prose.
 `test_workflow_impact_scans.py` covers concurrent claims, abandoned lease
 rollback, initiator revocation and the Cron task lifecycle using real SQLite.
 
+`test_workflow_script_docker.py` exercises confirmed script retries using
+single-repository and exact checkout inputs, a moving real Git branch,
+distinct task attempts and evaluation lineage. An optional validated exit
+permits independent downstream scripts; malformed output cannot retry or
+become optional. A revoked source grant prevents retry during backoff.
+
 `test_workflow_online_evaluation.py` covers strict numeric responses, saved
 revision binding, tenant scope, rubric preservation, lack of runtime and budget
 denial. The two-revision test executes four task-backed workflows through the

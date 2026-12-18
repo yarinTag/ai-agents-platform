@@ -4,6 +4,10 @@
 
 Workflow step definitions preserve `max_retries`, `retry_backoff_seconds`
 and `allow_failure` on the YAML and JSON authoring paths.
+`WorkflowStepAttemptFields` accepts ordinary Direct steps and valid read-only
+`script.run` steps, with a distinct explanation of exact-source retries and
+confirmed optional failure. The shared timeline renders `script_exit` using
+its recorded code and status.
 
 Mini-Chat only mounts `ChatTaskTrace` for the task confirmed by the current
 conversation response. The reader resumes with its last cursor after a

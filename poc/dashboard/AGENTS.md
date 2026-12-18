@@ -17,6 +17,9 @@ The workflow builder preserves `git.clone` repository options and
 GitLab clone sources also preserve their provider and numeric project ID.
 Submodule bindings round-trip as path-to-alias mappings in workflow YAML.
 `script.run` YAML preserves dependency cache kind and lockfile options.
+Its retry and optional-failure controls are available for a valid read-only
+script step, including exact checkout consumers. Confirmed exits appear in
+the shared timeline.
 
 GitHub connector settings allow PAT or a deployment-managed GitHub App.
 App mode accepts explicit repository names and has no PAT discovery controls.

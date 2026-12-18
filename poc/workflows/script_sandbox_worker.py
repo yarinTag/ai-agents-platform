@@ -51,6 +51,9 @@ def run_script(config):
     repository = config.get('repository', 'repo')
     if not re.fullmatch(r'[a-z][a-z0-9_-]{0,47}', repository):
         raise ValueError('Unknown script repository.')
+    attempt = config.get('attempt', 1)
+    if type(attempt) is not int or not 1 <= attempt <= 4:
+        raise ValueError('Invalid script attempt.')
     dependency_cache = config.get('dependency_cache')
     if dependency_cache:
         kind = dependency_cache['kind']
@@ -63,7 +66,8 @@ def run_script(config):
     commands = {'bash': ['bash', '--noprofile', '--norc'], 'python': [sys.executable, '-I', '-B']}
     with tempfile.TemporaryDirectory(prefix='workflow-output-', dir='/tmp') as directory:
         output = Path(directory) / 'result.json'
-        env = {'PATH': os.defpath, 'HOME': '/tmp', 'LANG': 'C.UTF-8', 'PLATFORM_OUTPUT_FILE': str(output)}
+        env = {'PATH': os.defpath, 'HOME': '/tmp', 'LANG': 'C.UTF-8', 'PLATFORM_OUTPUT_FILE': str(output),
+               'PLATFORM_STEP_ATTEMPT': str(attempt)}
         if dependency_cache:
             env['PLATFORM_DEPENDENCIES_DIR'] = str(ROOT / DIRECTORIES[kind])
             env['PLATFORM_DEPENDENCY_CACHE_HIT'] = '1' if hit else '0'

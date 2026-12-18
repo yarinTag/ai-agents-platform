@@ -16,6 +16,7 @@ from storage import workflow_online_evaluations as journal
 from .evaluation_rubric import EvaluationRubric, JudgeScores
 from .parser import WorkflowParser
 from .step_attempts import confirmed_initial_rate_limit
+from .script_attempts import script_attempt_evidence
 
 MAX_INPUT_TOKENS = 16384
 MAX_OUTPUT_TOKENS = 2048
@@ -33,11 +34,12 @@ def _hash(text):
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
 
-def _verify_retry_lineage(conn, rows, definition, step_key, organization_id):
+def _verify_retry_lineage(conn, rows, definition, step_key, organization_id, execution_id):
     step = next((step for step in WorkflowParser.from_dict(definition).steps if step.key == step_key), None)
     if (not step or len(rows) > step.max_retries + 1
             or len({row['task_run_id'] for row in rows}) != len(rows)):
         raise ValueError('The evaluation output has ambiguous step attempts.')
+    script_input = None
     for attempt, row in enumerate(rows):
         finished = attempt == len(rows) - 1
         expected = 'COMPLETED' if finished else 'FAILED'
@@ -45,7 +47,12 @@ def _verify_retry_lineage(conn, rows, definition, step_key, organization_id):
                 or row['agent_id'] != rows[-1]['agent_id'] or row['task_agent_id'] != row['agent_id']
                 or row['status'] != expected or row['task_status'] != expected.lower()):
             raise ValueError('The evaluation output has ambiguous step attempts.')
-        if not finished:
+        if step.type == 'script.run':
+            evidence = script_attempt_evidence(conn, step, execution_id, row['task_run_id'], expected)
+            if evidence is None or (script_input is not None and evidence != script_input):
+                raise ValueError('An evaluation script attempt lacks exact retry evidence.')
+            script_input = evidence
+        elif not finished:
             task = conn.execute('SELECT exit_code,events FROM task_runs WHERE run_id=?', (row['task_run_id'],)).fetchone()
             if not task or not confirmed_initial_rate_limit(task['exit_code'], json.loads(task['events'] or '[]')):
                 raise ValueError('An earlier evaluation output attempt lacks retry evidence.')
@@ -59,7 +66,7 @@ def _completed_output(conn, pinned, definition, step_key):
             WHERE s.execution_id=? AND s.step_key=? ORDER BY t.retry_count,s.id LIMIT 5""",
         (MAX_PROMPT_BYTES + 1, pinned['execution_id'], step_key)).fetchall()
     if len(rows) > 1:
-        _verify_retry_lineage(conn, rows, definition, step_key, pinned['organization_id'])
+        _verify_retry_lineage(conn, rows, definition, step_key, pinned['organization_id'], pinned['execution_id'])
     output = rows[-1]['output_data'] if rows and rows[-1]['status'] == 'COMPLETED' else None
     if not isinstance(output, str) or not output.strip() or len(output) > MAX_PROMPT_BYTES:
         raise ValueError('A required evaluation output is missing or outside the size limit.')

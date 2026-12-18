@@ -13,6 +13,7 @@ from .script_config import script_configuration
 from .git_clone_config import clone_configuration
 from .agent_session_config import session_configuration
 from .step_attempts import execute_attempts
+from .script_attempts import script_attempt_evidence
 
 logger = logging.getLogger(__name__)
 
@@ -38,14 +39,14 @@ class WorkflowStepRunner:
     ) -> WorkflowStepResult:
         """Execute the saved step and any explicitly eligible fresh attempts."""
         if step.max_retries:
-            return execute_attempts(self.db, step, execution_id, lambda attempt: self._execute_attempt(
+            return execute_attempts(self.db, step, execution_id, lambda attempt, retry_source: self._execute_attempt(
                 step, execution_id, step_outputs, trigger_payload, dept_id, playground_workspace,
-                shared_controller=shared_controller, attempt=attempt))
+                shared_controller=shared_controller, attempt=attempt, retry_source=retry_source))
         return self._execute_attempt(step, execution_id, step_outputs, trigger_payload, dept_id,
                                      playground_workspace, shared_controller=shared_controller)
 
     def _execute_attempt(self, step, execution_id, step_outputs, trigger_payload, dept_id,
-                         playground_workspace, *, shared_controller=None, attempt=0):
+                         playground_workspace, *, shared_controller=None, attempt=0, retry_source=None):
         if cancellation_requested(self.db, execution_id):
             return stopped_before_start(step)
         script = script_configuration(step)
@@ -216,7 +217,8 @@ class WorkflowStepRunner:
                     raise RuntimeError('script.run is unavailable in Playground.')
                 from .script_runner import execute_script
                 updated_run = execute_script(self.db, step, step_run, execution_id, script,
-                                             output_sanitizer=self.output_sanitizer)
+                                             output_sanitizer=self.output_sanitizer, attempt=attempt,
+                                             retry_source=retry_source)
             elif 'shared_workspace' in step.params:
                 if shared_controller is None or playground_workspace:
                     raise ValueError('Shared workspace dispatch requires the owning workflow controller.')
@@ -411,6 +413,12 @@ class WorkflowStepRunner:
             "completed_at": now_iso if step_status in {"COMPLETED", "FAILED", "CANCELLED"} else None,
         })
 
+        confirmed_script_failure = False
+        if script and step.allow_failure and step_status == 'FAILED':
+            with self.db._get_connection() as connection:
+                confirmed_script_failure = script_attempt_evidence(
+                    connection, step, execution_id, task_id, 'FAILED') is not None
+
         return WorkflowStepResult(
             step_key=step.key,
             status=step_status,
@@ -419,6 +427,7 @@ class WorkflowStepRunner:
             output=step_output,
             input_tokens=step_in_tok,
             output_tokens=step_out_tok,
-            cost_usd=step_cost
+            cost_usd=step_cost,
+            confirmed_script_failure=confirmed_script_failure,
         )
 

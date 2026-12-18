@@ -5,18 +5,23 @@ import type { WorkflowStep } from './workflowBuilderTypes';
 const externalActions = ['workspace', 'shared_workspace', 'channel_action', 'human_approval', 'dag_approval',
   'pr_write_approval', 'open_pr_source', 'discover_open_prs_author', 'required_outcome', 'reviewerAgentId'];
 const retryChoices = [0, 1, 2, 3].map(value => ({ value, label: String(value) }));
+const scriptParams = new Set(['script', 'workspace', 'checkout_sources', 'agentId']);
 
-export function WorkflowStepAttemptFields({ step, workflowBackend, workflowRestricted, onChange }: {
+export function WorkflowStepAttemptFields({ step, workflowBackend, workflowRestricted, sharedWorkflow, onChange }: {
   step: WorkflowStep;
   workflowBackend: unknown;
   workflowRestricted: boolean;
+  sharedWorkflow: boolean;
   onChange: (patch: Partial<WorkflowStep>) => void;
 }) {
   const text = useWorkflowChatText();
   const params = step.params ?? {};
   const hasParam = (key: string) => Object.prototype.hasOwnProperty.call(params, key);
   const backend = hasParam('execution_backend') ? params.execution_backend : workflowBackend;
-  const eligible = !workflowRestricted && step.type == null && !step.mcp_servers?.length
+  const scriptEligible = step.type === 'script.run' && !sharedWorkflow && !step.mcp_servers?.length
+    && !step.skills?.length && Boolean(params.script) && Object.keys(params).every(key => scriptParams.has(key))
+    && (params.checkout_sources ? !params.workspace : params.workspace?.mode === 'read');
+  const eligible = scriptEligible || !workflowRestricted && step.type == null && !step.mcp_servers?.length
     && (backend === undefined || backend === 'direct_api') && !externalActions.some(hasParam);
   const retries = step.max_retries ?? 0;
 
@@ -50,10 +55,12 @@ export function WorkflowStepAttemptFields({ step, workflowBackend, workflowRestr
           </Form.Item>
         </Col>
       </Row>
-      <Typography.Text type="secondary">{text.retryLimitHint}</Typography.Text>
+      <Typography.Text type="secondary">{scriptEligible ? text.scriptRetryHint : text.retryLimitHint}</Typography.Text>
       <Checkbox checked={step.allow_failure === true}
         onChange={event => onChange({ allow_failure: event.target.checked || undefined })}>{text.allowFailure}</Checkbox>
-      {step.allow_failure && <Typography.Text type="secondary">{text.allowFailureHint}</Typography.Text>}
+      {step.allow_failure && <Typography.Text type="secondary">
+        {scriptEligible ? text.scriptAllowFailureHint : text.allowFailureHint}
+      </Typography.Text>}
     </Space>
   );
 }

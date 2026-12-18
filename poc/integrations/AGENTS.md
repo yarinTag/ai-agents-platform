@@ -42,6 +42,9 @@ additional `run_repository_script` capability requires an explicit department gr
 workspace receipt records the reserved container name before launch. The mode uses
 a read-only mount, no egress proxy and no workflow secrets. The script receives
 the isolated executable dependency tmpfs; its ordinary scratch remains noexec.
+The read-only script retry path can request the original verified commit
+through the existing pinned cache fetch. Other workspace modes reject that
+retry parameter. Current connector and repository authority still governs it.
 If container removal
 is unconfirmed, retain the private checkout and `CLEANUP_UNCONFIRMED` receipt.
 

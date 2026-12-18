@@ -29,6 +29,9 @@ YAML conversions.
 Preserve the numeric GitLab project ID in the saved source.
 Preserve `submodules` and `submodule_paths` on clone sources.
 Preserve opt-in `dependency_cache` settings on deterministic scripts.
+Preserve script retry options and use the script-specific confirmed-exit and
+released-workspace help text. Shared-workspace and invalid-action steps are
+ineligible.
 
 Keep App keys outside connector forms. Preserve saved GitHub connector metadata
 when editing credential mode or the approved repositories.

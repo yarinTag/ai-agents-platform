@@ -189,7 +189,7 @@ def test_git_clone_engine_receipt_passes_same_run_pins_to_script(baseline, monke
         assert step.key == 'verify' and pinned == commits
         with pytest.raises(ToolAccessError, match='this execution'):
             read_checkout(db, 'invalid-run', 'checkout')
-        return {'container': 'offline-fixture'}
+        return {'container': 'offline-fixture', 'image': 'example.invalid/worker@sha256:' + 'a' * 64}
 
     def replay_script(container, argv, *, authorize, **kwargs):
         authorize()
