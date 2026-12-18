@@ -99,6 +99,8 @@ Direct worker. Only the model responses come from a loopback fixture. A response
 remains open until Chromium sees the live preview. The browser reloads between
 the `Read` and `Edit` calls, sees one recovered `Read` event, opens the colored
 diff before completion and observes the DAG transition to `COMPLETED`.
+At completion it checks different computed syntax colors in a labeled Python
+code fence. The rendered code remains visible after page reload.
 The terminal fixture then extends the saved history beyond 500 events. After
 reloading, the browser checks the recent window boundary and navigates older and
 newer pages to recover the original tool calls and diff.
@@ -117,7 +119,7 @@ Run from the repository root in the isolated Python test environment.
 $env:WORKFLOW_TRACE_DASHBOARD_ORIGIN = 'http://127.0.0.1:4178'
 $env:WORKFLOW_TRACE_PLAYWRIGHT_MODULE = (Resolve-Path .pytest_cache/metrics-browser/node_modules/playwright).Path
 $env:PLATFORM_DEV_MODE = '1'
-$tempRoot = Join-Path $PWD ('.pytest_cache/workflow-trace-' + [guid]::NewGuid().ToString('N'))
+$tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('wf-' + [guid]::NewGuid().ToString('N').Substring(0,8))
 $env:PLATFORM_WORKSPACE_ROOTS = $tempRoot
 python -m pytest --noconftest --basetemp $tempRoot -p no:cacheprovider -q poc/tests/test_workflow_trace_browser.py
 ```

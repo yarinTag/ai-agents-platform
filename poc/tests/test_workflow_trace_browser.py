@@ -52,7 +52,8 @@ def test_chromium_recovers_workflow_trace_during_direct_run(access_lab, monkeypa
         assert len(stop_requests) == 1
         return held_stop_response(stop_provider)
 
-    register_provider(api.app, [thinking, edit, finish], observed, read, after_replay=hold_stop)
+    register_provider(api.app, [thinking, edit, finish], observed, read, after_replay=hold_stop,
+                      final_text='הקובץ עודכן.\n\n```python\nprint("hello")\n```')
     db.create_workflow_execution('row-cancel', 'atlas_engineering_workflow', 'MANUAL',
                                  department_id=department, status='QUEUED')
     stop_workflow = db.create_workflow(id='browser-active-stop', name='Browser active stop',

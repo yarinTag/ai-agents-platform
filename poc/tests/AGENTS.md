@@ -75,6 +75,8 @@ each turn when the browser has verified the previous event. Dashboard CI sets
 `WORKFLOW_TRACE_PLAYWRIGHT_MODULE` (an installed Playwright module) and requires
 the test to run. These variables also enable standalone local execution. The
 terminal trace fixture appends 555 events to check history after reload.
+It verifies explicitly labeled Markdown code tokens have distinct computed
+colors at completion and remain visible after reload.
 It also checks the new saved revision after authoring retry options in Chromium.
 `test_access_policy.py` checks the step event cursor boundary, ordered pages,
 older summaries, filtering of unknown observation fields and revocation.

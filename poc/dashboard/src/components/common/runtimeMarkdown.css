@@ -70,6 +70,37 @@
   background: rgba(127, 127, 127, 0.12);
 }
 
+.runtime-markdown .hljs-keyword,
+.runtime-markdown .hljs-selector-tag,
+.runtime-markdown .hljs-deletion {
+  color: #ff9b9b;
+}
+
+.runtime-markdown .hljs-string,
+.runtime-markdown .hljs-regexp,
+.runtime-markdown .hljs-addition {
+  color: #9ee6bc;
+}
+
+.runtime-markdown .hljs-number,
+.runtime-markdown .hljs-literal,
+.runtime-markdown .hljs-attr,
+.runtime-markdown .hljs-attribute {
+  color: #aad5ff;
+}
+
+.runtime-markdown .hljs-title,
+.runtime-markdown .hljs-built_in,
+.runtime-markdown .hljs-type,
+.runtime-markdown .hljs-variable {
+  color: #d2a8ff;
+}
+
+.runtime-markdown .hljs-comment,
+.runtime-markdown .hljs-meta {
+  color: #b1bac4;
+}
+
 .runtime-markdown-table {
   max-width: 100%;
   overflow-x: auto;

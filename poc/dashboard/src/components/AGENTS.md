@@ -18,6 +18,10 @@ renderer across assistant messages, previews and workflow output. It renders
 headings, lists, tables and code fences, scopes footnotes per instance,
 and constrains links to absolute HTTP(S) URLs without credentials and
 its own footnote anchors. External links open with `noopener noreferrer`.
+`rehype-highlight` colors explicitly labeled supported fences using text AST
+nodes. Highlighting is bounded to 8,192 code units per fence and 24,576 per
+message; oversized, unlabeled and unknown fences preserve their text. Language
+autodetection is disabled. Highlighted markup remains escaped.
 Raw HTML is skipped. Images render alt text without requesting the source.
 Available reasoning summaries appear when their timeline row is expanded.
 

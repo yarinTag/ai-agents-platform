@@ -82,7 +82,7 @@ def tool_request(index, name, arguments):
     yield sse('content_block_stop', index=index)
 
 
-def register_provider(app, gates, prompts, reasoning_gate, *, after_replay=None):
+def register_provider(app, gates, prompts, reasoning_gate, *, after_replay=None, final_text='הקובץ עודכן.'):
     @app.post('/fixture-provider/v1/messages')
     async def messages(request: Request):
         body = await request.json()
@@ -118,7 +118,7 @@ def register_provider(app, gates, prompts, reasoning_gate, *, after_replay=None)
                     yield frame
             else:
                 yield sse('content_block_start', index=0, content_block=dict(type='text', text=''))
-                yield sse('content_block_delta', index=0, delta=dict(type='text_delta', text='הקובץ עודכן.'))
+                yield sse('content_block_delta', index=0, delta=dict(type='text_delta', text=final_text))
                 yield sse('content_block_stop', index=0)
             yield sse('message_delta', delta=dict(stop_reason='tool_use' if ordinal < 2 else 'end_turn'),
                       usage=dict(output_tokens=5))

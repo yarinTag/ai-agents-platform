@@ -22,7 +22,8 @@ It shares the runtime timeline and aborts stale readers across scope changes.
 See the [chat contracts](poc/backend/chat/AGENTS.md).
 
 Workflow Logs and Mini-Chat render assistant prose and previews with a shared
-Markdown view. Its links, images and HTML follow the
+Markdown view with bounded syntax highlighting of labeled code fences. Its
+links, images and HTML follow the
 [dashboard rendering contract](poc/dashboard/src/components/AGENTS.md).
 
 The shared timeline groups each tool invocation by ID and shows bounded

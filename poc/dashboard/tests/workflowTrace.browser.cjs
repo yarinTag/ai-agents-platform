@@ -105,12 +105,21 @@ async function verify({ appOrigin, apiOrigin, path, gateUrl, token, stopWorkflow
     await graph.getByText('COMPLETED', { exact: true }).waitFor();
     if (!await stepPanel.getByText('הקובץ עודכן.', { exact: true }).first().isVisible()) await step.click();
     await stepPanel.getByText('הקובץ עודכן.', { exact: true }).first().waitFor();
+    const highlighted = stepPanel.locator('.runtime-markdown pre code.language-python:visible').first();
+    await highlighted.waitFor();
+    const builtin = highlighted.locator('.hljs-built_in');
+    const string = highlighted.locator('.hljs-string');
+    assert.equal(await builtin.textContent(), 'print');
+    assert.equal(await string.textContent(), '"hello"');
+    assert.notEqual(await builtin.evaluate(token => getComputedStyle(token).color),
+      await string.evaluate(token => getComputedStyle(token).color));
     assert.equal(await timeline.getByText('Edit', { exact: true }).count(), 1);
     assert.equal(await page.getByText('fixture-private-signature', { exact: false }).count(), 0);
 
     await release('history');
     await page.reload();
     await step.click();
+    await highlighted.waitFor();
     assert.equal(await timeline.getByText('Read', { exact: true }).count(), 0);
     await timeline.getByRole('button', { name: 'Show earlier events', exact: true }).click();
     await timeline.getByText('Archive checkpoint 55', { exact: true }).waitFor();

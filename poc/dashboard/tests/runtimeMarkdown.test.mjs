@@ -16,7 +16,30 @@ test('renders GFM headings, tables, task lists, code and RTL text', () => {
   assert.match(html, /<h2>בדיקה<\/h2>/);
   assert.match(html, /<th>Tool<\/th>.*<td>Read<\/td>/s);
   assert.match(html, /<input type="checkbox" disabled="" checked=""/);
-  assert.match(html, /<pre><code class="language-python">print\(/);
+  assert.match(html, /<pre><code class="hljs language-python">/);
+  assert.match(html, /<span class="hljs-built_in">print<\/span>\(/);
+  assert.match(html, /<span class="hljs-string">/);
+});
+
+test('highlights only explicitly labelled fences within the code budget', () => {
+  const html = render([
+    '`const x = 1`', '', '```', 'const x = 1', '```', '',
+    '```unknown-language', '<not-a-tag>', '```', '',
+    '```text', 'print("hello")', '```', '',
+    '```python', 'print("hello")', '```', '',
+    '```python', 'x'.repeat(8192), '```',
+  ].join('\n'));
+  assert.match(html, /<code>const x = 1<\/code>/);
+  assert.match(html, /<pre><code>const x = 1\n<\/code><\/pre>/);
+  assert.match(html, /language-unknown-language">&lt;not-a-tag&gt;/);
+  assert.match(html, /<code class="language-text">print\(/);
+  assert.match(html, /class="hljs-built_in">print<\/span>/);
+  assert.match(html, /class="language-python no-highlight">x{8192}/);
+
+  const fence = '```python\n' + 'print(1)\n'.repeat(850) + '```';
+  const many = render([fence, fence, fence, fence].join('\n\n'));
+  assert.equal((many.match(/class="hljs language-python"/g) || []).length, 3);
+  assert.equal((many.match(/class="language-python no-highlight"/g) || []).length, 1);
 });
 
 test('raw HTML and external images cannot execute or load', () => {
@@ -32,6 +55,13 @@ test('raw HTML and external images cannot execute or load', () => {
   assert.match(html, /<span>Diagnostic image<\/span>/);
   assert.match(html, /href="https:\/\/example\.test\/report\?q=ok" target="_blank" rel="noopener noreferrer"/);
   assert.equal((html.match(/<a /g) || []).length, 1);
+});
+
+test('highlighted markup remains escaped text', () => {
+  const html = render('```html\n<img src="https://external.invalid/raw.png" onerror="alert(1)">\n```');
+  assert.match(html, /class="hljs language-html"/);
+  assert.match(html, /&lt;/);
+  assert.doesNotMatch(html, /<img\b|<script\b|<iframe\b|<a\b/);
 });
 
 test('footnote anchors belong to the rendered trace', () => {

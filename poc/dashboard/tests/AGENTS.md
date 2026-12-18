@@ -1,6 +1,8 @@
 # Dashboard logic tests
 
 The Workflow Logs Chromium test loads redacted tool output from historical events and exercises forward and backward paging.
+It verifies actual computed syntax colors in assistant Markdown at completion
+and the same code fence after page reload.
 
 `toolTimeline.test.mjs` checks exact IDs for interleaved same-name tools,
 attachment of connector evidence, and partial or ambiguous history.
@@ -8,6 +10,8 @@ attachment of connector evidence, and partial or ambiguous history.
 `runtimeMarkdown.test.mjs` renders real React markup to exercise GitHub-flavored
 Markdown, right-to-left text, credential-free links, raw HTML rejection,
 image alt text, scoped footnotes and literal structured output detection.
+It checks labeled syntax tokens, escaped highlighted markup, unknown and
+unlabeled languages, and the per-fence and per-message highlight budgets.
 
 `taskTraceFrames.test.mjs` verifies cursor continuity across hidden events,
 task identity checks, reset and denial handling, split UTF-8 and CRLF,

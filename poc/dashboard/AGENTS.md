@@ -7,8 +7,8 @@ workflow timeline. Readers close when the drawer, conversation, authenticated
 principal or selected department changes.
 
 Workflow Logs and Mini-Chat use `RuntimeMarkdown` to render model prose as
-GitHub-flavored Markdown. Structured JSON output and diagnostic fields retain
-their literal presentation.
+GitHub-flavored Markdown with syntax colors for explicitly labeled code fences.
+Structured JSON output and diagnostic fields retain their literal presentation.
 
 The workflow builder preserves `git.clone` repository options and
 `script.run` checkout-source references when editing YAML.

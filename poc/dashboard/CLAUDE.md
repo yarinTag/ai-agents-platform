@@ -12,6 +12,8 @@ frame reader. Switching conversation or request scope must abort the reader.
 Use the shared `RuntimeMarkdown` view for assistant prose. Preserve its
 scoped footnotes, explicit HTTP(S) links and literal JSON rendering.
 Model-supplied raw HTML is discarded and image descriptions are text only.
+Only explicitly labeled code fences receive bounded syntax highlighting;
+plain and oversized fences preserve their supplied text.
 
 Use the tool observation ID to join Direct call details in Workflow Logs and
 Mini-Chat. Hosted calls use their explicit provider IDs. Background and
