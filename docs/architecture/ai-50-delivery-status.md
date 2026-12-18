@@ -1,9 +1,43 @@
-# AI-50 delivery status — 2026-11-27
+# AI-50 delivery status
 
-The chat goal is active: complete the Enterprise Self-Hosted epic through its
-dependent tickets. This record is not acceptance or a replacement for Trello.
+This record tracks the Enterprise Self-Hosted epic and the historical
+2026-11-27 source baseline through its dependent tickets.
 
-## Inactive AI-56 HTTPS transport source
+## Isolated Runner acceptance — 2026-12-17
+
+The approved disposable CI path now exercises the actual Runner lifecycle
+from Preparing through Released on pinned Kata/QEMU/KVM, dual-stack Cilium,
+and real PostgreSQL with an RLS-constrained role. The completed cases use
+three independently fingerprinted test profiles:
+
+| Profile | Container CPU and memory | Live Pod cgroup, including overhead |
+| --- | --- | --- |
+| Standard | 500m, 512 MiB | 600m, 576 MiB |
+| Large | 1000m, 1024 MiB | 1100m, 1088 MiB |
+| X-Large | 2000m, 2048 MiB | 2100m, 2112 MiB |
+
+The named disposable cluster verifies the VM identity and private deny-all
+boundary, current quota and CRI limits, ordered resource UID receipts,
+authenticated encrypted input delivery, actual guest consumption, signed
+Running and Stop, removal of QEMU, CRI, Cilium endpoint, scratch, guards
+and capsule, workload certificate revocation, and a signed Released
+decision that survives recovery rotation. The independent monitor uses
+a distinct mutual-TLS channel and settlement key. Evidence comes from
+[Kata acceptance](https://github.com/yarinTag/ai-agents-platform/actions/runs/50184022387)
+and the same-commit
+[required CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50184022314),
+commit `7e5a354`.
+
+The installation-specific gates remain open for a deployed Runner:
+production ingress and workload attestation, admission/fencing under
+partition and recovery, independently operated monitoring, production
+credential issuance/revocation and policy integration, the unified database
+authority/cutover, backup and restore, provider/model and customer acceptance.
+The CI relay and certificate authority are disposable fixture infrastructure.
+See [the lifecycle contract](ai-56-runner-lifecycle.md) for the tested scope.
+Production activation requires separate approval and installation evidence.
+
+## Historical inactive AI-56 HTTPS transport source checkpoints
 
 The explicit lifecycle monitor now obtains engine-start, termination and
 release proofs over challenge-bound mutual TLS and feeds them through the
@@ -77,7 +111,7 @@ Pure protocol and real loopback HTTPS negative cases were added to CI selection;
 manual isolated-cluster cases are separate. None were executed. No cluster
 requests, tests/imports/build/typecheck or other runtime verification occurred.
 
-## Current authority and infrastructure
+## Historical authority and infrastructure baseline — 2026-11-27
 
 The user authorized continued implementation and source review, explicitly
 declining isolated tests/build/typecheck/runtime verification on 2026-11-27.

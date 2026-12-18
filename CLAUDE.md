@@ -16,6 +16,9 @@ The isolated replay suite uses temporary SQLite and signed HTTP requests.
 The isolated Direct trace acceptance suite exercises the real worker through
 Chat and Workflow routes using a scripted loopback inference endpoint.
 It covers UTF-8 previews, file changes and reconnects over HTTP.
+Disposable Kata/Cilium CI exercises signed Runner Ready, Running,
+termination and Released on three machine profiles. [Delivery status](docs/architecture/ai-50-delivery-status.md)
+records the isolated evidence and installation acceptance gates.
 Runtime cancellation marks the task before process termination. A concurrent
 worker EOF cannot change an accepted stop into a failed task during finalization.
 
