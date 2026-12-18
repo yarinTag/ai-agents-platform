@@ -64,9 +64,11 @@ budget refusal defers for an hour. An interrupted queue lease expires after
 120 seconds. A possible model dispatch still uses the durable at-most-once
 score claim and preserves any unknown charge.
 
-An isolated acceptance test grades two revisions through the Direct worker and a
-loopback endpoint with scripted evaluator responses. The scheduler grades one
-run and repeated API samples reach the remaining runs across both revisions.
+An isolated acceptance test executes four task-backed workflow runs through
+the authenticated execution API and Direct worker. It changes the saved step
+prompt between two revisions while retaining the rubric. The same loopback
+endpoint delivers scripted task and evaluator responses. The scheduler grades
+one run and repeated API samples reach the remaining runs across both revisions.
 The test verifies redaction, budget reservation and settlement, comparison
 scores, and deduplication across both entry points. Live provider grading remains open.
 

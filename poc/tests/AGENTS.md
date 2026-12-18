@@ -1132,8 +1132,10 @@ rollback, initiator revocation and the Cron task lifecycle using real SQLite.
 
 `test_workflow_online_evaluation.py` covers strict numeric responses, saved
 revision binding, tenant scope, rubric preservation, lack of runtime and budget
-denial. A two-revision test uses real SQLite, FastAPI, the scheduled evaluation
-poller and the Direct worker against a loopback endpoint. It checks the redacted
+denial. The two-revision test executes four task-backed workflows through the
+authenticated execution API and Direct worker, updates the saved prompt between
+revisions, and grades via the scheduled evaluation poller and API against a
+loopback endpoint with real SQLite and FastAPI. It checks the redacted
 wire payload, budget hold before dispatch, token accounting, score cohorts, and
 repeat-safe charging across the scheduler and API. Repeated one-run samples
 reach additional runs in the same revision and eventually report exhaustion

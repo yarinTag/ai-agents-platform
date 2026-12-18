@@ -10,7 +10,9 @@ from backend.runtime_wiring import configure_runtime
 from backend.scheduler.evaluation_worker import poll_once
 from events import EventBus, EventService
 from integrations.tool_scopes import prepare_execution_context
-from poc.tests.test_direct_trace_acceptance import LoopbackDirectRuntime, listen_on_loopback
+from poc.tests.test_direct_trace_acceptance import (
+    LoopbackDirectRuntime, configure_workflow_engine, listen_on_loopback,
+)
 from poc.tests.test_generic_governance_api import auth, baseline
 from storage import workflow_online_evaluations as journal
 from storage.runtime_settings import OrganizationRuntimeSettings
@@ -121,28 +123,45 @@ def test_two_revisions_advance_samples_and_charge_each_run_once_through_direct_w
     monkeypatch.setenv('NO_PROXY', '127.0.0.1')
     OrganizationRuntimeSettings(db, ORG).save({'runtime_provider': 'direct_anthropic'},
         {'direct_anthropic': 'isolated-evaluation-fixture'}, 'atlas_ORG_ADMIN')
-    definition = {**DEFINITION, 'settings': {'online_evaluation': {**RUBRIC, 'automatic_sample_percent': 100}}}
+    agent = db.get_agent(DEPT)
+    agent.runtime_provider = 'direct_anthropic'
+    agent.model = 'claude-sonnet-4-6'
+    db.save_agent(agent)
+    definition = {**DEFINITION, 'steps': [dict(DEFINITION['steps'][0], prompt_template='Private task prompt: {{report}}')],
+                  'settings': {'online_evaluation': {**RUBRIC, 'automatic_sample_percent': 100}}}
     workflow = db.create_workflow(id='quality', name='Quality', organization_id=ORG, department_id=DEPT,
                                   definition_json=json.dumps(definition))
     reports = {'summary alpha': (60, 80), 'summary gamma': (70, 50),
                'summary beta': (90, 50), 'summary delta': (100, 80)}
-    add_run(db, workflow, 'quality-v1', 'summary alpha access_token=fixture-secret')
     provider = FastAPI()
     received = []
+    completed = {}
+    generated = []
 
     @provider.post('/v1/messages')
-    async def judge(request: Request):
+    async def messages(request: Request):
         assert request.headers['x-api-key'] == 'isolated-evaluation-fixture'
         body = await request.json()
+        if 'Grade the supplied workflow outputs' not in body.get('system', ''):
+            prompt = body['messages'][-1]['content']
+            assert prompt.startswith('Private task prompt: ')
+            first_line, *instructions = prompt.splitlines()
+            report = first_line.removeprefix('Private task prompt: ')
+            assert report in reports and report not in generated
+            assert instructions == (['Use numbered results.'] if report == 'summary beta' else [])
+            generated.append(report)
+            return {'id': 'fixture-delivery', 'role': 'assistant', 'stop_reason': 'end_turn',
+                    'content': [{'type': 'text', 'text': f'{report} access_token=fixture-secret'}],
+                    'usage': {'input_tokens': 12, 'output_tokens': 4}}
         assert not body.get('tools') and body['max_tokens'] == 2048 and body['stream'] is False
-        assert 'Grade the supplied workflow outputs' in body['system']
         message, = body['messages']
         assert message['role'] == 'user'
-        assert 'private task prompt' not in message['content'] and 'fixture-secret' not in message['content']
+        assert 'private task prompt' not in message['content'].casefold() and 'fixture-secret' not in message['content']
         payload = json.loads(message['content'])
         assert set(payload) == {'criteria', 'untrusted_outputs'}
         assert payload['criteria'] == RUBRIC['criteria']
-        report = list(reports)[len(received)]
+        report = payload['untrusted_outputs']['deliver'].removesuffix(' access_token=[REDACTED]')
+        assert report in reports and report not in received
         assert payload['untrusted_outputs'] == {'deliver': f'{report} access_token=[REDACTED]'}
         with db._get_connection() as conn:
             holds = conn.execute("""SELECT organization_id, department_id, reserved_micros, charged_micros
@@ -160,25 +179,50 @@ def test_two_revisions_advance_samples_and_charge_each_run_once_through_direct_w
         config = client.app.dependency_overrides[get_config_manager]()
         bus = EventBus()
         configure_runtime(runtime, db, config, EventService(db, bus), bus)
+        configure_workflow_engine(db, runtime, client.app)
         client.app.dependency_overrides[get_optional_runtime_adapter] = lambda: runtime
+
+        def execute(report, revision):
+            response = client.post('/api/v1/workflows/quality/execute?use_queue=false',
+                                   headers=auth('OPERATOR'), json={'report': report})
+            assert response.status_code == 200, response.text
+            identifier = response.json()['id']
+            detail = client.get(f'/api/v1/workflows/executions/{identifier}', headers=auth('OPERATOR')).json()
+            assert detail['status'] == 'COMPLETED', detail
+            step, = detail['step_runs']
+            assert step['status'] == 'COMPLETED' and step['task_run_id']
+            assert db.get_task_run(step['task_run_id']).status.value == 'completed'
+            completed[report] = identifier
+            assert any(item['execution_id'] == identifier for item in journal.candidates(db, ORG, 'quality', revision))
+
         try:
+            execute('summary alpha', 1)
             assert poll_once(db, runtime)
             assert received == ['summary alpha']
-            add_run(db, workflow, 'quality-v1-gamma', 'summary gamma access_token=fixture-secret')
-            add_run(db, workflow, 'quality-v1-remaining', 'summary delta access_token=fixture-secret')
-            workflow = db.update_workflow('quality', name='Quality revised', expected_revision=1)
-            add_run(db, workflow, 'quality-v2', 'summary beta access_token=fixture-secret')
-            for scored, existing in ((2, 1), (1, 3), (0, 4)):
+            execute('summary gamma', 1)
+            execute('summary delta', 1)
+            revised = {**definition, 'steps': [dict(definition['steps'][0],
+                       prompt_template='Private task prompt: {{report}}\nUse numbered results.')]}
+            workflow = db.update_workflow('quality', name='Quality revised', definition_json=json.dumps(revised),
+                                          expected_revision=workflow.revision)
+            execute('summary beta', 2)
+            for scored in (2, 1, 0):
+                previously_scored = len(received)
                 response = client.post(PATH, headers=auth(), json={'revisions': [1, 2]})
                 assert response.status_code == 200, response.text
-                assert response.json() == {'scored': scored, 'existing': existing, 'failed': 0, 'ineligible': 0}
+                outcome = response.json()
+                assert outcome['scored'] == scored and outcome['failed'] == outcome['ineligible'] == 0
+                assert 0 <= outcome['existing'] <= previously_scored
+                assert len(received) == previously_scored + scored
+                if scored == 0:
+                    assert outcome['existing'] == len(reports)
             assert all(poll_once(db, runtime) for _ in range(3))
             assert not poll_once(db, runtime)
         finally:
             client.app.dependency_overrides.pop(get_optional_runtime_adapter)
             runtime.shutdown()
 
-    assert received == list(reports)
+    assert set(received) == set(generated) == set(reports)
     result = client.get(PATH, headers=auth('MEMBER'))
     assert result.status_code == 200
     groups = result.json()['groups']
@@ -187,9 +231,10 @@ def test_two_revisions_advance_samples_and_charge_each_run_once_through_direct_w
     with db._get_connection() as conn:
         rows = conn.execute('SELECT organization_id,department_id,state,charged_micros,usage_json FROM hosted_model_requests').fetchall()
         jobs = conn.execute('SELECT execution_id,state,outcome FROM workflow_evaluation_jobs ORDER BY execution_id').fetchall()
-    assert [tuple(job) for job in jobs] == [('quality-v1', 'DONE', 'scored'),
-        ('quality-v1-gamma', 'DONE', 'existing'), ('quality-v1-remaining', 'DONE', 'existing'),
-        ('quality-v2', 'DONE', 'existing')]
+    assert {tuple(job) for job in jobs} == {
+        (identifier, 'DONE', 'scored' if report == 'summary alpha' else 'existing')
+        for report, identifier in completed.items()
+    }
     assert len(rows) == 4
     for row in rows:
         assert tuple(row)[:4] == (ORG, DEPT, 'SETTLED', 36)
