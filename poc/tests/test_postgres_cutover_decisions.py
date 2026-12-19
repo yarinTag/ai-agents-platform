@@ -149,6 +149,15 @@ def test_configured_application_requires_current_external_abort_and_exact_local_
         cursor.execute(lock_sql, ('org-a',))
         assert cursor.fetchone()['acquired'] is True
 
+    unavailable_dsn = tmp_path / 'unavailable-target-dsn'
+    dsn_file.rename(unavailable_dsn)
+    try:
+        with pytest.raises(SourceAuthorityUnavailable, match='Durable target source authority'):
+            with store.connect():
+                pytest.fail('An unavailable external authority opened a thawed source.')
+    finally:
+        unavailable_dsn.rename(dsn_file)
+
     retained = tmp_path / 'retained-source.sqlite'
     single_org_source.rename(retained)
     fresh = ConnectionStore(single_org_source, lambda: pytest.fail('Missing source was recreated.'),

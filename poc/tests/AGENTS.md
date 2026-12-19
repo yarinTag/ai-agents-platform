@@ -18,7 +18,8 @@ same physical source becomes accessible only after its verified durable thaw
 and a copied thawed source cannot inherit that authority.
 Configured source cases also exercise strict configuration decoding, external
 STAGED and local FROZEN denial, exact abort/thaw, a shared advisory lock held
-for the local connection, missing-file denial after a fresh store construction,
+for the local connection, unavailable target credentials after confirmed thaw,
+missing-file denial after a fresh store construction,
 and invalidation of an old abort by a newly staged cutover. The Direct worker
 environment test verifies the authority configuration is stripped from shells.
 

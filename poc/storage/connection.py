@@ -8,7 +8,7 @@ from .sqlite_cutover_guards import CONTROL_TABLE
 
 
 class SourceAuthorityUnavailable(RuntimeError):
-    """The application cannot open a known frozen or missing cutover source."""
+    """The application's configured or recorded source authority could not be verified."""
 
 
 class ConnectionStore:
