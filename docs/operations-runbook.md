@@ -38,3 +38,71 @@ Disable Listen, Approve or Send on the exact binding for the affected action. Fo
 ## Restoration
 
 Confirm one authoritative receiver and database. With operational authorization, follow a new event from an approved test channel through the expected revision, run and receipt. Check dashboard access and decision history. Record the controls restored and the owner of every unresolved provider effect.
+
+## Manual Direct provider acceptance
+
+Run `poc/tests/test_direct_provider_live.py` only with an isolated Anthropic or
+OpenAI project and explicit budget approval. The test uses a temporary SQLite
+database, generated tenant workspace and synthetic document. It launches the
+normal Direct worker through a workflow, checks persisted Read/Edit trace and
+usage, then opens an interactive chat, waits for its question and resumes the
+same runtime session. The provider transport uses the configured production
+endpoint for the selected provider.
+
+Set the following variables for one provider per invocation. Supply the dedicated
+credential through the named file, which must contain a single key.
+
+| Variable | Value |
+| --- | --- |
+| `PLATFORM_LIVE_MODEL_ACCEPTANCE` | `isolated-provider-project` |
+| `PLATFORM_LIVE_MODEL_PROVIDER` | `direct_anthropic` or `direct_openai` |
+| `PLATFORM_LIVE_MODEL_ID` | Explicit thinking-capable Anthropic model or streaming OpenAI Chat Completions model |
+| `PLATFORM_LIVE_MODEL_KEY_FILE` | Path outside repository to isolated project credential |
+| `PLATFORM_LIVE_MODEL_INPUT_USD_PER_MILLION` | Current input-token price for that exact model |
+| `PLATFORM_LIVE_MODEL_OUTPUT_USD_PER_MILLION` | Current output-token price for that exact model |
+| `PLATFORM_LIVE_MODEL_TOTAL_BUDGET_USD` | Approved total estimated spend, in USD |
+
+With the development environment installed, run:
+
+```shell
+uv run --no-sync python -m pytest --noconftest -q poc/tests/test_direct_provider_live.py
+```
+
+The worker receives one third of the configured budget for each phase
+(workflow, initial chat and resume), with a 4096-output-token limit. The
+worker's pre-request reservation estimates are based on the supplied prices.
+The provider project should have its own spending limit. The test records
+the workflow and resumed session's estimated costs and selected provider/model
+in JUnit when a
+JUnit report is requested. On failure, inspect the isolated trace and confirm
+provider charges before issuing another paid run. Ordinary CI uses the local
+provider fixtures and does not invoke this manual acceptance.
+
+## Manual GitHub App read acceptance
+
+The Linux-only `poc/tests/test_github_app_live.py` verifies authorized branch
+discovery and a real parallel Git checkout through repository-scoped short-lived
+installation tokens. Use two small dedicated repositories from the same
+installation. Supply their expected branch commits and selected file paths in
+the explicit JSON array. The workflow stores the exact two checkout receipts
+in its own disposable SQLite database and removes its run-owned staging.
+
+| Variable | Value |
+| --- | --- |
+| `GITHUB_APP_TEST_READS` | `isolated-repositories-only` |
+| `GITHUB_APP_TEST_APP_ID` | Numeric test App ID |
+| `GITHUB_APP_TEST_INSTALLATION_ID` | Numeric test installation ID |
+| `GITHUB_APP_TEST_PRIVATE_KEY_FILE` | Path outside repository to test App RSA private key |
+| `GITHUB_APP_TEST_REPOSITORIES` | JSON array of exactly two objects with `repository`, `repository_id`, `ref`, `expected_commit` and `sparse_paths` |
+
+The dedicated App must have read access to repository contents. Each expected
+commit is a full lowercase Git SHA for the named branch. Each sparse path list
+selects at least one ordinary file or directory. A branch update during
+acceptance requires a fresh operator-approved expected commit.
+
+```shell
+uv run --no-sync python -m pytest --noconftest -q poc/tests/test_github_app_live.py
+```
+
+For a separate GitLab test project, `poc/tests/test_gitlab_read_live.py` is the
+existing opt-in metadata, ref and bounded pinned snapshot check.

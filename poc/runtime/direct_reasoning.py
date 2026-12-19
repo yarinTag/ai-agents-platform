@@ -9,7 +9,8 @@ def anthropic_thinking(model, max_tokens):
             or re.match(r'claude-(?:opus|sonnet|haiku)-[5-9](?:-|$)', model)
             or model.startswith('claude-fable-')):
         return {'type': 'adaptive', 'display': 'summarized'}
-    if re.search(r'claude-(?:opus|sonnet|haiku)-4', model) and max_tokens > 1024:
+    if (re.match(r'claude-(?:(?:opus|sonnet|haiku)-4|3-7-sonnet)(?:-|$)', model)
+            and max_tokens > 1024):
         return {'type': 'enabled', 'budget_tokens': min(2048, max_tokens - 1)}
     return None
 

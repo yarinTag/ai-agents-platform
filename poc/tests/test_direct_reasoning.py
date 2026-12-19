@@ -65,6 +65,9 @@ def test_thinking_configuration_is_model_specific_and_within_token_limit():
     assert anthropic_thinking('claude-haiku-5-5', 8000)['type'] == 'adaptive'
     assert anthropic_thinking('claude-sonnet-4-6', 8000)['type'] == 'adaptive'
     assert anthropic_thinking('claude-sonnet-4-5', 1500)['budget_tokens'] == 1499
+    assert anthropic_thinking('claude-3-7-sonnet-20250219', 8000) == {'type': 'enabled', 'budget_tokens': 2048}
+    assert anthropic_thinking('claude-3-7-sonnet-20250219', 1024) is None
+    assert anthropic_thinking('claude-3-5-sonnet-20241022', 8000) is None
     assert anthropic_thinking('unknown-model', 8000) is None
     assert anthropic_thinking('claude-haiku-4-5', 1024) is None
     assert openai_reasoning_model('gpt-5.1')

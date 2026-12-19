@@ -96,6 +96,17 @@ diff responses and the computed colors of added and removed lines.
 The RabbitMQ acceptance also exercises consumer loss before workflow admission
 and redelivery of a run already waiting on a DAG approval, with one execution
 and one owner step retained respectively.
+`test_direct_reasoning.py` covers legacy Claude 3.7 Sonnet thinking configuration,
+including the minimum token limit and the unsupported older Sonnet model family.
+`test_direct_provider_live.py` is an explicit manual acceptance of the real
+Anthropic or OpenAI Chat Completions transport. It requires a dedicated project
+key file, exact model prices and an approved total budget. Its isolated
+workflow and chat phases use the production worker with per-phase spending
+limits. See [operations runbook](../../docs/operations-runbook.md#manual-direct-provider-acceptance).
+`test_github_app_live.py` is the explicit manual POSIX acceptance for two
+dedicated GitHub App repositories. It exercises real branch discovery and
+parallel shallow/sparse checkout and compares both persisted commits with
+operator-supplied expected SHAs.
 It checks that an anchored page survives a suffix append, rejects a changed
 prefix and can be reopened with the refreshed anchor.
 
