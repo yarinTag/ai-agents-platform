@@ -40,4 +40,5 @@ class WorkflowStepResult:
     output_tokens: int = 0
     cost_usd: float = 0.0
     error: Optional[str] = None
+    confirmed_script_failure: bool = False
 

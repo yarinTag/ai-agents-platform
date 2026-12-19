@@ -111,6 +111,100 @@ No code imports it from an active execution path. No apply helper is supplied.
    Released requires observed cleanup. A Job deadline is not a cleanup receipt.
    No TTL deletion in this slice: preserve objects for reconciled audit/cleanup.
 
+## Runner NetworkPolicy admission
+
+The installation-owned [policy and binding](../../poc/governance/sandbox-network-admission.yaml)
+use Kubernetes `ValidatingAdmissionPolicy` with `failurePolicy: Fail` and
+`Deny`. CREATE and UPDATE of a `networking.k8s.io/v1` NetworkPolicy in
+a reserved `sbx-<24 hex>-<32 hex>` namespace must produce the single
+`deny-all` object. Its selector covers all Pods, the policy types include
+both directions, and both rule lists are empty. Namespace labels have no
+effect on the match. Install the policy and binding before creating attempts.
+[Kubernetes admission policy reference](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
+
+Existing policies must still be checked by the Runner's prerequisite inventory.
+The rule covers creation and changes to native NetworkPolicy objects. Protect
+removal and admission configuration with installation RBAC and the Runner
+termination protocol. CNI enforcement and CNI-specific policy resources,
+including cluster-scoped policies, require separate installation controls and
+packet tests. The disposable kind test exercises the Kubernetes admission
+decision without running a workload.
+
+The dedicated [Cilium CI workflow](../../.github/workflows/runner-cilium.yml)
+creates a dual-stack kind cluster with a pinned Cilium agent and operator.
+Before applying the Runner's rendered NetworkPolicy it verifies inter-node
+TCP and CoreDNS UDP from the fixture. It then verifies denied ingress, denied
+egress and denied DNS over IPv4 and IPv6, with a separate ordinary-namespace
+control that stays connected. [Cilium on kind](https://docs.cilium.io/en/stable/installation/kind/)
+
+The test uses `runc` fixtures. Node-local, metadata, broker allowlist and
+production VM network enforcement require separate checks.
+
+## Runner Job namespace admission
+
+The optional [Job policy and binding](../../poc/governance/sandbox-job-admission.yaml)
+match CREATE and UPDATE of `batch/v1` Jobs in the same reserved namespaces.
+The name must be `agent`. The request must carry the UID and exact plan,
+profile and deadline annotations of the namespace observed by the admission
+API. The plan and profile values must be lowercase SHA-256 hex. The deadline
+is a positive Unix timestamp string. For CREATE, `activeDeadlineSeconds`
+must be 1–3600 and fit between the Kubernetes-assigned creation timestamp and
+the bound deadline. UPDATE may shorten the duration and must preserve the
+effective suspension state. The policy and binding use `Fail` and `Deny`.
+[Admission variables](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
+
+The transport copies the same UID and plan annotations into the Job's Pod
+template. Job admission requires the template bindings to match. With the
+companion [Pod policy and binding](../../poc/governance/sandbox-pod-admission.yaml)
+installed, Pod CREATE requires the same observed Namespace identity and an
+API-assigned creation timestamp strictly before the attempt deadline. This
+also applies when the Job controller creates a Pod after a reconciliation delay.
+Protect Job and Pod creation with RBAC and keep the workload identity and
+profile checks in place.
+
+The separate [Pod isolation policy](../../poc/governance/sandbox-pod-isolation-admission.yaml)
+checks Pod CREATE and UPDATE. It requires Linux, a named RuntimeClass,
+the token-free service account and a single digest-pinned container with
+restricted security settings. It denies entrypoint overrides, additional
+environment sources and mounts, changes to the admitted Pod image, and use
+of the ephemeral-container update subresource.
+
+An installation renders the companion profile policy and binding with
+`runner.profile_admission.build_profile_admission` using its approved
+`RunnerMachineProfiles`. The policy reads the namespace's profile fingerprint
+and matches the Pod or Job template to the exact RuntimeClass, image, UID, GID,
+CPU, memory, ephemeral storage and scratch bounds, including Pod resize
+requests. Kubernetes quantity
+normalization preserves equality across supported encodings.
+[CEL quantity library](https://kubernetes.io/docs/reference/using-api/cel/#kubernetes-quantity-library)
+
+Installation RBAC protects the rendered policy and binding. The renderer
+installs nothing on its own. The profile check does not attest the actual
+RuntimeClass handler, node placement or VM isolation.
+
+After provisioning and inspecting the approved RuntimeClasses, install the
+policy and binding from `runner.profile_admission.build_runtimeclass_protection`.
+Protected names reject creation and deletion while the binding is installed.
+Updates preserve the handler, scheduling and overhead and allow ordinary
+metadata changes. Use a separately approved name for a replacement RuntimeClass.
+Pod admission requires the default scheduler and denies creation with an
+explicit `nodeName`. Installation RBAC must restrict the binding subresource
+and protect the approved node labels.
+[Kubernetes scheduling rules](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/)
+
+Install the companion [Namespace policy and binding](../../poc/governance/sandbox-namespace-admission.yaml)
+to keep the plan, profile and deadline annotations, Runner identity labels
+and all six Pod Security mode/version labels immutable. Missing keys cannot be
+added later. The rule applies to UPDATE on the Namespace, status and finalize
+resources. Provisioning sets the protected fields on CREATE and existing
+cleanup can delete the namespace. Installation RBAC must restrict Namespace
+creation/deletion and changes to admission configuration. Live
+owner/operation epoch checks, atomic namespace fencing, absolute termination
+after Job admission and workload profile admission remain separate requirements.
+Kubernetes Job duration runs from the controller's start time. An admitted
+Pod can wait for placement, so stopping admitted work by the absolute deadline
+still requires runtime enforcement.
+
 ## Staged implementation and acceptance
 
 | Stage | Deliverable | Required evidence |

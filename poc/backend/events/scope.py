@@ -4,14 +4,15 @@ Events carry no organization, so ownership is resolved from the event's task,
 agent or project. Events that cannot be attributed to the caller's organization
 are never streamed (fail closed).
 """
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional
 import time
 
 from ..memory.access import visible_memory
 from ..security.identity import Actor, LEVELS
 from ..security.resource_access import Resources
 
-_CACHE_LIMIT = 5000
+_TASK_ACTIVITY_TYPES = {'execution.started', 'execution.thought', 'execution.tool.start',
+                        'execution.tool.end', 'execution.output', 'agent.thinking'}
 
 
 class EventScope:
@@ -23,7 +24,6 @@ class EventScope:
         self.user_id = scope.get("user_id")
         self.selected_department = scope.get("selected_department_id")
         self.expires_at = scope.get("expires_at")
-        self._owners: Dict[Tuple[Optional[str], ...], Optional[dict]] = {}
 
     def allows(self, event) -> bool:
         if not self.org_id or (self.expires_at and time.time() > self.expires_at):
@@ -36,6 +36,12 @@ class EventScope:
             self.is_org_admin = user.role == "ORG_ADMIN"
             self.department_ids = {m["department_id"] for m in self.db.get_user_departments(self.user_id)
                                    if m.get("organization_id") == self.org_id and m.get("department_role") in ("MEMBER", "OPERATOR", "MANAGER", "ORG_ADMIN")}
+        if event.event_type in _TASK_ACTIVITY_TYPES:
+            resources = self._resources()
+            if resources is None or not resources.allows('task', event.task_id):
+                return False
+            task = resources.get('task', event.task_id)
+            return task.agent_id == event.agent_id and task.project_id == event.project_id
         if event.event_type == 'memory.created':
             identifier = event.payload.get('id') if isinstance(event.payload, dict) else None
             if not isinstance(identifier, str) or not identifier:
@@ -43,14 +49,8 @@ class EventScope:
             memory = self.db.get_project_memory(identifier)
             if not memory:
                 return False
-            departments = ({item.id: 4 for item in self.db.list_departments(organization_id=self.org_id) if item}
-                           if self.is_org_admin else {identifier: 1 for identifier in self.department_ids})
-            if self.selected_department and self.selected_department not in departments:
-                return False
-            actor = Actor(self.db, self.org_id, self.user_id,
-                          'ORG_ADMIN' if self.is_org_admin else 'MEMBER', departments,
-                          selected_department=self.selected_department)
-            if not visible_memory(Resources(actor), event.project_id, memory):
+            resources = self._resources()
+            if resources is None or not visible_memory(resources, event.project_id, memory):
                 return False
         key = (event.task_id, event.agent_id, event.project_id)
         # Ownership/membership can move or be revoked while a stream remains open.
@@ -62,3 +62,12 @@ class EventScope:
         if department and self.selected_department and department != self.selected_department:
             return False
         return self.is_org_admin or (bool(self.department_ids) and (department is None or department in self.department_ids))
+
+    def _resources(self):
+        departments = ({item.id: 4 for item in self.db.list_departments(organization_id=self.org_id) if item}
+                       if self.is_org_admin else {identifier: 1 for identifier in self.department_ids})
+        if self.selected_department and self.selected_department not in departments:
+            return None
+        return Resources(Actor(self.db, self.org_id, self.user_id,
+                               'ORG_ADMIN' if self.is_org_admin else 'MEMBER', departments,
+                               selected_department=self.selected_department))

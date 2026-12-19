@@ -1,9 +1,24 @@
 # AGENTS.md - Interactive Agent Mini-Chat Service
 
+Personal Claude Hosted uses the existing task-bound chat admission and
+continuation. The runtime resumes only the owning task's saved native session
+ID and writes results only to a unique conversation already linked to that
+task, agent and project. The raw checkpoint stays on the host.
+
 ## Authenticated chat task identity
+Runtime callbacks store the model session ID and assistant responses in the
+task's owning conversation even if another tab becomes active during inference.
+A chat send retains the session ID captured by the worker. A waiting reply
+continues the same task and transcript through the existing resume path.
+
 GET /{agent_id}/messages synchronizes and returns only the selected conversation's
 task, not every recent task for that agent. Opening a fresh tab cannot copy unrelated
 task prompts/results into its transcript and break fresh identity admission.
+The handler reads the exact persisted task under current project and task
+scope, including when the caller opens the default conversation. It synchronizes
+chat messages without writing a previously observed task snapshot back to the
+database. Mini-Chat uses the returned conversation and matching task to open
+the conversation-bound task SSE stream.
 POST /{agent_id}/messages captures a fresh queued task through the shared server-owned
 bind_task_context before start_task. Organization/initiator/selected department come
 from fresh Actor, never message fields. Existing start/resume and session link/activate
@@ -76,4 +91,5 @@ The **Interactive Agent Mini-Chat Service** (`poc/backend/chat/router.py`) provi
 ## Runtime import boundary
 TaskStatus is imported from runtime.models, not runtime_adapter. Read-only conversation/session APIs can register without the concrete inference implementation. Execution actions continue to resolve RuntimeAdapter through the composition root. No route/schema changes are introduced by this import correction, and no runtime verification was performed.
 
-Stored message history uses get_optional_runtime_adapter; persisted history remains readable when inference is unavailable. Sending/resuming remains a live-runtime operation.
+Stored message history and task SSE read persisted task state. Sending and
+resuming require the live runtime.

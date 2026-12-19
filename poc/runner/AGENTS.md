@@ -1,5 +1,123 @@
 # Isolated Runner foundation (AI-56)
 
+`RunnerLifecycleMonitor` requests evidence for the current engine-start,
+termination or release revision using the private mutual-TLS
+`POST /internal/runner/monitor/v1/observation`. The closed JSON query contains
+an attempt scope and random challenge. The reply carries an independently
+signed lifecycle observation inside a separately signed reply. The source-side
+POSIX spool reads only bounded, owner-private, descriptor-relative regular
+files. The cluster/node collector and route deployment are explicit integrations.
+[Monitor contract](../../docs/architecture/ai-56-runner-lifecycle.md#private-lifecycle-monitor)
+
+`dispatch_cleanup` requires independent termination evidence after a possible
+Start and observes Job absence before removing a guard. `PostgresClusterReleaser`
+uses the pinned Kubernetes authority and CA to observe absence of the owned
+children and deterministic attempt Namespace. It requires separately signed
+release evidence for the exact attempt revision and cleanup receipts.
+[Release contract](../../docs/architecture/ai-56-runner-lifecycle.md#verified-termination-and-release)
+
+`dispatch_expired_job(cleanup, api, org, attempt, authorize=...)` explicitly
+retires the one acknowledged Job UID. It requires an affirmative cleanup
+authorization and reuses the foreground DELETE and receipt path. The journal
+uses PostgreSQL time and the immutable plan for the expiry decision before
+revoking execution. It does not schedule itself or assert termination.
+An installation can run `RunnerDeadlineController.run(stop_event)` with an
+explicit cleanup API and current policy. The loop scans only that organization
+and installation, passes each bounded page through the same Stop dispatch,
+and honors the caller's stop event between requests. Startup integration is
+owned by the installation.
+
+`PostgresClusterStarter.start(org, attempt, owner_token, owner_epoch, revision)`
+re-observes the approved cluster prerequisites, claims Start and submits a
+single Job through the durable create protocol shared with Provision. Its
+return is an acknowledged `OwnedResource`. `mark_running(proof, current_workload_policy)`
+verifies `SignedEngineStart` with the monitor key pinned at construction and can
+require the exact revision captured when a remote evidence request started.
+The proof contains the exact workload claim, consumed input
+digest, container ID and timestamps. It requires the live Job and matching
+single started, non-restarted container and repeats locked authority checks.
+The monitor and coordinator require explicit deployment integration.
+[Start contract](../../docs/architecture/ai-56-runner-lifecycle.md#starting-the-job-and-recording-running)
+
+`PostgresClusterStarter.inspect_current_job(org, attempt, revision)` uses the
+signed Ready installation for the Kubernetes HTTPS authority and CA. It checks
+the current policy, revision, recovery epoch and durable Namespace and Job
+dispatch receipts before providing credentials for each read and before returning
+the diagnostic. Inspection uses the historical cluster binding after the Ready
+window closes. The Start path applies its own freshness and execution gates.
+
+`PostgresClusterProvisioner.mark_ready(prepared, client, profiles, machine_size,
+approval, trust)` verifies the staged host input and exact machine profile,
+signed installation acceptance, current Kubernetes guard inventory, and signed
+receiver read-back through `POST /internal/runner/input/v1/observe`. The bodyless
+mutual-TLS request carries the delivery binding and a fresh challenge. Its
+bounded canonical JSON reply contains signed metadata only. Settlement repeats
+current PostgreSQL owner, operation, resource and input checks before recording
+Ready. Job create authorization receives the concrete transport's
+`cluster_connection_sha256` keyword and matches it against the accepted
+HTTPS authority and CA. [Ready contract](../../docs/architecture/ai-56-runner-lifecycle.md#verified-preparation-and-ready)
+
+`RunnerInputReceiver.retire` uses a trusted scoped resolver and the original
+signed read-back to remove the exact ciphertext. Receiver processes serialize
+publication and removal on the POSIX tenant directory. A durable delivery
+marker precedes unlink and denies later writes for the same binding. The signed
+retirement receipt binds the delivery, ciphertext and attempt revision. This
+in-process entry point can provide evidence to the release monitor.
+
+`RunnerWorkloadInputBroker` reopens the settled capsule only for a
+short-lived attestation bound to the authenticated transport peer. It
+requires the current Start receipt, exact Namespace/Job/Pod and node,
+the plan's isolated runtime and a current PostgreSQL source check. Broker
+reads and Running settlement both compare the isolation-sensitive Job template
+and Pod settings against the immutable plan. The container must keep its image
+entrypoint, exact environment, security context, mounts and resource bounds.
+The comparison recognizes the API's default termination-message fields and
+equivalent CPU, memory and ephemeral-storage quantities. Drift denies with
+`WORKLOAD_INPUT_POD_PLACEMENT_MISMATCH`. The
+private workload route is opt-in. Its bootstrap client checks the
+received bytes against the trusted immutable plan before use.
+No route, attester, Job deployment or lifecycle transition is activated.
+
+`PostgresClusterProvisioner.deliver_input(assembler, prepared, client)`
+reads the verified copy, writes a single durable `runner-input:<attempt_id>`
+IN_FLIGHT effect and uses the fixed private mutual-TLS delivery endpoint.
+The explicitly mounted receiver router checks authenticated transport identity
+and PostgreSQL dispatch/source authority, writes a receiver-owned AES-SIV
+capsule, then reads it back and signs its locator and request digest with
+Ed25519. The host verifies the pinned signer and exact binding before effect
+settlement. The attempt stays Preparing. Uncertain delivery fences replay.
+
+`PostgresClusterProvisioner.prepare_input(assembler, parent, sources=...)`
+requires the same authority journal and four acknowledged Provision resources.
+It places the canonical input envelope in an encrypted temporary file bound
+to the immutable plan and installation. `PreparedRunnerInput.verify()` reads
+the stored encrypted bytes back, validates the envelope and rechecks source
+policy and the Preparing operation. It returns only a plan checksum, input
+checksum and byte count. The file is private to the host and the attempt
+remains Preparing. [Preparation contract](../../docs/architecture/ai-57-input-assembly.md#disposable-host-preparation)
+
+`RunnerMachineProfiles` resolves the exact labels `Standard`, `Large` and
+`X-Large` to installation-owned `SandboxProfile` records.
+`profile_admission.build_profile_admission(profiles)` renders a Kubernetes policy
+and binding for those same three approved profiles. Jobs and Pods must match the
+namespace's profile fingerprint, image digest, RuntimeClass, UID/GID, resource
+requests and limits, and the memory-scratch size. Quantities compare by value,
+including requests to the Pod resize subresource.
+The installation owns applying and protecting the policy.
+`profile_admission.build_runtimeclass_protection(profiles)` renders an
+installation policy that freezes the registered RuntimeClass scheduling,
+handler and overhead. The installer applies it after provisioning the classes.
+It denies creation or deletion under a protected name while installed.
+`PostgresClusterProvisioner.verify_prerequisites(profiles, machine_size, runtime_class)`
+binds the selected profile to the current plan. It verifies the durable
+prerequisite UID/effect chain and authority before and after Kubernetes reads.
+The Kubernetes reads check the active namespace and recorded UIDs, pinned
+RuntimeClass UID/handler/node scheduling/VM overhead, token-free service
+account, exact deny-all policy and namespace policy list, observed unused
+quota, and absence of the expected agent Job. The result is
+`OBSERVED/CLUSTER_PREREQUISITES_MATCH`. The state remains Preparing.
+See [observation contracts](../../docs/architecture/ai-56-runner-lifecycle.md#observing-preparation).
+
 Cleanup review repairs validate resource type, Stop/Delete semantics and exact
 integer revision before invoking caller authorization. Current DB claims still
 recheck concurrency. Objects match their own (kind,name) rendered manifest labels
@@ -8,10 +126,15 @@ and namespace; Namespace is validated once. HTTP media types are normalized.
 This package is inactive: no startup registration, execution backend, Kubernetes
 credentials, HTTP endpoint, workflow dispatch or host fallback. The explicit
 Kubernetes cleanup transport below is available only to an injected trusted caller.
-Review repair: create lifetime/duration checks run before durable authorization.
-The absolute lifetime is rechecked after authorization; a post-commit abort is
-settled UNKNOWN by the existing receipt path, never retried. Job duration is a
-pre-admission bound; server-side absolute-deadline fencing remains mandatory.
+Create checks the attempt lifetime and Job duration before durable authorization
+and again immediately after it. The Job uses whole remaining seconds, with one
+second of authorization headroom when at least two whole seconds remain.
+Expired attempts or a Job duration that no longer fits abort before sending
+without changing the authorized request bytes. The existing receipt path
+settles a post-commit abort as UNKNOWN. Server-side deadline fencing remains mandatory.
+Job manifests propagate the plan and profile digests, namespace UID and
+deadline to the Pod template. The input and Running observers compare these
+bindings on the live Pod against the immutable plan.
 Create failure settlement preserves both Stopping and Released lifecycle states.
 
 `input_payload.py` defines inactive canonical opaque input envelope v1, exact scope,
@@ -58,12 +181,15 @@ AI-52/53/55 remain prerequisite gates, not implicitly completed dependencies.
   and requested_at/deadline_at Unix seconds. Preparation consumes the same bounded
   lifetime as execution. Canonical JSON SHA-256 identifies the immutable plan.
   OwnedResource records kind/name/cluster-returned UID after acknowledged create.
-- `kubernetes_inspect.py`: injected read-only ClusterReader protocol. No concrete
-  credentials are discovered. inspect_job requires namespace and Job UID
-  receipts, exact profile/template, checks namespace first, and returns UNKNOWN
-  on mismatches, defaulting or API errors. Authenticated 404 yields ABSENT only;
-  it never proves process termination, authorizes replay or advances Released.
-  Job completion/failure is separate from cleanup and agent output acceptance.
+- `kubernetes_inspect.py`: plan-bound read-only Job and Pod diagnostics.
+  `inspect_job` requires namespace and Job UID receipts and verifies the bound
+  template with the shared workload comparison. It uses a bounded PodList
+  selected by Job UID and checks the Pod's controller reference and template.
+  Items may inherit their type from the verified v1 PodList.
+  It reports fixed categories for scheduling, image failures, node loss and
+  Job conditions, then rechecks the Job revision and namespace identity.
+  Authenticated 404 yields ABSENT only. Results carry no proof of VM
+  termination, replay authority, agent readiness or lifecycle settlement.
 - Durable SQLite journal belongs to `storage/sandbox_runner.py`; see its guide.
 
 Exact source scope, state/claim rules, integration gates and remaining work:
@@ -105,8 +231,8 @@ canonical target and exact parent Namespace UID/labels. The mandatory current
 authorize callback runs before reservation and before mutation. begin durably
 revokes execution; require_dispatch rechecks the STARTED token and current
 installation recovery epoch immediately before HTTP deletion. Stop and Delete
-request Job deletion. Guard resources can be deleted only on the pre-Start path
-with no recorded Job; post-Start guard removal requires future termination proof.
+request Job deletion. Guard deletion after Start requires the current
+termination receipt and observed Job absence.
 
 Preflight failure/absence settles NOT_DISPATCHED. Any failure after the mutation
 boundary settles UNKNOWN and blocks redispatch. Failed journal settlement returns

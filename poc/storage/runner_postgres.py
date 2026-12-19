@@ -208,7 +208,7 @@ class PostgresRunnerJournal:
             epoch = cursor.fetchone()['recovery_epoch']
             cursor.execute('UPDATE sandbox_runner_attempts SET revoked=TRUE,'
                 "state='Stopping',revision=revision+1,updated_at=%s "
-                'WHERE organization_id=%s AND installation_id=%s RETURNING *',
+                "WHERE organization_id=%s AND installation_id=%s AND state<>'Released' RETURNING *",
                 (self.now(cursor), org, installation_id))
             rows = cursor.fetchall()
             for row in rows:

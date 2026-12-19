@@ -111,6 +111,17 @@ class EventStreamService {
         'task_cancelled',
         'task_delegated',
         'task_deleted',
+        'execution.started',
+        'execution.thought',
+        'execution.tool.start',
+        'execution.tool.end',
+        'execution.output',
+        'agent.thinking',
+        'agent.blocked',
+        'task.progress',
+        'approval.required',
+        'approval.granted',
+        'approval.denied',
       ];
 
       registeredTypes.forEach((type) => {

@@ -108,6 +108,12 @@ async def init_services():
     _services_initialized = True
 
 
+def _scheduled_workflow_publisher():
+    if capabilities.enabled('workflows') and capabilities.snapshot().get('queue', {}).get('state') == 'READY':
+        return get_task_queue_publisher()
+    return None
+
+
 def _start_scheduler():
     global _cron_engine
     capabilities.require("scheduler")
@@ -115,6 +121,8 @@ def _start_scheduler():
     scheduler = scheduler_type(
         db_manager=get_db_manager(), runtime_adapter=get_runtime_adapter(),
         event_bus=get_event_bus(),
+        resolve_workflow_publisher=_scheduled_workflow_publisher,
+        workflow_impact_enabled=lambda: capabilities.enabled('workflows'),
     )
     scheduler.start()
     _cron_engine = scheduler

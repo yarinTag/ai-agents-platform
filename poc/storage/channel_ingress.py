@@ -131,9 +131,15 @@ def stage(db, connector_id, verified_version, event):
             (id,organization_id,connector_id,provider,account,event_id,event_type,channel_id,message_id,sender_id,received_at)
             VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
             (identifier, org, *identity, event.event_id, event.event_type, event.channel_id, event.message_id, event.sender_id, now))
-        conn.execute("INSERT INTO channel_ingress_outbox(event_id,status,available_at) VALUES(?,'QUEUED',?)", (identifier, now))
+        from .workflow_agent_sessions import stage_reply
+        session_reply = provider in ('slack', 'github') and stage_reply(conn, db, (org, *identity),
+                                                        verified_version, identifier, event, now)
+        terminal = session_reply or provider == 'github'
+        conn.execute("INSERT INTO channel_ingress_outbox(event_id,status,available_at,finished_at) VALUES(?,?,?,?)",
+                     (identifier, 'COMPLETED' if terminal else 'QUEUED', now, now if terminal else None))
         conn.execute("DELETE FROM channel_ingress_trigger_inputs WHERE expires_at<=?", (now,))
-        _stage_trigger_input(conn, identifier, org, connector_id, event, now)
+        if not terminal:
+            _stage_trigger_input(conn, identifier, org, connector_id, event, now)
         conn.execute("""INSERT INTO channel_ingress_limits(connector_id,minute,count) VALUES(?,?,1)
             ON CONFLICT(connector_id) DO UPDATE SET
               count=CASE WHEN minute=excluded.minute THEN count+1 ELSE 1 END, minute=excluded.minute""",

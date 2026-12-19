@@ -1,5 +1,9 @@
 # Capability governance
 
+`github.run_repository_script` is an execution capability for an exact repository,
+enforced on the isolated server path. It requires an explicit department grant and
+has no model-callable tool. Existing inherited default GitHub grants omit it.
+
 memory_access.py owns HTTP-independent declared task-source memory read policy.
 visible_memory checks exact project, quarantine and every non-null source_task_id/
 source_run_id through the supplied current resource-policy port. Backend memory
@@ -33,6 +37,48 @@ No tests/imports/build/cluster or other runtime verification was performed.
 Reviewed VM runtime CPU/memory overhead is a required profile field and included
 in namespace quota without enlarging container limits. Actual RuntimeClass
 overhead equality remains a mandatory pre-dispatch deployment check.
+
+`sandbox-network-admission.yaml` supplies an explicit installer-owned
+`admissionregistration.k8s.io/v1` policy and binding. The policy denies
+`NetworkPolicy` CREATE and UPDATE (including PATCH) in namespaces matching
+`^sbx-[0-9a-f]{24}-[0-9a-f]{32}$` unless the object is named `deny-all`,
+selects every Pod, declares Ingress and Egress and has no traffic rules.
+It matches the request namespace independently of object and namespace labels.
+Installation, delete authority, policy RBAC and CNI enforcement are separate
+gates. See [AI-53 network admission](../../docs/architecture/ai-53-sandbox-isolation.md#runner-networkpolicy-admission).
+
+`sandbox-job-admission.yaml` supplies a separate installer-owned Kubernetes
+policy and binding. Job CREATE and UPDATE in a reserved Runner namespace require
+name `agent`, a matching namespace UID, and exact plan, profile and absolute
+deadline annotations from the namespace observed by admission. Missing or
+different bindings are forbidden. On CREATE the policy requires the server-set
+creation timestamp plus `activeDeadlineSeconds` (1–3600) to fit the bound
+deadline. UPDATE can shorten the duration and must keep the effective suspend
+state. Actual workload termination, runtime profile and durable authority
+remain separate gates.
+
+`sandbox-pod-admission.yaml` checks Pod CREATE in reserved attempt namespaces.
+The API-assigned creation timestamp must precede the immutable deadline. The
+Pod annotations must match the namespace UID and the namespace's plan, profile
+and deadline. The Job policy enforces the same bindings in the Pod template at
+CREATE and UPDATE.
+
+`sandbox-pod-isolation-admission.yaml` adds Pod CREATE/UPDATE validation and
+denies the ephemeral-container subresource in reserved namespaces. It requires
+the token-free Linux baseline, a single pinned agent image, its unmodified
+entrypoint and HOME environment, restricted container security settings, and
+only memory scratch at `/tmp`. Regular Pod updates cannot swap the image.
+Pod creation requires the default scheduler and rejects a caller-selected node.
+This policy does not select an installation-approved profile or RuntimeClass.
+The companion `runner.profile_admission` renderer selects these from an
+installation's validated machine profiles. It reuses the sandbox manifest's
+CPU, memory and ephemeral-storage bounds.
+
+`sandbox-namespace-admission.yaml` preserves the presence and value of Runner
+plan, profile and deadline annotations, Runner identity labels, and Kubernetes
+Pod Security labels after Namespace creation. It covers UPDATE on the Namespace,
+status and finalize resources for reserved attempt names. Unrelated metadata
+updates and normal Namespace deletion are available to their authorized callers.
 
 
 AI-16 introduces one shared provider-neutral policy evaluator. Exact HTTP/models,
@@ -90,3 +136,18 @@ ownership: ../../docs/architecture/ai-51-deployment-contract.md. Test source add
 no runtime verification performed.
 ## File context primitives
 context_references.py preserves existing memory/task/project reference fingerprints. context_files.py bounds reads to 1 MiB strict UTF-8, rejects NUL, noncanonical relative paths, links and non-regular objects, and verifies descriptor/component identities before returning text. References contain project ID, relative path, root device/inode, project fingerprint and SHA-256 of exact bytes. file_current reopens and compares the strict reference. Documentation discovery inspects at most256 docs entries and returns at most5 regular Markdown children plus four named root docs. This is server-local evidence, not durable replay authority.
+mcp.read_resource is a read capability with resource type `resource`. The
+deployment profile supplies the exact resource inventory. Department access
+requires an explicit `read_resource` grant, and frozen/current policies and agent
+restrictions still apply to each resource. Workflow metadata cannot add capabilities.
+Interactive GitHub PR input evaluates the saved execution policy and the
+current policy for `github.get_pull_request`, using the initiator, agent,
+workflow and configured repository. An approval result blocks automatic input.
+
+GitHub capability admission in App mode requires an exact repository in both
+the approved connector resources and organization-owned deployment profile.
+App credentials do not grant platform capabilities or satisfy approvals.
+
+The GitLab checkout flag exposes the server-only `gitlab.clone_repository`
+and `gitlab.run_repository_script` capabilities. They require explicit
+department grants and current and captured policy for the configured namespace.

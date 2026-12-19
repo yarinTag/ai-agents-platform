@@ -91,8 +91,12 @@ def update_workflow_settings(workflow_id: str, req: WorkflowSettingsUpdate, requ
     wf = _load(workflow_id, request, db)
     user = _manager(request, db, wf)
     try:
-        settings = validate_settings(req.settings)
         data = json.loads(wf.definition_json)
+        submitted = dict(req.settings)
+        original = data.get("settings") or {}
+        if isinstance(original, dict) and 'online_evaluation' in original and 'online_evaluation' not in submitted:
+            submitted['online_evaluation'] = original['online_evaluation']
+        settings = validate_settings(submitted)
         data["settings"] = settings.model_dump(exclude_none=True)
         validate_workflow_definition(data)
     except ValueError as exc:

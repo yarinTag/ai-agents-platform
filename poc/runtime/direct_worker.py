@@ -9,10 +9,13 @@ import json
 import os
 from .direct_config import validate_model
 from .direct_pricing import call_cost, pricing, totals
-from .direct_http import DirectAPIError, add_tool_results, request
+from .direct_budget import DirectBudget, DirectBudgetError
+from .direct_http import DirectAPIError, DirectRateLimitError, add_tool_results, request
 from .direct_sessions import DirectSession, session_lease
 from .direct_reasoning import reasoning_event
 from .direct_tools import DirectTools
+from .tool_activity import observe_tool_call
+from .stream_preview import StreamReasoningPreview, StreamTextPreview
 from .direct_outcomes import OUTCOME_PROMPT
 from .completion_validation import ConnectorFinalizer, FINISH_PROMPT, REPAIR_PROMPT
 
@@ -48,6 +51,7 @@ async def run_session(args, session):
     if args.json_schema:
         system += '\nReturn your final answer as JSON matching this schema: ' + args.json_schema
     price_policy = pricing(provider, model)
+    budget = DirectBudget(provider, model, price_policy, args.max_tokens, args.resume, args.max_budget_usd)
     token_rates = price_policy['rates']
     if token_rates is None and args.max_budget_usd is not None:
         raise DirectAPIError('Configure ' + provider.upper() +
@@ -55,17 +59,21 @@ async def run_session(args, session):
     input_tokens = output_tokens = 0
     run_calls = []
     request_attempted = False
+    usage_unknown = False
+    streaming = (os.getenv('PLATFORM_STREAM_ANTHROPIC', 'true') == 'true' if provider == 'direct_anthropic'
+                 else os.getenv('PLATFORM_STREAM_CHAT_COMPLETIONS') == 'true')
 
     def result(text, **extra):
+        cost = totals(run_calls, prior_unknown=usage_unknown)
         event = {'type': 'result', 'is_error': False, 'result': text, 'model': model,
             'usage': {'input_tokens': input_tokens, 'output_tokens': output_tokens},
-            'cost_summary': totals(run_calls), 'session_cost_summary': totals(
+            'cost_summary': cost, 'session_cost_summary': totals(
                 session.usage_calls, prior_unknown=session.prior_usage_unknown),
-            'pricing_status': totals(run_calls)['status']}
+            'pricing_status': cost['status']}
         if not args.no_session_persistence:
             event['session_id'] = session.id
-        if run_calls and totals(run_calls)['cost_usd'] is not None:
-            event['total_cost_usd'] = totals(run_calls)['cost_usd']
+        if run_calls and cost['cost_usd'] is not None:
+            event['total_cost_usd'] = cost['cost_usd']
         if not request_attempted:
             event['total_cost_usd'] = 0.0
         emit({**event, **extra})
@@ -85,37 +93,55 @@ async def run_session(args, session):
                     result(str(exc), is_error=True)
                     return
             inventory = finalizer.inventory(tools.inventory) if finalizer else tools.inventory
-            if args.max_budget_usd is not None:
-                # Conservative UTF-8 byte upper bound for text tokens, plus framing.
-                upper = len(json.dumps([system, messages, inventory], ensure_ascii=False).encode()) + 4096
-                reservation = (upper * token_rates[0] + args.max_tokens * token_rates[1]) / 1_000_000
-                if totals(run_calls)['known_cost_usd'] + reservation > args.max_budget_usd:
-                    result('The remaining API budget is too small for another model request.', is_error=True)
-                    return
             def guard():
                 if tools.connector is not None:
                     tools.connector.inventory()
 
+            def progress(phase):
+                emit({'type': 'model_progress', 'phase': phase, 'turn': turn})
+
+            preview = StreamTextPreview(tools.sandbox, turn, emit) if streaming and tools.connector is None else None
+            reasoning = StreamReasoningPreview(tools.sandbox, turn, emit) if preview else None
             try:
-                request_attempted = True
                 response = await asyncio.to_thread(request, provider, model, system, messages,
-                                                  inventory, args.max_tokens, session, guard)
-            except DirectAPIError as exc:
-                result(str(exc), is_error=True)
+                                                  inventory, args.max_tokens, session, guard,
+                                                  progress if streaming else None,
+                                                  preview.accept if preview else None,
+                                                  reasoning.accept if reasoning else None, budget)
+            except Exception as exc:
+                if budget.dispatched:
+                    request_attempted = True
+                    usage_unknown = session.prior_usage_unknown = True
+                    budget.finish()
+                    session.save()
+                retry = {'retryable_failure': 'first_request_rate_limit'} if turn == 1 and isinstance(exc, DirectRateLimitError) else {}
+                error = str(exc) if isinstance(exc, (DirectAPIError, DirectBudgetError)) else 'Direct API request could not be authorized or confirmed.'
+                result(error, is_error=True, **retry)
                 return
+            request_attempted = True
             if response.get('transport'):
                 emit(response['transport'])
             input_tokens += response['input_tokens']
             output_tokens += response['output_tokens']
             usage_call = call_cost(response, price_policy)
+            metered = budget.identity is not None
+            exceeded = budget.finish(usage_call['cost_usd'], usage_call)
+            if not response.get('usage_confirmed', True):
+                usage_unknown = session.prior_usage_unknown = True
             run_calls.append(usage_call)
             session.usage_calls.append(usage_call)
             emit({'type': 'usage', 'provider': provider, 'model': model, 'turn': turn,
-                  **usage_call, 'cost_summary': totals(run_calls), 'session_cost_summary': totals(
+                  **usage_call, 'cost_summary': totals(run_calls, prior_unknown=usage_unknown), 'session_cost_summary': totals(
                       session.usage_calls, prior_unknown=session.prior_usage_unknown)})
+            if exceeded or (usage_call['cost_usd'] is None and (metered or args.max_budget_usd is not None)):
+                session.save()
+                result('The model charge exceeded its reservation or could not be confirmed.', is_error=True)
+                return
             messages.append(response['message'])
             event = reasoning_event(response, provider, turn)
-            if tools.sandbox is not None:
+            if reasoning and response.get('streamed'):
+                event = reasoning.finalize(event)
+            elif tools.sandbox is not None:
                 event['content'] = tools.sandbox.redact(event['content'])
             emit(event)
             session.save()
@@ -132,6 +158,9 @@ async def run_session(args, session):
                     message = 'The provider returned an incomplete model response.'
                 result(message, is_error=True)
                 return
+            preview_finished = bool(preview and response.get('streamed'))
+            if preview_finished:
+                preview.finish(response['text'])
             if finalizer:
                 action, output = finalizer.inspect(response)
                 if finalizer.diagnostic:
@@ -171,6 +200,9 @@ async def run_session(args, session):
                 session.save()
                 result(response['text'])
                 return
+            if tools.sandbox is not None and response['text'] and not preview_finished:
+                note = tools.sandbox.redact(response['text'])
+                emit({'type': 'assistant_note', 'turn': turn, 'text': note[:6000], 'truncated': len(note) > 6000})
             results = []
             question = None
             for call in response['calls']:
@@ -185,8 +217,25 @@ async def run_session(args, session):
                     results.append((call, 'Not executed while awaiting supervisor response.', True))
                     continue
                 try:
-                    output = await tools.call(call['name'], call['input'])
+                    redact = tools.sandbox.redact if tools.sandbox is not None else str
+                    local_inputs = call['input'] if tools.connector is None else None
+                    async with observe_tool_call(call['name'], turn, emit, inputs=local_inputs, redact=redact) as observation:
+                        preview_output = tools.connector is None and tools.can_preview_output(call['name'], call['input'])
+
+                        def capture(value):
+                            observation.record_snapshot(value, redact)
+
+                        output = await tools.call(call['name'], call['input'], observation,
+                                                  observe_output=capture if preview_output else None)
+                        if preview_output and tools.can_preview_output(call['name'], call['input']):
+                            observation.record_output(output, redact)
+                        else:
+                            observation.snapshot = None
                     results.append((call, output, False))
+                    if tools.connector is not None:
+                        emit({'type': 'tool_use', **call, 'tool_call_id': observation.call_id})
+                        emit({'type': 'tool_result', 'tool_use_id': call['id'], 'content': output,
+                              'tool_call_id': observation.call_id})
                 except PermissionError:
                     question = 'Permission required to execute tool: ' + call['name']
                     results.append((call, question, True))
@@ -195,9 +244,6 @@ async def run_session(args, session):
                         result(str(exc), is_error=True)
                         return
                     results.append((call, str(exc), True))
-                emit({'type': 'tool_use', **call})
-                if tools.connector is not None:
-                    emit({'type': 'tool_result', 'tool_use_id': call['id'], 'content': output})
             add_tool_results(provider, messages, results)
             session.save()
             if question:
@@ -223,7 +269,7 @@ async def run(args):
 def main():
     try:
         asyncio.run(run(arguments()))
-    except DirectAPIError as exc:
+    except (DirectAPIError, DirectBudgetError) as exc:
         emit({'type': 'result', 'is_error': True, 'result': str(exc)})
     except Exception as exc:
         # Do not expose arbitrary HTTP bodies, headers, tool arguments or keys.

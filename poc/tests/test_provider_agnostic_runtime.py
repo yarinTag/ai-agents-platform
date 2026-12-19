@@ -112,17 +112,17 @@ def test_model_policy_resolves_tiers_for_claude_code():
     res_exec = model_policy_resolver.resolve("tier:executive", runtime_type="claude_code")
     assert res_exec.is_tier_mapped is True
     assert res_exec.tier == ModelTier.EXECUTIVE
-    assert "claude-3-7-sonnet" in res_exec.resolved_model
+    assert res_exec.resolved_model == "claude-opus-5-5"
 
     res_worker = model_policy_resolver.resolve("tier:worker", runtime_type="claude_code")
     assert res_worker.is_tier_mapped is True
     assert res_worker.tier == ModelTier.WORKER
-    assert "claude-3-5-haiku" in res_worker.resolved_model
+    assert res_worker.resolved_model == "claude-haiku-5-5"
 
     res_dev = model_policy_resolver.resolve("developer", runtime_type="claude_code")
     assert res_dev.is_tier_mapped is True
     assert res_dev.tier == ModelTier.DEVELOPER
-    assert "claude-3-5-sonnet" in res_dev.resolved_model
+    assert res_dev.resolved_model == "claude-sonnet-5-5"
 
 
 def test_model_policy_resolves_tiers_for_alternative_runtimes():

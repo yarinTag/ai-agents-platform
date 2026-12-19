@@ -1,5 +1,226 @@
 # AGENTS.md - Workflows Engine & Playbooks Service
 
+Direct runtime step settlement waits for task finalization, including callbacks,
+before delivering the result to downstream stages or closing its repository
+workspace. An unconfirmed stop keeps nonterminal evidence and workspace ownership.
+A synchronous startup rejection with confirmed absence of runtime ownership
+records a failed step without leaving a spurious cancellation fence.
+`waiting_for_children` stays inside the step's runtime deadline. Optional
+`reviewerAgentId` creates a scoped child task, waits for the reviewer's terminal
+result and runtime cleanup within the remaining step deadline, and includes its
+usage in the owning step. A failed review fails the step; successful review
+preserves the producer output for subsequent DAG steps.
+
+Confirmed terminal sandbox cleanup survives a delayed child or repo cleanup.
+The resource lock owner may be retired by a competing acquisition or the
+webhook recovery poll once every current task cleanup receipt, step status and
+workspace boundary agrees. Activated owners with unresolved effects remain
+fenced and require further recovery evidence. See [storage](../storage/AGENTS.md).
+
+Online evaluation and channel relevance use the same configured-rate
+reservation bound as trusted Direct task workers. Anthropic input allowance
+includes the conservative cache-creation multiplier. Their tool-free model
+requests retain their existing separate reservation identities, while normal
+Direct workflow steps are charged against their exact execution and task.
+The workflow aggregate and shared budget ledger reconcile those task costs.
+
+Before its first sandbox allocation a resource-enabled initial run must
+consume its 60-second pre-dispatch authority. Cancellation, expiry, competing
+recovery and activation serialize on SQLite's writer transaction. A worker
+whose unused claim was retired cannot allocate a sandbox or admit a step.
+Existing and already activated runs require normal cleanup evidence.
+
+Resource-enabled manual, scheduled and verified channel executions enter
+RUNNING only in the transaction that acquires the department-scoped resource.
+For channel resources, admission first reads the server-owned parameters and
+principal, then revalidates the exact pair, lease, revision and current policy
+when claiming after the normal actor and budget checks. A changed claim fails;
+contention records a failed execution and preserves the current resource owner.
+Unowned or interrupted resource owners still require their own recovery proof.
+
+`finish_execution` passes confirmed cleanup into the terminal persistence
+transaction. The execution state and eligible resource-lock release commit
+together, including cancellation acknowledgment after owned tasks settle.
+Unconfirmed cleanup leaves the resource lock fenced.
+
+Executions without an explicit legacy source workspace allocate a tracking
+directory without probing Docker or starting an idle workflow container.
+Playground still uses its own temporary directory. Governed repository script,
+Direct workspace and Hosted steps retain their dedicated runtime isolation and
+release receipts. Explicit legacy source-workspace callers retain existing
+sandbox selection. The engine still records the execution path and confirms
+tracking-directory cleanup before releasing the resource lock.
+
+Ordinary Direct API and read-only `script.run` steps may set `max_retries` (0–3),
+`retry_backoff_seconds` (0–60) and `allow_failure` in YAML or JSON.
+Defaults are zero and false. Model-step options require the ordinary Direct
+scope without connectors or external actions. Script retries require a
+validated unsuccessful exit, the exact released workspace receipt and the
+same source commits and sandbox image. A single repository retry fetches its
+original recorded commit; a checkout consumer reuses its exact source receipt.
+An ordinary Direct retry requires a first-request HTTP 429 and a clean worker
+exit. Each new task has its own trace
+and the execution sums usage across attempts. Cancellation interrupts the
+backoff. Retry rechecks the captured revision, current initiator and budget;
+script retries also recheck current source grants and pinned image.
+An allowed failure stays FAILED. Its output is excluded and required
+dependents are skipped. Independent branches may continue. Script optional
+failure requires the same confirmed exit and release evidence, so invalid
+outputs and infrastructure/cleanup failures stop the execution.
+The script receives `PLATFORM_STEP_ATTEMPT` (one-based, 1–4). The cache key
+retains the original first-attempt options; later attempts include the ordinal.
+Final `script_exit` events contain the attempt, exit code, status, source
+digest and image digest after validated output, release and current policy.
+
+`git.clone` is a model-free step. `params.repos` declares 1–8 authorized
+sources and their depth, branch and sparse options. The step stores JSON
+commit receipts, scoped to the same run and saved workflow revision.
+`script.run` can use `checkout_sources.step` and `checkout_sources.repository`
+to consume a declared direct predecessor and its alias. The consumer must
+have the current script and repository grants for each mounted source.
+`git.clone` is unavailable in Playground or shared workspace workflows.
+Opted-in GitLab sources identify the numeric project, full namespace and
+explicit ref. The policy binds both the producing and consuming steps to
+the same project, and receipts bind the provider origin and CA.
+`submodule_paths` maps paths to separate repository aliases. An enabled parent
+supplies each child commit from its saved Git link. The graph rejects cycles
+and multiple parents. Scripts address a top-level alias.
+`script.run` accepts opt-in `params.script.dependency_cache` with
+`kind: npm|python` and optional relative `lockfile`. The host hashes an ordinary
+file in the owned checkout without following links. The container verifies the
+expected hash on its read-only mount before archive restore and before running
+repository code. One `docker exec` transfers the authenticated archive over stdin,
+extracts it into private tmpfs as bytes arrive and runs the script with stdin closed. The
+wrapper reports `hit` or `miss` before the bounded JSON result. This status is
+internal. New entries use gzip-compressed tar with limits of 128 MiB in transit,
+256 MiB expanded including archive headers and padding, and 25,000 members.
+The read-only, networkless `script.run` container has an owner-private,
+executable 512 MiB dependency tmpfs at `/tmp/platform-dependencies` with
+nosuid/nodev. General `/tmp` stays noexec. This permits native package loading
+and copied Python venv interpreters within the same container resource limits.
+The dedicated mount is rejected for write, network-enabled or secret-bearing
+sandboxes.
+Restore accepts existing uncompressed tar entries. Gzip transfers use full input
+blocks, and forward seeks consume archive padding through the decompressor.
+The restore wrapper prefetches the bounded input in a separate reader with a
+queue of four 256 KiB blocks plus its current input block. The reader must
+settle before repository code can start. Restore verifies the gzip trailer,
+wire EOF and path and link constraints before releasing the private directory.
+If validation fails, it drains the remaining bounded wire input so the host
+transfer can settle before the script runs with a cache miss.
+The extractor records staged directories as it creates them, reuses them for
+siblings and rejects file or link entries that conflict with directory paths.
+Regular member payloads are read directly from the bounded archive stream at
+the parsed data offset. Files are created exclusively with owner-only mode;
+only the owner's execute bit is carried over from the archive.
+An invalid archive leaves the destination absent and the script runs
+with `PLATFORM_DEPENDENCY_CACHE_HIT=0`. A successful, settled miss can publish an
+archive. A hit skips export, keeping its data and expiry tied to publication.
+The bounded Docker pipe transfer checks current authority before launch,
+between intervals of at most 100 milliseconds of I/O, and before returning
+completed output.
+The host writes archive views in bounded blocks through the default stdin pipe.
+It can report the time when stdin closes to a benchmark observer.
+
+Repository checkout, publication and human-approved PR merge accept a
+host-managed GitHub App profile. The scoped token is acquired by the host
+after current authorization. The existing approval and dispatch receipts
+still own the transition around each remote write.
+
+The `agent.session` authoring contract accepts `params.session` with Slack
+`binding_id` and root `thread_ts`, or `provider: github` with `connector_id`,
+numeric `repository_id` and numeric `pull_number`. Both accept
+`timeout_seconds` (60–3600) and `max_turns` (1–32).
+Set `PLATFORM_WORKFLOW_AGENT_SESSIONS=1` on the API and any separate workflow
+workers. Preflight requires Direct API or Claude Hosted and an independent
+text-only step. Native hosted turns also require the Linux image, private
+checkpoint storage, compatible agent/model and explicit Anthropic pricing.
+Before launch, the source grant and linked personal initiator must match the
+conversation. Native hosted turns bind the exact original provider identity.
+GitHub requires an active department grant listing `get_pull_request` explicitly
+and an exact repository ID mapped to a configured repository. The verification
+PR is reserved for identity linking.
+The step runs separately from parallel stages and pauses the DAG in
+`WAITING_INPUT` after recording the initial turn and releasing its sandbox.
+One verified reply can resume the same task and session at a time. `/done`
+restores the captured DAG once, using the final validated output and cumulative
+turn usage. The native host records a terminal turn after verified cleanup or
+proof it stayed undispatched. An unsettled launch keeps the execution fenced. Waiting execution
+cancellation requires sandbox cleanup and settled runtime turns.
+
+### Resource locks and webhook debounce
+
+Set root `lock_key`, for example `{{trigger.repo}}:pr:{{trigger.pr_number}}`,
+and optionally `debounce_seconds` from 0 through 300. Only literal fragments and
+bounded string/integer trigger fields are allowed. The rendered digest scopes to
+the organization and department, so different workflows in that department
+serialize on the same key. Playground bypasses production locks. Shared workspace
+workflows retain their separate ownership contract.
+Substituted delimiters are percent-encoded before the key is hashed.
+
+Resource-scoped webhooks persist their own queued execution and offer. The first
+event opens a fixed debounce window. Events for the same resource and revision
+inside that window, or while an owner and queued successor exist, replace the
+successor's pending input. The ready time stays fixed. The engine claims the queued
+input and lock in one SQLite transaction before sandbox allocation. Other trigger
+types compete for the same lock and reject busy admission. A pending DAG approval
+retains ownership. Cleanup and terminal state govern release. A crashed or unproven
+owner has no timed takeover.
+
+`type: script.run` dispatches a saved relative Bash or Python file in a read-only
+repository sandbox using `params.script.{interpreter,path,args,success_exit_codes}`.
+It uses no model, shared editor, reviewer, connector tools or Playground. The
+script writes a UTF-8 JSON object to `PLATFORM_OUTPUT_FILE`. A bounded projected
+result contains actual `exit_code` and `data`. Success requires an explicitly
+accepted exit code, valid filtered output and sandbox removal. The worker checks
+durable task/workflow authority while the command runs and fences result persistence
+against cancellation. See [examples](../../docs/repo-workspaces.md#deterministic-scripts).
+
+### Conditional DAG routing
+
+Use `steps[].condition` or `flow[].condition` alongside the edge's `from` and `to`.
+Expressions accept `trigger` fields, outputs of dependency ancestors, scalar
+literals, comparisons and `and` / `or` / `not`. Access uses dotted fields or
+literal string keys. For example, `outputs.verify.exit_code != 0` reads a field
+from the predecessor's JSON object output. Missing or incompatible values remain
+unknown and a condition selects a route only when it evaluates to Boolean true.
+The parser bounds and validates the AST and the runtime interprets it as data.
+
+All unconditional predecessors must have completed. When a step has conditional
+incoming edges, at least one edge from a completed predecessor must match as well.
+The optional step condition is then checked. A skipped step creates a `SKIPPED`
+step row with a reason, no task ID, no output and zero usage. Approval checkpoints
+persist `skipped_steps`; resumed runs preserve those decisions and their row IDs.
+Shared-workspace workflows require their existing fixed graph.
+
+MCP profile step inputs use explicit `authorized_resources` with `connector_id`,
+`tool_name: read_resource` and `resource_id`. The workflow preflight freezes the
+profile digest and checks the exact binding against both policy layers.
+
+Connector-only hosted Claude steps require a read-only scoped connector inventory
+and use the hosted broker. Repository steps retain their existing disjoint tool
+inventory. Both backends enforce the frozen and current connector scope.
+
+`CRON` execution requires a matching durable receipt for a currently enabled
+revision. The engine reads the principal and `scheduled_at` input from that
+receipt, enforces the existing actor and department budget checks, and atomically
+claims the run after rechecking current schedule authority before any sandbox work.
+
+Queued execution admission uses a status-gated SQLite update before allocating
+the sandbox. A cancelled or duplicate ordinary delivery cannot gain a second
+execution owner. Already-claimed channel and approved checkpoint paths keep
+their existing authority. Queued manual runs with a stored payload hash verify
+the saved revision and input again before claiming the run.
+Eligible active executions transition through `CANCELLING`. The engine stops
+admitting steps, and admitted tasks receive cancellation through their owning
+runtime. It acknowledges only after task exit and sandbox cleanup are confirmed.
+At acknowledgement, the run's admitted definition supplies unstarted step keys.
+Those steps are recorded as `CANCELLED` without assigning a task.
+Unresolved cleanup leaves the cancellation request pending.
+For `script.run`, confirmed cancellation uses the owned workspace's `RELEASED`
+receipt. A present receipt without release keeps the step `CANCELLING` and
+retains the current task state while the execution awaits cleanup.
+
 ## 1. Service Identity & Mission
 The **Workflows Engine & Playbooks Service** (`poc/workflows/` and `poc/backend/api/workflows.py`) is the autonomous workflow automation engine of the AI Agents Platform. It compiles declarative multi-agent playbooks into directed acyclic graph (DAG) executions, enforces department budget caps (`HARD_STOP`), manages ephemeral sandboxes, coordinates parallel stages, and delivers real-time notifications to communication channels.
 
@@ -303,3 +524,30 @@ terminal human_approval/merge contract is separate and has no new mode opt-out.
 See ../../docs/explicit-approval-policy.md.
 
 Root shared_workspace version 1 declares the repository target. params.shared_workspace defines edit, verify and publish, with required verifier dependencies and an optional independent approval barrier. The owning controller serializes shared runs and requires confirmed Draft PR evidence for completion. Verifiers use Claude Code, Direct API or saved argv on a frozen copy.
+
+`impact_tracker.read_impact` attributes signed GitHub observations to
+completed repository publication audits or confirmed shared-workspace PR
+receipts. It requires matching branch, publication time and original head
+evidence. Conflicting identities remain unobserved. [Impact](../../docs/workflow-impact.md)
+
+The impact tracker counts verified reverts separately from historical merges,
+using the original merge SHA, numeric pull identity and target branch.
+
+`impact_reconciliation` shares manual and scheduled provider reads. Scheduled
+requests bind the stored personal initiator and execution department and
+recheck the frozen and current capability layers before each request.
+
+Online evaluation validates a weighted rubric in `settings.online_evaluation`.
+The evaluator redacts and bounds selected completed outputs and generates
+numeric criterion scores with a tool-free Direct API judge. Statistics are
+grouped by immutable revision, rubric digest, provider and model.
+For a retried step, the evaluator verifies distinct, contiguous task attempts
+within the pinned retry limit and the same tenant and agent. Earlier attempts
+must have the worker's confirmed first-request rate-limit evidence for Direct,
+or confirmed script exits and released workspace receipts bound to identical
+source and image digests for scripts. The final completed attempt supplies the
+output sent for grading.
+[Automatic sampling](../../docs/workflow-online-evaluation.md#automatic-sampling)
+uses a deterministic execution/rubric bucket and supports a saved 0–100 percent.
+Changing the sample percentage preserves score comparability.
+[Evaluation](../../docs/workflow-online-evaluation.md)

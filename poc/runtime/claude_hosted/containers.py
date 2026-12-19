@@ -83,6 +83,7 @@ class HostedContainers:
                 '--env', 'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1',
                 '--mount', mount,
                 '--mount', f'type=bind,source={SOURCES / "worker.py"},target=/app/worker.py,readonly',
+                '--mount', f'type=bind,source={SOURCES / "session_wire.py"},target=/app/session_wire.py,readonly',
                 '--workdir', '/workspace/repo', '--entrypoint', 'python3', self.image, '/app/worker.py']
             worker_id = self._create('container', self.worker, create, env={'ANTHROPIC_API_KEY': self.token})
             if not re.fullmatch(r'[0-9a-f]{64}', worker_id):

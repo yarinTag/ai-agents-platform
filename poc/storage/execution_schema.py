@@ -142,6 +142,14 @@ def initialize(conn):
         task_id TEXT PRIMARY KEY REFERENCES task_runs(run_id) ON DELETE CASCADE,
         context_json TEXT NOT NULL
     )''')
+    conn.execute('''CREATE TABLE IF NOT EXISTS task_tool_outputs (
+        task_id TEXT NOT NULL REFERENCES task_runs(run_id) ON DELETE CASCADE,
+        call_id TEXT NOT NULL,
+        task_created_at TEXT NOT NULL,
+        content BLOB NOT NULL CHECK(length(content) BETWEEN 1 AND 262144),
+        truncated INTEGER NOT NULL CHECK(truncated IN (0, 1)),
+        PRIMARY KEY (task_id, call_id)
+    )''')
     conn.execute('''CREATE TRIGGER IF NOT EXISTS task_read_contexts_immutable
         BEFORE UPDATE ON task_read_contexts BEGIN
         SELECT RAISE(ABORT, 'Task read context is immutable'); END''')

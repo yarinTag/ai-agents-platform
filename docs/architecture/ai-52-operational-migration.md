@@ -1,5 +1,27 @@
 # AI-52 / AI-55 operational persistence migration
 
+For an installation using the newer workflow capabilities, the separate
+[workflow-history v5 profile](ai-52-workflow-history-migration.md) captures
+the previously excluded Cron, resource, session, impact, evaluation and
+tool-output evidence. The v4 contracts below describe the unchanged legacy
+inventory and signature.
+
+The source inventory recognizes `task_tool_outputs` as local diagnostics.
+Its saved output bytes are excluded from v4 capture, and the imported event
+history can contain availability markers for pages that stayed on the
+source. Diagnostic rows do not alter the v4 snapshot digest.
+
+The v4 inventory requires the selected tenant to have no interactive workflow
+session or runtime turn records. Mailbox inputs and DAG checkpoints depend on
+their owning session and require a separate migration contract.
+
+Resource lock owners and the debounced webhook outbox require a separate reviewed
+inventory. The v4 profile refuses capture for a tenant with records in these tables.
+
+The v4 operational profile refuses capture for a tenant with workflow Cron
+configuration or delivery records. Cron authority and queue receipts require a
+reviewed migration inventory before those rows can be exported.
+
 The current v4 inventory has 62 tables, including task_read_contexts(task_id,
 context_json) scoped through the owning task. Strict version1 metadata must match
 the root task's agent/project/org; deleted principal IDs are preserved as evidence.

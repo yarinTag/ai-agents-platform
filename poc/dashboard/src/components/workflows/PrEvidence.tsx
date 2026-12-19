@@ -1,6 +1,9 @@
 import { Alert, Descriptions, Space, Tag, theme, Typography } from 'antd';
 import { usePrGovernanceText } from '../../i18n/prGovernance';
 import { useTranslation } from '../../i18n';
+import { PrDiffViewer } from './PrDiffViewer';
+import { PrImpactReconcile } from './PrImpactReconcile';
+import type { WorkflowPrDiffTarget } from '../../services/workflowsApi';
 
 export const record = (value: unknown): Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -16,7 +19,7 @@ export function prLocation(value: unknown) {
       typeof number !== 'number' || !Number.isSafeInteger(number) || number < 1) return null;
   return { repository, number, url: `https://github.com/${repository}/pull/${number}` };
 }
-export function PrEvidence({ value }: { value: unknown }) {
+export function PrEvidence({ value, diffTarget }: { value: unknown; diffTarget?: WorkflowPrDiffTarget }) {
   const text = usePrGovernanceText();
   const { dir } = useTranslation();
   const { token } = theme.useToken();
@@ -71,6 +74,7 @@ export function PrEvidence({ value }: { value: unknown }) {
       {row.partial === true && evidence && <Tag color="warning">{text.partial}</Tag>}
       {base && head ? <Typography.Link href={`https://github.com/${location.repository}/compare/${base}...${head}`} target="_blank" rel="noopener noreferrer">{text.diff}</Typography.Link> :
         <Typography.Link href={`${location.url}/files`} target="_blank" rel="noopener noreferrer">{text.liveDiff}</Typography.Link>}
+      {head && base && diffTarget && <PrDiffViewer target={diffTarget} />}
     </Space>
     {!evidence && revisions}
     {evidence && <>
@@ -119,6 +123,15 @@ export function PrResultEvidence({ value }: { value: unknown }) {
   return <PrEvidence value={row} />;
 }
 
-export function PrAuditEvidence({ entries }: { entries: Record<string, unknown>[] }) {
-  return <>{entries.map((entry, i) => <PrEvidence key={String(entry.audit_id || i)} value={entry} />)}</>;
+export function PrAuditEvidence({ entries, executionId }: { entries: Record<string, unknown>[]; executionId: string }) {
+  return <>{entries.map((entry, i) => {
+    const auditId = str(entry.audit_id);
+    const base = record(record(entry.pull_request).base);
+    const diffTarget = auditId && entry.status === 'COMPLETED' && str(base.ref) ? { executionId, auditId } : undefined;
+    return <div key={auditId || i}>
+      <PrEvidence value={entry} diffTarget={diffTarget} />
+      {auditId && entry.status === 'COMPLETED' && entry.operation === 'open_pull_request'
+        && prLocation(entry) && <PrImpactReconcile executionId={executionId} evidenceId={auditId} />}
+    </div>;
+  })}</>;
 }

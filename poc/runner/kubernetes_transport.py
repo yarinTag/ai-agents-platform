@@ -11,12 +11,15 @@ import time
 from types import MappingProxyType
 
 import httpx
+from pydantic import TypeAdapter
 
 from governance.sandbox_manifests import build_sandbox_bundle
 from .models import OwnedResource, validate_plan
+from .readiness import connection_sha256
+from .workload_input_identity import PodName
 from .kubernetes_protocol import (
     ClusterConnection, ClusterTransportError, DeleteAcknowledgement, MAX_REQUEST_BYTES,
-    MAX_RESPONSE_BYTES, decode_object, delete_acknowledgement, mutation_failure_outcome,
+    MAX_RESPONSE_BYTES, bind_manifest, decode_object, delete_acknowledgement, mutation_failure_outcome,
     not_found, resource_receipt,
 )
 
@@ -40,7 +43,9 @@ class KubernetesTransport:
         })
         self.paths = MappingProxyType({kind: path + '/' + self.manifests[kind]['metadata']['name']
                                       for kind, path in self.collections.items()})
-        self._read_paths = frozenset(self.paths.values())
+        self.runtime_class_path = '/apis/node.k8s.io/v1/runtimeclasses/' + self.plan.profile.runtime_class
+        self.pods_path = f'/api/v1/namespaces/{self.namespace}/pods'
+        self._read_paths = frozenset((*self.paths.values(), self.runtime_class_path, self.collections['NetworkPolicy']))
         self._create_paths = frozenset(self.collections.values())
         try:
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -64,14 +69,29 @@ class KubernetesTransport:
     def __exit__(self, *_):
         self.close()
 
-    def _request(self, method, path, *, payload=None, kind=None, namespace_uid=None):
+    def _remaining_create_seconds(self):
+        now = time.time()
+        if not self.plan.requested_at <= now < self.plan.deadline_at:
+            raise ClusterTransportError('ATTEMPT_LIFETIME_EXPIRED', 'NOT_DISPATCHED')
+        return int(self.plan.deadline_at - now)
+
+    def _check_create_lifetime(self, kind, payload):
+        remaining = self._remaining_create_seconds()
+        if kind == 'Job' and payload['spec']['activeDeadlineSeconds'] > remaining:
+            raise ClusterTransportError('JOB_LIFETIME_REQUIRES_REPLAN', 'NOT_DISPATCHED')
+
+    def _request(self, method, path, *, payload=None, kind=None, namespace_uid=None, pod_name=None, job_uid=None):
         try:
             if validate_plan(self.plan).fingerprint() != self._plan_sha256:
                 raise ValueError()
         except (ValueError, AttributeError):
             raise ClusterTransportError('IMMUTABLE_PLAN_CHANGED', 'NOT_DISPATCHED') from None
-        if method not in {'GET', 'POST', 'DELETE'} or path not in (
-                self._create_paths if method == 'POST' else self._read_paths):
+        allowed_paths = {'GET': self._read_paths, 'POST': self._create_paths, 'DELETE': self.paths.values()}
+        named_pod = (method == 'GET' and pod_name is not None and
+                     path == self._pod_path(pod_name))
+        owned_pods = (method == 'GET' and path == self.pods_path and isinstance(job_uid, str)
+                      and re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?', job_uid))
+        if not named_pod and not owned_pods and path not in allowed_paths.get(method, ()):
             raise ClusterTransportError('PATH_OUTSIDE_PLAN', 'NOT_DISPATCHED')
         mutation = method != 'GET'
         body = None
@@ -87,26 +107,23 @@ class KubernetesTransport:
             raise ClusterTransportError('CLUSTER_CREDENTIAL_UNAVAILABLE', 'NOT_DISPATCHED')
         if mutation:
             if method == 'POST':
-                now = int(time.time())
-                if not self.plan.requested_at <= now < self.plan.deadline_at:
-                    raise ClusterTransportError('ATTEMPT_LIFETIME_EXPIRED', 'NOT_DISPATCHED')
-                if kind == 'Job' and payload['spec']['activeDeadlineSeconds'] > self.plan.deadline_at - now:
-                    raise ClusterTransportError('JOB_LIFETIME_REQUIRES_REPLAN', 'NOT_DISPATCHED')
+                self._check_create_lifetime(kind, payload)
             action = 'create' if method == 'POST' else 'delete'
             try:
+                binding = ({'cluster_connection_sha256': connection_sha256(self.connection)}
+                           if action == 'create' and kind == 'Job' else {})
                 permitted = self.authorize(self.plan.fingerprint(), action, kind,
-                    hashlib.sha256(body).hexdigest(), namespace_uid)
+                    hashlib.sha256(body).hexdigest(), namespace_uid, **binding)
             except Exception:
                 permitted = False
             if permitted is not True:
                 raise ClusterTransportError('CURRENT_MUTATION_AUTHORITY_DENIED', 'NOT_DISPATCHED')
             if method == 'POST':
-                now = int(time.time())
-                if not self.plan.requested_at <= now < self.plan.deadline_at:
-                    raise ClusterTransportError('ATTEMPT_LIFETIME_EXPIRED', 'NOT_DISPATCHED')
+                self._check_create_lifetime(kind, payload)
         deadline = time.monotonic() + self.connection.response_budget_seconds
         try:
-            with self.client.stream(method, path, content=body, headers={
+            params = {'labelSelector': f'batch.kubernetes.io/controller-uid={job_uid}', 'limit': '2'} if owned_pods else None
+            with self.client.stream(method, path, content=body, params=params, headers={
                     'Authorization': 'Bearer ' + token, 'Accept': 'application/json',
                     'Accept-Encoding': 'identity', 'Content-Type': 'application/json'}) as response:
                 if response.headers.get('content-encoding', 'identity').lower() != 'identity':
@@ -144,6 +161,41 @@ class KubernetesTransport:
         resource_receipt(body, {'kind': kind, 'apiVersion': expected['apiVersion'], 'metadata': identity})
         return body
 
+    def runtime_class(self):
+        status, body = self._request('GET', self.runtime_class_path)
+        if not_found(body, status):
+            return None
+        if status != 200:
+            raise ClusterTransportError('RUNTIME_CLASS_READ_REJECTED', 'READ_FAILED')
+        return body
+
+    def network_policies(self):
+        status, body = self._request('GET', self.collections['NetworkPolicy'])
+        if status != 200:
+            raise ClusterTransportError('NETWORK_POLICY_LIST_REJECTED', 'READ_FAILED')
+        return body
+
+    def _pod_path(self, name):
+        try:
+            name = TypeAdapter(PodName).validate_python(name, strict=True)
+        except ValueError:
+            raise ClusterTransportError('POD_OUTSIDE_PLAN', 'NOT_DISPATCHED') from None
+        return f'/api/v1/namespaces/{self.namespace}/pods/{name}'
+
+    def workload_pod(self, name):
+        status, body = self._request('GET', self._pod_path(name), pod_name=name)
+        if not_found(body, status):
+            return None
+        if status != 200:
+            raise ClusterTransportError('POD_READ_REJECTED', 'READ_FAILED')
+        return body
+
+    def job_pods(self, job_uid):
+        status, body = self._request('GET', self.pods_path, job_uid=job_uid)
+        if status != 200:
+            raise ClusterTransportError('POD_LIST_REJECTED', 'READ_FAILED')
+        return body
+
     def _namespace(self, receipt, *, for_create=False):
         try:
             receipt = OwnedResource.model_validate(receipt.model_dump())
@@ -165,9 +217,7 @@ class KubernetesTransport:
     def create(self, kind, *, namespace_receipt=None):
         if not isinstance(kind, str) or kind not in self.manifests:
             raise ClusterTransportError('RESOURCE_OUTSIDE_PLAN', 'NOT_DISPATCHED')
-        now = int(time.time())
-        if not self.plan.requested_at <= now < self.plan.deadline_at:
-            raise ClusterTransportError('ATTEMPT_LIFETIME_EXPIRED', 'NOT_DISPATCHED')
+        self._remaining_create_seconds()
         namespace_uid = None
         if kind != 'Namespace':
             namespace_uid = self._namespace(namespace_receipt, for_create=True)
@@ -176,17 +226,13 @@ class KubernetesTransport:
         # Re-render; no mutable manifest returned elsewhere can extend this request.
         manifest = next(item for item in build_sandbox_bundle(self.plan.profile, self.plan.attempt)
                         if item['kind'] == kind)
-        annotations = manifest['metadata'].setdefault('annotations', {})
-        annotations['platform.ai/plan-sha256'] = self.plan.fingerprint()
-        annotations['platform.ai/profile-sha256'] = self.plan.attempt.profile_sha256
-        annotations['platform.ai/deadline-at'] = str(self.plan.deadline_at)
-        if namespace_uid:
-            annotations['platform.ai/namespace-uid'] = namespace_uid
+        bind_manifest(manifest, self.plan, namespace_uid)
         if kind == 'Job':
-            remaining = self.plan.deadline_at - int(time.time())
-            if remaining <= 0:
-                raise ClusterTransportError('ATTEMPT_LIFETIME_EXPIRED', 'NOT_DISPATCHED')
-            manifest['spec']['activeDeadlineSeconds'] = remaining
+            remaining = self._remaining_create_seconds()
+            if remaining < 1:
+                raise ClusterTransportError('JOB_LIFETIME_REQUIRES_REPLAN', 'NOT_DISPATCHED')
+            # Leave room for a second of authorization latency without changing the authorized request.
+            manifest['spec']['activeDeadlineSeconds'] = max(1, remaining - 1)
         status, body = self._request('POST', self.collections[kind], payload=manifest,
                                      kind=kind, namespace_uid=namespace_uid)
         if status != 201:

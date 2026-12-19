@@ -10,11 +10,16 @@ from subprocess import TimeoutExpired
 from ..dependencies import get_db_manager, get_workflow_engine, DatabaseManager
 
 from ..security import get_authorized_scope
+from ..security.identity import load_actor
+from ..security.resource_access import Resources
 
 from workflows.parser import validate_workflow_definition
+from runtime.tool_activity import project_tool_activity
 
 from .workflows_models import WorkflowExecutionResponse, EvaluationRequest, SharedPublicationReconciliation
 from .workflows_mapping import _check_workflow_scope, _execution_to_response
+from .workflows_tool_activity import RECENT_STEP_EVENTS, project_step_event, step_history_anchor
+from .workflows_controls import execution_controls
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -57,6 +62,11 @@ def _get_scoped_execution(execution_id: str, request: Request, db: DatabaseManag
     _check_workflow_scope(workflow, scope)
     return execution
 
+
+def _request_resources(request, db):
+    return getattr(request.state, 'access_resources', None) or Resources(load_actor(request, db))
+
+
 @router.get("/executions", response_model=List[WorkflowExecutionResponse])
 def list_executions(
     request: Request,
@@ -82,12 +92,14 @@ def list_executions(
             _get_scoped_execution(record.id, request, db)
         except HTTPException:
             continue
-        visible.append(record)
+        visible.append((record, wf))
     from storage.shared_workflow_runs import shared_execution_ids
-    shared_ids = shared_execution_ids(db, [record.id for record in visible])
+    shared_ids = shared_execution_ids(db, [record.id for record, _ in visible])
+    resources = _request_resources(request, db)
     responses = []
-    for record in visible:
+    for record, workflow in visible:
         response = _with_notification_status(db, record)
+        response.can_cancel, response.can_rerun = execution_controls(resources, record, workflow)
         if record.id in shared_ids:
             response.sandbox_path = None
         responses.append(response)
@@ -109,28 +121,40 @@ def get_execution_status(
         raise HTTPException(status_code=404, detail="Workflow not found")
     with db._get_connection() as conn:
         step_runs = [dict(row) for row in conn.execute(
-            "SELECT * FROM workflow_step_runs WHERE execution_id = ? ORDER BY started_at, step_key",
+            "SELECT * FROM workflow_step_runs WHERE execution_id = ? ORDER BY started_at, step_key, id",
             (execution_id,)
         ).fetchall()]
+    attempts = {}
     for step in step_runs:
         task = db.get_task_run(step["task_run_id"]) if step.get("task_run_id") else None
+        if task:
+            key = step["step_key"]
+            attempts[key] = attempts.get(key, 0) + 1
+            step["attempt"] = attempts[key]
         from .workflow_pr_evidence import step_pr_evidence
         step["pr_evidence"] = step_pr_evidence(db, step, wf.organization_id)
-        step["events"] = task.events[-500:] if task else []
+        events = task.events if task else []
+        step["events"] = [project_step_event(event) for event in events[-RECENT_STEP_EVENTS:]]
+        older_count = max(0, len(events) - RECENT_STEP_EVENTS)
+        step["earlier_event_cursor"] = older_count + 1 if older_count else None
+        step["earlier_event_anchor"] = step_history_anchor(execution_id, step['id'], task, older_count + 1) if older_count else None
+        step["has_earlier_tool_activity"] = bool(older_count and any(map(project_tool_activity, events[:older_count])))
         step["error"] = task.error if task else None
         step["task_status"] = task.status.value if task else None
-    from ..security.identity import load_actor
-    from ..security.resource_access import Resources
-    actor = getattr(request.state, "access_actor", None) or load_actor(request, db)
-    resources = getattr(request.state, "access_resources", None) or Resources(actor)
+    resources = _request_resources(request, db)
+    actor = resources.actor
     resources.require("execution", execution_id)
     from integrations.tool_scopes import execution_context
     from .workflow_run_audit import execution_audit
+    from .workflow_run_graph import execution_graph
     from .workflow_shared_workspace_evidence import shared_workspace_evidence
     from storage.shared_workflow_runs import shared_run_recovery_status
     response = _with_notification_status(db, exec_record, step_runs=step_runs)
-    response.run_audit = execution_audit(db, exec_record, actor.organization_id,
-                                         execution_context(db, execution_id) or {})
+    response.can_cancel, response.can_rerun = execution_controls(resources, exec_record, wf)
+    context = execution_context(db, execution_id) or {}
+    response.run_audit = execution_audit(db, exec_record, actor.organization_id, context)
+    response.run_graph = execution_graph(db, exec_record, actor.organization_id,
+                                         response.run_audit['workflow_revision'], context)
     response.shared_workspace = shared_workspace_evidence(db, exec_record, actor.organization_id)
     manager = bool(actor.user_id and exec_record.department_id and wf.department_id == exec_record.department_id
                    and actor.allows(exec_record.department_id, 3))

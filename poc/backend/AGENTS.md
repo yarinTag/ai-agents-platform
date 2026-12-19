@@ -1,5 +1,23 @@
 # AGENTS.md - Backend Architecture & Service Guide
 
+Runtime wiring captures session IDs through the shared storage helper using
+the run's task, agent and project binding. An active tab for a different task
+does not receive the session ID. Chat dispatch leaves captured IDs to the runtime.
+
+`workflow_session_worker` polls durable Slack and GitHub input and turn receipts every
+second while `PLATFORM_WORKFLOW_AGENT_SESSIONS=1`. Lifespan owns its stop signal.
+The queue handler returns once an interactive run reaches `WAITING_INPUT`.
+The continuation worker requires the persisted claimant and current binding
+before resuming the saved Direct API or Claude Hosted engine, or restoring a
+completed DAG checkpoint. Its budget check excludes costs already booked in
+the hosted ledger for that execution.
+
+Workflow script steps dispatch through the repository sandbox instead of a model
+backend. They use existing workflow execution and checkout authorization.
+
+The scheduler resolves the workflow queue publisher during each poll, after the
+queue reports durable readiness. Existing agent task schedules keep their own path.
+
 runtime_wiring injects a server-owned runtime_project_reads provider into supervisor
 resolution. It resolves persisted execution initiators and current policy, never
 model identity arguments. HTTP memory predicates are shared with runtime through
@@ -187,3 +205,16 @@ Shared workspace controller assembly is configured for pilot or drain with an op
 The workflow create endpoint accepts initially_active=false for draft creation. See the REST API guide.
 
 The workflow update route validates current shared-workspace authoring access before explicit activation of an existing definition. See the REST API guide.
+
+The workflow impact read route uses current execution and connector access.
+The GitHub channel receiver also projects supported signed PR observations.
+Operators can reconcile an exact publication or search its target branch
+for a revert through governed GitHub reads.
+The Cron composition enables impact polling when the workflow capability is
+enabled. Polling uses a separate task from job dispatch.
+
+Online Evaluation is a scoped Workflow read and manager-only sample action.
+It uses the configured runtime and durable budget reservations.
+[Evaluation](../../docs/workflow-online-evaluation.md)
+The Cron lifecycle also processes opted-in personal samples.
+[Impact](../../docs/workflow-impact.md)

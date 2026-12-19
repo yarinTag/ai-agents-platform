@@ -27,16 +27,21 @@ class SandboxSession:
     path: str
     container_id: Optional[str] = None
     is_active: bool = True
+    cleanup_confirmed: bool = False
 
     def cleanup(self):
         """Clean up the sandbox files and/or containers."""
         if not self.is_active:
-            return
+            return self.cleanup_confirmed
 
+        removed = True
         if self.sandbox_type == "DOCKER" and self.container_id:
             try:
-                subprocess.run(["docker", "rm", "-f", self.container_id], capture_output=True, check=False)
+                result = subprocess.run(["docker", "rm", "-f", self.container_id],
+                                        capture_output=True, check=False, timeout=15)
+                removed = result.returncode == 0
             except Exception as e:
+                removed = False
                 logger.warning(f"Failed to remove docker container {self.container_id}: {e}")
 
         # Clean up local temporary directory if created
@@ -47,6 +52,8 @@ class SandboxSession:
                 logger.warning(f"Failed to clean up sandbox dir {self.path}: {e}")
 
         self.is_active = False
+        self.cleanup_confirmed = removed and not (self.path and os.path.lexists(self.path))
+        return self.cleanup_confirmed
 
 
 class SandboxManager:

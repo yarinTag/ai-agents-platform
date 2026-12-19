@@ -119,6 +119,8 @@ def _finish(conn, row, status, now, actor=None):
         conn.execute("""UPDATE workflow_executions SET status='FAILED', completed_at=?, error_message=?
             WHERE id=? AND status='WAITING_APPROVAL'""",
             (datetime.now(timezone.utc).isoformat(), f"DAG approval {status.lower()}.", row["execution_id"]))
+        from .workflow_resource_locks import release_rejected_pause
+        release_rejected_pause(conn, row['execution_id'])
 
 
 def decide(db, organization_id, department_id, identifier, user_id, approve):
@@ -171,6 +173,10 @@ def claim_resume(db, identifier, workflow_id, revision):
             (identifier, workflow_id, revision, int(time.time()))).fetchone()
         if row is None:
             return None
+        lock = conn.execute('SELECT paused_clean FROM workflow_resource_locks WHERE execution_id=?',
+                            (row['execution_id'],)).fetchone()
+        if lock and not lock['paused_clean']:
+            return None
         policy = json.loads(row["policy_json"])
         votes = conn.execute("SELECT user_id FROM workflow_dag_approval_votes WHERE approval_id=? AND decision=1",
                              (identifier,)).fetchall()
@@ -179,6 +185,7 @@ def claim_resume(db, identifier, workflow_id, revision):
             return None
         conn.execute("UPDATE workflow_dag_approvals SET status='CLAIMED' WHERE id=?", (identifier,))
         conn.execute("UPDATE workflow_executions SET status='RUNNING' WHERE id=?", (row["execution_id"],))
+        conn.execute('UPDATE workflow_resource_locks SET paused_clean=0 WHERE execution_id=?', (row['execution_id'],))
         conn.execute("""UPDATE workflow_step_runs SET status='COMPLETED', output_data='Approved',
             completed_at=CURRENT_TIMESTAMP WHERE id=? AND status='WAITING_APPROVAL'""", (identifier,))
         checkpoint = json.loads(row["checkpoint_json"])

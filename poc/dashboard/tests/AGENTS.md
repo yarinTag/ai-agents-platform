@@ -1,5 +1,26 @@
 # Dashboard logic tests
 
+The Workflow Logs Chromium test loads redacted tool output from historical events and exercises forward and backward paging.
+It verifies actual computed syntax colors in assistant Markdown at completion
+and the same code fence after page reload.
+It checks the finalized observed reasoning duration survives reload and the
+Read/Edit cards render their distinct decorative icons.
+The authoring journey exercises both ordinary Direct and read-only script
+retry controls, including localized script-specific help and saved YAML.
+
+`toolTimeline.test.mjs` checks exact IDs for interleaved same-name tools,
+attachment of connector evidence, and partial or ambiguous history.
+
+`runtimeMarkdown.test.mjs` renders real React markup to exercise GitHub-flavored
+Markdown, right-to-left text, credential-free links, raw HTML rejection,
+image alt text, scoped footnotes and literal structured output detection.
+It checks labeled syntax tokens, escaped highlighted markup, unknown and
+unlabeled languages, and the per-fence and per-message highlight budgets.
+
+`taskTraceFrames.test.mjs` verifies cursor continuity across hidden events,
+task identity checks, reset and denial handling, split UTF-8 and CRLF,
+and cancellation while a stream read is pending.
+
 Role cases additionally cover undefined legacy params and verify-to-edit transitions.
 
 sharedWorkspaceDefinition.test.mjs covers saved-role reselection, verifier and
@@ -42,6 +63,42 @@ Each *.test.mjs is auto-discovered by both npm test and master CI's frontend tes
 Tests are split by responsibility and kept under 500 lines. They assert user-facing
 contracts and edge cases; passing does not establish DOM behavior, hook lifecycle, browser
 rendering, live integration connectivity or complete application coverage.
+
+`workflowMetrics.browser.cjs` runs separately from the unit suite. It uses a
+local dashboard build and isolated Playwright API responses to verify Impact and
+Evaluation in Chromium. The scenarios cover desktop English as an organization
+administrator and narrow Hebrew as a member. See the [browser verification guide](../../../docs/governed-workflow-browser-verification.md#workflow-metrics).
+The browser check also verifies localized known subtotals for interrupted runs
+in execution history and the desktop inspection drawer.
+
+`workflowTrace.browser.cjs` drives the built Workflow Logs page against a
+disposable real API. It waits for the live reasoning summary, reloads during a
+running step, checks the recovered `Read` event and colored `Edit` diff, and
+observes DAG completion. It then reloads with more than 500 persisted events and
+verifies that navigating older pages recovers the Read and Edit diff without
+overlapping the recent window. The case also cancels a queued run from a table
+row, opens the fresh rerun's logs and stops a live worker from the history
+table before waiting for both cancelled DAG nodes. Required Dashboard checks
+execute the harness after the production build. See the
+[browser verification guide](../../../docs/governed-workflow-browser-verification.md#workflow-trace-replay).
+The same harness opens the saved step editor as an administrator, verifies that
+the approval step has no retry controls, saves the Direct step's retry and
+optional-failure options through YAML conversion, and checks the reopened draft.
+The event replay also replaces a saved event between page requests and checks
+that Chromium refreshes before reopening with the new snapshot.
+`workflowEvaluation.browser.cjs` saves a rubric as a department manager and
+compares two real run revisions against the isolated FastAPI and Direct worker
+fixture. It checks stored scores, repeat-safe sampling and the member's read-only
+comparison view. The Chromium cases share the same loopback routing helper.
+The repository browser case selects and saves authorized branches in individual
+and shared workspaces, verifies their persisted values on reload in English
+and Hebrew, and reads the published draft's PR diff through the
+execution's exact publication audit ID. Changed revisions and revoked grants must show
+the appropriate error without displaying old patches.
+`miniChatTrace.browser.cjs` opens the real Agents Roster drawer, submits a
+message to the selected session and verifies live reasoning, tool activity and
+diffs. It switches to another conversation during the run and verifies its
+empty trace before reopening the original and checking replay and completion.
 
 ## Determinism
 Use explicit expected outputs, frozen/serialized inputs to check non-mutation, deferred

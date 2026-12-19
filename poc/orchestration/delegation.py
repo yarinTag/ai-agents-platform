@@ -58,13 +58,8 @@ def delegate_task(
     # 4. Strict Hierarchy Enforcement
     context.validate_delegation(parent_agent, target_agent)
 
-    # 5. Concurrency check
-    active_count = context.db_manager.count_active_subtasks_for_parent(parent_agent.id)
+    # 5. The persistence transaction enforces the concurrent child limit.
     max_concurrent = getattr(parent_agent, "max_concurrent_children", 5)
-    if max_concurrent is not None and active_count >= max_concurrent:
-        raise ConcurrencyLimitExceededError(
-            f"Agent '{parent_agent.id}' has reached maximum concurrent subtasks limit ({max_concurrent})"
-        )
 
     # 6. Evaluate initial status based on dependencies
     deps = list(dependencies) if dependencies else []
@@ -100,13 +95,13 @@ def delegate_task(
         acceptance_criteria=acceptance_criteria,
         organization_id=getattr(parent_task, "organization_id", None)
     )
-    context.db_manager.save_task_run(subtask_run)
-
-    # 9. Update parent task to WAITING_FOR_CHILDREN
-    # The parent task suspends execution and waits for required child results
-    parent_task.status = TaskStatus.WAITING_FOR_CHILDREN
-    parent_task.result = f"Delegated subtask {subtask_id} to {target_agent_id}; awaiting completion."
-    context.db_manager.save_task_run(parent_task)
+    try:
+        admitted = context.db_manager.save_delegation(parent_task, subtask_run, max_children=max_concurrent)
+    except ValueError as error:
+        raise DelegationError(str(error)) from error
+    if not admitted:
+        raise ConcurrencyLimitExceededError(
+            f"Agent '{parent_agent.id}' has reached maximum concurrent subtasks limit ({max_concurrent})")
 
     # 10. Emit platform events
     context.emit(

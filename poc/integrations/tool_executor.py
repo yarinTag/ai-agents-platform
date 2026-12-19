@@ -7,7 +7,7 @@ from datetime import datetime
 from pydantic import ValidationError
 from .github_activity import fetch_activity
 from .scoped_channels import send_message
-from .tool_definitions import MessageInput, RepositoryInput, ToolAccessError, public_tool, require_credentials, resource_values, input_model, WRITE_OPERATIONS
+from .tool_definitions import ToolAccessError, public_tool, require_credentials, resource_values, input_model, target_fields, WRITE_OPERATIONS
 from .tool_scopes import agent_tool_allowed, connector_authorized, live_scope, load_scope
 
 
@@ -31,7 +31,9 @@ class WorkflowToolExecutor:
             self.scope['department_id'], agent)
         if connector.provider.lower() != entry['provider']:
             raise ToolAccessError('Connector provider changed since this run was authorized.')
-        require_credentials(connector)
+        profile = self._mcp_profile(connector, entry) if entry['provider'] == 'mcp' else None
+        if profile is None:
+            require_credentials(connector)
         tool = self.db.get_mcp_tool(entry['tool_id'])
         if not tool or tool.connector_id != connector.id or tool.name != entry['operation']:
             raise ToolAccessError('The connector tool definition was removed or changed.')
@@ -39,24 +41,32 @@ class WorkflowToolExecutor:
             raise ToolAccessError('The execution agent is not allowed to invoke this connector tool.')
         if not self.db.check_department_mcp_permission(self.scope['department_id'], connector.id, entry['operation'])['allowed']:
             raise ToolAccessError('The requested tool was revoked from this department.')
-        group = 'repositories' if entry['provider'] == 'github' else 'channels'
-        current = set(resource_values(connector.configuration or {}, group))
+        group, field = target_fields(entry['provider'])
+        current = set(profile.resources if profile else resource_values(connector.configuration or {}, group))
         # Scope never expands when connector settings or grants grow during a run.
         allowed = current.intersection(entry[group])
         if not allowed:
             raise ToolAccessError('The step’s configured resources are no longer permitted.')
         if inputs is not None:
-            value = inputs.repository if group == 'repositories' else inputs.channel_id
+            value = getattr(inputs, field)
             if value not in allowed:
-                raise ToolAccessError('Requested repository or channel is outside the authorized step scope.')
+                raise ToolAccessError('Requested resource is outside the authorized step scope.')
             if 'pull_numbers' in self.scope and getattr(inputs, 'pull_number', None) not in self.scope['pull_numbers']:
                 raise ToolAccessError('Requested pull request is outside the discovered review batch.')
         from governance.enforcement import require_capability
-        targets = [inputs.repository if group == 'repositories' else inputs.channel_id] if inputs is not None else entry[group]
+        targets = [getattr(inputs, field)] if inputs is not None else entry[group]
         for target in targets:
             require_capability(self.db, self.scope['execution_id'], agent, connector, entry['operation'], target,
                                approval_path=exact_write)
         return connector
+
+    @staticmethod
+    def _mcp_profile(connector, entry):
+        from .mcp_profiles import load_profile
+        profile = load_profile(connector)
+        if profile.fingerprint() != entry.get('profile_fingerprint'):
+            raise ToolAccessError('Deployment MCP profile changed after the tool scope was captured.')
+        return profile
 
     def inventory(self):
         tools = []
@@ -134,18 +144,21 @@ class WorkflowToolExecutor:
             if entry['provider'] == 'github':
                 if entry['operation'] in WRITE_OPERATIONS:
                     from .github_pr_writes import execute_write
-                    output = execute_write(connector.configuration or {}, entry['operation'], inputs, authorize)
+                    output = execute_write(entry['operation'], inputs, authorize)
                 elif entry['operation'] in ('list_open_pull_requests', 'get_pull_request_review', 'get_pull_request', 'get_pull_request_diff', 'get_pull_request_checks'):
                     from .github_prs import execute_read
-                    output = execute_read(connector.configuration or {}, entry['operation'], inputs, authorize)
+                    output = execute_read(entry['operation'], inputs, authorize)
                     if 'pull_numbers' in self.scope:
                         pull = output.get('pull_request', {})
                         if pull.get('state') != 'open' or pull.get('author') != self.scope.get('pull_author'):
                             raise ToolAccessError('A discovered pull request no longer matches the open state and author filter.')
                 else:
-                    output = fetch_activity(connector.configuration or {}, entry['operation'], inputs.repository, inputs.days, authorize)
+                    output = fetch_activity(entry['operation'], inputs.repository, inputs.days, authorize)
                 if entry['operation'] not in WRITE_OPERATIONS:
                     self.authorize(entry, inputs)
+            elif entry['provider'] == 'mcp':
+                from .mcp_transport import execute_read
+                output = execute_read(self._mcp_profile(connector, entry), inputs.resource_id, authorize)
             else:
                 output = send_message(connector, inputs.channel_id, inputs.text, authorize)
             self.db.update_mcp_tool_call(identifier, status='COMPLETED', result=json.dumps(output, ensure_ascii=False),
@@ -171,15 +184,17 @@ class WorkflowToolExecutor:
         for call in calls:
             if call['status'] == 'COMPLETED':
                 args = json.loads(call['arguments'] or '{}')
-                fulfilled.add((call['connector_id'], args.get('repository') or args.get('channel_id')))
-                operations.add((call['tool_id'], args.get('repository') or args.get('channel_id')))
+                resource = args.get('repository') or args.get('channel_id') or args.get('resource_id')
+                fulfilled.add((call['connector_id'], resource))
+                operations.add((call['tool_id'], resource))
                 if 'pull_number' in args:
                     reviewed.add(args['pull_number'])
         if set(self.scope.get('pull_numbers', [])) - reviewed:
             raise ToolAccessError('The PR review did not return successful receipts for the entire batch.')
         for entry in self.entries.values():
             self.authorize(entry)
-            required = entry['repositories'] if entry['provider'] == 'github' else entry['channels']
+            group, _ = target_fields(entry['provider'])
+            required = entry[group]
             if any((entry['connector_id'], value) not in fulfilled for value in required):
                 raise ToolAccessError('Required connector work has no successful tool receipt. The model response cannot be marked completed.')
             if entry.get('required_operation'):

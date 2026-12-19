@@ -5,7 +5,7 @@ const encode = encodeURIComponent;
 export type IdentityConnector = { id: string; name: string; provider: string };
 export type IdentityLink = { id: string; connector_id: string; provider: string; subject: string; created_at: number };
 export type ManagedIdentityLink = IdentityLink & { member_name: string; can_revoke: boolean };
-export type IdentityChallenge = { id: string; code: string; provider: string; expires_at: number };
+export type IdentityChallenge = { id: string; code: string; provider: string; expires_at: number; proof_url?: string };
 type IdentityStatus = { id: string; subject: string | null; expires_at: number };
 
 export const getIdentityConnectors = (signal: AbortSignal) => api.get<IdentityConnector[]>(base + '/connectors', { signal });

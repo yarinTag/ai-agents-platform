@@ -4,6 +4,27 @@ from typing import Any, Dict, List, Optional
 import uuid
 
 
+def capture_task_session(db, run, session_id):
+    """Publish the checkpoint only to conversations already linked to this task."""
+    with db._get_connection() as conn:
+        conn.execute("""
+            UPDATE agent_conversations
+            SET claude_session_id = ?, runtime_session_id = ?, updated_at = ?
+            WHERE agent_id = ? AND task_id = ? AND (project_id IS NULL OR project_id = ?)
+        """, (session_id, session_id, datetime.now().isoformat(), run.agent_id, run.run_id, run.project_id))
+        conn.commit()
+
+
+def task_conversation_ids(db, run):
+    with db._get_connection() as conn:
+        rows = conn.execute("""
+            SELECT id FROM agent_conversations
+            WHERE agent_id = ? AND task_id = ? AND (project_id IS NULL OR project_id = ?)
+            LIMIT 2
+        """, (run.agent_id, run.run_id, run.project_id)).fetchall()
+    return [row['id'] for row in rows]
+
+
 class SessionsRepository:
     def __init__(self, connection_factory, get_agent):
         self._get_connection = connection_factory

@@ -1,5 +1,6 @@
 """Departments persistence operations; dependencies are injected callbacks."""
 from .records import Department
+from .hosted_budget import monthly_spend, reserved_total
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 import uuid
@@ -40,6 +41,7 @@ class DepartmentsRepository:
     def get_department(self, id: str) -> Optional[Department]:
         """Fetch a department by ID."""
         with self._get_connection() as conn:
+            conn.execute('BEGIN')
             row = conn.execute("SELECT * FROM departments WHERE id = ?", (id,)).fetchone()
             if not row:
                 return None
@@ -49,7 +51,7 @@ class DepartmentsRepository:
                 name=d['name'],
                 description=d.get('description'),
                 monthly_budget_usd=float(d['monthly_budget_usd']) if d.get('monthly_budget_usd') is not None else 100.0,
-                current_spend_usd=self.get_department_monthly_spend(id),
+                current_spend_usd=monthly_spend(conn, id, datetime.now().strftime('%Y-%m') + '%'),
                 budget_action=d.get('budget_action') or 'HARD_STOP',
                 alert_threshold_pct=float(d.get('alert_threshold_pct') or 80.0),
                 organization_id=d.get('organization_id'),
@@ -68,7 +70,7 @@ class DepartmentsRepository:
                 ).fetchall()
             else:
                 rows = conn.execute("SELECT id FROM departments ORDER BY name ASC").fetchall()
-            return [self.get_department(r['id']) for r in rows if r['id']]
+        return [self.get_department(r['id']) for r in rows if r['id']]
 
     def update_department(self, id: str, **kwargs) -> Optional[Department]:
         """Update department configuration."""
@@ -100,48 +102,37 @@ class DepartmentsRepository:
         month_prefix = f"{y:04d}-{m:02d}%"
 
         with self._get_connection() as conn:
-            cursor = conn.execute("""
-                SELECT COALESCE(SUM(total_cost_usd), 0.0) as total
-                FROM workflow_executions
-                WHERE department_id = ?
-                  AND created_at LIKE ?
-            """, (department_id, month_prefix))
-            row = cursor.fetchone()
-            workflow_total = float(row['total']) if row else 0.0
-            chat = conn.execute("""SELECT COALESCE(SUM(cost_usd), 0) AS total
-                FROM workflow_builder_jobs WHERE department_id=? AND created_at LIKE ?
-                AND cost_source='API_KEY'""", (department_id, month_prefix)).fetchone()
-            from .hosted_budget import outstanding
-            settled_extra = outstanding(conn, department_id, month_prefix) / 1_000_000
-            return workflow_total + float(chat['total']) + settled_extra
+            conn.execute('BEGIN')
+            return monthly_spend(conn, department_id, month_prefix)
 
     def check_department_budget(self, department_id: str, requested_cost: float = 0.0) -> Dict[str, Any]:
         """
         Check department budget limits against monthly spend.
         Action: HARD_STOP (per user decision) when spend >= monthly_budget_usd.
         """
-        dept = self.get_department(department_id)
-        if not dept:
-            return {"allowed": True, "reason": "No department limit"}
-
-        current_spend = dept.current_spend_usd
-        budget = dept.monthly_budget_usd
-        from .hosted_budget import reserved_total
         with self._get_connection() as conn:
-            reserved = reserved_total(conn, department_id, datetime.now().strftime('%Y-%m') + '%') / 1_000_000
+            conn.execute('BEGIN')
+            row = conn.execute('SELECT name,monthly_budget_usd,budget_action,alert_threshold_pct FROM departments WHERE id=?',
+                               (department_id,)).fetchone()
+            if row is None:
+                return {"allowed": True, "reason": "No department limit"}
+            period = datetime.now().strftime('%Y-%m') + '%'
+            current_spend = monthly_spend(conn, department_id, period)
+            reserved = reserved_total(conn, department_id, period) / 1_000_000
+        budget = float(row['monthly_budget_usd']) if row['monthly_budget_usd'] is not None else 100.0
 
         if (current_spend + reserved + requested_cost) >= budget:
             return {
                 "allowed": False,
-                "action": dept.budget_action,
+                "action": row['budget_action'] or 'HARD_STOP',
                 "department_id": department_id,
                 "current_spend_usd": current_spend,
                 "reserved_usd": reserved,
                 "monthly_budget_usd": budget,
-                "message": f"Department '{dept.name}' exceeded monthly budget (${current_spend:.2f}/${budget:.2f}). Additional budget required."
+                "message": f"Department '{row['name']}' exceeded monthly budget (${current_spend:.2f}/${budget:.2f}). Additional budget required."
             }
 
-        is_alert = (current_spend / budget) * 100.0 >= dept.alert_threshold_pct if budget > 0 else False
+        is_alert = (current_spend / budget) * 100.0 >= float(row['alert_threshold_pct'] or 80.0) if budget > 0 else False
         return {
             "allowed": True,
             "department_id": department_id,

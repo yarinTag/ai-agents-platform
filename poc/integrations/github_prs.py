@@ -1,7 +1,8 @@
 """Bounded GitHub PR facts, with pinned revisions and conservative readiness."""
-import hmac
+import time
+from .github_app_auth import credential_for, headers, EVIDENCE_ACCESS, PR_ACCESS
 from .provider_http import request_json
-from .tool_definitions import ToolAccessError, valid_repository
+from .tool_definitions import ToolAccessError
 
 
 def project_pull(row, repository):
@@ -21,29 +22,30 @@ def project_pull(row, repository):
 
 
 class GitHubReads:
-    def __init__(self, configuration, repository, authorize):
-        if not valid_repository(repository):
-            raise ToolAccessError('Repository must be an exact owner/name identifier.')
-        token = next((configuration.get(key) for key in ('token', 'personal_access_token', 'api_key', 'GITHUB_PERSONAL_ACCESS_TOKEN')
-                      if isinstance(configuration.get(key), str) and configuration[key].strip()), None)
-        if not token:
-            raise ToolAccessError('The GitHub connector has no configured access token.')
+    def __init__(self, repository, authorize, permissions=EVIDENCE_ACCESS):
         self.repository = repository
-        def current_authority():
-            connector = authorize()
-            configuration = getattr(connector, 'configuration', None) or {}
-            current = next((configuration.get(key).strip() for key in ('token', 'personal_access_token', 'api_key', 'GITHUB_PERSONAL_ACCESS_TOKEN')
-                            if isinstance(configuration.get(key), str) and configuration[key].strip()), None)
-            if current is None or not hmac.compare_digest(token.strip().encode(), current.encode()):
-                raise ToolAccessError('GitHub credentials changed during this action. Start a fresh authorized request.')
-            return connector
-        self.authorize = current_authority
-        self.headers = {'Authorization': 'Bearer ' + token.strip(), 'Accept': 'application/vnd.github+json',
-                        'X-GitHub-Api-Version': '2026-03-10'}
+        self._authorize = authorize
+        self._credential = credential_for(authorize(), repository)
+        self._permissions = permissions
+        self._read_token = None
+
+    def authorize(self):
+        connector = self._authorize()
+        self._credential.require_current(connector)
+        return connector
+
+    def write_headers(self, permissions):
+        token, _ = self._credential.issue(permissions, self.authorize)
+        return headers(token)
+
+    def _read_headers(self):
+        self.authorize()
+        if self._read_token is None or (self._read_token[1] is not None and self._read_token[1] <= time.time() + 30):
+            self._read_token = self._credential.issue(self._permissions, self.authorize)
+        return headers(self._read_token[0])
 
     def get(self, suffix, params=None):
-        self.authorize()
-        value = request_json('api.github.com', f'/repos/{self.repository}/{suffix}', self.headers, params)
+        value = request_json('api.github.com', f'/repos/{self.repository}/{suffix}', self._read_headers(), params)
         self.authorize()
         return value
 
@@ -74,8 +76,9 @@ class GitHubReads:
         return collect(self, number)
 
 
-def execute_read(configuration, operation, inputs, authorize):
-    client = GitHubReads(configuration, inputs.repository, authorize)
+def execute_read(operation, inputs, authorize):
+    permissions = EVIDENCE_ACCESS if operation in ('get_pull_request_review', 'get_pull_request_checks') else PR_ACCESS
+    client = GitHubReads(inputs.repository, authorize, permissions)
     if operation == 'list_open_pull_requests':
         return client.open_pulls(inputs.author)
     from .github_pr_evidence import collect, file_evidence, pinned_pull

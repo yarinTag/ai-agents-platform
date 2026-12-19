@@ -18,10 +18,11 @@ class OperationalHistoryMigration(AgentHistoryMigration):
     schema_document = staticmethod(spec.schema_document)
     validate_rows = staticmethod(validate_rows)
     snapshot_digest = staticmethod(snapshot_digest)
+    operational_holds = staticmethod(recovery_holds)
 
     @classmethod
     def report_metadata(cls, rows):
-        return {**super().report_metadata(rows), 'held_operational_records': len(recovery_holds(rows))}
+        return {**super().report_metadata(rows), 'held_operational_records': len(cls.operational_holds(rows))}
 
     @classmethod
     def bootstrap(cls, cursor):
@@ -46,7 +47,7 @@ class OperationalHistoryMigration(AgentHistoryMigration):
     @classmethod
     def finalize(cls, cursor, org, rows, *, new_import):
         super().finalize(cursor, org, rows, new_import=new_import)
-        source_hash, expected = cls.snapshot_digest(org, rows), recovery_holds(rows)
+        source_hash, expected = cls.snapshot_digest(org, rows), cls.operational_holds(rows)
         cursor.execute('SELECT * FROM operational_recovery_holds WHERE organization_id=%s', (org,))
         present = {(row['source_table'], row['record_key']): row for row in cursor.fetchall()}
         if set(present) - set(expected):

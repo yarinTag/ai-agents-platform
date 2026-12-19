@@ -3,6 +3,7 @@
 from dataclasses import replace
 from datetime import datetime
 
+from storage.sessions import capture_task_session
 from .capabilities import capabilities
 
 
@@ -11,12 +12,7 @@ def configure_runtime(adapter, database, configuration, event_service, event_bus
     from events import PlatformEvent
 
     def capture_session(run, session_id):
-        with database._get_connection() as conn:
-            conn.execute("""
-                UPDATE agent_conversations
-                SET claude_session_id = ?, runtime_session_id = ?, updated_at = ?
-                WHERE agent_id = ? AND (task_id = ? OR status = 'ACTIVE')
-            """, (session_id, session_id, datetime.now().isoformat(), run.agent_id, run.run_id))
+        capture_task_session(database, run, session_id)
 
     def publish_chat(run, message):
         event_bus.publish(PlatformEvent(

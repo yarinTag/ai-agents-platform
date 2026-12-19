@@ -8,7 +8,7 @@ Each organization must configure its own Direct API credentials in Runtime setti
 
 Existing platform_settings runtime keys, provider environment variables, ~/.fcc/.env and PLATFORM_RUNTIME_PROVIDER are not inherited by organization execution. They are neither automatically copied into a tenant nor deleted. An administrator must re-enter each organization's credentials and default provider/model. Legacy global plaintext settings should be removed by an explicitly owned deployment migration after confirming that they are no longer needed. This source change does not modify any live database or environment.
 
-The existing shared CLI/gateway selection is not a fallback for organization model execution. Legacy agent provider values must be updated to a supported direct_* provider or cleared to inherit the organization's saved default. Supported providers: direct_anthropic, direct_openai, direct_nvidia, direct_openrouter. This does not introduce department model grants or atomic budget reservations.
+The existing shared CLI/gateway selection is not a fallback for organization model execution. Legacy agent provider values must be updated to a supported direct_* provider or cleared to inherit the organization's saved default. Supported providers: direct_anthropic, direct_openai, direct_nvidia, direct_openrouter. Department model grants remain a separate concern. The subsequent Direct per-request budget contract is described in [runtime provider setup](runtime-provider-setup.md#session-pricing-and-free-endpoints).
 
 ## API
 
@@ -33,6 +33,12 @@ Task execution binds organization to the current stored agent, rejects a conflic
 The parent decrypts only the selected key, pins its version, and passes that key plus database/organization/version context to the Direct HTTP worker. The encryption master key and other providers' keys are removed. Before every HTTP request, the worker checks current organization existence and credential version in SQLite. Revocation/rotation blocks the next request; it cannot recall an already sent request. Resumption starts a new worker with current credentials. This is not a transaction spanning SQLite and the external provider.
 
 Model-directed shell/container environments remove provider credentials and PLATFORM_PROVIDER_* context, even when an operator configured credential passthrough. The worker remains a trusted server process; this is not a new OS security boundary for host-local agents. Production repository tools continue using the existing Docker boundary.
+
+For task workers, the host also binds the exact task ID and agent ID. The
+pre-dispatch budget transaction verifies the pinned credential version against
+the current organization row together with live task/workflow authority and
+the department's available budget. No credential material is stored in the
+reservation or its usage evidence.
 
 ## Workflow visibility
 

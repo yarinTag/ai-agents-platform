@@ -5,9 +5,12 @@ from .completion_validation import tool_input
 
 def anthropic_thinking(model, max_tokens):
     """Only request thinking on known Claude families, never arbitrary models."""
-    if re.search(r'claude-(?:opus|sonnet)-(?:4-[6789]|[5-9])', model) or model.startswith('claude-fable-'):
+    if (re.match(r'claude-(?:opus|sonnet)-4-[6789](?:-|$)', model)
+            or re.match(r'claude-(?:opus|sonnet|haiku)-[5-9](?:-|$)', model)
+            or model.startswith('claude-fable-')):
         return {'type': 'adaptive', 'display': 'summarized'}
-    if re.search(r'claude-(?:opus|sonnet|haiku)-4', model) and max_tokens > 1024:
+    if (re.match(r'claude-(?:(?:opus|sonnet|haiku)-4|3-7-sonnet)(?:-|$)', model)
+            and max_tokens > 1024):
         return {'type': 'enabled', 'budget_tokens': min(2048, max_tokens - 1)}
     return None
 
@@ -59,6 +62,7 @@ def responses_body(model, system, messages, tools, max_tokens):
 
 
 def responses_result(data, model):
+    from .direct_pricing import confirmed_usage
     items = data.get('output') or []
     text = '\n'.join(block['text'] for item in items if item.get('type') == 'message'
                      for block in item.get('content', []) if block.get('type') == 'output_text')
@@ -70,13 +74,17 @@ def responses_result(data, model):
     return {'text': text, 'calls': calls, 'message': {'role': 'assistant', 'response_items': items},
             'stop_reason': (data.get('incomplete_details') or {}).get('reason') or data.get('status'),
             'truncated': data.get('status') != 'completed', 'model': data.get('model', model),
-            'input_tokens': int(usage.get('input_tokens', 0)),
-            'output_tokens': int(usage.get('output_tokens', 0)), 'reasoning': summaries}
+            **confirmed_usage(usage), 'reasoning': summaries}
 
 
 def reasoning_event(response, provider, turn):
     """Do not expose signatures, encrypted reasoning, or entire provider responses."""
     summaries = response.get('reasoning') or []
-    return {'type': 'reasoning_summary', 'provider': provider, 'model': response['model'],
-            'turn': turn, 'status': 'available' if summaries else 'not_returned',
-            'content': '\n\n'.join(summaries)}
+    event = {'type': 'reasoning_summary', 'provider': provider, 'model': response['model'],
+             'turn': turn, 'status': 'available' if summaries else 'not_returned',
+             'content': '\n\n'.join(summaries)}
+    timing = response.get('reasoning_timing') or {}
+    if (summaries and isinstance(timing, dict) and type(timing.get('duration_ms')) is int and timing['duration_ms'] >= 0
+            and timing.get('duration_source') in ('observed_blocks', 'observed_deltas')):
+        event.update(duration_ms=timing['duration_ms'], duration_source=timing['duration_source'])
+    return event

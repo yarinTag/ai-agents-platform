@@ -11,6 +11,12 @@ export const getMCPConnectors = () =>
 export const getMCPConnector = (id: string) =>
   api.get<MCPConnector & { tools: MCPTool[] }>(`/api/v1/mcp/connectors/${id}`);
 
+export const getRepositoryBranches = (connectorId: string, repository: string, departmentId: string, signal: AbortSignal) =>
+  api.get<{ branches: string[]; partial: boolean }>(
+    `/api/v1/mcp/connectors/${encodeURIComponent(connectorId)}/repos/${repository.split('/').map(encodeURIComponent).join('/')}/branches`,
+    { signal, headers: { 'X-Department-ID': departmentId } },
+  );
+
 export const installMCPConnector = (data: {
   id?: string;
   name: string;

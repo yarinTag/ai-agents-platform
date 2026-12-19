@@ -1,5 +1,256 @@
 # SQLite storage components
 
+Resource lock `paused_clean` retains the confirmed sandbox cleanup boundary for
+waiting DAG approvals and terminal execution owners. Terminal finalization
+records it on the same writer transaction as the final status and immediate
+release decision. If an owned task or repo workspace remains unsettled, the
+lock persists. Deferred acquisition and webhook polling release a terminal
+owner only when all owned tasks have exact host cleanup observations bound to
+their current ID, creation/start/end timestamps and terminal status, all steps
+are terminal and repository workspaces are RELEASED. Unmarked legacy owners
+and active interrupted runs retain their recovery fence.
+
+`TasksRepository.save_delegation` atomically inserts the child and changes the
+parent to `waiting_for_children`, rechecking the current parent identity,
+workflow step/execution and active-child count. `claim_waiting_parent` checks
+that no child is active on the same writer transaction. New workflow descendants
+cannot enter terminal, cancelled, ambiguous or out-of-scope execution lineage.
+
+`direct_budget.reserve_direct` resolves the task's current running state,
+agent, organization and department plus all parent/root workflow origins on
+the same `BEGIN IMMEDIATE` connection as `hosted_budget.reserve_on_connection`.
+The same snapshot checks the original provider credential version and exact
+step/agent/status link. Ambiguous lineage, cross-tenant ancestry, cancelled execution, moved agent,
+missing workflow ownership or unresolved prior task charge refuse dispatch.
+For a resumed interactive turn, the host first verifies the private provider
+source as before. The worker rechecks the persisted session binding, current
+initiator/claimed message and unfinished turn receipt on the budget cursor
+without loading host-only provider profiles.
+Direct departmental requests reuse `hosted_model_requests` with provider
+pricing provenance, exact workflow execution (`direct_personal:<task-id>` for standalone),
+task and integer micro-USD reservations. `RESERVED` survives process loss;
+`UNKNOWN` holds the full amount and `SETTLED` records confirmed charge.
+The existing department spend projection accounts for settled requests
+alongside workflow aggregates and authoring spend without a new schema.
+
+Department budget checks and Hosted reservations compute workflow spend,
+API-key authoring spend, unbooked settled request cost and outstanding
+reservations on one existing SQLite transaction. The reservation holds
+`BEGIN IMMEDIATE` across the calculation and insert and does not open a nested
+database connection. `PostgresAuthorizedWorkflowHistory.get_department_budget_projection`
+is the read-only v5 counterpart for a current manager and explicit YYYY-MM
+period. It uses the same unbooked-cost algebra, checks every selected model
+reservation's original source receipt/hold, and reports integer micro-USD
+booked, reserved, cap and remaining values as non-executable archive evidence.
+
+`PostgresAuthorizedWorkflowHistory` is a v5 scoped archive reader extending
+the existing personal metadata facade. `get_workflow_schedule` requires
+current workflow and recorded department management authority;
+`get_execution_evidence` returns at most 100 content-free records per fixed
+evidence section. Every returned row requires its exact v5 imported hold and
+source receipt. `get_tool_output_page` checks the current execution and task
+lineage, exact step/call/task creation, observed availability marker, matching
+execution/task/output holds and bounded UTF-8 before projecting one redacted
+page. Credentials, input text and session/lease tokens stay out of metadata.
+
+`workflow_history_spec.py` adds 15 tables to the 62-table operational v4
+inventory. `WorkflowHistoryMigration` and `workflow-history` CLI preview/apply
+use format v5, exact source digests and three sticky replay-hold layers.
+The new inventory checks source scope, pinned workflow revisions, Cron input,
+resource identity, session/task lineage, merge/revert evidence, saved rubric and
+weighted scores, and bounded UTF-8 tool output. Existing v4 signatures and
+receipts remain valid. `freeze_source(..., profile='workflow-history')` guards
+the complete profile and produces `FrozenWorkflowSource` version2;
+`PostgresWorkflowCutoverDecisions` requires a signature-validated v5 target.
+A verified THAWED v1 source may extend its guard inventory in the same writer
+transaction. Frozen or downgraded profile changes reject. Explicit
+`profile: workflow-history` in the source authority JSON selects the v5 gate.
+See [migration contracts](../../docs/architecture/ai-52-workflow-history-migration.md).
+
+`workflow_resource_locks.pre_dispatch_until` is a nullable epoch deadline.
+New claim rows receive 60 seconds; migration of legacy rows leaves NULL
+(work may already have started). `begin_resource_dispatch` consumes the
+exact unexpired owner, current workflow scope and revision before execution.
+Cancellation or expiry can retire a pending owner and release its resource
+only while the deadline is unconsumed and no sandbox path, linked steps,
+tool context, tool scope, repository workspace, approval, session or model
+reservation is recorded. The webhook
+offer poll retires at most twenty eligible expired owners per transaction;
+another admission can also retire an expired owner of its exact resource.
+Activated or evidence-bearing ownership remains fenced until confirmed release.
+
+Resource-enabled manual and Cron admission uses one writer transaction to
+claim the execution and its scoped resource. `settle_claimed_resource` also
+checks the current organization, department and revision. Contention commits
+FAILED with `Workflow resource is busy or admission changed.` before reporting
+`ResourceBusy`; a failed transaction leaves the original queued/no-row state.
+Resource-enabled channel admission performs the same settlement within its
+verified ingress lease transaction after budget and actor checks.
+
+`update_workflow_execution(..., release_clean_lock=True)` is reserved for the
+execution owner after confirmed cleanup. It settles eligible terminal state
+and removes the lock in the same SQLite transaction, using `_release_terminal`
+to recheck step/task terminal status and released repository workspaces.
+Active stop acknowledgment includes cancelled-step receipts and lock release
+in that same transaction. Failed settlement rolls both changes back.
+
+`ConnectionStore` checks the local SQLite source authority control before
+WAL setup or yielding an application connection. Initialization rechecks under
+`BEGIN IMMEDIATE` before schema DDL and seeding. A FROZEN or incompatible
+reserved control raises `SourceAuthorityUnavailable`. THAWED requires the
+recorded thaw actor and strict frozen receipt matching the physical source
+identity. A process that has observed cutover control refuses missing or
+replaced source files without compatible authority metadata. Ordinary
+unfenced SQLite self-healing remains available. `source_authority.py` loads
+the explicit absolute `PLATFORM_SQLITE_SOURCE_AUTHORITY_FILE` configuration
+when creating a `DatabaseManager`. It binds the source path, organization,
+cutover ID, target namespace and external DSN file. In configured mode every
+connection needs the exact target ABORTED receipt and no current STAGED
+decision, under a shared organization/schema advisory lock held until local
+connection settlement. Missing target authority, a missing SQLite file or a
+different local THAWED receipt raises `SourceAuthorityUnavailable`. Target
+stage, initialize, abort and thaw authorization take the exclusive lock.
+See the [source authority contract](../../docs/architecture/ai-52-source-freeze-cutover.md).
+
+`task_tool_outputs` is a SQLite diagnostics table keyed by `(task_id, call_id)` with task creation identity, a redacted UTF-8 BLOB up to 256 KiB, and a truncation flag. `checkpoint_task_run` atomically stores the snapshot and `output_available` under the current running-attempt fence, with at most 1 MiB of snapshots per task. Task deletion and event replacement remove retained snapshots. The operational inventory recognizes this as an excluded source table, so imported event markers can refer to unavailable pages.
+
+`sessions.capture_task_session` updates both runtime session ID columns for
+the exact task and agent, with a matching project or an unscoped legacy
+conversation. `task_conversation_ids` returns up to two matching IDs so runtime
+finalization can distinguish a unique link from an ambiguous one.
+
+`workflow_schedule.reserve_due` treats a production execution in
+`WAITING_INPUT` as busy alongside queued, running, approval and cancelling
+states. It advances the slot with `SKIPPED_BUSY` and creates no delivery row,
+so an interactive checkpoint retains its existing execution until settlement.
+
+`EventsRepository.save_event` assigns an automatic global sequence under
+`BEGIN IMMEDIATE` and commits it with the event row. The event bus publishes
+after commit. Explicit sequences must also advance the log.
+
+`checkpoint_task_run(run)` updates the retained event log, usage counters
+and captured session ID only on a running row matching task, organization,
+creation time and start time. It returns whether a row was updated.
+`save_task_run(..., replace_events=True)` writes an explicit empty log when a
+same-task resume replaces the prior trace. Other empty saves keep the
+previous log. Both paths use the existing task table and JSON format.
+
+`runner_cleanup_evidence.py` records `runner-termination:<attempt_id>:<epoch>`
+for a revoked attempt and exact acknowledged Job request. Guard reservation and
+dispatch both recheck the receipt and unresolved cluster creation.
+`capsule_retirement_resolver` in `runner_release.py` holds the current revoked
+attempt revision under lock while the private receiver removes its input.
+It checks the independent termination gate, settled effects, peer policy,
+original delivery receipt and exact owned Namespace UID.
+`runner_release.py` binds the signed observation to the cleanup receipt digest
+and atomically commits `runner-release:<attempt_id>`, the Released revision
+and `RELEASE_VERIFIED` history. Recovery rotation leaves Released terminal.
+
+`runner_running.py` writes `runner-engine-start:<attempt_id>` as SUCCEEDED,
+updates Ready/Start/STARTED to Running/IDLE, clears the operation token and
+appends `ENGINE_START_VERIFIED` in one transaction. The shared locked workload
+resolver checks exact Start, Job create and delivery receipts. Settlement also
+checks the approved installation, consumed input digest and current source
+authority. NOT_DISPATCHED can clear Start only when no Job dispatch row exists.
+
+`runner_ready.py` commits `runner-ready:<attempt_id>` as SUCCEEDED and changes
+the same Preparing revision to Ready/IDLE with `READY_VERIFIED` history in one
+PostgreSQL transaction. `PostgresRunnerOperations.begin` for Start and
+`PostgresClusterCreateAuthority` for Job creation both require explicit
+`RunnerReadyTrust`. They verify the receipt digest, current epochs, expiry,
+prerequisite UIDs and current source authorization on their existing cursor.
+Job dispatch also matches the transport's cluster and CA digest to the receipt.
+Provision intent and prerequisite dispatch retain their existing contracts.
+
+Runner delivery effects persist the original delivery binding, signed
+read-back and dispatch time. The workload reader resolves these on the
+current Ready/Start cursor with the acknowledged Job, owner/recovery
+epochs and live source policy. Old evidence without the original
+binding cannot decrypt or authorize workload input.
+
+`runner_input_dispatch.py` records one input-delivery effect as IN_FLIGHT
+per Runner attempt and authorizes the recipient from the same PostgreSQL
+operation, plan, namespace UID, authenticated peer and current source policy.
+The effect journal stores the signed read-back on success and retains
+uncertainty on failure. No new database schema is introduced.
+
+Runner input read-back shares the PostgreSQL attempt cursor and rechecks
+the immutable bound input inventory, exact promoted base manifest, current
+source access and quarantine. It uses the existing artifact and Runner
+records, with an encrypted temporary copy held by the host.
+
+`git.clone` stores its compact repository commit receipt in the existing
+step and task result records. A dependent script resolves the receipt through
+the same execution, tenant, workflow revision and completed predecessor.
+For GitLab the result also stores the provider, numeric project ID and
+`source_sha256` binding the connector, project, origin and CA.
+Parent receipts store `submodules` as path-to-commit evidence. The consumer
+compares every edge with the declared child receipt before rematerialization.
+The script stores its reservation and cleanup status in
+`workflow_repo_workspaces` before container launch.
+
+`workflow_agent_sessions` binds one revision, task and backend-specific
+session ID to a Slack thread or GitHub installation, repository and PR.
+Direct API uses `api_<32 lowercase hex>`; Claude Hosted uses `sdk_<UUID>`
+and requires a settled initial receipt with the original provider subject.
+The hosted task records cumulative ledger usage, so settlement replaces
+the stored totals. Direct workers report per-turn deltas and settlement adds
+those to the totals. Checkpoint restore excludes already booked hosted costs
+from the budget increment. SQLite stores identity and usage; the encrypted
+native transcript stays in the private checkpoint directory.
+`provider` defaults to Slack for existing rows. `opened_at` fences GitHub
+comments created before the session opened. Source resolution checks the
+exact connector configuration and current department grant on the same
+SQLite cursor. An unowned GitHub comment stores a content-free ingress receipt.
+`workflow_agent_session_inputs` stores ordered, deduplicated messages and `/done`
+markers. Claim and settlement fence the current execution, binding, credentials
+and personal identity. Claims clear pending text and use a one-time token; revoked
+inputs clear text and enter `REJECTED`. `workflow_agent_turns` stores one receipt
+per task and turn with a separate `finished_at` field.
+The initial turn also records its source and linked subject in `source_json`.
+The worker and mailbox opening require the same snapshot and current authority.
+The checkpoint table
+stores the frozen DAG cursor and accumulated turn usage, with `pause_clean` and
+`resumed` fences. A single transaction completes the interactive step and restores
+the DAG after `/done`. Cancellation settles a quiet wait, clears unclaimed input
+and releases the workflow resource lock in the same transaction. The v4 archive
+refuses capture when interactive session records exist for the selected tenant.
+
+`workflow_resource_locks` has one owner per `(organization_id, department_id,
+resource_key)` and a `paused_clean` checkpoint flag. A lock outlives source deletion
+and requires a terminal owner with completed cleanup before release.
+`workflow_webhook_dispatches` binds execution, workflow revision and hashed
+resource to `ready_at` and nullable `next_offer_at`. Enqueue and coalescing use
+`BEGIN IMMEDIATE`, and claim atomically transitions `QUEUED` to `RUNNING` with
+the lock. V4 operational migration refuses capture while this tenant has new
+resource dispatch records pending a reviewed inventory.
+
+Conditional DAG skips use `workflow_step_runs.status='SKIPPED'`, a null task and
+output, zero usage, a completed timestamp and a reason in `error_message`. The
+branch commit checks the execution is still `RUNNING` on the same write
+transaction. Approval checkpoint JSON may include a `skipped_steps` array.
+
+`workflow_schedules` binds a workflow ID, organization, department, revision,
+principal and cron expression to its next UTC slot and latest disposition.
+`workflow_schedule_deliveries` binds immutable scheduled input to its queued
+execution ID with a unique `(workflow_id, scheduled_at)` and a nullable
+`next_publish_at` lease. A `BEGIN IMMEDIATE` transaction reserves the execution,
+delivery and next schedule cursor together. Engine claim checks schedule and
+current authority on the same write transaction as `QUEUED` to `RUNNING`.
+The v4 migration accepts these tables when empty for the selected organization
+and rejects existing schedule rows pending an explicit inventory revision.
+
+`request_workflow_cancellation` writes a queued cancellation or eligible
+active `CANCELLING` request in the same immediate transaction as its actor
+audit entry. Repeated requests return the existing state. Generic status
+writes preserve cancellation. The owner can acknowledge after cleanup only
+when linked steps and task descendants are terminal and recorded repository
+workspaces are released. `cancellation_step_keys` comes from the admitted DAG.
+The acknowledgement transaction writes taskless `CANCELLED` rows for keys with
+no existing step row. They share the execution's completion timestamp and have
+no start time or usage. Initial step and task writes share one connection
+and transaction under the execution's `RUNNING` admission fence.
+
 ## Standalone task read identity
 execution_schema adds task_read_contexts(task_id TEXT PRIMARY KEY FK task_runs.run_id
 ON DELETE CASCADE, context_json TEXT NOT NULL) and a BEFORE UPDATE rejection trigger.
@@ -131,8 +382,7 @@ Stop revokes before cleanup and retains claims/UIDs, including late acknowledged
 resources. UNKNOWN is fenced and revoked.
 Late receipts under the exact retained UNKNOWN claim token can append provenance
 without releasing that fence or restoring authority.
-Successful Ready/Running/Released receipt validation is deliberately unavailable
-in this initial slice. No FK cascade may
+This SQLite journal has no Ready/Running/Released receipt validator. No FK cascade may
 erase live-resource cleanup ownership; production tombstone/migration policy
 remains AI-52 work. Full state/schema/integration contract:
 [AI-56 lifecycle](../../docs/architecture/ai-56-runner-lifecycle.md).
@@ -430,9 +680,30 @@ Existing Runner/configuration/execution-history PostgreSQL contracts are now sel
 
 
 ## PostgreSQL operation-intent journal
-PostgresRunnerOperations is an opt-in journal for Provision/Start intents, separate from owner leases. begin requires exact revision/current owner and writes STARTED plus a distinct operation_token before any transport. Resources must match immutable plan kind/name; repeated UID is idempotent and replacements fail. UNKNOWN revokes, preserves token and late UID evidence, and blocks takeover. NOT_DISPATCHED is forbidden after relevant resource acknowledgments. Successful Ready/Running/Released transitions require future adapter evidence. Cleanup intents are owned separately below. Explicit initialize additively adds operation_token; existing in-flight rows without one remain fenced and require reconciliation. No startup/runner activation.
+PostgresRunnerOperations records opt-in Provision/Start intents separately from
+owner leases. begin requires the exact revision and current owner, plus current
+Ready evidence for Start. It writes STARTED and a distinct operation_token
+before transport. Resources must match immutable plan kind/name. Repeated UIDs
+are idempotent and replacements fail. UNKNOWN revokes, preserves token and
+late UID evidence, and blocks takeover. NOT_DISPATCHED is forbidden after
+relevant resource acknowledgments. The separate Ready coordinator settles
+verified preparation. Running and Released require further evidence. Cleanup
+intents are owned separately below. Explicit initialization adds
+operation_token. Existing in-flight rows without one remain fenced for
+reconciliation. The intent journal has no startup registration.
 
 ## AI-55/56 PostgreSQL cleanup intents
+
+`PostgresRunnerCleanup.begin(..., expired_only=True)` accepts only Stop on an
+exact acknowledged Job UID. After locking the attempt it checks that the plan
+fingerprint and persisted deadline agree and that PostgreSQL time reached the
+deadline. It shares the existing atomic revocation and cleanup claim and
+records `DEADLINE_STOP_STARTED`. Lease expiry alone does not authorize this path.
+`expired_jobs` returns at most 100 candidates within the requested organization
+and installation, ordered by `(deadline_at, attempt_id)` using PostgreSQL time.
+It excludes Released attempts, unresolved cleanup and acknowledged Job deletes.
+Definitely unsent Job cleanup is eligible again after 30 seconds. Candidate
+enumeration does not acquire dispatch authority.
 
 runner_postgres_cleanup.PostgresRunnerCleanup.begin(org,attempt,revision,operation,resource)
 accepts Stop for an acknowledged Job or Delete for an acknowledged resource. Exact
@@ -557,3 +828,34 @@ This path never authorizes replay or readiness/termination. No runtime executed.
 The opt-in SQLite schema tracks exact run ownership, writer attempts, frozen generations, verifier receipts, publication intents and Docker resource identities. Shared checkpoints require INDEPENDENT mode and select approved continuations for the owning host. See ../../docs/architecture/ai-82-shared-workspace-ownership.md and ../../docs/architecture/ai-84-shared-workspace-publication.md.
 
 shared_execution_ids returns membership for execution IDs after route scope checks. It accepts an uninstalled optional shared layout and identifies admitted or materialized shared runs for response path redaction.
+
+`workflow_pr_impact_events` stores normalized tenant/connector/installation
+PR identity, head ref and SHA, provider timestamps, review event keys and merge
+commit. Deduplication uses provider-natural keys on the same cursor as the
+current connector check. Populated impact history blocks operational-history
+export for that tenant until an explicit migration inventory exists.
+
+`workflow_pr_impact_reverts` keeps the verified original merge and candidate
+SHAs, branch, observed target tip and verification time. Reconciled
+observations and the optional revert receipt commit in one transaction.
+
+`workflow_pr_impact_scans` records a per-publication next scan time and a
+five-minute lease. A new scan can claim an expired lease. Only the current
+lease can settle.
+The scan schedule and verified evidence commit in the same transaction.
+This table is included in the impact migration guard.
+
+`workflow_evaluation_run_revisions` pins execution, tenant, department and
+the immutable rubric digest. `workflow_online_evaluations` uniquely claims a
+run/rubric/provider/model and stores scores and hashes. Budget-unavailable
+or predispatch failures can retry. Interrupted potential dispatch stays
+fenced, with unknown charges held in the hosted usage ledger. Populated
+online evaluation tables require a separate operational migration inventory.
+With a selected judge, `candidates` also reports `already_recorded` for its
+exact rubric and model claims, excluding retryable predispatch failures. This
+snapshot is advisory. The transactional claim still decides who can dispatch.
+
+`workflow_evaluation_jobs` binds one sampled run to its original personal
+initiator. QUEUED and expired LEASED records can be claimed together with
+their immutable run provenance. Only a current 120-second lease can settle
+or defer. Model dispatch still uses the shared at-most-once score journal.

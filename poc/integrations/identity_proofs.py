@@ -10,7 +10,7 @@ class InvalidProof(ValueError):
     pass
 
 
-def configuration(provider, config):
+def configuration(provider, config, connector_id=None, organization_id=None):
     if provider == "telegram":
         secret = config.get("identity_webhook_secret")
         token = config.get("bot_token")
@@ -23,6 +23,9 @@ def configuration(provider, config):
                 and isinstance(team, str) and re.fullmatch(r"T[A-Z0-9]{2,31}", team)
                 and isinstance(app, str) and re.fullmatch(r"A[A-Z0-9]{2,31}", app)):
             return secret, team, app
+    if provider == "github":
+        from .github_session_webhooks import configuration as github_configuration
+        return github_configuration(config, connector_id, organization_id)
     raise InvalidProof("PROVIDER_UNCONFIGURED")
 
 

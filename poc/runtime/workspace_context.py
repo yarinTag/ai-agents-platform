@@ -25,6 +25,8 @@ def attach_workspace(adapter, run, provider, command, playground=False, *, share
         return None
     if workspace.get('state') != 'ACTIVE' or not workspace.get('container'):
         raise ToolAccessError('This repository sandbox was released. Start a new workflow execution.')
+    if workspace.get('execution_backend') == 'script.run':
+        raise ToolAccessError('The deterministic script sandbox cannot host a model task.')
     if provider not in DIRECT_PROVIDERS:
         raise ToolAccessError('Repository sandboxes require a Direct API provider; '
             'the Claude Code CLI would run its tools on the host. No CLI fallback is enabled.')

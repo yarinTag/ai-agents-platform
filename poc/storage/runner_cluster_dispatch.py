@@ -11,10 +11,11 @@ from governance.sandbox_manifests import build_sandbox_bundle
 from runner.models import OwnedResource, RunnerPlan, validate_plan
 from .runner_postgres import RunnerConflict
 from .runner_postgres_operations import PostgresRunnerOperations
+from .runner_ready import require_current_ready
 
 
 class PostgresClusterCreateAuthority:
-    """Host-only five-argument KubernetesTransport authorization callback.
+    """Host-only KubernetesTransport authorization callback.
 
     current_policy(cursor, plan) must read current trusted authority and return
     exactly True, without committing, external I/O or changing transaction scope.
@@ -23,7 +24,7 @@ class PostgresClusterCreateAuthority:
     """
     ORDER = ('Namespace', 'ServiceAccount', 'NetworkPolicy', 'ResourceQuota', 'Job')
 
-    def __init__(self, journal, plan, owner_token, owner_epoch, operation_token, current_policy):
+    def __init__(self, journal, plan, owner_token, owner_epoch, operation_token, current_policy, *, ready_trust=None):
         self.plan = validate_plan(plan)
         self._plan_sha256 = self.plan.fingerprint()
         for token in (owner_token, operation_token):
@@ -33,8 +34,9 @@ class PostgresClusterCreateAuthority:
             raise RunnerConflict('Current ownership epoch and policy reader required.')
         self.journal, self.owner_token, self.owner_epoch = journal, owner_token, owner_epoch
         self.operation_token, self.current_policy = operation_token, current_policy
+        self.ready_trust = ready_trust
 
-    def __call__(self, plan_sha256, action, kind, request_sha256, namespace_uid):
+    def __call__(self, plan_sha256, action, kind, request_sha256, namespace_uid, *, cluster_connection_sha256=None):
         if (action != 'create' or kind not in self.ORDER or
                 not isinstance(request_sha256, str) or
                 not re.fullmatch('[0-9a-f]{64}', request_sha256)):
@@ -67,6 +69,10 @@ class PostgresClusterCreateAuthority:
                 raise RunnerConflict('Namespace UID does not match durable ownership.')
             if self.current_policy(cursor, stored) is not True:
                 raise RunnerConflict('Current create policy denied.')
+            if kind == 'Job':
+                evidence = require_current_ready(j, cursor, row, stored, receipts, self.ready_trust)
+                if cluster_connection_sha256 != evidence.installation.claims.cluster_connection_sha256:
+                    raise RunnerConflict('Job dispatch must use the approved cluster authority and CA.')
             # Recheck after policy evaluation; preparation cannot extend the lease.
             j.check_owner(cursor, row, installation, self.owner_token, self.owner_epoch)
             if not stored.requested_at <= j.now(cursor) < stored.deadline_at:

@@ -87,10 +87,14 @@ def test_refusal_or_truncation_discards_cursor(session):
 
 
 def test_real_session_lease_rejects_concurrent_resume(session):
+    messages = answered(session)
     with session_lease(session.id):
         with pytest.raises(ValueError, match='already running'):
             with session_lease(session.id):
                 pass
+    with session_lease(session.id):
+        resumed = DirectSession(session.provider, session.model, session.id)
+        assert resumed.messages == messages
 
 
 def test_legacy_record_and_private_state_have_no_api_key(session):

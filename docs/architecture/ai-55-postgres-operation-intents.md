@@ -17,7 +17,7 @@ late evidence after revoke, lease expiry or recovery without restoring authority
 `finish(..., outcome=NOT_DISPATCHED)` resets the operation only if no resource from
 that operation was acknowledged; it never clears revocation. UNKNOWN retains the
 operation token, revokes execution and blocks automatic retry/owner takeover.
-Ready/Running/Released success requires later adapter evidence. Stop/Delete cleanup
+Ready/Running/Released success requires separate adapter evidence. Stop/Delete cleanup
 intents use the separate contract below.
 
 Explicit journal initialization adds nullable operation_token transactionally;

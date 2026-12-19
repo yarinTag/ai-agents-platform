@@ -16,8 +16,9 @@ def run_local(engine, workflow_id, execution_id, payload, payload_hash, user_con
     except Exception:
         logger.exception('Local workflow execution %s failed', execution_id)
         current = engine.db.get_workflow_execution(execution_id)
-        if current and current.status in ('QUEUED', 'RUNNING'):
+        if current and current.status in ('QUEUED', 'PENDING'):
             engine.db.update_workflow_execution(execution_id, status='FAILED',
+                expected_statuses=('QUEUED', 'PENDING'),
                 error_message='Local execution failed. Check workflow permissions, budget and runtime diagnostics.',
                 completed_at=datetime.now().isoformat())
 

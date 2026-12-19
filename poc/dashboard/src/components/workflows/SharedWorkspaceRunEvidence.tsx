@@ -2,14 +2,16 @@ import { useState } from 'react';
 import { Alert, Button, Card, Descriptions, Space, Tag, Typography } from 'antd';
 import { useSharedWorkspaceText } from '../../i18n/sharedWorkspace';
 import type { SharedWorkspaceEvidence } from '../../types/mcp';
+import { PrImpactReconcile } from './PrImpactReconcile';
 
 const DRAFT_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9][0-9]*$/;
 const checkColor = { PENDING: 'processing', PASSED: 'success', FAILED: 'error', ABORTED: 'warning' };
 
-export function SharedWorkspaceRunEvidence({ evidence, runStatus, onReconcile }: {
+export function SharedWorkspaceRunEvidence({ evidence, runStatus, onReconcile, executionId }: {
   evidence: SharedWorkspaceEvidence;
   runStatus: string;
   onReconcile?: () => Promise<void>;
+  executionId?: string;
 }) {
   const text = useSharedWorkspaceText();
   const [reconciling, setReconciling] = useState(false);
@@ -80,6 +82,7 @@ export function SharedWorkspaceRunEvidence({ evidence, runStatus, onReconcile }:
         {draftUrl && <Typography.Link href={draftUrl} target="_blank" rel="noopener noreferrer">
           {text.draftLink} #{publication.pull_request_number}
         </Typography.Link>}
+        {draftUrl && executionId && <PrImpactReconcile executionId={executionId} evidenceId={executionId} />}
       </>}
     </Space>
   </Card>;

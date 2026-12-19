@@ -13,10 +13,12 @@ from pydantic import BaseModel, ConfigDict
 from starlette.concurrency import run_in_threadpool
 
 from integrations.channel_ingress import INGRESS_ADAPTERS, Handshake, IdentityProof, verify_event
+from integrations.github_impact import project_impact
 from integrations.identity_proofs import InvalidProof, configuration, verify
 from integrations.ingress_tls import check_tls
 from storage import channel_ingress as inbox
 from storage import external_identities as identities
+from storage import workflow_impact
 
 from ..dependencies import get_db_manager
 from ..security.identity import load_actor
@@ -53,6 +55,16 @@ def _receive(db, connector_id, raw, headers, *, polled_credentials=None):
                 raise InvalidProof("CONNECTOR_UNAVAILABLE")
     now = int(time.time())
     event = verify_event(provider, raw, headers, settings, now)
+    if provider == 'github':
+        try:
+            observation = project_impact(raw, headers, settings, now)
+        except InvalidProof as exc:
+            # The chat path accepts a smaller signed comment envelope.
+            if str(exc) != 'INVALID_EVENT' or headers.get('x-github-event') != 'pull_request_review_comment':
+                raise
+        else:
+            if observation is not None:
+                workflow_impact.record(db, connector_id, version, observation)
     return _apply_event(db, connector_id, provider, version, event,
                         lambda: verify(provider, raw, headers, settings, now))
 
@@ -96,7 +108,7 @@ def _apply_event(db, connector_id, provider, version, event, identity_subject):
         return JSONResponse({"method": "answerCallbackQuery", "callback_query_id": event.callback_id,
                              "text": message})
     if isinstance(event, IdentityProof):
-        subject, code = identity_subject()
+        subject, code = event.evidence or identity_subject()
         try:
             identities.record_proof(db, connector_id, version, subject, code)
         except InvalidProof as exc:
@@ -166,7 +178,7 @@ def _scope(request, db, connector_id):
     if provider not in INGRESS_ADAPTERS:
         raise HTTPException(404, "Channel connector unavailable.")
     try:
-        configuration(provider, connector.configuration or {})
+        configuration(provider, connector.configuration or {}, connector_id, actor.organization_id)
         secret_configured = True
     except InvalidProof:
         secret_configured = False

@@ -22,10 +22,38 @@ def validate_step_backends(definition):
 def preflight_backends(definition, *, playground=False, db=None, workflow=None, shared_enabled=False):
     """Check every AI step before any model/tool/notification side effect."""
     from .shared_workspace import preflight_shared_workspace
+    from .script_config import script_configuration
+    from .git_clone_config import clone_configuration
+    from .agent_session_config import session_configuration, sessions_enabled
     preflight_shared_workspace(definition, playground=playground, enabled=shared_enabled)
     settings = validate_settings(definition.settings)
     for step in definition.steps:
+        if clone_configuration(step):
+            if playground:
+                raise ValueError('git.clone is unavailable in Playground.')
+            continue
         selected = step_backend(settings, step)
+        if session_configuration(step):
+            if (playground or definition.shared_workspace is not None or not sessions_enabled()
+                    or selected.value not in ('direct_api', 'claude_code')):
+                raise ValueError('agent.session requires enabled interactive Direct API or Claude Hosted with independent workflow steps.')
+            require_backend(selected)
+            if selected.value == 'claude_code':
+                from runtime.claude_hosted.session_checkpoint import required_checkpoint_root
+                from runtime.claude_hosted.workflow_session_policy import preflight_workflow_session
+                required_checkpoint_root()
+                if db is not None and workflow is not None:
+                    preflight_workflow_session(db, workflow, step, settings, definition)
+            continue
+        if script := script_configuration(step):
+            if playground:
+                raise ValueError('script.run is unavailable in Playground.')
+            from .repo_sandbox import sandbox_image
+            sandbox_image()
+            if script.dependency_cache:
+                from integrations.repo_deps_cache import deployment_key
+                deployment_key()
+            continue
         approval = step.params.get('human_approval') is not None or step.params.get('dag_approval') is not None
         shared = step.params.get('shared_workspace')
         if shared:
@@ -65,8 +93,9 @@ def preflight_backends(definition, *, playground=False, db=None, workflow=None, 
             require_backend(selected, playground=playground,
                             governed_connectors=bool(step.mcp_servers))
             if selected.value == 'claude_code':
-                from runtime.claude_hosted.policy import require_read_workspace
-                require_read_workspace(step, settings)
+                from runtime.claude_hosted.policy import connector_only_step, require_read_workspace
+                if not connector_only_step(step, settings):
+                    require_read_workspace(step, settings)
                 if db is not None and workflow is not None:
                     from runtime.claude_hosted.policy import preflight_hosted
                     preflight_hosted(db, workflow, step, settings)
@@ -99,4 +128,6 @@ def backend_for_task(db, task_id):
     step = next((item for item in definition.steps if item.key == row['step_key']), None)
     if not step:
         raise ValueError('Workflow backend step no longer exists.')
+    if step.type == 'script.run':
+        raise ValueError('Script steps dispatch exclusively through the repository sandbox.')
     return step_backend(validate_settings(definition.settings), step)

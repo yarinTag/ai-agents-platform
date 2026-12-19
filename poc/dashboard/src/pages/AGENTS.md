@@ -1,5 +1,55 @@
 # AGENTS.md - Pages & Application Routes
 
+Workflow Logs passes execution and step IDs to the recent and historical event timelines so finished calls with saved output can load scoped pages on demand.
+
+Workflow Logs labels later attempts using the persisted ordinal. Each
+attempt keeps its own timeline, and the graph follows the latest attempt.
+
+Workflow Logs renders text output and assistant previews as Markdown and
+preserves raw JSON objects and arrays. Inputs, errors and raw event JSON
+keep literal formatting.
+
+The selected running step can show an in-progress tool card. Saved or
+partial traces show a completion only when the tool recorded one.
+
+The GitHub connector modal switches between PAT and deployment-managed App
+configuration. App mode saves exact `owner/name` repositories entered by the user.
+
+Workflow Logs treats `WAITING_INPUT` as active for the selected execution.
+
+Workflow Logs displays persisted skip decisions and conditional relationships in
+the selected run's captured graph.
+
+`useWorkflowLogData` watches the selected active execution through the
+authenticated SSE endpoint and reloads the existing detail view after activity
+snapshots. Normal rotation reconnects with the last loaded cursor. Transient
+transport failure falls back to ordinary detail fetches.
+The selected run's history row updates with the detail. Full history refreshes
+at most once per ten seconds in each session of the hook. A transient activity
+request failure falls back to the ordinary detail fetch and a ten-second retry.
+Navigation, identity or department changes cancel outstanding requests, and
+`401`, `403` or `404` responses clear the protected view and stop automatic refresh.
+The runtime events section opens when a step contains Direct API tool activity.
+Execution History rows share the logs page's operator controls. Cancel reloads
+the history and rerun opens the log route for the returned execution ID.
+It shows ordered starts and outcomes within the persisted detail response.
+When the recent detail window omits older saved events, its event section opens
+and offers paged history scoped to the selected execution and step.
+Stale replay history offers a refresh of the same execution to obtain a new
+anchor. Access denial while paging refreshes the protected view.
+An opt-in Direct Anthropic stream can add model response start and generation
+observations to the runtime events section before the final model response.
+Repository sandbox tool turns can show the assistant's bounded message before
+the tool observations.
+Recent events also display the latest assistant preview for each stream turn
+and expandable unified diffs for successful file mutations when available.
+Workflow Logs opens the selected graph node's observed step and scrolls to its
+log after clearing an active log filter. Step expansion stays scoped to the run.
+The selected run uses server-provided control eligibility. Cancellation refreshes
+that run, and a successful manual rerun opens the newly created execution.
+The page continues observing a run after a stop request and shows `CANCELLING`
+until the owner confirms termination and cleanup.
+
 PluginSourceConfiguration uses /path/to/my-plugins as its generic local-path
 placeholder; it supplies no developer-specific path. Guide links are relative.
 
@@ -245,6 +295,8 @@ WorkflowLogs reasoning presentation follows the user preference: reasoning_summa
 
 
 WorkflowLogs, WorkflowExecutionDrawer and workflowExecutionColumns use services/workflowCosts.formatCost for all workflow/run/step prices, including free and unavailable values. Logs and inspection show cumulative session cost from step.session_cost_summary; usage events show per-call pricing. All run list cost rows are visible even at zero; historical missing pricing is unavailable rather than free. No routes, new requests or schema changes. No build/typecheck performed.
+History and inspection display the known subtotal alongside an unavailable
+overall cost for interrupted runs. Inspection formats totals using the selected locale.
 
 ## Telegram selectable-tag tooltip
 McpTelegramSelection renders each discovered chat in a keyed native span with title=canonical chat ID, containing the controlled Ant Design CheckableTag. The tag keeps selection handlers and styles; unsupported title props are not passed to it.
@@ -362,3 +414,19 @@ WorkflowChatPage replaces the chat modal. Selecting a starter prompt fills and f
 
 
 McpWorkflowBuilder defaults channel selection only from connector configuration, otherwise empty; no personal/test display label is injected.
+
+WorkflowLogs and WorkflowExecutionDrawer pass the selected execution ID to
+PrAuditEvidence for in-app GitHub diff reads.
+
+`Workflows.tsx` exposes PR Impact to workflow readers through the bounded
+publication-window metrics endpoint.
+
+`WorkflowLogs.tsx` binds shared-workspace impact reconciliation to the
+confirmed publication's execution ID.
+
+`Workflows.tsx` exposes the scoped Evaluation tab to readers. Managers can
+request model scoring for eligible production revisions.
+The hub stores `executions`, `impact`, or `evaluations` in the `/workflows`
+`tab` query parameter. The default list omits `tab`. Department changes restore
+the selected tab after capability loading. Both metrics panels remount and cancel
+obsolete reads when organization, user, or department changes.

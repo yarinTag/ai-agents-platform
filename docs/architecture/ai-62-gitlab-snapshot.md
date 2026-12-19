@@ -61,3 +61,9 @@ and raw-blob routes. CI configuration selects these sources, but none were run.
 The manual real-GitLab read test may additionally acquire a small snapshot only
 with `GITLAB_TEST_SNAPSHOT=bounded-read-only` plus its existing explicit isolated
 project opt-in/settings. It remains excluded from CI and was not executed.
+The opt-in [workflow GitLab adapter](../repo-workspaces.md#gitlab-project-snapshots)
+reuses the bounded tree and blob reader for private source materialization.
+The Runner snapshot API retains its attempt-bound opaque receipt.
+Workflow source trees can admit explicitly bound gitlinks for separately
+authorized submodules. Runner snapshots continue to require regular files
+and directory trees.

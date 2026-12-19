@@ -13,11 +13,41 @@ class TasksRepository:
     def claim_waiting_parent(self, parent_task_id: str) -> bool:
         """Atomically claim one waiting parent for completion propagation."""
         with self._get_connection() as conn:
+            from .workflow_task_lineage import task_origins
+            conn.execute('BEGIN IMMEDIATE')
+            origins = task_origins(conn, parent_task_id)
+            if origins and (len(origins) != 1 or origins[0]['status'] != 'RUNNING' or origins[0]['step_status'] != 'RUNNING'):
+                return False
             cursor = conn.execute(
-                "UPDATE task_runs SET status = 'running' WHERE run_id = ? AND status = 'waiting_for_children'",
-                (parent_task_id,),
+                """UPDATE task_runs SET status='running' WHERE run_id=? AND status='waiting_for_children'
+                    AND NOT EXISTS (SELECT 1 FROM task_runs child WHERE child.parent_task_id=?
+                        AND LOWER(child.status) NOT IN ('completed','failed','cancelled'))""",
+                (parent_task_id, parent_task_id),
             )
             return cursor.rowcount > 0
+
+    def save_delegation(self, parent, child, max_children=None):
+        """Reserve a child and its waiting parent on one writer transaction."""
+        from .workflow_task_lineage import task_origins
+        with self._get_connection() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            current = conn.execute('SELECT agent_id,organization_id,created_at,status FROM task_runs WHERE run_id=?',
+                                   (parent.run_id,)).fetchone()
+            if (not current or current['agent_id'] != parent.agent_id or current['organization_id'] != parent.organization_id
+                    or current['created_at'] != parent.created_at.isoformat()):
+                raise ValueError('Parent task identity changed before delegation.')
+            origins = task_origins(conn, parent.run_id)
+            if origins and (current['status'] not in ('running', 'waiting_for_children') or len(origins) != 1
+                            or origins[0]['status'] != 'RUNNING' or origins[0]['step_status'] != 'RUNNING'):
+                raise ValueError('Workflow no longer authorizes delegation.')
+            if max_children is not None:
+                count = self.count_active_subtasks_for_parent(parent.agent_id, connection=conn)
+                if count >= max_children:
+                    return False
+            self.save_task_run(child, connection=conn)
+            conn.execute("UPDATE task_runs SET status='waiting_for_children',result=? WHERE run_id=?",
+                         (f'Delegated subtask {child.run_id} to {child.agent_id}; awaiting completion.', parent.run_id))
+            return True
 
     def _row_to_task_run(self, row: sqlite3.Row) -> AgentRun:
         """Convert a database row to an AgentRun object."""
@@ -71,11 +101,14 @@ class TasksRepository:
             organization_id=row['organization_id'] if 'organization_id' in keys else None
         )
 
-    def save_task_run(self, run: AgentRun):
+    def save_task_run(self, run: AgentRun, *, connection=None, replace_events=False):
         """Save or update a task run."""
         deps_json = json.dumps(run.dependencies) if getattr(run, "dependencies", None) else None
         sr_json = json.dumps(run.structured_result) if getattr(run, "structured_result", None) else None
-        with self._get_connection() as conn:
+        from contextlib import nullcontext
+        with (self._get_connection() if connection is None else nullcontext(connection)) as conn:
+            from .workflow_task_lineage import require_new_child_authority
+            require_new_child_authority(conn, run)
             conn.execute("""
                 INSERT INTO task_runs
                 (run_id, agent_id, project_id, prompt, status, created_at, started_at, ended_at,
@@ -123,7 +156,7 @@ class TasksRepository:
                 run.result,
                 run.error,
                 run.exit_code,
-                json.dumps(run.events) if run.events else None,
+                json.dumps(run.events) if run.events or replace_events else None,
                 getattr(run, "parent_task_id", None),
                 getattr(run, "root_task_id", None),
                 getattr(run, "assigned_by", None),
@@ -141,7 +174,58 @@ class TasksRepository:
                 getattr(run, "model", None),
                 getattr(run, "organization_id", None)
             ))
+            if replace_events:
+                conn.execute("DELETE FROM task_tool_outputs WHERE task_id=?", (run.run_id,))
+            if connection is None:
+                conn.commit()
+
+    def checkpoint_task_run(self, run: AgentRun, *, tool_snapshot=None) -> bool:
+        """Persist the current worker's events and usage without changing task state."""
+        if run.started_at is None or run.created_at is None:
+            return False
+        created_at = run.created_at.isoformat()
+        events = run.events
+        saved = False
+        with self._get_connection() as conn:
+            if tool_snapshot is not None:
+                content, truncated = tool_snapshot
+                call_id = events[-1]["tool_call_id"]
+                saved = conn.execute("""
+                    INSERT INTO task_tool_outputs (task_id, call_id, task_created_at, content, truncated)
+                    SELECT run_id, ?, created_at, ?, ? FROM task_runs
+                    WHERE run_id=? AND created_at=? AND
+                        COALESCE((SELECT SUM(length(content)) FROM task_tool_outputs WHERE task_id=?), 0)
+                        + length(?) <= 1048576
+                    ON CONFLICT(task_id, call_id) DO NOTHING
+                """, (call_id, content, truncated, run.run_id, created_at, run.run_id, content)).rowcount == 1
+                if saved:
+                    events = [*events[:-1], {**events[-1], "output_available": True}]
+            cursor = conn.execute("""
+                UPDATE task_runs SET events=?, input_tokens=?, output_tokens=?, cache_read_tokens=?,
+                    cache_write_tokens=?, cost_usd=?, cost_source=?,
+                    session_id=COALESCE(?, session_id)
+                WHERE run_id=? AND organization_id IS ? AND created_at=? AND started_at=?
+                    AND status='running'
+            """, (
+                json.dumps(events), run.input_tokens, run.output_tokens, run.cache_read_tokens,
+                run.cache_write_tokens, run.cost_usd, run.cost_source, run.session_id, run.run_id,
+                run.organization_id, created_at, run.started_at.isoformat(),
+            ))
+            if cursor.rowcount != 1:
+                conn.rollback()
+                return False
             conn.commit()
+        if saved:
+            run.events[-1]["output_available"] = True
+        return True
+
+    def read_tool_output(self, task_id: str, created_at: datetime, call_id: str):
+        with self._get_connection() as conn:
+            row = conn.execute("""
+                SELECT content, truncated FROM task_tool_outputs
+                WHERE task_id=? AND task_created_at=? AND call_id=?
+            """, (task_id, created_at.isoformat(), call_id)).fetchone()
+        return (row["content"].decode("utf-8"), bool(row["truncated"])) if row else None
 
     def get_task_run(self, run_id: str) -> Optional[AgentRun]:
         """Get a task run by ID."""
@@ -329,9 +413,10 @@ class TasksRepository:
 
         return root_node
 
-    def count_active_subtasks_for_parent(self, parent_agent_id: str) -> int:
+    def count_active_subtasks_for_parent(self, parent_agent_id: str, *, connection=None) -> int:
         """Count active subtasks (running or pending) assigned by a parent agent."""
-        with self._get_connection() as conn:
+        from contextlib import nullcontext
+        with (self._get_connection() if connection is None else nullcontext(connection)) as conn:
             cursor = conn.execute(
                 "SELECT COUNT(*) FROM task_runs WHERE assigned_by = ? AND LOWER(status) IN ('running', 'pending')",
                 (parent_agent_id,)

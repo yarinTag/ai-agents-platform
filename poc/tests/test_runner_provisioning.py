@@ -1,7 +1,9 @@
 """Unexecuted real PostgreSQL+loopback HTTPS failure integration; no cluster success."""
 import pytest
 
+from runner.kubernetes_prerequisites import RuntimeClassExpectation
 from runner.kubernetes_protocol import ClusterConnection, ClusterTransportError
+from runner.models import RunnerMachineProfiles
 from runner.provisioning import PostgresClusterProvisioner
 from storage.runner_postgres import RunnerConflict
 from storage.runner_cluster_receipts import PostgresClusterCreateReceipts
@@ -57,6 +59,14 @@ def test_complete_prerequisite_records_do_not_create_job_or_claim_ready(journal,
         ClusterConnection(server=server.endpoint, ca_pem=ca_pem), lambda: 'isolated-token')
     assert provisioner.provision_next() is None
     assert server.observed == []
+    assert journal.get('org-a', row['attempt_id'])['state'] == 'Preparing'
+
+    profiles = RunnerMachineProfiles(Standard=gate.plan.profile, Large=gate.plan.profile, **{'X-Large': gate.plan.profile})
+    runtime = RuntimeClassExpectation(uid='pinned-class', handler='kata', scheduling_sha256='a' * 64)
+    with pytest.raises(ClusterTransportError, match='CLUSTER_READ_REJECTED'):
+        provisioner.verify_prerequisites(profiles, 'Standard', runtime)
+    assert len(server.observed) == 1 and '/api/v1/namespaces/' in server.observed[0][0]
+    assert server.mutations == []
     assert journal.get('org-a', row['attempt_id'])['state'] == 'Preparing'
 
 

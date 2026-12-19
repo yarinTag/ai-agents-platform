@@ -1,0 +1,98 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: ai-runner-pod-isolation
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods, pods/ephemeralcontainers]
+        scope: Namespaced
+  matchConditions:
+    - name: runner-attempt-namespace
+      expression: "request.namespace.matches('^sbx-[0-9a-f]{24}-[0-9a-f]{32}$')"
+  variables:
+    - name: pod
+      expression: object.spec
+    - name: worker
+      expression: variables.pod.containers[0]
+  validations:
+    - expression: "!has(request.subResource) || request.subResource != 'ephemeralcontainers'"
+      message: Runner Pods do not allow ephemeral containers.
+      reason: Forbidden
+    - expression: >-
+        variables.pod.schedulerName == 'default-scheduler' &&
+        (request.operation != 'CREATE' || !has(variables.pod.nodeName) || variables.pod.nodeName == '')
+      message: Runner Pods require default scheduling without a caller-selected node.
+      reason: Forbidden
+    - expression: >-
+        has(variables.pod.os) && variables.pod.os.name == 'linux' &&
+        has(variables.pod.runtimeClassName) && variables.pod.runtimeClassName != '' &&
+        variables.pod.serviceAccountName == 'sandbox' &&
+        has(variables.pod.automountServiceAccountToken) && !variables.pod.automountServiceAccountToken &&
+        has(variables.pod.enableServiceLinks) && !variables.pod.enableServiceLinks &&
+        (!has(variables.pod.hostNetwork) || !variables.pod.hostNetwork) &&
+        (!has(variables.pod.hostPID) || !variables.pod.hostPID) &&
+        (!has(variables.pod.hostIPC) || !variables.pod.hostIPC) &&
+        (!has(variables.pod.shareProcessNamespace) || !variables.pod.shareProcessNamespace) &&
+        variables.pod.restartPolicy == 'Never' &&
+        (!has(variables.pod.initContainers) || size(variables.pod.initContainers) == 0) &&
+        (!has(variables.pod.ephemeralContainers) || size(variables.pod.ephemeralContainers) == 0)
+      message: Runner Pods require the token-free isolated Linux Pod configuration.
+      reason: Forbidden
+    - expression: >-
+        size(variables.pod.containers) == 1 &&
+        variables.worker.name == 'agent' &&
+        variables.worker.image.matches('^[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}$') &&
+        (request.operation == 'CREATE' || variables.worker.image == oldObject.spec.containers[0].image) &&
+        variables.worker.imagePullPolicy == 'Always' &&
+        (!has(variables.worker.command) || size(variables.worker.command) == 0) &&
+        (!has(variables.worker.args) || size(variables.worker.args) == 0) &&
+        !has(variables.worker.workingDir) && !has(variables.worker.lifecycle) &&
+        !has(variables.worker.startupProbe) && !has(variables.worker.livenessProbe) &&
+        !has(variables.worker.readinessProbe) &&
+        (!has(variables.worker.envFrom) || size(variables.worker.envFrom) == 0) &&
+        size(variables.worker.env) == 1 && variables.worker.env[0].name == 'HOME' &&
+        variables.worker.env[0].value == '/tmp' && !has(variables.worker.env[0].valueFrom)
+      message: Runner containers require the pinned entrypoint and fixed environment.
+      reason: Forbidden
+    - expression: >-
+        has(variables.worker.securityContext) &&
+        variables.worker.securityContext.runAsNonRoot == true &&
+        variables.worker.securityContext.runAsUser >= 1000 &&
+        variables.worker.securityContext.runAsUser <= 65534 &&
+        variables.worker.securityContext.runAsGroup >= 1000 &&
+        variables.worker.securityContext.runAsGroup <= 65534 &&
+        variables.worker.securityContext.allowPrivilegeEscalation == false &&
+        variables.worker.securityContext.readOnlyRootFilesystem == true &&
+        (!has(variables.worker.securityContext.privileged) || !variables.worker.securityContext.privileged) &&
+        variables.worker.securityContext.seccompProfile.type == 'RuntimeDefault' &&
+        variables.worker.securityContext.capabilities.drop == ['ALL'] &&
+        (!has(variables.worker.securityContext.capabilities.add) ||
+          size(variables.worker.securityContext.capabilities.add) == 0) &&
+        size(variables.pod.volumes) == 1 &&
+        variables.pod.volumes[0].name == 'scratch' &&
+        has(variables.pod.volumes[0].emptyDir) &&
+        variables.pod.volumes[0].emptyDir.medium == 'Memory' &&
+        has(variables.pod.volumes[0].emptyDir.sizeLimit) &&
+        size(variables.worker.volumeMounts) == 1 &&
+        variables.worker.volumeMounts[0].name == 'scratch' &&
+        variables.worker.volumeMounts[0].mountPath == '/tmp' &&
+        (!has(variables.worker.volumeMounts[0].readOnly) || !variables.worker.volumeMounts[0].readOnly) &&
+        !has(variables.worker.volumeMounts[0].subPath) &&
+        !has(variables.worker.volumeMounts[0].subPathExpr) &&
+        !has(variables.worker.volumeMounts[0].mountPropagation) &&
+        (!has(variables.worker.volumeDevices) || size(variables.worker.volumeDevices) == 0)
+      message: Runner containers require restricted security settings and a single memory scratch mount.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: ai-runner-pod-isolation
+spec:
+  policyName: ai-runner-pod-isolation
+  validationActions: [Deny]

@@ -16,6 +16,16 @@ Start in MCP Hub → Webhook Diagnostics for ingress, Workflow Logs → Run audi
 
 Use [webhook ingress](webhook-ingress.md) for limits, provider-specific checks and deployment mode. For Telegram transport changes, confirm the configured webhook or polling mode and provider registration before restoring delivery.
 
+## Workflow resource owners after restart
+
+An expired unused resource claim can be retired before dispatch. For a terminal
+execution whose outer sandbox cleanup was confirmed, acquisition and webhook
+polling can retire the remaining owner after every current task cleanup receipt,
+terminal step and RELEASED repository workspace agrees. A missing or outdated
+receipt leaves the resource held. Reconcile active interrupted executions and
+unconfirmed repository or provider effects through their owning execution and
+infrastructure evidence before authorizing further work on that resource.
+
 ## Approval recovery after restart
 
 | Persisted state | Operator action |
@@ -38,3 +48,133 @@ Disable Listen, Approve or Send on the exact binding for the affected action. Fo
 ## Restoration
 
 Confirm one authoritative receiver and database. With operational authorization, follow a new event from an approved test channel through the expected revision, run and receipt. Check dashboard access and decision history. Record the controls restored and the owner of every unresolved provider effect.
+
+## Manual Direct provider acceptance
+
+Run `poc/tests/test_direct_provider_live.py` only with an isolated Anthropic or
+OpenAI project and explicit budget approval. The test uses a temporary SQLite
+database, generated tenant workspace and synthetic document. It launches the
+normal Direct worker through a workflow, checks persisted Read/Edit trace and
+usage, then opens an interactive chat, waits for its question and resumes the
+same runtime session. The provider transport uses the configured production
+endpoint for the selected provider.
+
+Set the following variables for one provider per invocation. Supply the dedicated
+credential through the named file, which must contain a single key.
+
+| Variable | Value |
+| --- | --- |
+| `PLATFORM_LIVE_MODEL_ACCEPTANCE` | `isolated-provider-project` |
+| `PLATFORM_LIVE_MODEL_PROVIDER` | `direct_anthropic` or `direct_openai` |
+| `PLATFORM_LIVE_MODEL_ID` | Explicit thinking-capable Anthropic model or streaming OpenAI Chat Completions model |
+| `PLATFORM_LIVE_MODEL_KEY_FILE` | Path outside repository to isolated project credential |
+| `PLATFORM_LIVE_MODEL_INPUT_USD_PER_MILLION` | Current input-token price for that exact model |
+| `PLATFORM_LIVE_MODEL_OUTPUT_USD_PER_MILLION` | Current output-token price for that exact model |
+| `PLATFORM_LIVE_MODEL_TOTAL_BUDGET_USD` | Approved total estimated spend, in USD |
+
+With the development environment installed, run:
+
+```shell
+uv run --no-sync python -m pytest --noconftest -q poc/tests/test_direct_provider_live.py
+```
+
+The worker receives one third of the configured budget for each phase
+(workflow, initial chat and resume), with a 4096-output-token limit. The
+worker's pre-request reservation estimates are based on the supplied prices.
+The provider project should have its own spending limit. The test records
+the workflow and resumed session's estimated costs and selected provider/model
+in JUnit when a
+JUnit report is requested. On failure, inspect the isolated trace and confirm
+provider charges before issuing another paid run. Ordinary CI uses the local
+provider fixtures and does not invoke this manual acceptance.
+
+### Manual paid evaluation acceptance
+
+`poc/tests/test_workflow_evaluation_live.py` uses the same explicit model,
+credential file, token prices and total budget as the Direct provider test.
+Enable it separately through `PLATFORM_LIVE_EVALUATION_ACCEPTANCE=isolated-provider-project`.
+The budget is for two bounded generation workflows and two durable judge
+reservations. Each test invocation uses its own disposable department and
+SQLite database. The saved workflow changes its answer from amber to cobalt
+while the rubric remains identical. The judge must produce scores 0 and 100,
+with one settled charge for each revision and no new charge when sampling repeats.
+
+```shell
+uv run --no-sync python -m pytest --noconftest -q --junitxml=evaluation-acceptance.xml poc/tests/test_workflow_evaluation_live.py
+```
+
+Use the designated provider project spending limit in addition to the local
+estimated budget. The test records provider, model, scores and total estimated
+cost. The ordinary CI evaluation uses scripted local providers.
+
+## Manual GitHub App read acceptance
+
+The Linux-only `poc/tests/test_github_app_live.py` verifies authorized branch
+discovery and a real parallel Git checkout through repository-scoped short-lived
+installation tokens. Use two small dedicated repositories from the same
+installation. Supply their expected branch commits and selected file paths in
+the explicit JSON array. The workflow stores the exact two checkout receipts
+in its own disposable SQLite database and removes its run-owned staging.
+
+| Variable | Value |
+| --- | --- |
+| `GITHUB_APP_TEST_READS` | `isolated-repositories-only` |
+| `GITHUB_APP_TEST_APP_ID` | Numeric test App ID |
+| `GITHUB_APP_TEST_INSTALLATION_ID` | Numeric test installation ID |
+| `GITHUB_APP_TEST_PRIVATE_KEY_FILE` | Path outside repository to test App RSA private key |
+| `GITHUB_APP_TEST_REPOSITORIES` | JSON array of exactly two objects with `repository`, `repository_id`, `ref`, `expected_commit` and `sparse_paths` |
+
+The dedicated App must have read access to repository contents. Each expected
+commit is a full lowercase Git SHA for the named branch. Each sparse path list
+selects at least one ordinary file or directory. A branch update during
+acceptance requires a fresh operator-approved expected commit.
+
+```shell
+uv run --no-sync python -m pytest --noconftest -q poc/tests/test_github_app_live.py
+```
+
+For a separate GitLab test project, `poc/tests/test_gitlab_read_live.py` is the
+existing opt-in metadata, ref and bounded pinned snapshot check.
+
+## Manual GitHub App draft and impact acceptance
+
+The separate `poc/tests/test_github_app_draft_live.py` performs one actual
+publication to a dedicated test repository. The Linux Docker workflow uses a
+local scripted model endpoint, the normal isolated Edit tool, host Git
+publication and the real GitHub App API. The test also requests the newly
+published PR's pinned patch through the normal authenticated execution API.
+
+Use the isolated App credentials above with Contents and Pull requests write
+permission and set:
+
+| Variable | Value |
+| --- | --- |
+| `GITHUB_APP_TEST_WRITES` | `isolated-draft-pr-only` |
+| `GITHUB_APP_TEST_DRAFT_TARGET` | JSON object with `repository`, `repository_id`, `ref` and `expected_commit` |
+| `GITHUB_APP_TEST_DRAFT_IMAGE` | Approved digest-pinned repository sandbox image |
+
+The selected test branch must contain `platform-acceptance.txt` with the single
+line `platform-acceptance-before`. The model fixture verifies the checked-out
+commit and exact content before returning the Edit request. The new branch
+changes that line to `platform-acceptance-after`. Run with a private JUnit
+report to retain the draft number, URL, workflow ID and commit.
+
+```shell
+uv run --no-sync python -m pytest --noconftest -q --junitxml=draft-acceptance.xml poc/tests/test_github_app_draft_live.py
+```
+
+The test leaves the created draft and branch available for subsequent
+operator review. If publication stops mid-effect, inspect the dedicated
+repository and local audit under the recorded workflow ID before retrying.
+
+For the subsequent impact acceptance, configure signed GitHub App lifecycle and
+review delivery to the isolated deployment according to
+[channel ingress](channel-ingress.md) and [workflow impact](workflow-impact.md).
+After recording the original publication in that deployment, an authorized
+operator reviews and merges a dedicated acceptance PR, verifies the observed
+merge and inline review metrics, then verifies an exact revert against the
+recorded target branch. Capture the execution, audit, PR, merge and revert
+identifiers. A separate isolated Slack binding and authenticated thread
+provide the interactive-session acceptance. Send a verified reply and
+`/done` to the selected thread while its workflow is waiting and verify the
+same runtime session and following DAG step.

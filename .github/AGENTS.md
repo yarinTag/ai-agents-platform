@@ -1,5 +1,188 @@
 # GitHub automation
 
+The runtime shard includes `test_workflow_cleanup_recovery.py` with real
+SQLite and loopback Direct subprocesses, including terminal cleanup recovery
+and reviewer settlement.
+
+The runtime shard runs `test_direct_budget.py` beside the existing Direct
+trace acceptance. It uses disposable SQLite and loopback HTTP only.
+
+Required backend CI runs the native npm build benchmark in an independent
+matrix shard using the same pinned Node image as the small and dashboard
+cache cases. The native report is `backend-tests-native-cache`; the ordinary
+cache timing and runtime regressions remain in `backend-tests-runtime`.
+The runtime shard explicitly selects the Python dependency-cache benchmark
+from `test_workflow_python_cache_docker.py` alongside the script sandbox cases.
+The PostgreSQL shard selects both the recorded Runner prerequisite contracts
+and the disposable Kubernetes prerequisite/admission cases.
+It also selects the workflow-history v5 preview, exact import/hold/RLS and
+versioned source-freeze tests alongside the existing v1–v4 migration cases.
+
+`runner-kata-host.yml` verifies hardware virtualization on a disposable x86_64
+Ubuntu runner. It then installs digest-verified Kata 4.4.0 inside a dedicated
+kind node and launches the restricted Runner Job template with a fixed guest
+probe. The check compares the guest and host identities and independently
+observes the QEMU process and owned Pod disappearing after foreground Job deletion.
+The disposable node uses a 4 GiB private shared-memory mount for the QEMU backend.
+The same workflow installs pinned dual-stack Cilium. It compares a Kata Job
+without a policy with the Runner Job behind the generated deny-all policy and
+retains an ordinary Pod control on the Kata host node.
+The final Kata check uses temporary PostgreSQL with a restricted RLS role and
+loopback mTLS. It requires exact Kubernetes guard UID receipts, encrypted input
+delivery and signed read-back, durable Ready and acknowledgement of the Start Job.
+It stops the live Job through the UID-fenced journal, ties the live QEMU process
+to the owned Pod's CRI sandbox and observes workload absence before signing
+termination with a fixture key. It observes the owned Pod's Cilium endpoint
+and memory-backed scratch volume disappear. After the proof is recorded, the
+scoped cleanup transport removes the deny-all policy, quota, service account
+and namespace, with matching UID receipts and live absence checks.
+The workload fixture is built from pinned Python and lockfile wheel hashes and
+published to a disposable loopback registry. A CI-only Kubernetes exec tunnel
+relays the encrypted TLS records between the guest bootstrap client and the
+private receiver. The fixture engine consumes the verified input in tmpfs,
+emits its digest and guest boot identity, and uses the signed Running gate.
+The independent fixture monitor serves Running, termination and release
+observations over its own challenge-bound mTLS endpoint. At each of the three
+settlement gates the fixture interrupts the authenticated connection before the
+reply, verifies the unchanged journal, and restores the channel for settlement.
+The receiver loads a
+signed CRL and demonstrates that the workload certificate is rejected while
+the control certificate remains usable. The Cilium agent endpoint inventory,
+CRI sandbox, scratch and capsule absence feed a signed release observation.
+The distinct read-only observer credential verifies live Kubernetes NotFound
+for all owned objects before the journal settles Released.
+The lifecycle acceptance runs for distinct Standard, Large and X-Large
+profiles (500m/512Mi, 1000m/1024Mi, 2000m/2048Mi) in sequence. It checks
+the actual charged quota, containerd OCI resources, QEMU's kubelet Pod
+cgroup limits and the guest CPU capacity before completing each run.
+The workflow requires exactly the three non-skipped profile cases and uploads
+their JUnit results as `kata-lifecycle-acceptance`.
+
+Core backend CI runs `test_workflow_controls.py` for operator list/detail flags,
+cancellation races, cleanup fencing and revision-bound rerun. The Chromium
+check exercises queued cancellation, an active Direct stop and rerun through
+the history table. Core also runs the isolated real-worker stop acceptance.
+
+Required Dashboard checks run the Chromium workflow trace, Mini-Chat, evaluation and
+repository browsing cases after the Vite
+production build on Ubuntu 24.04, supported by the pinned browser package.
+The local composite action installs Python dependencies from
+`uv.lock` and Playwright 1.59.1 in runner-owned temporary storage. It starts a
+loopback preview, runs the real FastAPI/SQLite and Direct worker fixture with
+temporary data, and fails if the test is skipped. The preview is stopped on exit.
+The repository case uses recorded GitHub responses and ephemeral App credentials
+to exercise real branch discovery and revision-bound PR diff endpoints.
+The Mini-Chat case verifies real Direct worker streaming, conversation-bound
+scope switching and replay in the built dashboard.
+
+The PostgreSQL persistence job also runs an encrypted backup and restore of
+one disposable staged cutover schema. Its admin DSN and service container ID
+are restricted to the job's disposable PostgreSQL instance. The acceptance
+restores into a randomly named database, checks exact rows and recovery holds
+as the restricted RLS role, and drops that database on completion.
+
+The Hosted Claude check runs the pinned native CLI, SDK connector and Unix
+relay in a network-disabled container. A disposable broker fixture serves
+the Messages SSE exchange and checks the exact authorization and tool calls.
+The check also restores a private transcript in a fresh CLI config directory,
+where the native worker must resume the same session with tool access disabled.
+
+The required Workflow Cron check runs the schedule policy cases and uses a
+disposable RabbitMQ service in the `cron_acceptance` virtual host. The test
+waits for a real UTC Cron slot, observes the confirmed queue delivery and
+sends a duplicate before starting the worker. Both messages drain with one
+terminal execution and no dead letter. Only the CI service credentials are used.
+The same isolated broker check holds a resource at an approval, lets an
+independent webhook finish, then runs the coalesced input after approval rejection.
+
+The isolated security suite exercises task SSE replay, stream authorization
+and checkpoint fencing through signed HTTP requests and temporary SQLite.
+It also checks the global runtime activity stream with real EventBus delivery
+and concurrent persistence.
+The isolated security suite checks tool redaction, byte limits and diff
+capture using temporary workspace files.
+The runtime suite executes Direct API chat and workflow trace acceptance
+against a scripted loopback HTTP provider and disposable tenant storage.
+It also runs the Direct MCP acceptance and deployment profile cases. The
+stdio server is a disposable subprocess using the locked MCP SDK.
+The remote MCP acceptance cases use a disposable local TLS certificate and the
+locked SDK's Streamable HTTP and SSE transports.
+The required backend matrix includes `windows-resume` for Direct Chat resume,
+cross-process session locking, and persisted Anthropic thread state. The Linux
+runtime suite also runs the Chat resume acceptance.
+The core suite includes the raw Anthropic and OpenAI-compatible stream parsing,
+redacted preview, and multi-repository checkout contract cases. The Linux
+runtime suite includes the personal and interactive workflow Hosted session
+cases, including their encrypted checkpoint, identity, and accounting gates.
+The Linux runtime suite preloads the pinned Python image for the repository
+script acceptance. It uses temporary Git history, a real Docker container
+and the saved DAG through approval. The core suite runs branch contracts.
+The runtime suite also selects the Docker workflow-impact case, which drives a
+sandboxed Direct API edit, draft publication and workspace release before the
+real local Git merge and revert reconciliation. The security suite retains the
+publisher-only variant.
+The Docker stop case verifies a running script via an in-container marker, then
+checks container absence, workspace release and cancellation of the successor.
+The parallel repository case uses two repository-scoped tokens from a local
+GitHub App fixture and verifies token isolation during pinned replay.
+Runtime CI checks encryption and cache isolation, then installs and restores a
+hash-pinned Python dependency set in Docker. JUnit records three runs with
+caching disabled and three cold/warm pairs with timings for each workflow phase.
+Runtime CI also preloads a digest-pinned Node image for offline `npm ci` and
+restored `NODE_PATH` verification using integrity-pinned dashboard packages.
+The dashboard-scale case measures the full locked Linux x64 install against
+three restored runs and records the encrypted archive size in JUnit.
+Runtime CI runs the interactive session contracts and exercises signed Slack
+and GitHub thread ingress, Direct worker resume and DAG restoration.
+Direct trace acceptance includes a loopback Chat Completions stream through
+the real worker, with fragmented tool arguments, cursor replay and token usage.
+It also checks that a missing terminal frame prevents the next tool dispatch
+and keeps projected workflow spend incomplete.
+Runtime CI also exercises governed GitLab checkout through the actual HTTPS
+client against a loopback provider. Security CI selects the GitHub App token
+scope and rotation contracts using local signed fixtures.
+Security CI checks scoped branch discovery and PR diff reads against recorded
+provider responses, including revocation and head changes during a read.
+
+Isolated API CI exercises the Workflow Impact contracts with real temporary
+SQLite and FastAPI and locally signed GitHub App payloads.
+The Impact publication case also creates an actual Git branch, merge and revert
+in a temporary repository and reads their objects through a local provider.
+The repository suite verifies revert proof against real disposable local Git history.
+The isolated API suite also covers impact scan leases and Cron integration.
+It checks online evaluation revision provenance, scope, score validation and
+budget refusal on temporary SQLite. A two-revision test runs the Direct worker
+against a loopback endpoint and checks redacted requests, budget settlement and
+score comparison without external credentials.
+The API suite also checks the automatic evaluation queue and lease fencing.
+
+Runner CI selects the private monitor's loopback mutual TLS, challenge replay
+and POSIX evidence spool contracts without starting a Runner deployment.
+
+Disposable PostgreSQL Runner CI selects the signed termination and release
+contracts, typed TLS absence and atomic cleanup journal settlement.
+
+Disposable PostgreSQL Runner CI selects `test_runner_readiness.py` for
+signed Ready evidence and private endpoint contracts. The selected input
+assembly cases cover atomic settlement and current source authority.
+
+Disposable PostgreSQL Runner CI selects workload proof, Kubernetes
+ownership comparison and POSIX capsule read-back tests. No deployment
+or workload attester is enabled by the tests.
+
+Runner CI selects the signed delivery contracts and the POSIX encrypted
+capsule read-back case in the disposable PostgreSQL job. It also covers the
+destination's current PostgreSQL dispatch authorization. No application
+startup or deployment acceptance depends on a synthetic receiver response.
+
+Runner CI selects `test_runner_prepared_input.py` for real temporary-file
+read-back and existing PostgreSQL input assembly tests for live source policy.
+
+Runner CI selects recorded prerequisite cases and verifies Standard, Large and
+X-Large guard observations through the disposable kind TLS API with a read-only
+service account. An extra NetworkPolicy must fail observation. The cases do not
+start a Job or advance the Runner lifecycle.
+
 Security CI additionally selects test_chat_principal_boundary.py for actual chat HTTP
 creation/reuse/resume/session actions with real SQLite/EventBus and the actual runtime
 stopped at admission. No model, worker or service mocks are used. Existing task context
@@ -250,7 +433,7 @@ The core backend suite runs AI-81 shared workspace definition tests and HTTP aut
 
 Backend core CI runs the shared-workspace real Git, SQLite, POSIX run lock, revision-bound approval and reconciliation admission suites alongside authoring. It requires no live provider or Docker socket.
 
-The required Hosted Claude SDK and CLI job builds the existing hosted Dockerfile from a digest-pinned Python image and runs the production bundled CLI version check with networking disabled. It uses no deployment or provider credentials and publishes no image.
+The required Hosted Claude SDK and CLI job builds the existing hosted Dockerfile from a digest-pinned Python image and runs the production bundled CLI version check with networking disabled. It mounts `worker.py` and its `session_wire.py` dependency read-only under `/app`, matching the production worker import layout. It uses no deployment or provider credentials and publishes no image.
 
 Security CI selects test_memory_source_access.py for AI-58 declared task-source
 memory access using real isolated SQLite/FastAPI, EventBus and EventScope. Membership
@@ -271,3 +454,10 @@ The job selects test_postgres_current_authority.py for concrete personal current
 The same PostgreSQL selection includes test_sqlite_cutover_fence.py and test_postgres_cutover_decisions.py, using real single-tenant SQLite and disposable target schemas for freeze/abort/thaw contracts. No source DB freeze, target initialization or test execution was performed for this change.
 ## File-context security regression coverage
 The security suite additionally selects poc/tests/test_context_file_versions.py for real SQLite/files/supervisor/EventBus version admission, symlink/FIFO/link-swap rejection and current index hydration. Existing security and PostgreSQL suites remain selected unchanged; no local verification was performed.
+
+## Runner Cilium network verification
+
+`runner-cilium.yml` runs the isolated dual-stack packet contract for Runner
+sandbox and network admission changes. The job creates and removes its own
+loopback kind cluster with the default CNI disabled, installs the pinned Cilium
+release and runs `poc/tests/runner_cilium_acceptance.py`.

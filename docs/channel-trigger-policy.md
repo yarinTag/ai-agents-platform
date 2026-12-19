@@ -20,6 +20,8 @@ Matchers support event type equality, exact leading command and mention tokens, 
 
 Only the current leased ingress consumer can reserve a run. Reservation records one execution per internal event and workflow, with the matched revision, exact binding, linked sender and fixed principal. Engine admission repeats the policy checks and atomically moves the execution from `QUEUED` to `RUNNING` under the active lease and unchanged workflow revision. A changed revision requires a fresh event. A claimed run cannot be started again by provider redelivery.
 
+For resource-enabled workflows, the engine first reads the verified mapped parameters and personal principal under the current lease. After actor and budget admission it repeats the full verification and matches that exact input. The final transaction claims both the execution and its department resource. Contention records `FAILED` while the current owner retains its lock. A transaction interrupted during acquisition leaves the original queued execution available for a valid delivery.
+
 Verified message text is a short-lived, separately stored projection for opted-in channels. It is capped at 2,048 characters and control characters are removed. The claim cannot read expired text and terminal settlement removes it. An execution retains mapped input under ordinary execution access rules. Avoid mapping full text unless the workflow needs it.
 
 The engine labels mapped channel data as untrusted task input. Channel values do not substitute into step templates or skill selectors. A model can still interpret data as instructions, so use saved tool scopes and server-side authorization as the enforcement boundary. Agents must treat message content as data, verify required fields, and report missing or invalid input rather than inventing an authorized action.
@@ -27,6 +29,9 @@ The engine labels mapped channel data as untrusted task input. Channel values do
 Set `PLATFORM_CHANNEL_TRIGGER_WORKER=1` to enable the consumer. Monitor ingress receipts and workflow executions separately. A failed or interrupted claimed run requires reconciliation. Automatic restart of a run that may have begun side effects would risk duplicating them.
 
 The optional relevance rule follows the deterministic match. Its strict result uses a decision, confidence and categorical reason, while input extraction remains the fixed deterministic mapping. The channel worker uses the organization Direct API model and reserves a conservative allowance in the existing department budget ledger. Unavailable pricing, insufficient budget, uncertainty and invalid output block dispatch. The event/workflow claim prevents replay of an interrupted provider request. At most four relevance calls are attempted per event.
+
+The relevance reservation uses the same configured-rate bound as other Direct
+model requests, including the conservative Anthropic cache-creation allowance.
 
 Managers can edit the relevance criterion and confidence threshold in Channel trigger settings. Preview reports deterministic eligibility and indicates when runtime classification would still be required. Recent relevance outcomes, including blocked decisions, are visible in the same panel without exposing original messages or provider responses.
 
