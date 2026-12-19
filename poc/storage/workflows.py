@@ -239,7 +239,8 @@ class WorkflowsRepository:
                     f"UPDATE workflow_executions SET {', '.join(fields)} WHERE {' AND '.join(conditions)}", params,
                 ).rowcount
                 if release_clean_lock:
-                    from .workflow_resource_locks import _release_terminal
+                    from .workflow_resource_locks import _release_terminal, mark_terminal_cleanup
+                    mark_terminal_cleanup(conn, execution_id)
                     _release_terminal(conn, execution_id)
                 conn.commit()
             if expected_statuses and not changed:

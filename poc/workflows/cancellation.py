@@ -12,6 +12,17 @@ def stopped_before_start(step):
                               error='Workflow cancellation prevented step admission.')
 
 
+def settle_step_runtime(runtime, task_id, *, stop=False):
+    """A saved result alone cannot prove the runtime released its task."""
+    method = getattr(runtime, 'stop_workflow_task' if stop else 'wait_workflow_task', None)
+    if not callable(method):
+        return False
+    try:
+        return bool(method(task_id))
+    except Exception:
+        return False
+
+
 def admit_step(db, task, record):
     with db._get_connection() as conn:
         conn.execute('BEGIN IMMEDIATE')

@@ -18,6 +18,7 @@ from .finalization import finalize_run
 from .event_bridge import publish_runtime_activity
 from .tool_activity import TOOL_ACTIVITY_EVENTS, take_tool_output
 from .workflow_stop import workflow_stop_requested
+from storage.workflow_resource_recovery import TASK_CLEANUP_EVENT
 
 logger = logging.getLogger(__name__)
 _CHECKPOINT_EVENTS = TOOL_ACTIVITY_EVENTS | {
@@ -309,6 +310,8 @@ class TaskExecutor:
                     event = event_queue.get(timeout=0.1)
                     if run.status == TaskStatus.CANCELLED:
                         break  # A late model result cannot overwrite cancellation.
+                    if event.get('type') == TASK_CLEANUP_EVENT:
+                        continue  # Only the trusted host may record cleanup evidence.
 
                     # Add event to run
                     tool_snapshot = take_tool_output(

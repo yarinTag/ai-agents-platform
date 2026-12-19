@@ -34,6 +34,7 @@ METHOD_OWNERS = {
     "delete_skill": "_skills",
     "_row_to_task_run": "_tasks",
     "save_task_run": "_tasks",
+    "save_delegation": "_tasks",
     "checkpoint_task_run": "_tasks",
     "read_tool_output": "_tasks",
     "get_task_run": "_tasks",

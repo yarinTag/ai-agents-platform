@@ -13,11 +13,41 @@ class TasksRepository:
     def claim_waiting_parent(self, parent_task_id: str) -> bool:
         """Atomically claim one waiting parent for completion propagation."""
         with self._get_connection() as conn:
+            from .workflow_task_lineage import task_origins
+            conn.execute('BEGIN IMMEDIATE')
+            origins = task_origins(conn, parent_task_id)
+            if origins and (len(origins) != 1 or origins[0]['status'] != 'RUNNING' or origins[0]['step_status'] != 'RUNNING'):
+                return False
             cursor = conn.execute(
-                "UPDATE task_runs SET status = 'running' WHERE run_id = ? AND status = 'waiting_for_children'",
-                (parent_task_id,),
+                """UPDATE task_runs SET status='running' WHERE run_id=? AND status='waiting_for_children'
+                    AND NOT EXISTS (SELECT 1 FROM task_runs child WHERE child.parent_task_id=?
+                        AND LOWER(child.status) NOT IN ('completed','failed','cancelled'))""",
+                (parent_task_id, parent_task_id),
             )
             return cursor.rowcount > 0
+
+    def save_delegation(self, parent, child, max_children=None):
+        """Reserve a child and its waiting parent on one writer transaction."""
+        from .workflow_task_lineage import task_origins
+        with self._get_connection() as conn:
+            conn.execute('BEGIN IMMEDIATE')
+            current = conn.execute('SELECT agent_id,organization_id,created_at,status FROM task_runs WHERE run_id=?',
+                                   (parent.run_id,)).fetchone()
+            if (not current or current['agent_id'] != parent.agent_id or current['organization_id'] != parent.organization_id
+                    or current['created_at'] != parent.created_at.isoformat()):
+                raise ValueError('Parent task identity changed before delegation.')
+            origins = task_origins(conn, parent.run_id)
+            if origins and (current['status'] not in ('running', 'waiting_for_children') or len(origins) != 1
+                            or origins[0]['status'] != 'RUNNING' or origins[0]['step_status'] != 'RUNNING'):
+                raise ValueError('Workflow no longer authorizes delegation.')
+            if max_children is not None:
+                count = self.count_active_subtasks_for_parent(parent.agent_id, connection=conn)
+                if count >= max_children:
+                    return False
+            self.save_task_run(child, connection=conn)
+            conn.execute("UPDATE task_runs SET status='waiting_for_children',result=? WHERE run_id=?",
+                         (f'Delegated subtask {child.run_id} to {child.agent_id}; awaiting completion.', parent.run_id))
+            return True
 
     def _row_to_task_run(self, row: sqlite3.Row) -> AgentRun:
         """Convert a database row to an AgentRun object."""
@@ -77,6 +107,8 @@ class TasksRepository:
         sr_json = json.dumps(run.structured_result) if getattr(run, "structured_result", None) else None
         from contextlib import nullcontext
         with (self._get_connection() if connection is None else nullcontext(connection)) as conn:
+            from .workflow_task_lineage import require_new_child_authority
+            require_new_child_authority(conn, run)
             conn.execute("""
                 INSERT INTO task_runs
                 (run_id, agent_id, project_id, prompt, status, created_at, started_at, ended_at,
@@ -381,9 +413,10 @@ class TasksRepository:
 
         return root_node
 
-    def count_active_subtasks_for_parent(self, parent_agent_id: str) -> int:
+    def count_active_subtasks_for_parent(self, parent_agent_id: str, *, connection=None) -> int:
         """Count active subtasks (running or pending) assigned by a parent agent."""
-        with self._get_connection() as conn:
+        from contextlib import nullcontext
+        with (self._get_connection() if connection is None else nullcontext(connection)) as conn:
             cursor = conn.execute(
                 "SELECT COUNT(*) FROM task_runs WHERE assigned_by = ? AND LOWER(status) IN ('running', 'pending')",
                 (parent_agent_id,)

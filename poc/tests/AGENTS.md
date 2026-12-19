@@ -1,5 +1,10 @@
 # Test source organization
 
+`test_workflow_cleanup_recovery.py` exercises durable terminal lock retirement
+after a new SQLite facade, stale cleanup proof denial, concurrent delegation,
+actual Direct worker exit/callback ordering and review task accounting through
+loopback HTTP. Unconfirmed outer cleanup retains the resource lock.
+
 `test_direct_budget.py` uses real SQLite competing task reservations and a
 loopback model endpoint reached via the ordinary chat worker subprocess.
 It checks pre-dispatch refusal, the committed in-flight reservation, unknown

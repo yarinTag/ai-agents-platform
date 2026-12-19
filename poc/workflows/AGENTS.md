@@ -1,5 +1,20 @@
 # AGENTS.md - Workflows Engine & Playbooks Service
 
+Direct runtime step settlement waits for task finalization, including callbacks,
+before delivering the result to downstream stages or closing its repository
+workspace. An unconfirmed stop keeps nonterminal evidence and workspace ownership.
+`waiting_for_children` stays inside the step's runtime deadline. Optional
+`reviewerAgentId` creates a scoped child task, waits for the reviewer's terminal
+result and runtime cleanup within the remaining step deadline, and includes its
+usage in the owning step. A failed review fails the step; successful review
+preserves the producer output for subsequent DAG steps.
+
+Confirmed terminal sandbox cleanup survives a delayed child or repo cleanup.
+The resource lock owner may be retired by a competing acquisition or the
+webhook recovery poll once every current task cleanup receipt, step status and
+workspace boundary agrees. Activated owners with unresolved effects remain
+fenced and require further recovery evidence. See [storage](../storage/AGENTS.md).
+
 Online evaluation and channel relevance use the same configured-rate
 reservation bound as trusted Direct task workers. Anthropic input allowance
 includes the conservative cache-creation multiplier. Their tool-free model

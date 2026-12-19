@@ -39,7 +39,8 @@ See [workflow contracts](../poc/workflows/AGENTS.md) and
 | --- | --- | --- | --- |
 | Conditional DAG | Validated expressions, persisted skip decisions and approval continuation | Core DAG and approval-resume cases | Customer workflows |
 | Deterministic scripts | Saved Bash/Python, read-only repository sandbox, bounded JSON result | Actual Docker script, cancellation and retry acceptance | Customer script sets |
-| Resource locks and debounce | Department-scoped durable owner and queued successor, atomic manual/Cron/channel claim, fenced pre-dispatch recovery and confirmed terminal release, fixed debounce, current input | Real RabbitMQ coalescing, approval-held owner and SQLite transaction interruption/competing-claim cases | Reconciliation of interrupted owners after dispatch authority is consumed |
+| Resource locks and debounce | Department-scoped durable owner and queued successor, atomic manual/Cron/channel claim, fenced pre-dispatch recovery and confirmed terminal release, persisted cleanup boundary and exact task observations, fixed debounce, current input | Real RabbitMQ coalescing, approval-held owner, SQLite transaction/restart recovery and actual Direct worker exit/callback cases; required CI pending | Reconciliation of interrupted active owners with unresolved effects |
+| Maker-checker and delegation settlement | Reviewer completes within the step deadline and budget; child insertion, parent wait and eligible continuation are atomic | Real loopback reviewer and dependent step, two competing SQLite child reservations; required CI pending | Customer multi-agent workflows and interrupted active task reconciliation |
 | Interactive sessions | Signed Slack or GitHub replies, exact private task, approval/current-policy gates and `/done` | Signed local provider responses resume actual Direct worker and DAG | Dedicated Slack and GitHub App callback environment |
 | GitHub App and PAT | Host-managed scoped tokens, exact approved repositories and audit evidence | RSA and token scope fixture, parallel checkout against local Git repositories | Dedicated installation and repositories |
 | GitLab | Explicit project, pinned ref/tree/blob transport and bounded snapshot | Real local TLS and snapshot integrity cases | Dedicated GitLab project |
@@ -160,6 +161,20 @@ failed on a clean `ec60e5f` baseline; the Linux CI path provides its required
 coverage. A subsequent nine-case local Direct and v5 source preview run
 passed after adopting the nonempty standalone reservation identity. The
 active worker cancellation case separately verified the retained hold.
+
+Required CI for `eb7e338` succeeded, including the runtime, PostgreSQL and
+dashboard gates for the Direct budget ledger.
+[Required CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50482550563).
+[Kata](https://github.com/yarinTag/ai-agents-platform/actions/runs/50482550533)
+and [Cilium](https://github.com/yarinTag/ai-agents-platform/actions/runs/50482550542)
+also succeeded.
+
+The terminal resource and task-coordination continuation passed 111 local
+regression cases in a disposable source snapshot. A subsequent 29-case run
+on the final source passed with zero failures, including stale and forged
+cleanup receipt rejection, malformed/unreleased workspace fences, actual
+worker exit codes, completion callback gating, concurrent child admission,
+and a reviewer followed by a dependent model step with exact budget charges.
 
 The original implementation plan and the accepted continuation remain open
 until the required live provider and installation evidence has been obtained

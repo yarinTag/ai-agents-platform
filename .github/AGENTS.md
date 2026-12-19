@@ -1,5 +1,9 @@
 # GitHub automation
 
+The runtime shard includes `test_workflow_cleanup_recovery.py` with real
+SQLite and loopback Direct subprocesses, including terminal cleanup recovery
+and reviewer settlement.
+
 The runtime shard runs `test_direct_budget.py` beside the existing Direct
 trace acceptance. It uses disposable SQLite and loopback HTTP only.
 

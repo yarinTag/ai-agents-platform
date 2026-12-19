@@ -1,5 +1,17 @@
 # AGENTS.md - Runtime & Execution Service
 
+`finalize_run` waits for the actual Direct worker exit before saving terminal
+task status or invoking completion callbacks. An unsuccessful exit after a
+result fails the task. Unconfirmed termination retains process ownership.
+`wait_workflow_task` joins the exact local execution thread and checks the
+current persisted task, process and reader ownership. The workflow step uses
+that proof before publishing its final result or closing a repository workspace.
+The trusted host records `workflow_task_cleanup_confirmed` only after its
+cleanup boundary, including completed callbacks. Worker-originated events
+cannot create this receipt. Prior-attempt identity cannot satisfy recovery.
+Prelaunch checks reject terminal or ambiguous workflow lineage, including
+delegated tasks; an interactive turn uses its own persisted session binding.
+
 `direct_budget.DirectBudget` receives host-owned `PLATFORM_PROVIDER_TASK_ID`,
 `PLATFORM_PROVIDER_AGENT_ID` and the existing provider organization/department
 binding. The command builder strips inherited provider context, and shell

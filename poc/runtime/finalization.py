@@ -1,6 +1,7 @@
 """Persist final run/chat state and release resources after execution."""
 
 import logging
+import subprocess
 import threading
 from datetime import datetime
 
@@ -77,6 +78,30 @@ def finalize_run(adapter, run: AgentRun, *, playground: bool = False, private_se
     if stop_event is not None and stop_event.is_set():
         run.status = TaskStatus.CANCELLED
         run.error = "Task cancelled"
+    process = adapter._processes.get(run_id)
+    if process is not None:
+        try:
+            if run.status in (TaskStatus.COMPLETED, TaskStatus.FAILED):
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    pass
+            terminate_process(process)
+            run.exit_code = process.poll()
+            if run.exit_code is None:
+                raise RuntimeError('Worker exit was not confirmed.')
+            if stop_event is not None and stop_event.is_set():
+                run.status, run.error = TaskStatus.CANCELLED, 'Task cancelled'
+            elif run.status == TaskStatus.COMPLETED and run.exit_code != 0:
+                run.status, run.error = TaskStatus.FAILED, 'Worker exited unsuccessfully after reporting a result.'
+        except Exception:
+            # A process that might remain alive must retain its runtime ownership.
+            logger.warning('Could not confirm worker termination for %s', run_id, exc_info=True)
+            run.status, run.error, run.ended_at = TaskStatus.RUNNING, 'Worker termination is unresolved.', None
+            if stop_event is not None:
+                stop_event.set()
+            adapter._execution_threads.pop(threading.current_thread(), None)
+            return
     run.ended_at = datetime.now() if run.status in terminal else None
     saved = False
     try:
@@ -98,24 +123,26 @@ def finalize_run(adapter, run: AgentRun, *, playground: bool = False, private_se
 
     if run_id in adapter._stop_events:
         adapter._stop_events[run_id].set()
-    process = adapter._processes.get(run_id)
+    if run.status in terminal:
+        adapter._subscriptions.close_run(run_id)
+    stderr_thread = adapter._stderr_threads.pop(run_id, None)
+    if stderr_thread is not None and stderr_thread.is_alive():
+        stderr_thread.join(timeout=1)
+    adapter._processes.pop(run_id, None)
+    adapter._event_queues.pop(run_id, None)
+    adapter._reader_threads.pop(run_id, None)
+    adapter._stop_events.pop(run_id, None)
+    stopped = (process is not None and process.poll() is not None
+               if hosted_session_clean is None else hosted_session_clean)
     try:
-        if process:
-            terminate_process(process)
-    finally:
-        if run.status in terminal:
-            adapter._subscriptions.close_run(run_id)
-        stderr_thread = adapter._stderr_threads.pop(run_id, None)
-        if stderr_thread is not None and stderr_thread.is_alive():
-            stderr_thread.join(timeout=1)
-        if process is None or process.poll() is not None:
-            adapter._processes.pop(run_id, None)
-        adapter._event_queues.pop(run_id, None)
-        adapter._reader_threads.pop(run_id, None)
-        adapter._stop_events.pop(run_id, None)
-        adapter._execution_threads.pop(threading.current_thread(), None)
-        stopped = (process is not None and process.poll() is not None
-                   if hosted_session_clean is None else hosted_session_clean)
         if saved and session_turn is not None and stopped:
             from storage.workflow_agent_sessions import record_turn
             record_turn(adapter.services.database(), run_id, session_turn)
+        if saved and stopped and run.status in terminal:
+            from storage.workflow_resource_recovery import record_task_cleanup
+            try:
+                record_task_cleanup(adapter.services.database(), run)
+            except Exception:
+                logger.warning('Resource cleanup evidence could not be saved for %s', run_id)
+    finally:
+        adapter._execution_threads.pop(threading.current_thread(), None)

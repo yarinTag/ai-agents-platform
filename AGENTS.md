@@ -1,5 +1,12 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+Workflow task completion waits for actual worker exit and finalization. Resource
+owners retain confirmed outer cleanup and exact task cleanup observations so a
+terminal owner can be retired after a restart once every owned task settles.
+Maker-checker reviews and delegated child completion remain inside the active
+workflow's lifecycle and budget. See [workflows](poc/workflows/AGENTS.md),
+[runtime](poc/runtime/AGENTS.md) and [storage](poc/storage/AGENTS.md).
+
 Trusted departmental Direct API task workers reserve each model HTTP attempt
 in the shared durable model-request ledger before dispatch. Current task and
 workflow ownership, concurrent reservations and uncertain charges are checked

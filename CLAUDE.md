@@ -1,5 +1,10 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Terminal workflow resource recovery requires a persisted clean outer boundary,
+settled steps/workspaces and current task-attempt cleanup evidence. Reviewers
+complete within the owning step's remaining deadline and use its budget scope.
+See [workflow contracts](poc/workflows/AGENTS.md).
+
 Set explicit server-side model input/output prices for paid departmental
 Direct API tasks. Each dispatch uses the shared durable department budget;
 unconfirmed usage retains the reservation. See [runtime contracts](poc/runtime/AGENTS.md).

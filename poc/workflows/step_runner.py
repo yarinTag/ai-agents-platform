@@ -8,7 +8,7 @@ from typing import Dict, Optional, Any
 from runtime.models import AgentRun, TaskStatus
 from .parser import WorkflowStepDefinition
 from .execution_models import WorkflowStepResult, MCPGovernanceViolationError
-from .cancellation import admit_step, cancellation_requested, stopped_before_start
+from .cancellation import admit_step, cancellation_requested, settle_step_runtime, stopped_before_start
 from .script_config import script_configuration
 from .git_clone_config import clone_configuration
 from .agent_session_config import session_configuration
@@ -192,7 +192,7 @@ class WorkflowStepRunner:
         # A missing runtime, failure, pause or timeout is never a completed step.
         updated_run = step_run
         workspace = None
-        opening_workspace = runtime_started = stop_unconfirmed = False
+        opening_workspace = runtime_started = stop_unconfirmed = workspace_cleanup_pending = False
         try:
             from .pr_write_approval import execute_approved_write, write_configuration
             pr_write = write_configuration(step)
@@ -281,8 +281,7 @@ class WorkflowStepRunner:
             while time.monotonic() < (approval_deadline or deadline):
                 updated_run = self.db.get_task_run(task_id) or step_run
                 if cancellation_requested(self.db, execution_id):
-                    stop = getattr(self.runtime, 'stop_workflow_task', None)
-                    stop_unconfirmed = runtime_started and not (callable(stop) and stop(task_id))
+                    stop_unconfirmed = runtime_started and not settle_step_runtime(self.runtime, task_id, stop=True)
                     updated_run = self.db.get_task_run(task_id) or updated_run
                     if not stop_unconfirmed and updated_run.status not in (TaskStatus.COMPLETED, TaskStatus.FAILED):
                         updated_run.status, updated_run.ended_at = TaskStatus.CANCELLED, datetime.now()
@@ -290,6 +289,9 @@ class WorkflowStepRunner:
                     break
                 state = getattr(updated_run.status, "value", updated_run.status)
                 normalized = str(state).lower()
+                if normalized == 'waiting_for_children':
+                    time.sleep(0.1)
+                    continue
                 if normalized in {"waiting_input", "pending_approval"}:
                     if playground_workspace:
                         self.runtime.cancel_run(task_id)
@@ -313,9 +315,12 @@ class WorkflowStepRunner:
                     break
                 time.sleep(1.0)
             else:
-                if hasattr(self.runtime, "cancel_run"):
-                    self.runtime.cancel_run(task_id)
                 raise TimeoutError(f"Workflow step '{step.key}' exceeded its runtime timeout")
+            if runtime_started and updated_run.status in (TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED):
+                if not settle_step_runtime(self.runtime, task_id):
+                    stop_unconfirmed = True
+                    raise RuntimeError('Workflow task process cleanup could not be confirmed.')
+                updated_run = self.db.get_task_run(task_id) or updated_run
             if (workspace is not None and workspace["mode"] == "write"
                     and not cancellation_requested(self.db, execution_id)):
                 finished = self.db.get_task_run(task_id) or updated_run
@@ -333,63 +338,52 @@ class WorkflowStepRunner:
                     updated_run = finished
         except Exception as error:
             stopping = cancellation_requested(self.db, execution_id)
+            if runtime_started and not stop_unconfirmed:
+                stop_unconfirmed = not settle_step_runtime(self.runtime, task_id, stop=True)
             script_workspace = None
             if stopping and script:
                 from integrations.repo_workspace import load_workspace
                 script_workspace = load_workspace(self.db, task_id)
             script_released = script_workspace is not None and script_workspace.get('state') == 'RELEASED'
             script_cleanup_pending = script_workspace is not None and not script_released
-            if stopping and (runtime_started or opening_workspace or script_cleanup_pending):
+            if stopping and (opening_workspace or script_cleanup_pending):
                 stop_unconfirmed = True
             if shared_controller is not None and 'shared_workspace' in step.params:
                 from storage.shared_workflow_runs import finish_shared_task
                 updated_run = finish_shared_task(self.db, step_run, error=str(error))
             else:
                 updated_run = self.db.get_task_run(task_id) or step_run
-                if not script_cleanup_pending:
+                if not script_cleanup_pending and not stop_unconfirmed:
                     updated_run.status = TaskStatus.CANCELLED if script_released else TaskStatus.FAILED
                     updated_run.error = 'Script task cancelled.' if script_released else str(error)
                     updated_run.ended_at = datetime.now()
                     self.db.save_task_run(updated_run)
+                if stop_unconfirmed:
+                    updated_run.error = 'Workflow task cleanup remains unresolved.'
             if not script_released:
                 logger.warning("Workflow step %s did not complete: %s", step.key, error)
         finally:
-            if workspace is not None:
+            if workspace is not None and not stop_unconfirmed:
                 from integrations.repo_workspace import close_workspace
                 try:
-                    if not close_workspace(self.db, workspace) and cancellation_requested(self.db, execution_id):
-                        stop_unconfirmed = True
+                    workspace_cleanup_pending = not close_workspace(self.db, workspace)
                 except Exception:
-                    if cancellation_requested(self.db, execution_id):
-                        stop_unconfirmed = True
+                    workspace_cleanup_pending = True
                     logger.warning("Repository sandbox cleanup failed for %s", task_id)
+                if workspace_cleanup_pending and cancellation_requested(self.db, execution_id):
+                    stop_unconfirmed = True
 
         step_status = 'CANCELLING' if stop_unconfirmed else str(getattr(updated_run.status, "value", updated_run.status)).upper()
-        # Optional Maker-Checker review
+        review = None
+        step_error = updated_run.error
+        if workspace_cleanup_pending and not stop_unconfirmed:
+            step_status, step_error = 'FAILED', 'Repository sandbox cleanup remains unresolved.'
         reviewer_id = step.params.get("reviewerAgentId") if getattr(step, "params", None) else None
         if (reviewer_id and self.runtime and not playground_workspace and step_status == "COMPLETED"
                 and not cancellation_requested(self.db, execution_id)):
-            try:
-                reviewer_agent = self.db.get_agent(reviewer_id)
-                if reviewer_agent:
-                    if workflow.organization_id and reviewer_agent.organization_id != workflow.organization_id:
-                        raise ValueError("Workflow reviewer is outside its organization")
-                    review_task_id = f"review_{uuid.uuid4().hex[:10]}"
-                    updated_run = self.db.get_task_run(task_id) or step_run
-                    rev_prompt = (
-                        f"Review deliverable from {actual_agent_id} for step '{step.name}'.\n"
-                        f"Acceptance criteria: {step.acceptance_criteria or 'Ensure high quality'}\n"
-                        f"Deliverable:\n{updated_run.result or 'No output'}"
-                    )
-                    self.db.save_task_run(AgentRun(
-                        run_id=review_task_id, agent_id=reviewer_id, project_id=None,
-                        prompt=rev_prompt, status=TaskStatus.QUEUED, created_at=datetime.now(),
-                        parent_task_id=task_id, root_task_id=task_id,
-                        organization_id=getattr(reviewer_agent, "organization_id", None),
-                    ))
-                    self.runtime.start_task(task_id=review_task_id, agent_id=reviewer_id, prompt=rev_prompt)
-            except Exception as r_err:
-                logger.warning(f"Maker-checker review note for step '{step.key}': {r_err}")
+            from .reviewer import execute_review
+            step_status, review, step_error = execute_review(self.db, self.runtime, workflow, step,
+                updated_run, execution_id, reviewer_id, approval_deadline or deadline)
 
         # Refresh task run to capture output, tokens, and cost
         step_output = updated_run.result or updated_run.error or ""
@@ -401,17 +395,24 @@ class WorkflowStepRunner:
         step_in_tok = getattr(updated_run, "input_tokens", 0) or 0
         step_out_tok = getattr(updated_run, "output_tokens", 0) or 0
         step_cost = getattr(updated_run, "cost_usd", 0.0) or 0.0
+        if review:
+            step_in_tok += review.input_tokens or 0
+            step_out_tok += review.output_tokens or 0
+            step_cost += review.cost_usd or 0.0
 
         now_iso = datetime.now().isoformat()
         self.db.save_workflow_step_run({
             "id": step_record_id, "execution_id": execution_id,
             "step_key": step.key, "agent_id": actual_agent_id, "status": step_status,
             "task_run_id": task_id, "input_data": formatted_prompt,
-            "output_data": step_output, "error_message": updated_run.error, "input_tokens": step_in_tok,
+            "output_data": step_output, "error_message": step_error, "input_tokens": step_in_tok,
             "output_tokens": step_out_tok, "cost_usd": step_cost,
             "started_at": now_dt.isoformat(),
             "completed_at": now_iso if step_status in {"COMPLETED", "FAILED", "CANCELLED"} else None,
         })
+        if not stop_unconfirmed and step_status in ('COMPLETED', 'FAILED', 'CANCELLED'):
+            from storage.workflow_resource_recovery import record_task_cleanup
+            record_task_cleanup(self.db, updated_run)
 
         confirmed_script_failure = False
         if script and step.allow_failure and step_status == 'FAILED':
@@ -422,7 +423,7 @@ class WorkflowStepRunner:
         return WorkflowStepResult(
             step_key=step.key,
             status=step_status,
-            error=updated_run.error,
+            error=step_error,
             task_run_id=task_id,
             output=step_output,
             input_tokens=step_in_tok,

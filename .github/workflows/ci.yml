@@ -125,6 +125,7 @@ jobs:
               poc/tests/test_direct_runtime.py
               poc/tests/test_direct_trace_acceptance.py
               poc/tests/test_direct_budget.py
+              poc/tests/test_workflow_cleanup_recovery.py
               poc/tests/test_chat_completions_trace_acceptance.py
               poc/tests/test_direct_session_resume.py
               poc/tests/test_direct_mcp_acceptance.py

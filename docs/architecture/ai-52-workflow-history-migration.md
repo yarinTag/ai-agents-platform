@@ -11,7 +11,7 @@ The original v1–v4 profiles retain their existing table sets and signatures.
 | --- | --- |
 | `workflow_schedules` | Saved expression, revision, principal, next and last UTC slot |
 | `workflow_schedule_deliveries` | Execution, exact occurrence and original publication deadline |
-| `workflow_resource_locks` | Department resource hash, owner, pause status and nullable pre-dispatch deadline |
+| `workflow_resource_locks` | Department resource hash, owner, confirmed pause or terminal cleanup boundary, nullable pre-dispatch deadline |
 | `workflow_webhook_dispatches` | Saved revision, exact resource, readiness and offer deadline |
 | `workflow_agent_sessions` | Run, task, step, session, initiator and provider-bound thread |
 | `workflow_agent_session_inputs` | Exact event, sender, input state, sequence and claim |
@@ -31,6 +31,11 @@ record the relevant recovery reason, including unresolved resource ownership,
 historical sessions, scan leases, judge dispatch and current task access.
 Prior execution and task holds remain in place. No imported reservation,
 claim, session, evaluator, schedule or tool output becomes executable.
+
+The live resource recovery path records exact terminal task cleanup observations
+inside the existing task event history and retains the outer cleanup bit on
+the resource owner. Version 5 preserves both as archived evidence. Restoring
+them does not grant executable recovery authority in the target store.
 
 The preview validates exact columns and tenant closure in one source read
 transaction. It enforces saved Cron and webhook revision/input identity,

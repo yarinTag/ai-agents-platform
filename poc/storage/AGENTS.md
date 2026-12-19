@@ -1,5 +1,21 @@
 # SQLite storage components
 
+Resource lock `paused_clean` retains the confirmed sandbox cleanup boundary for
+waiting DAG approvals and terminal execution owners. Terminal finalization
+records it on the same writer transaction as the final status and immediate
+release decision. If an owned task or repo workspace remains unsettled, the
+lock persists. Deferred acquisition and webhook polling release a terminal
+owner only when all owned tasks have exact host cleanup observations bound to
+their current ID, creation/start/end timestamps and terminal status, all steps
+are terminal and repository workspaces are RELEASED. Unmarked legacy owners
+and active interrupted runs retain their recovery fence.
+
+`TasksRepository.save_delegation` atomically inserts the child and changes the
+parent to `waiting_for_children`, rechecking the current parent identity,
+workflow step/execution and active-child count. `claim_waiting_parent` checks
+that no child is active on the same writer transaction. New workflow descendants
+cannot enter terminal, cancelled, ambiguous or out-of-scope execution lineage.
+
 `direct_budget.reserve_direct` resolves the task's current running state,
 agent, organization and department plus all parent/root workflow origins on
 the same `BEGIN IMMEDIATE` connection as `hosted_budget.reserve_on_connection`.

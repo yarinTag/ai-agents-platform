@@ -27,7 +27,7 @@ from runtime.processes import terminate_process
 from runtime.services import RuntimeServices
 from runtime.subscriptions import RuntimeSubscriptions, subscribe_to_events
 from runtime.tool_activity import retain_tool_activity
-from runtime.workflow_stop import stop_owned_workflow_task
+from runtime.workflow_stop import stop_owned_workflow_task, wait_owned_workflow_task
 
 RUNTIME_PROVIDER_SETTING_KEY = providers.SETTING_PROVIDER
 RUNTIME_GATEWAY_URL_SETTING_KEY = providers.SETTING_GATEWAY_URL
@@ -469,9 +469,11 @@ class ClaudeCodeRuntimeAdapter:
 
         return True
 
-
     def stop_workflow_task(self, run_id: str) -> bool:
         return stop_owned_workflow_task(self, run_id)
+
+    def wait_workflow_task(self, run_id: str) -> bool:
+        return wait_owned_workflow_task(self, run_id)
 
     def shutdown(self):
         """Stop accepting runs and release this runtime's processes/subscribers."""

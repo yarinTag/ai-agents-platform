@@ -3,6 +3,7 @@ import json
 import time
 import uuid
 from datetime import datetime
+from .workflow_resource_recovery import TASK_CLEANUP_CONFIRMED
 
 
 class ResourceBusy(ValueError):
@@ -127,11 +128,14 @@ def _current_webhook(row):
 def _acquire(connection, workflow, execution_id, key, *, now=None):
     now = time.time() if now is None else now
     scope = _scope(workflow, key)
-    owner = connection.execute("""SELECT execution_id,pre_dispatch_until FROM workflow_resource_locks
+    owner = connection.execute("""SELECT execution_id,pre_dispatch_until,paused_clean FROM workflow_resource_locks
         WHERE organization_id=? AND department_id=? AND resource_key=?""", scope).fetchone()
     if (owner and owner['execution_id'] != execution_id and owner['pre_dispatch_until'] is not None
             and owner['pre_dispatch_until'] <= now):
         if _retire_pre_dispatch(connection, owner['execution_id'], PRE_DISPATCH_EXPIRED):
+            owner = None
+    if owner and owner['execution_id'] != execution_id and owner['paused_clean']:
+        if _release_terminal(connection, owner['execution_id'], require_receipts=True):
             owner = None
     if owner:
         return owner['execution_id'] == execution_id
@@ -267,6 +271,7 @@ def lease_webhook_offers(db, *, now=None):
             ' AND l.pre_dispatch_until<=? ORDER BY l.pre_dispatch_until,x.id LIMIT 20', (now,)).fetchall()
         for row in expired:
             _retire_pre_dispatch(connection, row['id'], PRE_DISPATCH_EXPIRED)
+        _recover_clean_terminal(connection)
         rows = connection.execute("""SELECT d.*, w.revision,w.is_active,w.webhook_enabled,w.organization_id AS current_org,
                 w.department_id AS current_department
             FROM workflow_webhook_dispatches d JOIN workflow_executions x ON x.id=d.execution_id AND x.status='QUEUED'
@@ -297,6 +302,7 @@ def release_clean(db, execution_id):
     with db._get_connection() as connection:
         connection.execute('BEGIN IMMEDIATE')
         _mark_paused_clean(connection, execution_id)
+        mark_terminal_cleanup(connection, execution_id)
         _release_terminal(connection, execution_id)
         connection.commit()
 
@@ -305,23 +311,42 @@ def _mark_paused_clean(connection, execution_id):
     connection.execute("""UPDATE workflow_resource_locks SET paused_clean=1 WHERE execution_id=? AND EXISTS (
         SELECT 1 FROM workflow_executions x WHERE x.id=workflow_resource_locks.execution_id AND x.status='WAITING_APPROVAL')
         AND NOT EXISTS (SELECT 1 FROM workflow_repo_workspaces r WHERE r.execution_id=workflow_resource_locks.execution_id
-                         AND COALESCE(json_extract(r.workspace_json,'$.state'),'')<>'RELEASED')""", (execution_id,))
+                         AND COALESCE(json_extract(CASE WHEN json_valid(r.workspace_json) THEN r.workspace_json ELSE '{}' END,'$.state'),'')<>'RELEASED')""", (execution_id,))
 
 
-def _release_terminal(connection, execution_id):
-    connection.execute("""WITH RECURSIVE owned(run_id) AS (
-        SELECT task_run_id FROM workflow_step_runs WHERE execution_id=? AND task_run_id IS NOT NULL
-        UNION SELECT t.run_id FROM task_runs t JOIN owned o ON t.parent_task_id=o.run_id OR t.root_task_id=o.run_id
-    ) DELETE FROM workflow_resource_locks WHERE execution_id=? AND EXISTS (
+def mark_terminal_cleanup(connection, execution_id):
+    """Retain the outer sandbox's confirmed cleanup if a descendant is still settling."""
+    connection.execute("""UPDATE workflow_resource_locks SET paused_clean=1 WHERE execution_id=? AND EXISTS (
+        SELECT 1 FROM workflow_executions x WHERE x.id=workflow_resource_locks.execution_id
+        AND x.status IN ('COMPLETED','FAILED','CANCELLED'))""", (execution_id,))
+
+
+_TERMINAL_ELIGIBLE = """EXISTS (
         SELECT 1 FROM workflow_executions x WHERE x.id=workflow_resource_locks.execution_id
         AND x.status IN ('COMPLETED','FAILED','CANCELLED'))
         AND NOT EXISTS (SELECT 1 FROM workflow_repo_workspaces r WHERE r.execution_id=workflow_resource_locks.execution_id
-                         AND COALESCE(json_extract(r.workspace_json,'$.state'),'')<>'RELEASED')
+                         AND COALESCE(json_extract(CASE WHEN json_valid(r.workspace_json) THEN r.workspace_json ELSE '{}' END,'$.state'),'')<>'RELEASED')
         AND NOT EXISTS (SELECT 1 FROM workflow_step_runs s WHERE s.execution_id=workflow_resource_locks.execution_id
                          AND s.status NOT IN ('COMPLETED','FAILED','CANCELLED','SKIPPED'))
-        AND NOT EXISTS (SELECT 1 FROM owned LEFT JOIN task_runs t ON t.run_id=owned.run_id
-                         WHERE t.run_id IS NULL OR LOWER(t.status) NOT IN ('completed','failed','cancelled'))""",
-        (execution_id, execution_id))
+        AND NOT EXISTS (WITH RECURSIVE owned(run_id) AS (
+            SELECT task_run_id FROM workflow_step_runs WHERE execution_id=workflow_resource_locks.execution_id AND task_run_id IS NOT NULL
+            UNION SELECT t.run_id FROM task_runs t JOIN owned o ON t.parent_task_id=o.run_id OR t.root_task_id=o.run_id
+        ) SELECT 1 FROM owned LEFT JOIN task_runs t ON t.run_id=owned.run_id
+            WHERE t.run_id IS NULL OR LOWER(t.status) NOT IN ('completed','failed','cancelled')
+              OR ((? OR NOT EXISTS (SELECT 1 FROM workflow_step_runs s WHERE s.execution_id=workflow_resource_locks.execution_id
+                    AND s.task_run_id=t.run_id)) AND NOT """ + TASK_CLEANUP_CONFIRMED + '))'
+
+
+def _release_terminal(connection, execution_id, *, require_receipts=False):
+    return connection.execute('DELETE FROM workflow_resource_locks WHERE execution_id=? AND ' +
+                              _TERMINAL_ELIGIBLE, (execution_id, require_receipts)).rowcount == 1
+
+
+def _recover_clean_terminal(connection):
+    """Retire only terminal owners with a saved outer cleanup and exact task receipts."""
+    connection.execute('''DELETE FROM workflow_resource_locks WHERE execution_id IN (
+        SELECT execution_id FROM workflow_resource_locks WHERE paused_clean=1 AND ''' +
+        _TERMINAL_ELIGIBLE + ' ORDER BY execution_id LIMIT 20)', (True,))
 
 
 def release_rejected_pause(connection, execution_id):

@@ -16,6 +16,16 @@ Start in MCP Hub → Webhook Diagnostics for ingress, Workflow Logs → Run audi
 
 Use [webhook ingress](webhook-ingress.md) for limits, provider-specific checks and deployment mode. For Telegram transport changes, confirm the configured webhook or polling mode and provider registration before restoring delivery.
 
+## Workflow resource owners after restart
+
+An expired unused resource claim can be retired before dispatch. For a terminal
+execution whose outer sandbox cleanup was confirmed, acquisition and webhook
+polling can retire the remaining owner after every current task cleanup receipt,
+terminal step and RELEASED repository workspace agrees. A missing or outdated
+receipt leaves the resource held. Reconcile active interrupted executions and
+unconfirmed repository or provider effects through their owning execution and
+infrastructure evidence before authorizing further work on that resource.
+
 ## Approval recovery after restart
 
 | Persisted state | Operator action |
