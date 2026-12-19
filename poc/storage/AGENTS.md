@@ -1,5 +1,15 @@
 # SQLite storage components
 
+Department budget checks and Hosted reservations compute workflow spend,
+API-key authoring spend, unbooked settled request cost and outstanding
+reservations on one existing SQLite transaction. The reservation holds
+`BEGIN IMMEDIATE` across the calculation and insert and does not open a nested
+database connection. `PostgresAuthorizedWorkflowHistory.get_department_budget_projection`
+is the read-only v5 counterpart for a current manager and explicit YYYY-MM
+period. It uses the same unbooked-cost algebra, checks every selected model
+reservation's original source receipt/hold, and reports integer micro-USD
+booked, reserved, cap and remaining values as non-executable archive evidence.
+
 `PostgresAuthorizedWorkflowHistory` is a v5 scoped archive reader extending
 the existing personal metadata facade. `get_workflow_schedule` requires
 current workflow and recorded department management authority;

@@ -1,5 +1,10 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+Budget reservation and checks now calculate spend on their own SQLite
+snapshot. The v5 archive offers an exact period and manager-scoped budget
+projection using the same unbooked charge calculation. See
+[storage contracts](poc/storage/AGENTS.md).
+
 The v5 archive exposes current-personal-authority schedule and execution
 evidence, plus individual redacted tool-output pages tied to the exact
 execution, step, task and observed call. The existing SQLite API shares its

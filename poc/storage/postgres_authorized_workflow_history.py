@@ -6,6 +6,7 @@ from .configuration_snapshot import MigrationConflict, digest
 from .execution_snapshot import json_value
 from .postgres_archive_authority import ResourceReader
 from .postgres_authorized_history import PostgresAuthorizedHistory
+from .postgres_budget_projection import project_department_budget
 from .postgres_identity import load_actor
 from .workflow_history_spec import ADDITIONAL_TABLES, schema_document
 from .workflow_history_snapshot import record_hold_reasons
@@ -78,6 +79,12 @@ class PostgresAuthorizedWorkflowHistory(PostgresAuthorizedHistory):
                 return None
             actor.require(row['department_id'], 3)
             return {**dict(row), **self._record_hold(cursor, org, 'workflow_schedules', (workflow_id,))}
+
+    def get_department_budget_projection(self, org, department_id, period, *, actor_id, selected_department=None):
+        with self.transaction(org) as cursor:
+            actor = load_actor(cursor, org, actor_id, selected_department=selected_department)
+            actor.require(department_id, 3)
+            return project_department_budget(cursor, org, department_id, period)
 
     def get_execution_evidence(self, org, execution_id, *, actor_id, selected_department=None, limit=50):
         """Bounded workflow capability metadata for the exact authorized execution."""

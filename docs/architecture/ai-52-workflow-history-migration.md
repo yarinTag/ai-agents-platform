@@ -105,6 +105,13 @@ metadata read contracts also operate on this profile.
   No session IDs, provider credentials, lease tokens, checkpoint payloads or
   messages appear in those projections. Task-backed sessions require current
   task lineage access as well as execution access.
+- `get_department_budget_projection(org, department_id, period, actor_id=..., selected_department=...)`
+  requires manager scope and an explicit YYYY-MM billing period. It combines
+  workflow aggregate costs, API-key authoring costs and settled unbooked model
+  request costs, using the same calculation as SQLite. Unresolved reservations
+  remain held. Each selected model request's recovery reason and source receipt
+  must match. The response reports booked, reserved, cap and remaining amounts
+  as integer micro-USD in an archive-only, non-executable projection.
 - `get_tool_output_page(org, execution_id, step_id, call_id, page, actor_id=..., selected_department=...)`
   requires the exact execution, step, current task lineage, original task
   creation identity, and a retained finished event carrying the requested

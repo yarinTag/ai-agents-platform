@@ -139,6 +139,11 @@ This slice does not promise distributed fencing or recall already-returned data.
 
 ## Verification and remaining work
 
+The v5 history reader exposes a manager-scoped period budget projection using
+the existing settled-versus-booked accounting and verifying the migrated paid
+request holds. This is a read port for archived evidence; live PostgreSQL
+reservation and effect authority still require production integration.
+
 Unexecuted test_postgres_current_authority.py uses real SQLite migration sources
 and restricted disposable PostgreSQL, with no mock DB/identity/provider. Source
 cases cover current role/membership downgrade, no-op denial, cross-department moves,

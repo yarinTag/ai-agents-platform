@@ -1,5 +1,11 @@
 # Test source organization
 
+Hosted budget regression covers the shared same-connection spend calculation
+with simultaneous real SQLite reservations, unknown outcome retention and
+no double booking. The v5 archive authority test checks booked workflow and
+authoring spend, unbooked and outstanding model reservations, manager scope
+and denial when a reservation hold is missing.
+
 Native encrypted backup acceptance covers both v4 and v5 archive targets.
 The v5 restore includes all workflow-capability rows and verifies the
 current-authorized evaluation and redacted tool-page read ports in the

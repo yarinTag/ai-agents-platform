@@ -36,8 +36,23 @@ def outstanding(conn, department_id, month):
         FROM hosted_model_requests r LEFT JOIN workflow_executions e ON e.id=r.execution_id
         WHERE r.department_id=? AND r.created_at LIKE ? GROUP BY r.execution_id""",
         (department_id, month)).fetchall()
+    return unbooked_micros(rows, month)
+
+
+def unbooked_micros(rows, month):
+    """Count settled request costs that a workflow aggregate has not booked."""
     return sum(max(0, int(row['ledger']) - (micros(row['booked'])
         if str(row['execution_created'] or '').startswith(month[:-1]) else 0)) for row in rows)
+
+
+def monthly_spend(conn, department_id, month):
+    """Read aggregates and outstanding ledger charges on the caller's snapshot."""
+    workflow = conn.execute("""SELECT COALESCE(SUM(total_cost_usd),0) AS total
+        FROM workflow_executions WHERE department_id=? AND created_at LIKE ?""", (department_id, month)).fetchone()
+    builder = conn.execute("""SELECT COALESCE(SUM(cost_usd),0) AS total
+        FROM workflow_builder_jobs WHERE department_id=? AND created_at LIKE ? AND cost_source='API_KEY'""",
+        (department_id, month)).fetchone()
+    return float(workflow['total']) + float(builder['total']) + outstanding(conn, department_id, month) / 1_000_000
 
 
 def reserved_total(conn, department_id, month):
@@ -57,8 +72,9 @@ def reserve(db, context, amount_usd, pricing):
                                   (context.department_id,)).fetchone()
         if not department or department['organization_id'] != context.organization_id:
             raise ValueError('Hosted department budget context is invalid.')
-        booked = micros(db.get_department_monthly_spend(context.department_id))
-        held = reserved_total(conn, context.department_id, now[:7] + '%')
+        period = now[:7] + '%'
+        booked = micros(monthly_spend(conn, context.department_id, period))
+        held = reserved_total(conn, context.department_id, period)
         if booked + held + amount >= micros(department['monthly_budget_usd']):
             raise ValueError('Department budget cannot reserve another hosted model request.')
         conn.execute('''INSERT INTO hosted_model_requests

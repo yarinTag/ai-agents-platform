@@ -260,6 +260,13 @@ def test_workflow_history_cutover_stages_and_requires_matching_external_abort(si
 
 
 def test_v5_archive_views_recheck_current_authority_and_each_tool_page(workflow_source, workflow_migration):
+    with sqlite3.connect(workflow_source) as connection:
+        connection.execute("UPDATE workflow_executions SET created_at='2026-11-20',total_cost_usd=0.25 WHERE id='exec-a'")
+        connection.execute("UPDATE workflow_builder_jobs SET cost_source='API_KEY',cost_usd=0.125 WHERE id='builder-a'")
+        connection.executemany('''INSERT INTO hosted_model_requests (id,organization_id,department_id,execution_id,task_id,
+            model,reserved_micros,charged_micros,state,pricing_json,created_at)
+            VALUES (?,'org-a','dept-org-a',?,?,'fixture',500000,?,'SETTLED','{}','2026-11-20')''',
+            [('booked-fixture', 'exec-a', 'task-a', 250000), ('unbooked-fixture', 'standalone-model', 'standalone-model', 125000)])
     snapshot = extract_workflow_history(workflow_source, 'org-a')
     workflow_migration.apply(snapshot, expected_sha256=snapshot.sha256)
     history = PostgresAuthorizedWorkflowHistory(workflow_migration.connect, workflow_migration.namespace)
@@ -267,6 +274,11 @@ def test_v5_archive_views_recheck_current_authority_and_each_tool_page(workflow_
     assert schedule['expression'] == '* * * * *' and schedule['archive_only'] and not schedule['replay_allowed']
     with pytest.raises(PermissionError):
         history.get_workflow_schedule('org-a', 'wf-org-a', actor_id='viewer-a')
+    budget = history.get_department_budget_projection('org-a', 'dept-org-a', '2026-11', actor_id='user-org-a')
+    assert budget['booked_micros'] == 500000 and budget['reserved_micros'] == 1250000
+    assert budget['remaining_micros'] == budget['monthly_budget_micros'] - 1750000 and budget['non_executable']
+    with pytest.raises(PermissionError):
+        history.get_department_budget_projection('org-a', 'dept-org-a', '2026-11', actor_id='viewer-a')
 
     evidence = history.get_execution_evidence('org-a', 'exec-eval', actor_id='viewer-a', limit=1)
     assert evidence['evaluations']['items'][0]['score'] == 75
@@ -296,6 +308,10 @@ def test_v5_archive_views_recheck_current_authority_and_each_tool_page(workflow_
         cursor.execute("UPDATE operational_recovery_holds SET reasons_json='[\"ARCHIVE_ONLY\"]' WHERE source_table='task_tool_outputs'")
     with pytest.raises(MigrationConflict, match='hold is missing or changed'):
         history.get_tool_output_page('org-a', 'exec-a', 'step-a', CALL_ID, 0, actor_id='user-org-a')
+    with workflow_migration.transaction('org-a') as cursor:
+        cursor.execute("DELETE FROM operational_recovery_holds WHERE source_table='hosted_model_requests'")
+    with pytest.raises(MigrationConflict, match='reservation hold'):
+        history.get_department_budget_projection('org-a', 'dept-org-a', '2026-11', actor_id='user-org-a')
     with workflow_migration.transaction('org-a') as cursor:
         cursor.execute("DELETE FROM operational_recovery_holds WHERE source_table='task_tool_outputs'")
     with pytest.raises(MigrationConflict, match='hold is missing or changed'):
