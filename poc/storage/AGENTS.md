@@ -1,5 +1,12 @@
 # SQLite storage components
 
+`update_workflow_execution(..., release_clean_lock=True)` is reserved for the
+execution owner after confirmed cleanup. It settles eligible terminal state
+and removes the lock in the same SQLite transaction, using `_release_terminal`
+to recheck step/task terminal status and released repository workspaces.
+Active stop acknowledgment includes cancelled-step receipts and lock release
+in that same transaction. Failed settlement rolls both changes back.
+
 `ConnectionStore` checks the local SQLite source authority control before
 WAL setup or yielding an application connection. Initialization rechecks under
 `BEGIN IMMEDIATE` before schema DDL and seeding. A FROZEN or incompatible

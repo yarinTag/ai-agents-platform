@@ -1,5 +1,10 @@
 # AGENTS.md - Workflows Engine & Playbooks Service
 
+`finish_execution` passes confirmed cleanup into the terminal persistence
+transaction. The execution state and eligible resource-lock release commit
+together, including cancellation acknowledgment after owned tasks settle.
+Unconfirmed cleanup leaves the resource lock fenced.
+
 Executions without an explicit legacy source workspace allocate a tracking
 directory without probing Docker or starting an idle workflow container.
 Playground still uses its own temporary directory. Governed repository script,

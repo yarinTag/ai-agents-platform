@@ -212,7 +212,8 @@ class WorkflowsRepository:
             return self._row_to_workflow_execution(dict(row))
 
     def update_workflow_execution(self, execution_id: str, *, expected_statuses=None,
-                                  finish_cancellation=False, cancellation_step_keys=(), **kwargs) -> Optional[WorkflowExecution]:
+                                  finish_cancellation=False, cancellation_step_keys=(),
+                                  release_clean_lock=False, **kwargs) -> Optional[WorkflowExecution]:
         """Update status, token counts, or error for an execution."""
         fields = []
         params = []
@@ -237,6 +238,9 @@ class WorkflowsRepository:
                 changed = conn.execute(
                     f"UPDATE workflow_executions SET {', '.join(fields)} WHERE {' AND '.join(conditions)}", params,
                 ).rowcount
+                if release_clean_lock:
+                    from .workflow_resource_locks import _release_terminal
+                    _release_terminal(conn, execution_id)
                 conn.commit()
             if expected_statuses and not changed:
                 return None

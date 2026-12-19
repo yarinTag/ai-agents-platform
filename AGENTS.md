@@ -1,5 +1,9 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+Workflow owner terminal settlement records confirmed cleanup and eligible
+resource-lock removal atomically with the execution status. See
+[storage contracts](poc/storage/AGENTS.md) and [workflow controls](poc/workflows/AGENTS.md).
+
 Ordinary workflow runs use a cleanup tracking directory and their existing
 step-specific runtime isolation without starting a separate idle workflow
 container. See [workflow execution](poc/workflows/AGENTS.md).

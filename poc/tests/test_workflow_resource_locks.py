@@ -1,5 +1,6 @@
 """Resource locking and webhook coalescing with real SQLite and FastAPI."""
 import json
+import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -7,7 +8,8 @@ import pytest
 
 from backend.dependencies import get_workflow_engine
 from poc.tests.test_access_policy import access_lab, headers
-from storage.workflow_resource_locks import claim_webhook, confirm_offer, lease_webhook_offers
+from storage.workflow_resource_locks import acquire_running, claim_webhook, confirm_offer, lease_webhook_offers
+from workflows.cancellation import finish_execution
 from workflows.engine import WorkflowEngine
 from workflows.parser import WorkflowParser
 from workflows.resource_locks import parse_lock_policy
@@ -102,4 +104,30 @@ def test_workflow_resource_locks_run_webhook_once_with_authoritative_input(acces
     with db._get_connection() as connection:
         step, = connection.execute('SELECT status,task_run_id FROM workflow_step_runs WHERE execution_id=?', (execution_id,)).fetchall()
         assert (step['status'], step['task_run_id']) == ('SKIPPED', None)
+        assert connection.execute('SELECT count(*) FROM workflow_resource_locks').fetchone()[0] == 0
+
+
+@pytest.mark.parametrize('stop_requested', [False, True])
+def test_terminal_status_and_clean_resource_release_commit_together(access_lab, stop_requested):
+    db, _, actors = access_lab
+    workflow = db.get_workflow('atlas_engineering_workflow')
+    execution = db.create_workflow_execution('atomic-resource-release', workflow.id, 'MANUAL',
+        department_id=workflow.department_id, status='RUNNING')
+    assert acquire_running(db, workflow, execution.id, 'atomic-resource')
+    if stop_requested:
+        actor = actors['atlas', 'ORG_ADMIN']
+        assert db.request_workflow_cancellation(execution.id, 'atlas', actor.id, allow_running=True).status == 'CANCELLING'
+    with db._get_connection() as connection:
+        connection.execute("""CREATE TRIGGER interrupt_lock_release BEFORE DELETE ON workflow_resource_locks
+            BEGIN SELECT RAISE(ABORT, 'Interrupted resource settlement'); END""")
+
+    with pytest.raises(sqlite3.IntegrityError, match='Interrupted resource settlement'):
+        finish_execution(db, None, execution.id, True, status='COMPLETED')
+    assert db.get_workflow_execution(execution.id).status == ('CANCELLING' if stop_requested else 'RUNNING')
+    with db._get_connection() as connection:
+        assert connection.execute('SELECT execution_id FROM workflow_resource_locks').fetchone()[0] == execution.id
+        connection.execute('DROP TRIGGER interrupt_lock_release')
+    result = finish_execution(db, None, execution.id, True, status='COMPLETED')
+    assert result.status == ('CANCELLED' if stop_requested else 'COMPLETED')
+    with db._get_connection() as connection:
         assert connection.execute('SELECT count(*) FROM workflow_resource_locks').fetchone()[0] == 0

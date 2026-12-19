@@ -1,5 +1,9 @@
 # Test source organization
 
+The resource-lock tests use a temporary SQLite abort trigger on lock deletion
+to verify terminal-state rollback for normal completion and acknowledged stop.
+Removing the trigger permits each settlement to release the exact owner.
+
 The real repository script Docker acceptance uses normal `SandboxManager`
 selection and checks that its run-tracking directory is released without a
 generic Docker probe while the script uses and releases a pinned container.

@@ -25,10 +25,7 @@ def admit_step(db, task, record):
 
 def finish_execution(db, runtime, execution_id, cleanup_confirmed, *, cancellation_step_keys=(), **fields):
     """Keep a requested stop pending until the owner has reaped its tasks."""
-    execution = db.update_workflow_execution(execution_id, **fields)
-    if cleanup_confirmed and execution and execution.status in ('COMPLETED', 'FAILED', 'CANCELLED'):
-        from storage.workflow_resource_locks import release_clean
-        release_clean(db, execution_id)
+    execution = db.update_workflow_execution(execution_id, release_clean_lock=cleanup_confirmed, **fields)
     if not execution or execution.status != 'CANCELLING' or not cleanup_confirmed:
         return execution
     with db._get_connection() as conn:
@@ -47,9 +44,6 @@ def finish_execution(db, runtime, execution_id, cleanup_confirmed, *, cancellati
                     return execution
         except (AttributeError, OSError, RuntimeError):
             return execution
-    result = db.update_workflow_execution(execution_id, finish_cancellation=True,
-                                          cancellation_step_keys=cancellation_step_keys, **fields)
-    if result and result.status == 'CANCELLED':
-        from storage.workflow_resource_locks import release_clean
-        release_clean(db, execution_id)
-    return result
+    return db.update_workflow_execution(execution_id, finish_cancellation=True,
+                                        cancellation_step_keys=cancellation_step_keys,
+                                        release_clean_lock=True, **fields)
