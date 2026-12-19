@@ -124,10 +124,19 @@ Anthropic or OpenAI Chat Completions transport. It requires a dedicated project
 key file, exact model prices and an approved total budget. Its isolated
 workflow and chat phases use the production worker with per-phase spending
 limits. See [operations runbook](../../docs/operations-runbook.md#manual-direct-provider-acceptance).
+`test_workflow_evaluation_live.py` separately opts into the real paid provider
+and compares two task-backed revisions under an unchanged exact-answer rubric.
+Two generation caps and two durable judge reservations share the explicit
+acceptance budget. Repeated evaluation must reuse both stored scores.
 `test_github_app_live.py` is the explicit manual POSIX acceptance for two
 dedicated GitHub App repositories. It exercises real branch discovery and
 parallel shallow/sparse checkout and compares both persisted commits with
 operator-supplied expected SHAs.
+`test_github_app_draft_live.py` separately requires explicit isolated draft
+publication authorization and a pinned Docker image. It exercises the real
+GitHub App write transport, exact one-file workspace Edit, server-owned draft
+publication receipt, authorized pinned diff and confirmed cleanup with a
+local model fixture.
 `test_workflow_impact.py` verifies the exact PR creation pin from the actual
 local Git publication and reads the real changed file patch through the
 recorded workflow audit. Repository browsing contracts reject malformed or

@@ -84,9 +84,17 @@ through Released on the three profiles.
 [Runner acceptance](https://github.com/yarinTag/ai-agents-platform/actions/runs/50184022387)
 
 Manual provider cases are available for Direct Anthropic/OpenAI, GitHub App
-reads and GitLab snapshot reads. They require the exact dedicated connection
+reads and draft publication, and GitLab snapshot reads. They require the exact dedicated connection
 scope and, for model calls, a budget.
 [Manual acceptance](operations-runbook.md#manual-direct-provider-acceptance)
+The paid evaluation acceptance separately exercises two saved revisions and
+two real judge calls under a single explicit budget.
+
+Commit `fea56a7` passed the required CI, all four Chromium cases and the
+three Kata lifecycle profiles with authenticated monitor transport interruption
+and recovery at each signed settlement gate.
+[Required CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50423898087)
+and [Kata lifecycle JUnit](https://github.com/yarinTag/ai-agents-platform/actions/runs/50423898156).
 
 The source freeze and PostgreSQL STAGED/ABORTED contracts have isolated passing
 database evidence. Commit `5db3370` passed the local SQLite application cutover

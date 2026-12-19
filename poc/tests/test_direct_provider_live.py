@@ -32,11 +32,14 @@ class BudgetedAcceptanceRuntime(ClaudeCodeRuntimeAdapter):
         command = super()._build_claude_command(*args, **kwargs)
         assert command[1:3] == ['-m', 'runtime.direct_worker']
         assert '--max-budget-usd' not in command
+        if kwargs.get('playground'):
+            # The tool-free judge attaches its own durable reserved budget.
+            return command
         return [*command, '--max-budget-usd', str(self.phase_budget)]
 
 
-def _configuration():
-    if os.getenv('PLATFORM_LIVE_MODEL_ACCEPTANCE') != 'isolated-provider-project':
+def provider_configuration(gate='PLATFORM_LIVE_MODEL_ACCEPTANCE'):
+    if os.getenv(gate) != 'isolated-provider-project':
         pytest.skip('Requires explicit authorization for an isolated paid provider project.')
     prefix = 'PLATFORM_LIVE_MODEL_'
     names = ('PROVIDER', 'ID', 'KEY_FILE', 'INPUT_USD_PER_MILLION',
@@ -74,7 +77,7 @@ def _wait_for_chat(db, task_id, target):
 
 
 def test_real_direct_workflow_and_same_session_resume(access_lab, monkeypatch, record_property):
-    provider, model, secret, rates, budget = _configuration()
+    provider, model, secret, rates, budget = provider_configuration()
     db, api, actors = access_lab
     operator = actors['atlas', 'OPERATOR']
     org, department = operator.organization_id, 'atlas_engineering'

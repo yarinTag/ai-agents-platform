@@ -13,11 +13,21 @@ from workflows.engine import WorkflowEngine
 from workflows.sandbox import SandboxManager
 
 
-def _repositories():
-    names = ('GITHUB_APP_TEST_APP_ID', 'GITHUB_APP_TEST_INSTALLATION_ID',
-             'GITHUB_APP_TEST_PRIVATE_KEY_FILE', 'GITHUB_APP_TEST_REPOSITORIES')
+def app_profile(sources):
+    names = ('GITHUB_APP_TEST_APP_ID', 'GITHUB_APP_TEST_INSTALLATION_ID', 'GITHUB_APP_TEST_PRIVATE_KEY_FILE')
     if any(not os.getenv(name) for name in names):
-        pytest.fail('Explicit isolated App, installation, key file and repository targets are required.')
+        pytest.fail('Explicit isolated App, installation and key file are required.')
+    return {
+        'app_id': int(os.environ['GITHUB_APP_TEST_APP_ID']),
+        'installation_id': int(os.environ['GITHUB_APP_TEST_INSTALLATION_ID']),
+        'private_key': Path(os.environ['GITHUB_APP_TEST_PRIVATE_KEY_FILE']).read_text(encoding='utf-8'),
+        'repositories': {source['repository']: source['repository_id'] for source in sources},
+    }
+
+
+def _repositories():
+    if not os.getenv('GITHUB_APP_TEST_REPOSITORIES'):
+        pytest.fail('Explicit isolated repository targets are required.')
     repositories = json.loads(os.environ['GITHUB_APP_TEST_REPOSITORIES'])
     if not isinstance(repositories, list) or len(repositories) != 2:
         pytest.fail('Supply exactly two isolated repository targets.')
@@ -46,12 +56,7 @@ def test_real_github_app_branches_and_parallel_pinned_checkout(baseline, monkeyp
     sources = _repositories()
     db, client = baseline
     org, department, connector_id = 'atlas', 'atlas_engineering', 'atlas_github'
-    profile = {
-        'app_id': int(os.environ['GITHUB_APP_TEST_APP_ID']),
-        'installation_id': int(os.environ['GITHUB_APP_TEST_INSTALLATION_ID']),
-        'private_key': Path(os.environ['GITHUB_APP_TEST_PRIVATE_KEY_FILE']).read_text(encoding='utf-8'),
-        'repositories': {source['repository']: source['repository_id'] for source in sources},
-    }
+    profile = app_profile(sources)
     monkeypatch.setenv('PLATFORM_GITHUB_APP_PRIVATE_PROFILES', json.dumps({org: {connector_id: profile}}))
     monkeypatch.setenv('PLATFORM_REPO_CACHE_DIR', str(tmp_path / 'cache'))
     db.save_mcp_connector({'id': connector_id, 'name': 'Isolated GitHub App test', 'provider': 'github',

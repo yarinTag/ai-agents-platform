@@ -55,6 +55,12 @@ attempt revision and owned protection resources remain fenced until a verified
 reply is received. Installation-specific network partition and multi-node
 authority recovery remain deployment acceptance requirements.
 
+All three Kata profile cases passed at `fea56a7`, including the authenticated
+monitor interruptions at each settlement gate. JUnit reports zero skipped
+or failed cases.
+[Kata lifecycle acceptance](https://github.com/yarinTag/ai-agents-platform/actions/runs/50423898156)
+and [required CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50423898087).
+
 ## Historical inactive AI-56 HTTPS transport source checkpoints
 
 The explicit lifecycle monitor now obtains engine-start, termination and
