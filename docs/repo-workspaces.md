@@ -357,6 +357,12 @@ noexec. Both mounts use nosuid and nodev; the container's configured memory
 and CPU limits still apply. Other repository workspace modes receive only
 their original scratch mount.
 
+Ordinary repository workflows allocate a temporary tracking directory for the
+execution and use the governed step-specific containers for actual work.
+When no explicit legacy source workspace is supplied, the execution skips
+the extra idle Docker container and daemon probe. The step's image, workspace
+receipts, limits and cleanup requirements continue to govern execution.
+
 The cache is scoped to the organization, department, workflow revision and
 step, with the saved source commits, image digest, script configuration,
 host architecture and lockfile SHA-256 in the identity. Records use

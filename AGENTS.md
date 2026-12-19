@@ -1,5 +1,9 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+Ordinary workflow runs use a cleanup tracking directory and their existing
+step-specific runtime isolation without starting a separate idle workflow
+container. See [workflow execution](poc/workflows/AGENTS.md).
+
 An explicitly configured SQLite source after cutover requires a current durable
 PostgreSQL ABORTED decision, exact local THAWED receipt and no other STAGED
 decision for the organization. The application holds shared target authority

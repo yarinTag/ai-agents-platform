@@ -197,7 +197,7 @@ class WorkflowEngine:
         try:
             sandbox = self.sandbox_manager.create_sandbox(
                 execution_id=execution_id, source_workspace=None if playground else source_workspace,
-                force_type="EPHEMERAL_DIR" if playground else None,
+                force_type="EPHEMERAL_DIR" if playground or source_workspace is None else None,
             )
         except Exception:
             if existing_exec:

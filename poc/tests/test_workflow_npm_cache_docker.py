@@ -45,7 +45,8 @@ def _vendor_packages(directory, names):
 def _vendor_selected(directory, packages):
     vendor = directory / 'vendor'
     vendor.mkdir()
-    with httpx.Client(timeout=15, follow_redirects=False, trust_env=False) as client:
+    transport = httpx.HTTPTransport(retries=2, trust_env=False)
+    with httpx.Client(timeout=15, follow_redirects=False, trust_env=False, transport=transport) as client:
         def download(item):
             name, package = item
             url = urlsplit(package['resolved'])

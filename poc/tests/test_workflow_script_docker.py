@@ -110,7 +110,6 @@ def test_script_runs_in_repository_sandbox_and_routes_by_json(
     ]}
     workflow = db.update_workflow('atlas_engineering_workflow', definition_json=json.dumps(raw), is_active=True)
     sandbox = SandboxManager(str(tmp_path / 'dag-sandbox'))
-    sandbox._docker_available = False
     engine = WorkflowEngine(db, sandbox_manager=sandbox)
     api.app.dependency_overrides[get_workflow_engine] = lambda: engine
     auth = headers(actor, department=department)
@@ -121,6 +120,10 @@ def test_script_runs_in_repository_sandbox_and_routes_by_json(
     observed = api.get(path, headers=auth)
     assert observed.status_code == 200, observed.text
     result = observed.json()
+    # The governed script has its own Docker container; the execution's
+    # tracking directory must never probe or start an extra idle container.
+    assert sandbox._docker_available is None
+    assert not Path(result['sandbox_path']).exists()
     steps = {step['step_key']: step for step in result['step_runs']}
     verify = steps['verify']
     workspace = repo_workspace.load_workspace(db, verify['task_run_id'])

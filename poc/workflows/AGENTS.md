@@ -1,5 +1,13 @@
 # AGENTS.md - Workflows Engine & Playbooks Service
 
+Executions without an explicit legacy source workspace allocate a tracking
+directory without probing Docker or starting an idle workflow container.
+Playground still uses its own temporary directory. Governed repository script,
+Direct workspace and Hosted steps retain their dedicated runtime isolation and
+release receipts. Explicit legacy source-workspace callers retain existing
+sandbox selection. The engine still records the execution path and confirms
+tracking-directory cleanup before releasing the resource lock.
+
 Ordinary Direct API and read-only `script.run` steps may set `max_retries` (0–3),
 `retry_backoff_seconds` (0–60) and `allow_failure` in YAML or JSON.
 Defaults are zero and false. Model-step options require the ordinary Direct

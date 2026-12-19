@@ -1,5 +1,6 @@
 """Branch conditions and checkpoint continuation through real FastAPI and SQLite."""
 import json
+from pathlib import Path
 
 import pytest
 
@@ -48,7 +49,6 @@ def test_workflow_branches_keep_skips_across_approval_resume(access_lab, tmp_pat
     assert WorkflowParser.from_yaml(parsed.to_yaml()).flow == raw['flow']
     workflow = db.update_workflow('atlas_engineering_workflow', is_active=True, definition_json=json.dumps(raw))
     sandbox = SandboxManager(str(tmp_path / 'sandbox'))
-    sandbox._docker_available = False
     engine = WorkflowEngine(db, sandbox_manager=sandbox)
     run = engine.execute_workflow(workflow.id, trigger_payload={'enabled': True},
                                   user_context={'sub': actor.id, 'org_id': 'atlas'})
@@ -56,6 +56,8 @@ def test_workflow_branches_keep_skips_across_approval_resume(access_lab, tmp_pat
     scope = {'department_id': workflow.department_id, 'execution_id': run.id}
     for key in ('decide', 'approved-arm', 'join'):
         assert run.status == 'WAITING_APPROVAL'
+        assert sandbox._docker_available is None
+        assert not Path(run.sandbox_path).exists()
         rows = client.get(approvals_path, headers=headers(actor), params=scope).json()['items']
         pending, = [row for row in rows if row['status'] == 'PENDING']
         assert pending['step_key'] == key
@@ -64,6 +66,8 @@ def test_workflow_branches_keep_skips_across_approval_resume(access_lab, tmp_pat
         assert verdict.status_code == 200
         run = engine.execute_workflow(workflow.id, dag_approval_id=pending['id'])
     assert run.status == 'COMPLETED'
+    assert sandbox._docker_available is None
+    assert not Path(run.sandbox_path).exists()
     response = client.get(f'/api/v1/workflows/executions/{run.id}', headers=headers(actor))
     assert response.status_code == 200
     detail = response.json()

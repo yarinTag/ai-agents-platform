@@ -1,5 +1,12 @@
 # Test source organization
 
+The real repository script Docker acceptance uses normal `SandboxManager`
+selection and checks that its run-tracking directory is released without a
+generic Docker probe while the script uses and releases a pinned container.
+The npm fixture downloader allows two connection-level retries for transient
+registry transport errors and still validates exact HTTPS origin, HTTP status
+and SHA-512 integrity before staging each package.
+
 SQLite cutover tests verify application connection and schema startup refusal,
 writer-lock serialization, missing/replaced source refusal, malformed control
 and ordinary self-healing. The PostgreSQL abort/thaw test checks that the
