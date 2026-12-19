@@ -93,3 +93,6 @@ TaskStatus is imported from runtime.models, not runtime_adapter. Read-only conve
 
 Stored message history and task SSE read persisted task state. Sending and
 resuming require the live runtime.
+
+
+GET /{agent_id}/sessions and messages project current project/task visibility and supervisor metadata. POST /{agent_id}/clear requires the conversation_id query parameter and current task principal for an existing task; it deletes only that conversation and its messages under a SQLite binding CAS. Session mutations close only visible active sessions. Unknown historical transcripts cannot be reused.

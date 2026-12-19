@@ -130,6 +130,7 @@ def _run_hosted(adapter, db, run, agent, prompt, context, workspace, shared, hos
     encoded = encode_invocation(config, restore)
     run.model, run.cost_source = context.model, 'API_KEY'
     stop = threading.Event()
+    reader_stop = threading.Event()
     adapter._stop_events[run.run_id] = stop
     events = queue.Queue(maxsize=1000)
     run.status = TaskStatus.RUNNING
@@ -176,11 +177,11 @@ def _run_hosted(adapter, db, run, agent, prompt, context, workspace, shared, hos
                 adapter._processes[run.run_id] = process
                 def read():
                     try:
-                        while not stop.is_set():
-                            line = process.stdout.readline(65537)
+                        while not reader_stop.is_set() and not stop.is_set():
+                            line = process.stdout.readline(MAX_LOG_BYTES + 1)
                             if not line:
                                 break
-                            if len(line) > 65536 or not line.endswith('\n'):
+                            if len(line.encode()) > MAX_LOG_BYTES or not line.endswith('\n'):
                                 events.put({'type': 'error', 'error': {'message': 'Hosted event is too large.'}}, timeout=1)
                                 break
                             event = json.loads(line)
@@ -304,7 +305,7 @@ def _run_hosted(adapter, db, run, agent, prompt, context, workspace, shared, hos
                             run.status = TaskStatus.COMPLETED
                 finally:
                     broker.active = False
-            stop.set()
+            reader_stop.set()
             if reader:
                 reader.join(timeout=2)
     apply_usage(db, run)

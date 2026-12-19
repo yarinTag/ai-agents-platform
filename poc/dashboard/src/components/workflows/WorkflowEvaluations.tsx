@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Select, Space, Table, Tooltip, Typography } from 'antd';
 import { useWorkflowEvaluationText } from '../../i18n/workflowEvaluation';
 import {
@@ -31,6 +31,8 @@ function RevisionEvaluation({ workflowId, canManage }: { workflowId: string; can
   const [sampling, setSampling] = useState(false);
   const [sampleResult, setSampleResult] = useState<Awaited<ReturnType<typeof sampleWorkflowEvaluations>>['data']>();
   const [sampleFailed, setSampleFailed] = useState(false);
+  const sampleController = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => sampleController.current?.abort(), [workflowId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -48,17 +50,22 @@ function RevisionEvaluation({ workflowId, canManage }: { workflowId: string; can
 
   const sample = async () => {
     if (!versions.length || sampling) return;
+    const controller = new AbortController();
+    sampleController.current = controller;
     setSampling(true);
     setSampleResult(undefined);
     setSampleFailed(false);
     try {
-      const response = await sampleWorkflowEvaluations(workflowId, versions, sampleSize);
-      setSampleResult(response.data);
+      const response = await sampleWorkflowEvaluations(workflowId, versions, sampleSize, controller.signal);
+      if (!controller.signal.aborted) setSampleResult(response.data);
     } catch {
-      setSampleFailed(true);
+      if (!controller.signal.aborted) setSampleFailed(true);
     } finally {
-      setSampling(false);
-      setRefresh(value => value + 1);
+      if (!controller.signal.aborted) {
+        sampleController.current = undefined;
+        setSampling(false);
+        setRefresh(value => value + 1);
+      }
     }
   };
 

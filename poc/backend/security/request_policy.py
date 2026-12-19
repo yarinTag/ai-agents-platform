@@ -201,17 +201,21 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
 
     if execution_input and request.path_params.get("workflow_id"):
         workflow = resources.require("workflow", request.path_params["workflow_id"], 2)
-        from workflows.parser import WorkflowParser
-        try:
-            definition = WorkflowParser.from_json(workflow.definition_json)
-        except Exception:
-            definition = WorkflowParser.from_yaml(workflow.definition_json)
-        for step in definition.steps:
-            agent = resources.require("agent", step.agent_id, 2)
-            if getattr(agent, "department_id", None) not in (None, workflow.department_id):
-                raise HTTPException(403, "Step agents must belong to the workflow department.")
-            reviewer = (getattr(step, "params", None) or {}).get("reviewerAgentId")
-            if reviewer:
-                reviewer_agent = resources.require("agent", reviewer, 2)
-                if getattr(reviewer_agent, "department_id", None) not in (None, workflow.department_id):
-                    raise HTTPException(403, "Reviewer must belong to the workflow department.")
+        require_execution_agents(resources, workflow)
+
+
+def require_execution_agents(resources, workflow):
+    from workflows.parser import WorkflowParser
+    try:
+        definition = WorkflowParser.from_json(workflow.definition_json)
+    except Exception:
+        definition = WorkflowParser.from_yaml(workflow.definition_json)
+    for step in definition.steps:
+        agent = resources.require("agent", step.agent_id, 2)
+        if getattr(agent, "department_id", None) not in (None, workflow.department_id):
+            raise HTTPException(403, "Step agents must belong to the workflow department.")
+        reviewer = (getattr(step, "params", None) or {}).get("reviewerAgentId")
+        if reviewer:
+            reviewer_agent = resources.require("agent", reviewer, 2)
+            if getattr(reviewer_agent, "department_id", None) not in (None, workflow.department_id):
+                raise HTTPException(403, "Reviewer must belong to the workflow department.")

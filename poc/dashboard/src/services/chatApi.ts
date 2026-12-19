@@ -23,5 +23,5 @@ export const sendChatMessage = (agentId: string, content: string, projectId?: st
     conversation_id: conversationId,
   });
 
-export const clearChatHistory = (agentId: string) =>
-  api.post<{ status: string }>(`/api/v1/chat/${agentId}/clear`);
+export const clearChatHistory = (agentId: string, conversationId: string) =>
+  api.post<{ status: string }>(`/api/v1/chat/${agentId}/clear`, undefined, { params: { conversation_id: conversationId } });

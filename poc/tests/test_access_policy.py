@@ -497,3 +497,48 @@ def test_all_department_members_can_author_workflows(access_lab, role):
         assert denied.status_code in (403, 404)
     db.remove_user_from_department('atlas_engineering', user.id)
     assert client.get('/api/v1/workflows/ai/context', headers=auth).status_code == 403
+
+@pytest.mark.parametrize("kind", ["task.created", "task.completed", "task.delegated",
+                                  "approval.required", "chat.message", "execution.tool.end"])
+def test_global_events_and_chat_follow_department_of_org_wide_agent_task(access_lab, kind):
+    from backend.events.scope import EventScope
+    from events import PlatformEvent
+
+    db, client, actors = access_lab
+    db.save_agent(AgentConfig(id="shared-agent", name="Shared", description="Fixture",
+        system_prompt="Read only.", model="default", organization_id="atlas", allowed_tools=["Read"]))
+    execution = db.create_workflow_execution("finance-run", "atlas_finance_workflow", "MANUAL",
+        department_id="atlas_finance")
+    run = AgentRun("finance-task", "shared-agent", None, "private", TaskStatus.RUNNING,
+                   datetime.now(), organization_id="atlas")
+    db.save_task_run(run)
+    db.save_workflow_step_run(dict(id="finance-step", execution_id=execution.id, step_key="review",
+        agent_id=run.agent_id, status="RUNNING", task_run_id=run.run_id, input_data=None,
+        output_data=None, input_tokens=0, output_tokens=0, cost_usd=0.0,
+        started_at=None, completed_at=None))
+    event = PlatformEvent(event_id="fixture", event_type=kind, agent_id=run.agent_id,
+                          task_id=run.run_id, payload={"content": "private"}, source="test")
+    member = actors["atlas", "MEMBER"]
+    admin = actors["atlas", "ORG_ADMIN"]
+    assert not EventScope(db, dict(org_id="atlas", user_id=member.id)).allows(event)
+    assert EventScope(db, dict(org_id="atlas", user_id=admin.id)).allows(event)
+    conv = db.create_agent_session(run.agent_id, task_id=run.run_id, title="Finance confidential")
+    path = "/api/v1/chat/" + run.agent_id
+    assert conv["id"] not in {item["id"] for item in client.get(
+        path + "/sessions", headers=headers(member)).json()["sessions"]}
+    assert client.get(path + "/messages", params={"conversation_id": conv["id"]},
+                      headers=headers(member)).status_code == 404
+    assert client.post(path + "/clear", params={"conversation_id": conv["id"]},
+                       headers=headers(member)).status_code in (403, 404)
+    assert db.get_conversation(conv["id"]) is not None
+
+
+def test_reliability_metrics_rows_keep_only_scoped_workflow_ids(access_lab):
+    db, _, actors = access_lab
+    request = Request({"type": "http", "method": "GET", "path": "/api/v1/workflows/metrics/reliability",
+                       "headers": [], "query_string": b""})
+    request.state.user = {"sub": actors["atlas", "MEMBER"].id, "org_id": "atlas"}
+    actor = load_actor(request, db)
+    request.state.access_actor, request.state.access_resources = actor, Resources(actor)
+    rows = [{"workflow_id": "atlas_engineering_workflow"}, {"workflow_id": "atlas_finance_workflow"}]
+    assert filter_payload(request, {"workflows": rows})["workflows"] == rows[:1]

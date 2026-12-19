@@ -380,3 +380,6 @@ duplicate dispatch and allow the sampler to reach older runs.
 Automatic jobs require current operator authority for the original personal
 initiator and a matching enabled rubric policy.
 [Impact](../../docs/workflow-impact.md)
+
+
+Chat clear requires conversation_id and current task/project authority. Events review every task-bearing event, sanitize frames and close revoked idle connections. Workflow rerun shares the normal execution preflight.

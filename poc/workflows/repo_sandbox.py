@@ -259,11 +259,27 @@ def capture_container_output(
                 process.stdin.close()
 
 
-def remove_container(name: str):
+def require_local_image(image: str):
+    """Prove the pinned script image is available before reserving a create."""
+    try:
+        result = _docker(['image', 'inspect', '--format', '{{.Id}}', image], timeout=10)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ToolAccessError('The pinned local script image could not be verified.') from exc
+    if result.returncode != 0 or not re.fullmatch(r'sha256:[0-9a-f]{64}', result.stdout.strip()):
+        raise ToolAccessError('The pinned local script image could not be verified.')
+
+
+def remove_container(name: str, *, allow_absence=False):
     if not CONTAINER_NAME.fullmatch(name or ''):
         return False
     try:
-        return _docker(['rm', '--force', name]).returncode == 0
+        if _docker(['rm', '--force', name]).returncode == 0:
+            return True
+        if allow_absence:
+            result = _docker(['container', 'ls', '--all', '--quiet', '--no-trunc',
+                              '--filter', f'name=^/{name}$'], timeout=10)
+            return result.returncode == 0 and not result.stdout.strip()
+        return False
     except Exception as exc:
         logger.warning('Sandbox container %s cleanup failed: %s', name, type(exc).__name__)
         return False

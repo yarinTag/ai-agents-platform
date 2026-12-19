@@ -79,7 +79,7 @@ def dispatch_cleanup(cleanup, api, org, attempt, revision, operation, resource, 
         cleanup.check_guard(org, attempt, revision)
     def require_authorization():
         decision = authorize(plan, operation, resource)
-        if decision is False or (expired_only and decision is not True):
+        if decision is not True:
             raise RunnerConflict('Current cleanup policy denied.')
 
     require_authorization()

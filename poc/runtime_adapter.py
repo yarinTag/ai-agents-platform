@@ -211,8 +211,8 @@ class ClaudeCodeRuntimeAdapter:
             raise RuntimeError("Runtime is shutting down")
         if (task_id and task_id.startswith("pg_task_")) or agent_id.startswith("pg_task_"):
             raise ValueError("Use a fresh playground run for playground tasks")
-        from runtime.workflow_session_context import validate_interactive_launch
-        validate_interactive_launch(self, task_id or (agent_id if prompt is None else None),
+        from runtime.workflow_session_context import validate_interactive_launch, reserve_interactive_launch, launch_worker_thread
+        interactive = validate_interactive_launch(self, task_id or (agent_id if prompt is None else None),
                                     session_id, _session_claim, fork=fork_session, explicit_prompt=prompt is not None)
         from runtime.claude_hosted.personal_dispatch import launch_personal, uses_personal_hosted
         target = task_id or (agent_id if prompt is None else None)
@@ -289,6 +289,7 @@ class ClaudeCodeRuntimeAdapter:
             if not project_config:
                 raise ValueError(f"Project not found: {project_id}")
 
+        turn = reserve_interactive_launch(self, interactive, task_id, session_id, _session_claim)
         # Terminate any hung process for this task_id if one is still running
         if task_id and task_id in self._processes:
             p = self._processes[task_id]
@@ -347,14 +348,7 @@ class ClaudeCodeRuntimeAdapter:
             except Exception as db_err:
                 logger.warning(f"Failed to persist queued task run {run_id}: {db_err}")
 
-        # Start the task in a background thread to avoid blocking
-        thread = threading.Thread(
-            target=self._execute_task,
-            args=(run_id, agent_config, project_config, prompt, session_id, fork_session)
-        )
-        thread.daemon = True
-        self._execution_threads[thread] = run_id
-        thread.start()
+        launch_worker_thread(self, run, agent_config, project_config, prompt, session_id, fork_session, turn)
 
         return run_id
 

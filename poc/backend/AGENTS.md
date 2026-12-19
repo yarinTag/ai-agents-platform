@@ -218,3 +218,6 @@ It uses the configured runtime and durable budget reservations.
 [Evaluation](../../docs/workflow-online-evaluation.md)
 The Cron lifecycle also processes opted-in personal samples.
 [Impact](../../docs/workflow-impact.md)
+
+
+Global event delivery rechecks task lineage and current access during replay and idle polling. Chat session listing, activation and clearance apply current project and task scope. Rerun performs synchronous step-agent and resource-input admission.

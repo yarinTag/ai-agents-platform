@@ -51,3 +51,35 @@ def claim_run(db, workflow, execution_id, trigger_type, payload, payload_hash, c
                                      key=key, create_if_missing=True, statuses=('PENDING', 'QUEUED'))
         return db.get_workflow_execution(execution_id), claimed
     return existing, True
+
+
+def claim_dag_continuation(db, controller, workflow, approval_id):
+    from storage.dag_approvals import claim_resume
+    from .shared_workspace_approval import require_resume_host
+    from .shared_run_admission import declares_shared_workspace, require_shared_admission
+
+    require_resume_host(db, controller, approval_id)
+    if declares_shared_workspace(workflow) and controller is not None:
+        with db._get_connection() as conn:
+            approval = conn.execute("SELECT execution_id FROM workflow_dag_approvals WHERE id=?",
+                                    (approval_id,)).fetchone()
+        if approval is None:
+            return None
+        require_shared_admission(controller, workflow, approval["execution_id"],
+                                 resume=True, playground=False, channel_claimed=False, payload_hash=None)
+    return claim_resume(db, approval_id, workflow.id, workflow.revision)
+
+
+def settle_sandbox_start_failure(db, runtime, existing, execution_id, error):
+    from .sandbox import SandboxStartupError
+    from .cancellation import finish_execution
+
+    if not existing:
+        return
+    if isinstance(error, SandboxStartupError) and error.cleanup_confirmed:
+        finish_execution(db, runtime, execution_id, True, status="FAILED",
+                         completed_at=datetime.now().isoformat(), error_message=str(error))
+    else:
+        # Preserve active ownership for independent reconciliation.
+        db.update_workflow_execution(execution_id, expected_statuses=("RUNNING", "CANCELLING"),
+            error_message="Workflow sandbox startup outcome requires reconciliation.")

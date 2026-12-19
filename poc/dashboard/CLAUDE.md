@@ -526,3 +526,6 @@ and failed requests. Rubric editing selects named steps of the saved Workflow.
 The automatic sampling field defaults to zero and is managed through the same revision.
 Keep the Workflows tab selection in the URL through capability gate reloads.
 Reset Impact and Evaluation state at organization, user and department changes.
+
+
+Task and workflow trace streams use timeout 0 with AbortSignal and cancel rejected response bodies. Global event stream uses fetch Authorization and scope headers with a bounded SSE parser. Conversation creation fences polling and clear passes the selected conversation ID.

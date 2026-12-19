@@ -596,3 +596,6 @@ publications expose the action.
 It edits the automatic sampling percentage on the same settings revision.
 `WorkflowEvaluations` shows model/rubric cohorts and requests a bounded sample
 for up to two revisions.
+
+
+Mini Chat invalidates selection polling during creation, resets scope-dependent sending/errors, and clears only the selected session. Evaluation sampling aborts its request on unmount; late results cannot update another selection.

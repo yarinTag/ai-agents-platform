@@ -867,3 +867,6 @@ are required. BEGIN IMMEDIATE covers snapshot verification, RUNNING to FAILED or
 CANCELLING to CANCELLED, eligible task/step closure, signed audit_logs insertion
 and lock removal. No migration, startup worker, refund or replay. See the
 [runbook](../../docs/operations-runbook.md#interrupted-resource-owners).
+
+
+Conversation clearance is an exact agent/conversation/project/task CAS. Scoped activation closes only matching visible sessions. DAG approval claims and interactive checkpoint budgets use the current writer connection; NULL monthly budgets retain the 100 USD default. Resource cleanup flags require an actual execution update or acknowledged cancellation, and stop acknowledgement atomically transitions settled `CANCELLING` step rows to `CANCELLED` once all owned tasks and repository workspaces are terminal/released.

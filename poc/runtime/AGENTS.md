@@ -523,3 +523,6 @@ explicitly requested personal confirmation/pause. The model cannot waive protect
 PR-write independence, current permissions or frozen decision authority.
 
 execute_shared_workspace_task uses the persisted Claude Code or Direct API backend with an explicit host-owned role binding. Shared Direct API receives scoped filesystem tools and rechecks lease authority. Generic shared-role starts without a bound sandbox fail before inference.
+
+
+Direct invalid function argument JSON fails after recording confirmed usage and before dispatch. Deterministic 4xx provider rejections (400/401/403/404/422/429) settle reservations at zero charge instead of retaining UNKNOWN holds. Empty Anthropic tool delta preserves the original object. Hosted reader teardown is independent of external task cancellation; per-line size is bounded by the existing activity log limit.

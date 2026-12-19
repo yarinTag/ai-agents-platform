@@ -262,3 +262,6 @@ REJECTED; timeout/throttling, unknown or malformed reasons remain UNKNOWN even
 on 4xx. This is not replay permission. Real loopback TLS negative source cases
 cover create/delete errors, single dispatch and current-authority denial; none
 were executed. Durable operation fencing/controller integration remains open.
+
+
+Cleanup authorization must return literal True for each mutation. Workload verification rejects hostAliases, imagePullSecrets and non-default hostUsers alongside the existing exact security context.

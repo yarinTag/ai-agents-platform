@@ -83,3 +83,13 @@ def test_compatible_visible_reasoning_excludes_encrypted_details_and_duplicates(
     assert compatible_reasoning({'reasoning_details': details}) == ['Visible summary']
     assert compatible_reasoning({'reasoning': 'Visible summary', 'reasoning_details': details}) == ['Visible summary']
     assert compatible_reasoning({'reasoning_details': [details[1]]}) == []
+
+
+def test_malformed_tool_arguments_preserve_confirmed_response_usage():
+    for arguments in ("{", "[]", "null", "1"):
+        result = responses_result({"status": "completed", "output": [
+            {"type": "function_call", "call_id": "bad", "name": "Read", "arguments": arguments},
+        ], "usage": {"input_tokens": 12, "output_tokens": 5}}, "gpt-5")
+        assert result["calls"][0]["input"] is None
+        assert result["input_tokens"] == 12 and result["output_tokens"] == 5
+        assert result["usage_confirmed"]

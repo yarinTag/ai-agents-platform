@@ -1,4 +1,5 @@
 import { getRequestDepartment } from './requestScope';
+import { readSseFrames } from './sseFrames';
 /**
  * Global SSE Event Stream Service.
  * Connects to the FastAPI backend SSE endpoint (/api/v1/events/stream)
@@ -25,7 +26,7 @@ export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'di
 export type EventHandler = (event: PlatformEventPayload) => void;
 
 class EventStreamService {
-  private eventSource: EventSource | null = null;
+  private controller: AbortController | null = null;
   private lastSequence: number = 0;
   private status: ConnectionStatus = 'disconnected';
   private listeners: Map<string, Set<EventHandler>> = new Map();
@@ -50,7 +51,7 @@ class EventStreamService {
   }
 
   public connect(): void {
-    if (this.eventSource && (this.status === 'connected' || this.status === 'connecting')) {
+    if (this.controller) {
       return;
     }
 
@@ -63,80 +64,52 @@ class EventStreamService {
     this.setStatus('connecting');
 
     const streamUrl = new URL(`${this.baseUrl}/api/v1/events/stream`);
-    streamUrl.searchParams.set('token', token);
     const department = getRequestDepartment();
-    if (department) streamUrl.searchParams.set('department_id', department);
     if (this.lastSequence > 0) {
       streamUrl.searchParams.set('after_sequence', String(this.lastSequence));
     }
 
+    const controller = new AbortController();
+    this.controller = controller;
+    void this.readStream(streamUrl, token, department, controller);
+  }
+
+  private async readStream(url: URL, token: string, department: string | null | undefined, controller: AbortController) {
+    const { signal } = controller;
+    const current = () => this.controller === controller && !signal.aborted;
+    let denied = false;
     try {
-      this.eventSource = new EventSource(streamUrl.toString());
-
-      this.eventSource.onopen = () => {
-        this.setStatus('connected');
-        if (this.reconnectTimer) {
-          clearTimeout(this.reconnectTimer);
-          this.reconnectTimer = null;
-        }
-      };
-
-      this.eventSource.onerror = () => {
-        this.setStatus('reconnecting');
-        this.closeEventSource();
-        this.scheduleReconnect();
-      };
-
-      // Listen to generic messages and specific event types
-      const registeredTypes = [
-        'connected',
-        'heartbeat',
-        'agent.created',
-        'agent.updated',
-        'agent.deleted',
-        'agent_created',
-        'agent_updated',
-        'agent_deleted',
-        'task.created',
-        'task.started',
-        'task.completed',
-        'task.failed',
-        'task.cancelled',
-        'task.delegated',
-        'task.deleted',
-        'task_created',
-        'task_started',
-        'task_completed',
-        'task_failed',
-        'task_cancelled',
-        'task_delegated',
-        'task_deleted',
-        'execution.started',
-        'execution.thought',
-        'execution.tool.start',
-        'execution.tool.end',
-        'execution.output',
-        'agent.thinking',
-        'agent.blocked',
-        'task.progress',
-        'approval.required',
-        'approval.granted',
-        'approval.denied',
-      ];
-
-      registeredTypes.forEach((type) => {
-        this.eventSource?.addEventListener(type, (e: MessageEvent) => {
-          this.handleIncomingMessage(type, e.data);
-        });
+      const response = await fetch(url, {
+        signal, redirect: 'error', cache: 'no-store',
+        headers: { Accept: 'text/event-stream', Authorization: `Bearer ${token}`,
+          ...(department ? { 'X-Department-ID': department } : {}) },
       });
-
-      this.eventSource.onmessage = (e: MessageEvent) => {
-        this.handleIncomingMessage('message', e.data);
-      };
-    } catch (err) {
-      console.error('[EventStream] Connection initialization error:', err);
-      this.setStatus('reconnecting');
-      this.scheduleReconnect();
+      if (!current()) {
+        await response.body?.cancel().catch(() => undefined);
+        return;
+      }
+      if (!response.ok || !response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) {
+        denied = [401, 403, 404].includes(response.status);
+        await response.body?.cancel().catch(() => undefined);
+        return;
+      }
+      this.setStatus('connected');
+      for await (const frame of readSseFrames(response.body, signal, 4_194_304)) {
+        if (!current()) return;
+        if (frame.name === 'access_revoked') {
+          denied = true;
+          return;
+        }
+        this.handleIncomingMessage(frame.name, frame.data);
+      }
+    } catch {
+      // Transport errors reconnect from the last scoped sequence.
+    } finally {
+      if (current()) {
+        this.controller = null;
+        this.setStatus(denied ? 'disconnected' : 'reconnecting');
+        if (!denied) this.scheduleReconnect();
+      }
     }
   }
 
@@ -183,7 +156,7 @@ class EventStreamService {
         wildcard.forEach((fn) => fn(eventPayload));
       }
     } catch (err) {
-      console.warn('[EventStream] Failed to parse event JSON:', rawData, err);
+      console.warn('[EventStream] Failed to parse event JSON.');
     }
   }
 
@@ -205,10 +178,9 @@ class EventStreamService {
   }
 
   private closeEventSource(): void {
-    if (this.eventSource) {
-      this.eventSource.close();
-      this.eventSource = null;
-    }
+    const controller = this.controller;
+    this.controller = null;
+    controller?.abort();
   }
 
   public disconnect(): void {

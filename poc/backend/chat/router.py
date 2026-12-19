@@ -20,6 +20,8 @@ from runtime.models import TaskStatus
 from events import EventBus, PlatformEvent, EventType
 from .dispatch import conversation_project, require_chat_task, resume_chat_task, select_conversation, start_chat_task
 
+from .visibility import conversation_visible, project_conversation, visible_sessions
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -40,16 +42,18 @@ class CreateSessionRequest(BaseModel):
 @router.get("/{agent_id}/sessions")
 async def list_sessions(
     agent_id: str,
+    request: Request,
     db: DatabaseManager = Depends(get_db_manager)
 ):
-    """List all sessions for an agent, ordered newest first."""
+    """List authorized sessions for an agent, ordered newest first."""
     agent = db.get_agent(agent_id)
     if not agent:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Agent '{agent_id}' not found")
-    sessions = db.list_agent_sessions(agent_id)
-    if not sessions:
-        init_sess = db.create_agent_session(agent_id, title="Session 1", close_existing=False)
-        sessions = [init_sess]
+    resources = Resources(load_actor(request, db))
+    sessions = visible_sessions(db, resources, agent_id)
+    if not sessions and not db.list_agent_sessions(agent_id):
+        sessions = [project_conversation(db, resources, db.create_agent_session(
+            agent_id, title="Session 1", close_existing=False))]
     return {"sessions": sessions}
 
 
@@ -67,7 +71,10 @@ async def create_session(
     agent = db.get_agent(agent_id)
     if not agent:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Agent '{agent_id}' not found")
+    resources = Resources(load_actor(request, db))
     project_id = payload.project_id
+    if project_id:
+        resources.require("project", project_id)
     if payload.task_id:
         linked = db.get_task_run(payload.task_id)
         project_id = project_id if project_id is not None else getattr(linked, 'project_id', None)
@@ -75,11 +82,12 @@ async def create_session(
     new_sess = db.create_agent_session(
         agent_id=agent_id,
         project_id=project_id,
-        title=payload.title,
+        title=payload.title or f"Session {len(visible_sessions(db, resources, agent_id)) + 1}",
         close_existing=True,
+        close_scope=visible_sessions(db, resources, agent_id),
         task_id=payload.task_id
     )
-    return {"session": new_sess}
+    return {"session": project_conversation(db, resources, new_sess)}
 
 
 @router.post("/{agent_id}/sessions/{conversation_id}/activate")
@@ -90,14 +98,17 @@ async def activate_session(
     db: DatabaseManager = Depends(get_db_manager)
 ):
     """Switch the agent's active session to an existing one."""
+    resources = Resources(load_actor(request, db))
     existing = db.get_conversation(conversation_id)
+    if not existing or existing["agent_id"] != agent_id or not conversation_visible(db, resources, existing):
+        raise HTTPException(404, "Conversation not found for this agent.")
     if existing and existing.get('task_id') and db.get_task_run(existing['task_id']):
         require_chat_task(db, request, existing['task_id'], agent_id,
             conversation_project(db, existing, None))
-    sess = db.activate_agent_session(agent_id, conversation_id)
+    sess = db.activate_agent_session(agent_id, conversation_id, close_scope=visible_sessions(db, resources, agent_id))
     if not sess:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Session '{conversation_id}' not found")
-    return {"session": sess}
+    return {"session": project_conversation(db, resources, sess)}
 
 
 @router.get("/{agent_id}/messages")
@@ -116,14 +127,17 @@ async def get_messages(
     if not agent:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Agent '{agent_id}' not found")
 
+    resources = Resources(load_actor(request, db))
     if conversation_id:
         conv = db.get_conversation(conversation_id)
-        if not conv or conv["agent_id"] != agent_id:
+        if not conv or conv["agent_id"] != agent_id or not conversation_visible(db, resources, conv):
             raise HTTPException(404, "Conversation not found for this agent.")
     else:
-        conv = db.get_or_create_conversation(agent_id)
+        sessions = visible_sessions(db, resources, agent_id)
+        conv = next((item for item in sessions if item['status'] == 'ACTIVE'), sessions[0] if sessions else None)
+        if conv is None:
+            conv = db.create_agent_session(agent_id, close_existing=False)
 
-    resources = Resources(load_actor(request, db))
     if conv.get("project_id"):
         resources.require("project", conv["project_id"])
     task = resources.get("task", conv.get("task_id"))
@@ -183,7 +197,7 @@ async def get_messages(
     history = [message for message in history if message.get("task_id") in (None, conv.get("task_id"))]
 
     return {
-        "conversation": conv,
+        "conversation": project_conversation(db, resources, conv),
         "messages": history,
         "tasks": [
             {
@@ -220,7 +234,18 @@ async def send_message(
     if not agent:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Agent '{agent_id}' not found")
 
-    conv = select_conversation(db, agent_id, payload.project_id, payload.conversation_id)
+    resources = Resources(load_actor(request, db))
+    if payload.project_id:
+        resources.require("project", payload.project_id)
+    if payload.conversation_id:
+        conv = select_conversation(db, agent_id, payload.project_id, payload.conversation_id)
+        if not conversation_visible(db, resources, conv):
+            raise HTTPException(409, "Conversation cannot be reused in the current scope.")
+    else:
+        sessions = visible_sessions(db, resources, agent_id)
+        conv = next((item for item in sessions if item['status'] == 'ACTIVE'), sessions[0] if sessions else None)
+        if conv is None:
+            conv = db.create_agent_session(agent_id, project_id=payload.project_id, close_existing=False)
     project_id = conversation_project(db, conv, payload.project_id)
     if conv.get('task_id') and db.get_task_run(conv['task_id']):
         require_chat_task(db, request, conv['task_id'], agent_id, project_id)
@@ -255,7 +280,7 @@ async def send_message(
         await resume_chat_task(db, request, runtime, waiting_task_id, project_id,
                                payload.content, pending_interactions)
         if conv.get('status') != 'ACTIVE':
-            conv = db.activate_agent_session(agent_id, conv['id'])
+            conv = db.activate_agent_session(agent_id, conv['id'], close_scope=visible_sessions(db, resources, agent_id))
         user_msg = db.save_chat_message({
             "conversation_id": conv["id"],
             "agent_id": agent_id,
@@ -388,7 +413,7 @@ async def send_message(
     task_run_id = await start_chat_task(db, request, runtime, agent_id, project_id,
         payload.content, target_task_id, session_id_to_resume, conv['id'])
     if conv.get('status') != 'ACTIVE':
-        conv = db.activate_agent_session(agent_id, conv['id'])
+        conv = db.activate_agent_session(agent_id, conv['id'], close_scope=visible_sessions(db, resources, agent_id))
 
     user_msg = db.save_chat_message({
         "conversation_id": conv["id"],
@@ -426,8 +451,17 @@ async def send_message(
 @router.post("/{agent_id}/clear")
 async def clear_messages(
     agent_id: str,
+    request: Request,
+    conversation_id: str,
     db: DatabaseManager = Depends(get_db_manager)
 ):
-    """Clear chat history for this agent."""
-    db.clear_chat_history(agent_id)
+    """Clear only a selected, authorized conversation."""
+    resources = Resources(load_actor(request, db))
+    conv = db.get_conversation(conversation_id)
+    if not conv or conv["agent_id"] != agent_id or not conversation_visible(db, resources, conv):
+        raise HTTPException(404, "Conversation not found for this agent.")
+    if conv.get("task_id") and db.get_task_run(conv["task_id"]):
+        require_chat_task(db, request, conv["task_id"], agent_id, conversation_project(db, conv, None))
+    if not db.clear_chat_history(agent_id, conv):
+        raise HTTPException(409, "Conversation changed before clearing.")
     return {"status": "cleared", "agent_id": agent_id}

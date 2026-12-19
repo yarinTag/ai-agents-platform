@@ -6,6 +6,7 @@ import time
 from uuid import uuid4
 
 from workflows.dag_approval_config import approval_mode
+from .departments import budget_on_connection
 
 
 def initialize(conn):
@@ -183,13 +184,19 @@ def claim_resume(db, identifier, workflow_id, revision):
         if (sum(_eligible(conn, row, policy, vote["user_id"]) for vote in votes) < policy["quorum"]
                 or _role(conn, row, row["initiator_id"]) not in ("OPERATOR", "MANAGER", "ORG_ADMIN")):
             return None
+        department = conn.execute("SELECT monthly_budget_usd FROM departments WHERE id=? AND organization_id=?",
+                                  (row["department_id"], row["organization_id"])).fetchone()
+        if department is None:
+            return None
+        if not budget_on_connection(conn, row["department_id"]).get("allowed"):
+            return None
+        checkpoint = json.loads(row["checkpoint_json"])
+        checkpoint["outputs"][row["step_key"]] = "Approved"
         conn.execute("UPDATE workflow_dag_approvals SET status='CLAIMED' WHERE id=?", (identifier,))
         conn.execute("UPDATE workflow_executions SET status='RUNNING' WHERE id=?", (row["execution_id"],))
         conn.execute('UPDATE workflow_resource_locks SET paused_clean=0 WHERE execution_id=?', (row['execution_id'],))
         conn.execute("""UPDATE workflow_step_runs SET status='COMPLETED', output_data='Approved',
             completed_at=CURRENT_TIMESTAMP WHERE id=? AND status='WAITING_APPROVAL'""", (identifier,))
-        checkpoint = json.loads(row["checkpoint_json"])
-        checkpoint["outputs"][row["step_key"]] = "Approved"
         return {**checkpoint, "execution_id": row["execution_id"],
                 "user_context": {"sub": row["initiator_id"], "org_id": row["organization_id"]}}
 

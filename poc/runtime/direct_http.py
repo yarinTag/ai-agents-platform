@@ -152,7 +152,7 @@ def request(provider, model, system, messages, tools, max_tokens, session=None, 
             404: 'The model or API endpoint was not found.', 429: 'Rate limit or API quota exceeded.'}
         # Never persist a provider body which may echo credentials or request content.
         error = DirectRateLimitError if response.status_code == 429 else DirectAPIError
-        if response.status_code == 429 and budget:
+        if response.status_code in (400, 401, 403, 404, 422, 429) and budget:
             budget.finish(0)
         raise error(f'API HTTP {response.status_code}: ' + reasons.get(response.status_code, 'Provider request failed.'))
     data = streamed_data if streamed_data is not None else response.json()

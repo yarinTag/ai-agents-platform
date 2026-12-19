@@ -128,3 +128,6 @@ The host checks current workflow revision, actor/grants, budget and exact resour
 then dispatches through the common executor. An observed tool success and durable
 receipts for declared connector work are required for completion. Linux Docker,
 the bundled SDK/CLI, and live provider behavior require deployment verification.
+
+
+Hosted execution uses a dedicated reader shutdown Event; the registered stop Event is exclusively runtime cancellation. Output lines are bounded by MAX_LOG_BYTES and cumulative event/log limits, allowing legitimate larger assistant/result frames.

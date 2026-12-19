@@ -702,3 +702,6 @@ Previously recorded claims for the same rubric and judge do not consume the
 limit. They contribute to `existing` when encountered while finding candidates.
 The other result fields are `scored`, `failed` and `ineligible`. See
 [evaluation](../../../docs/workflow-online-evaluation.md).
+
+
+Rerun validates the current step and reviewer agents and resource lock input before queue/local dispatch. Reliability metrics use workflow_id for response scoping.

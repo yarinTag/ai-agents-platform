@@ -110,10 +110,8 @@ class WorkflowEngine:
             trigger_payload = checkpoint['trigger_payload']
             trigger_type = self.db.get_workflow_execution(execution_id).trigger_type
         elif dag_approval_id:
-            from storage.dag_approvals import claim_resume
-            from .shared_workspace_approval import require_resume_host
-            require_resume_host(self.db, self.shared_workspace_controller, dag_approval_id)
-            checkpoint = claim_resume(self.db, dag_approval_id, workflow.id, workflow.revision)
+            from .run_claim import claim_dag_continuation
+            checkpoint = claim_dag_continuation(self.db, self.shared_workspace_controller, workflow, dag_approval_id)
             if checkpoint is None:
                 raise ValueError("DAG continuation is no longer eligible or already claimed.")
             execution_id = checkpoint["execution_id"]
@@ -155,10 +153,10 @@ class WorkflowEngine:
                 if had_barrier:
                     raise ValueError("DAG checkpoint requires an approved continuation.")
 
-        if not agent_session_id:
+        if not agent_session_id and not dag_approval_id:
             require_workflow_actor(workflow, user_context, self.db)
         dept_id = workflow.department_id
-        if dept_id and not agent_session_id:
+        if dept_id and not agent_session_id and not dag_approval_id:
             budget_status = self.db.check_department_budget(dept_id)
             if not budget_status.get("allowed", False):
                 raise BudgetExceededError(
@@ -174,10 +172,11 @@ class WorkflowEngine:
                                                trigger_payload, revision=workflow.revision)
         if not checkpoint and not playground and declares_shared_workspace(workflow) and payload_hash not in (None, computed_hash):
             raise ValueError("Shared workflow dispatch refers to a different saved revision or input.")
-        require_shared_admission(self.shared_workspace_controller, workflow, execution_id,
-                                 resume=checkpoint is not None, playground=playground,
-                                 channel_claimed=trigger_type == "CHANNEL" and checkpoint is None,
-                                 payload_hash=computed_hash)
+        if not dag_approval_id:
+            require_shared_admission(self.shared_workspace_controller, workflow, execution_id,
+                                     resume=checkpoint is not None, playground=playground,
+                                     channel_claimed=trigger_type == "CHANNEL" and checkpoint is None,
+                                     payload_hash=computed_hash)
         if not payload_hash:
             payload_hash = computed_hash
 
@@ -199,10 +198,9 @@ class WorkflowEngine:
                 execution_id=execution_id, source_workspace=None if playground else source_workspace,
                 force_type="EPHEMERAL_DIR" if playground or source_workspace is None else None,
             )
-        except Exception:
-            if existing_exec:
-                self.db.update_workflow_execution(execution_id, expected_statuses=("RUNNING",), status="FAILED",
-                    completed_at=datetime.now().isoformat(), error_message="Workflow sandbox startup failed.")
+        except Exception as error:
+            from .run_claim import settle_sandbox_start_failure
+            settle_sandbox_start_failure(self.db, self.runtime, existing_exec, execution_id, error)
             raise
 
         payload_str = json.dumps(trigger_payload) if trigger_payload is not None else None

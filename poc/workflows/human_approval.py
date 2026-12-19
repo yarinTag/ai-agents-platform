@@ -179,6 +179,9 @@ def finish(db, approval, status, error=None, receipts=None, next_review=None, *,
                      (state.lower(), output, error, now, approval['task_id']))
         conn.execute('UPDATE workflow_executions SET status=?,error_message=?,completed_at=? WHERE id=?',
                      (state, error, now, approval['execution_id']))
+        if all(receipt.get('status') in ('COMPLETED', 'NOT_DISPATCHED') for receipt in all_receipts):
+            from storage.workflow_resource_locks import release_rejected_pause
+            release_rejected_pause(conn, approval['execution_id'])
 
 
 def resolve(db, approval, approve, approver_check):

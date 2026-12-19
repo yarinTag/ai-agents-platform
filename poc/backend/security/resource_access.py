@@ -93,6 +93,16 @@ class Resources:
                     return False
                 if len(origins) + len(bindings) > 1:
                     return False
+                if bindings:
+                    context = bindings[0]
+                    root = self.get("task", context["task_id"])
+                    if (not root or root.parent_task_id or root.root_task_id
+                            or any(getattr(root, key) != context[key]
+                                   for key in ("agent_id", "project_id", "organization_id"))
+                            or context["organization_id"] != self.actor.organization_id
+                            or context["project_id"] != field(record, "project_id")
+                            or not self.actor.allows(context["department_id"], level)):
+                        return False
                 origin = origins[0] if origins else {}
                 execution_id = origin.get("workflow_execution_id")
                 if execution_id and not check("execution", execution_id):

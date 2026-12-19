@@ -44,6 +44,25 @@ spec:
       message: Runner Pods require the token-free isolated Linux Pod configuration.
       reason: Forbidden
     - expression: >-
+        has(variables.pod.securityContext) &&
+        variables.pod.securityContext.runAsNonRoot == true &&
+        variables.pod.securityContext.runAsUser == variables.worker.securityContext.runAsUser &&
+        variables.pod.securityContext.runAsGroup == variables.worker.securityContext.runAsGroup &&
+        variables.pod.securityContext.seccompProfile.type == 'RuntimeDefault' &&
+        (!has(variables.pod.securityContext.supplementalGroups) ||
+          size(variables.pod.securityContext.supplementalGroups) == 0) &&
+        !has(variables.pod.securityContext.fsGroup) &&
+        !has(variables.pod.securityContext.fsGroupChangePolicy) &&
+        (!has(variables.pod.securityContext.sysctls) || size(variables.pod.securityContext.sysctls) == 0) &&
+        !has(variables.pod.securityContext.seLinuxOptions) &&
+        !has(variables.pod.securityContext.appArmorProfile) &&
+        (!has(variables.pod.resourceClaims) || size(variables.pod.resourceClaims) == 0) &&
+        (!has(variables.pod.hostUsers) || variables.pod.hostUsers) &&
+        (!has(variables.pod.hostAliases) || size(variables.pod.hostAliases) == 0) &&
+        (!has(variables.pod.imagePullSecrets) || size(variables.pod.imagePullSecrets) == 0)
+      message: Runner Pods require the bound Pod security context without extra authorities.
+      reason: Forbidden
+    - expression: >-
         size(variables.pod.containers) == 1 &&
         variables.worker.name == 'agent' &&
         variables.worker.image.matches('^[a-z0-9][a-z0-9./:_-]*@sha256:[0-9a-f]{64}$') &&

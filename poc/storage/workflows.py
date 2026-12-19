@@ -230,16 +230,18 @@ class WorkflowsRepository:
                 conditions.append(f"status IN ({','.join('?' for _ in expected_statuses)})")
                 params.extend(expected_statuses)
             with self._get_connection() as conn:
+                acknowledged = False
                 if finish_cancellation:
                     conn.execute("BEGIN IMMEDIATE")
                     state = conn.execute("SELECT status FROM workflow_executions WHERE id=?", (execution_id,)).fetchone()
                     if state and state['status'] == 'CANCELLING':
-                        self._acknowledge_workflow_stop(conn, execution_id, kwargs, cancellation_step_keys)
+                        acknowledged = self._acknowledge_workflow_stop(conn, execution_id, kwargs, cancellation_step_keys)
                 changed = conn.execute(
                     f"UPDATE workflow_executions SET {', '.join(fields)} WHERE {' AND '.join(conditions)}", params,
                 ).rowcount
-                if release_clean_lock:
-                    from .workflow_resource_locks import _release_terminal, mark_terminal_cleanup
+                if release_clean_lock and (changed or acknowledged):
+                    from .workflow_resource_locks import _mark_paused_clean, _release_terminal, mark_terminal_cleanup
+                    _mark_paused_clean(conn, execution_id)
                     mark_terminal_cleanup(conn, execution_id)
                     _release_terminal(conn, execution_id)
                 conn.commit()
@@ -265,7 +267,7 @@ class WorkflowsRepository:
             WHERE id=? AND status='CANCELLING'
               AND NOT EXISTS (
                   SELECT 1 FROM workflow_step_runs WHERE execution_id=?
-                  AND status NOT IN ('COMPLETED','FAILED','CANCELLED','SKIPPED')
+                  AND status NOT IN ('COMPLETED','FAILED','CANCELLED','SKIPPED','CANCELLING')
               )
               AND NOT EXISTS (
                   SELECT 1 FROM owned LEFT JOIN task_runs t ON t.run_id=owned.run_id
@@ -278,6 +280,11 @@ class WorkflowsRepository:
         """, (execution_id, ended_at, totals.get('total_input_tokens'), totals.get('total_output_tokens'),
               totals.get('total_cost_usd'), execution_id, execution_id, execution_id)).rowcount
         if acknowledged:
+            conn.execute("""
+                UPDATE workflow_step_runs
+                SET status='CANCELLED', completed_at=COALESCE(completed_at, ?)
+                WHERE execution_id=? AND status='CANCELLING'
+            """, (ended_at, execution_id))
             conn.executemany("""
                 INSERT INTO workflow_step_runs (id, execution_id, step_key, status, input_tokens,
                                                 output_tokens, cost_usd, completed_at, error_message)
@@ -285,6 +292,8 @@ class WorkflowsRepository:
                 WHERE NOT EXISTS (SELECT 1 FROM workflow_step_runs WHERE execution_id=? AND step_key=?)
             """, (('step_cancel_' + uuid.uuid4().hex, execution_id, key, ended_at, execution_id, key)
                   for key in step_keys))
+
+        return bool(acknowledged)
 
     def request_workflow_cancellation(self, execution_id, organization_id, actor_id, *, allow_running=False):
         """Cancel before admission, or record an active stop request for its owner."""

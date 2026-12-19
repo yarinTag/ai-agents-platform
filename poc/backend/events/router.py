@@ -38,6 +38,7 @@ async def stream_events(
     """Replay and tail authorized SQLite events. The bus wakes the live reader."""
     from ..security import get_authorized_scope
     from .scope import EventScope
+    from ..security.response_policy import sanitize
 
     db = event_service.db_manager
     tenant = EventScope(db, get_authorized_scope(request, db))
@@ -53,7 +54,7 @@ async def stream_events(
         if event.task_id and not (data.get("payload") or {}).get("workflow_execution_id"):
             data["payload"] = {**(data.get("payload") or {}), **db.get_task_workflow_context(event.task_id)}
         event_id = f"id: {event.sequence_number}\n" if event.sequence_number else ""
-        return f"{event_id}event: {event.event_type}\ndata: {json.dumps(data)}\n\n"
+        return f"{event_id}event: {event.event_type}\ndata: {json.dumps(sanitize(data))}\n\n"
 
     async def high_watermark():
         return await asyncio.to_thread(db.get_next_sequence_number) - 1
@@ -100,9 +101,15 @@ async def stream_events(
                 return
 
             while not await request.is_disconnected():
+                if not await asyncio.to_thread(tenant.active):
+                    yield 'event: access_revoked\ndata: {"status":403}\n\n'
+                    return
                 try:
                     event = await asyncio.wait_for(queue.get(), timeout=2.0)
                 except asyncio.TimeoutError:
+                    if not await asyncio.to_thread(tenant.active):
+                        yield 'event: access_revoked\ndata: {"status":403}\n\n'
+                        return
                     async for frame in replay(await high_watermark()):
                         yield frame
                     if limit is not None and sent_count >= limit:

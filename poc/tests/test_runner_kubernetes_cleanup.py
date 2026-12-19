@@ -21,6 +21,7 @@ def allow(plan, operation, resource):
     assert plan.attempt.organization_id == 'org-a'
     assert operation in {'Stop', 'Delete'}
     assert resource.kind == 'Job'
+    return True
 
 
 def test_namespaced_identity_uses_its_own_manifest_and_namespace():
@@ -153,7 +154,7 @@ def test_deadline_stop_uses_db_time_and_retires_the_exact_job_uid(kube_case):
     else:
         pytest.fail('Disposable attempt did not expire in PostgreSQL.')
     with pytest.raises(RunnerConflict, match='policy denied'):
-        dispatch_expired_job(case.cleanup, case.api, 'org-a', attempt, authorize=allow)
+        dispatch_expired_job(case.cleanup, case.api, 'org-a', attempt, authorize=lambda *_: None)
     assert case.journal.get('org-a', attempt)['revision'] == initial['revision']
 
     result = dispatch_expired_job(case.cleanup, case.api, 'org-a', attempt, authorize=lambda *_: True)

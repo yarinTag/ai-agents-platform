@@ -551,3 +551,6 @@ output sent for grading.
 uses a deterministic execution/rubric bucket and supports a saved 0–100 percent.
 Changing the sample percentage preserves score comparability.
 [Evaluation](../../docs/workflow-online-evaluation.md)
+
+
+Sandbox mkdir failures with verified target absence settle through finish_execution; ambiguous startup remains owned for reconciliation. Human approval terminal settlement releases a confirmed clean pause only when all recorded merge receipts are COMPLETED or NOT_DISPATCHED. DAG resume checks budgets on the approval claim transaction and validates shared ownership before claim.

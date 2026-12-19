@@ -633,3 +633,6 @@ Project docs/index context uses bounded verified regular files and exact byte-ve
 Interrupted SQLite resource owners can be retired offline with independent
 signed cleanup evidence. See [operator recovery](docs/operations-runbook.md#interrupted-resource-owners).
 The command never replays work or clears uncertain billing reservations.
+
+
+Review hardening uses authorization headers for dashboard SSE, scoped conversation clear, host-only cancellation signaling, atomic approval budget checks and fail-closed Kubernetes cleanup decisions. Unknown external effects continue to hold ownership.

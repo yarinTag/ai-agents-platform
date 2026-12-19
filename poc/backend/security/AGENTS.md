@@ -262,3 +262,6 @@ verification or branch search also requires repository read authority.
 `get_workflow_online_evaluations` is a workflow read endpoint with per-execution
 visibility. `sample_workflow_online_evaluations` requires a current personal
 manager and visible execution before data leaves the installation.
+
+
+Resources task reads check the immutable standalone root identity, organization, project and department binding. Global stream applies the same resource checks and sanitized projection. Workflow reliability collections use workflow_id.

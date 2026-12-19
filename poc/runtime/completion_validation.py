@@ -25,7 +25,13 @@ REPAIR_PROMPT = ('The previous final response did not match the server completio
 def tool_input(name, arguments):
     # Preserve completion JSON verbatim for duplicate-key/schema validation.
     # Other tools retain their existing parsed-input contract.
-    return arguments if name == FINISH_NAME else json.loads(arguments)
+    if name == FINISH_NAME:
+        return arguments
+    try:
+        value = json.loads(arguments)
+    except (ValueError, TypeError, RecursionError):
+        return None
+    return value if isinstance(value, dict) else None
 
 
 def diagnostic_secret_values():

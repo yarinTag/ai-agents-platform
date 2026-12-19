@@ -430,3 +430,6 @@ The hub stores `executions`, `impact`, or `evaluations` in the `/workflows`
 `tab` query parameter. The default list omits `tab`. Department changes restore
 the selected tab after capability loading. Both metrics panels remount and cancel
 obsolete reads when organization, user, or department changes.
+
+
+Workflow source view formats valid JSON and displays malformed stored input as raw text without throwing during rendering.

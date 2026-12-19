@@ -24,6 +24,14 @@ import { createWorkflowColumns } from './workflowColumns';
 import { createWorkflowExecutionColumns } from './workflowExecutionColumns';
 import { WorkflowExecutionDrawer } from './WorkflowExecutionDrawer';
 
+function formatWorkflowDefinition(value: string): string {
+  try {
+    return JSON.stringify(JSON.parse(value), null, 2);
+  } catch {
+    return value;
+  }
+}
+
 export const WorkflowsPage: React.FC = () => {
   const { user, departments, organization, activeDepartmentId } = useAuth();
   const { canRead, canManage, canOperate } = usePermissions();
@@ -444,7 +452,7 @@ export const WorkflowsPage: React.FC = () => {
         >
           {selectedWorkflow?.definition_yaml ||
             (selectedWorkflow?.definition_json
-              ? JSON.stringify(JSON.parse(selectedWorkflow.definition_json), null, 2)
+              ? formatWorkflowDefinition(selectedWorkflow.definition_json)
               : '')}
         </pre>
       </Modal>

@@ -112,32 +112,36 @@ class DepartmentsRepository:
         """
         with self._get_connection() as conn:
             conn.execute('BEGIN')
-            row = conn.execute('SELECT name,monthly_budget_usd,budget_action,alert_threshold_pct FROM departments WHERE id=?',
-                               (department_id,)).fetchone()
-            if row is None:
-                return {"allowed": True, "reason": "No department limit"}
-            period = datetime.now().strftime('%Y-%m') + '%'
-            current_spend = monthly_spend(conn, department_id, period)
-            reserved = reserved_total(conn, department_id, period) / 1_000_000
-        budget = float(row['monthly_budget_usd']) if row['monthly_budget_usd'] is not None else 100.0
+            return budget_on_connection(conn, department_id, requested_cost)
 
-        if (current_spend + reserved + requested_cost) >= budget:
-            return {
-                "allowed": False,
-                "action": row['budget_action'] or 'HARD_STOP',
-                "department_id": department_id,
-                "current_spend_usd": current_spend,
-                "reserved_usd": reserved,
-                "monthly_budget_usd": budget,
-                "message": f"Department '{row['name']}' exceeded monthly budget (${current_spend:.2f}/${budget:.2f}). Additional budget required."
-            }
 
-        is_alert = (current_spend / budget) * 100.0 >= float(row['alert_threshold_pct'] or 80.0) if budget > 0 else False
+def budget_on_connection(conn, department_id, requested_cost=0.0):
+    row = conn.execute('SELECT name,monthly_budget_usd,budget_action,alert_threshold_pct FROM departments WHERE id=?',
+                       (department_id,)).fetchone()
+    if row is None:
+        return {"allowed": True, "reason": "No department limit"}
+    period = datetime.now().strftime('%Y-%m') + '%'
+    current_spend = monthly_spend(conn, department_id, period)
+    reserved = reserved_total(conn, department_id, period) / 1_000_000
+    budget = float(row['monthly_budget_usd']) if row['monthly_budget_usd'] is not None else 100.0
+
+    if (current_spend + reserved + requested_cost) >= budget:
         return {
-            "allowed": True,
+            "allowed": False,
+            "action": row['budget_action'] or 'HARD_STOP',
             "department_id": department_id,
             "current_spend_usd": current_spend,
             "reserved_usd": reserved,
             "monthly_budget_usd": budget,
-            "is_alert": is_alert
+            "message": f"Department '{row['name']}' exceeded monthly budget (${current_spend:.2f}/${budget:.2f}). Additional budget required."
         }
+
+    is_alert = (current_spend / budget) * 100.0 >= float(row['alert_threshold_pct'] or 80.0) if budget > 0 else False
+    return {
+        "allowed": True,
+        "department_id": department_id,
+        "current_spend_usd": current_spend,
+        "reserved_usd": reserved,
+        "monthly_budget_usd": budget,
+        "is_alert": is_alert
+    }

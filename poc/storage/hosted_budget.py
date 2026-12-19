@@ -80,7 +80,7 @@ def reserve_on_connection(conn, context, amount_usd, pricing):
     period = now[:7] + '%'
     booked = micros(monthly_spend(conn, context.department_id, period))
     held = reserved_total(conn, context.department_id, period)
-    if booked + held + amount >= micros(department['monthly_budget_usd']):
+    if booked + held + amount >= micros(department['monthly_budget_usd'] if department['monthly_budget_usd'] is not None else 100):
         raise ValueError('Department budget cannot reserve another model request.')
     conn.execute('''INSERT INTO hosted_model_requests
         (id,organization_id,department_id,execution_id,task_id,model,reserved_micros,state,pricing_json,created_at)
@@ -114,7 +114,11 @@ def task_usage(db, task_id):
 def execution_settled(db, execution_id):
     """This execution's already-accounted hosted usage in the current budget period."""
     with db._get_connection() as conn:
-        row = conn.execute("""SELECT COALESCE(SUM(charged_micros),0) AS total FROM hosted_model_requests
-            WHERE execution_id=? AND state='SETTLED' AND created_at LIKE ?""",
-            (execution_id, datetime.now().strftime('%Y-%m') + '%')).fetchone()
+        return execution_settled_on_connection(conn, execution_id)
+
+
+def execution_settled_on_connection(conn, execution_id):
+    row = conn.execute("""SELECT COALESCE(SUM(charged_micros),0) AS total FROM hosted_model_requests
+        WHERE execution_id=? AND state='SETTLED' AND created_at LIKE ?""",
+        (execution_id, datetime.now().strftime('%Y-%m') + '%')).fetchone()
     return int(row['total']) / 1_000_000

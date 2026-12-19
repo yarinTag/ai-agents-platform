@@ -19,6 +19,12 @@ from typing import Optional, Dict, Any, List
 logger = logging.getLogger(__name__)
 
 
+class SandboxStartupError(RuntimeError):
+    def __init__(self, *, cleanup_confirmed):
+        super().__init__("Workflow sandbox startup failed.")
+        self.cleanup_confirmed = cleanup_confirmed
+
+
 @dataclass
 class SandboxSession:
     """Represents an active or completed sandbox environment."""
@@ -87,7 +93,18 @@ class SandboxManager:
         Otherwise falls back to an isolated ephemeral workspace directory.
         """
         sandbox_dir = self.base_dir / f"run_{execution_id}"
-        sandbox_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            sandbox_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            # mkdir is the first sandbox effect. An inaccessible or already
+            # existing target cannot establish absence.
+            try:
+                sandbox_dir.lstat()
+            except FileNotFoundError:
+                raise SandboxStartupError(cleanup_confirmed=True) from exc
+            except OSError:
+                pass
+            raise SandboxStartupError(cleanup_confirmed=False) from exc
 
         # Clone or copy source workspace files if provided
         if source_workspace and os.path.exists(source_workspace):

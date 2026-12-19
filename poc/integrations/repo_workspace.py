@@ -192,7 +192,7 @@ def _finish(db, identifier, result=None, error=None):
 def open_workspace(db, task_id, execution_id, step, config, *, pinned_commit=None):
     """Authorize, clone and start the sandbox container. Fails closed without Docker."""
     from workflows.repo_sandbox import (proxy_image, remove_container, remove_egress, require_docker,
-                                        sandbox_image, start_container, start_egress)
+                                        sandbox_image, start_container, start_egress, require_local_image)
     from workflows.settings import MACHINE_SIZES, settings_for_workflow
     from .workflow_secrets import resolve_workflow_secrets
     connector, agent = authorize_workspace(db, execution_id, step, config)
@@ -269,12 +269,17 @@ def open_workspace(db, task_id, execution_id, step, config, *, pinned_commit=Non
         workspace['execution_backend'] = backend
         if script:
             authorize_cache_use()
+            require_local_image(image)
             workspace['container'] = 'repo_sbx_' + uuid.uuid4().hex[:24]
             with db._get_connection() as conn:
                 conn.execute('INSERT INTO workflow_repo_workspaces(task_id, execution_id, workspace_json) VALUES (?, ?, ?)',
                              (task_id, execution_id, json.dumps(workspace)))
             start_container(root / 'repo', image, MACHINE_SIZES[settings.machine_size], read_only=True,
                             name=workspace['container'], dependency_mount=True)
+            workspace['container_started'] = True
+            with db._get_connection() as conn:
+                conn.execute('UPDATE workflow_repo_workspaces SET workspace_json=? WHERE task_id=?',
+                             (json.dumps(workspace), task_id))
         elif not hosted:
             workspace['container'] = start_container(root / 'repo', image, MACHINE_SIZES[settings.machine_size],
                                                      secrets, workspace['egress'])
@@ -321,7 +326,8 @@ def step_requires_workspace(db, task_id):
 
 def close_workspace(db, workspace):
     from workflows.repo_sandbox import remove_container, remove_egress
-    stopped = not workspace.get('container') or remove_container(workspace['container'])
+    stopped = not workspace.get('container') or remove_container(
+        workspace['container'], allow_absence=True)
     egress_removed = remove_egress(workspace.get('egress'))
     if stopped or workspace.get('execution_backend') != 'script.run':
         shutil.rmtree(workspace['root'], ignore_errors=True)

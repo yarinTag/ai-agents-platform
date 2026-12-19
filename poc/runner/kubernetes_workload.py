@@ -26,7 +26,9 @@ def matches_workload_spec(observed, expected):
             or any(not _same_json(observed.get(key), expected[key]) for key in
                    ('os', 'runtimeClassName', 'serviceAccountName', 'restartPolicy',
                     'terminationGracePeriodSeconds', 'securityContext', 'volumes'))
-            or any(observed.get(key) for key in ('initContainers', 'ephemeralContainers', 'resourceClaims'))
+            or any(observed.get(key) for key in ('initContainers', 'ephemeralContainers', 'resourceClaims',
+                                                'hostAliases', 'imagePullSecrets'))
+            or observed.get('hostUsers', True) is not True
             or observed.get('resources') not in (None, {})):
         return False
     containers = observed.get('containers')

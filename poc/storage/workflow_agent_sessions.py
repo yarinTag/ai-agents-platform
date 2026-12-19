@@ -302,6 +302,7 @@ def authorize_start(db, task_id, org, execution_id, session_id, token):
         if not result:
             raise SessionConflict('Interactive turn already has a runtime owner.')
         connection.commit()
+        return turn
 
 
 def _resume_authority(connection, row):
@@ -422,9 +423,11 @@ def claim_checkpoint(db, identifier, workflow, output_sanitizer=None):
         if not done:
             raise SessionConflict('The initiator’s provider identity changed before DAG continuation.')
         checkpoint = json.loads(row['checkpoint_json'])
-        from .hosted_budget import execution_settled
-        unbooked = max(0, checkpoint['cost_usd'] + row['cost_usd'] - execution_settled(db, row['execution_id']))
-        if not db.check_department_budget(row['department_id'], requested_cost=unbooked).get('allowed'):
+        from .hosted_budget import execution_settled_on_connection
+        from .departments import budget_on_connection
+        unbooked = max(0, checkpoint['cost_usd'] + row['cost_usd'] -
+                       execution_settled_on_connection(connection, row['execution_id']))
+        if not budget_on_connection(connection, row['department_id'], unbooked).get('allowed'):
             raise SessionConflict('Department budget does not permit interactive workflow continuation.')
         result = row['result'] or ''
         if output_sanitizer:

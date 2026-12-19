@@ -130,7 +130,8 @@ class _Message:
         for name, parts in self.fragments.items():
             if name == 'partial_json':
                 try:
-                    block['input'] = json.loads(''.join(parts))
+                    if any(parts):
+                        block['input'] = json.loads(''.join(parts))
                 except (ValueError, RecursionError) as exc:
                     raise _invalid() from exc
             else:

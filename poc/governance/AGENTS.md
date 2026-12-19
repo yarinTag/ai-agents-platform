@@ -151,3 +151,6 @@ App credentials do not grant platform capabilities or satisfy approvals.
 The GitLab checkout flag exposes the server-only `gitlab.clone_repository`
 and `gitlab.run_repository_script` capabilities. They require explicit
 department grants and current and captured policy for the configured namespace.
+
+
+Pod deadline bindings are immutable on UPDATE. Pod isolation requires matching UID/GID and RuntimeDefault seccomp at Pod level and rejects supplemental groups, fsGroup, sysctls, SELinux/AppArmor overrides, resource claims, host aliases and image pull secrets. Cluster policy installation and actual admission remain verification gates.

@@ -109,3 +109,6 @@ read scope. Missing/deleted records, foreign project references and inaccessible
 sources drop the event, including legacy events with a free-text title. The current
 account role must be recognized. Admin/selected-department scope continues through
 source checks. Stored event content/history is preserved.
+
+
+All task-bearing events require current task visibility, including workflow and immutable personal department lineage. SSE sanitizes payloads, checks current user, department and expiration on idle iterations, and emits access_revoked before closing.

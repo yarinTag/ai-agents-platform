@@ -429,3 +429,6 @@ The selected Workflows tab is URL-backed. Impact and Evaluation load fresh
 department-scoped data when the department selector changes.
 The rubric editor also controls the percentage sampled automatically.
 [Evaluation](../../docs/workflow-online-evaluation.md)
+
+
+Long-lived task/workflow/global SSE uses abortable streams without total-request timeout; global SSE sends JWT via Authorization. Chat session clearing is scoped to its selected conversation, background polling avoids blocking loading, and evaluation sampling cancels on unmount.

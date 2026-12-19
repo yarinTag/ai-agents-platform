@@ -27,6 +27,16 @@ def _require_new_shared_dispatch(engine, workflow):
             raise HTTPException(409, 'This server is not admitting new shared workspace runs.')
 
 
+def require_resource_input(workflow, payload):
+    try:
+        policy = policy_for(workflow)
+        if policy:
+            if not workflow.department_id or not workflow.organization_id:
+                raise ValueError('Resource locks require a department-scoped workflow.')
+            policy.resource_key(payload)
+    except (ValueError, RecursionError) as error:
+        raise HTTPException(422, str(error)) from error
+
 async def _queue_execution(database, workflow, payload, trigger_type, payload_hash, user_context=None):
     publisher = get_task_queue_publisher()
     execution_id = f"wf_exec_{uuid.uuid4().hex[:12]}"
@@ -65,14 +75,7 @@ async def execute_workflow(
     if not workflow:
         raise HTTPException(status_code=404, detail="Workflow not found")
     _check_workflow_scope(workflow, get_authorized_scope(request, engine.db))
-    try:
-        policy = policy_for(workflow)
-        if policy:
-            if not workflow.department_id or not workflow.organization_id:
-                raise ValueError('Resource locks require a department-scoped workflow.')
-            policy.resource_key(payload)
-    except (ValueError, RecursionError) as error:
-        raise HTTPException(422, str(error)) from error
+    require_resource_input(workflow, payload)
     payload_hash = compute_execution_hash(workflow_id, payload, revision=workflow.revision)
     if not force_rerun:
         match = engine.db.find_matching_workflow_execution(workflow_id, payload_hash)

@@ -13,12 +13,12 @@ export async function streamConversationTask(
       `/api/v1/tasks/${encodeURIComponent(taskId)}/events`,
       {
         params: { conversation_id: conversationId },
-        adapter: 'fetch', responseType: 'stream', signal, timeout: 30_000,
+        adapter: 'fetch', responseType: 'stream', signal, timeout: 0,
         headers: { Accept: 'text/event-stream', ...(cursor ? { 'Last-Event-ID': cursor } : {}) },
       },
     );
     if (!String(response.headers['content-type'] ?? '').toLowerCase().startsWith('text/event-stream')) {
-      await response.data.cancel().catch(() => undefined);
+      await response.data?.cancel?.().catch(() => undefined);
       throw new Error('Task trace stream is unavailable.');
     }
     let ready = false;
@@ -38,9 +38,9 @@ export async function streamConversationTask(
   } catch (error) {
     if (isAxiosError(error) && error.response) {
       const status = error.response.status;
+      const body = error.response.data as ReadableStream<Uint8Array> | undefined;
+      await body?.cancel?.().catch(() => undefined);
       if ([401, 403, 404, 409].includes(status)) {
-        const body = error.response.data as ReadableStream<Uint8Array> | undefined;
-        await body?.cancel?.().catch(() => undefined);
         if (status !== 409) return 'denied';
         if (cursor) return 'reset';
       }

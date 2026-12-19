@@ -227,6 +227,16 @@ def _verify_pod_isolation_admission(admin, cleanup, pods_path, template):
     response = admin.post(f'{pods_path}?dryRun=All', json=changed)
     assert response.status_code == 403, response.text
     assert 'Runner containers require restricted security settings and a single memory scratch mount' in response.json()['message'], response.text
+    changed = deepcopy(pod)
+    changed['spec']['securityContext']['supplementalGroups'] = [1000]
+    response = admin.post(f'{pods_path}?dryRun=All', json=changed)
+    assert response.status_code == 403, response.text
+    assert 'Runner Pods require the bound Pod security context' in response.json()['message'], response.text
+    changed = deepcopy(pod)
+    changed['spec']['hostAliases'] = [{'ip': '127.0.0.1', 'hostnames': ['fixture.local']}]
+    response = admin.post(f'{pods_path}?dryRun=All', json=changed)
+    assert response.status_code == 403, response.text
+    assert 'Runner Pods require the bound Pod security context' in response.json()['message'], response.text
     for placement in ({'nodeName': 'caller-selected-node'}, {'schedulerName': 'custom-scheduler'}):
         changed = deepcopy(pod)
         changed['spec'].update(placement)

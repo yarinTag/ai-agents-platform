@@ -375,3 +375,6 @@ and optional revert SHA or discovery flag to the guarded reconciliation route.
 
 `workflowEvaluationApi.ts` reads revision cohorts and requests one bounded
 evaluation sample with a dedicated timeout.
+
+
+clearChatHistory(agentId, conversationId) passes conversation_id as a query parameter. Task/workflow SSE uses timeout 0 and cancels rejected response streams. Global eventStream uses fetch with Authorization/X-Department-ID, bounded frame decoding, AbortController and scoped sequence reconnect.

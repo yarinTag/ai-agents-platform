@@ -7,9 +7,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..dependencies import get_db_manager, get_workflow_engine
 from ..security.identity import load_actor
 from ..security.resource_access import Resources
+from ..security.request_policy import require_execution_agents
 from workflows.engine import compute_execution_hash
 from workflows.shared_run_admission import declares_shared_workspace
-from .workflows_execution import _queue_execution, _require_new_shared_dispatch
+from .workflows_execution import _queue_execution, _require_new_shared_dispatch, require_resource_input
 from .workflows_local_dispatch import dispatch_local
 from .workflows_mapping import _execution_to_response
 from .workflows_models import WorkflowExecutionResponse
@@ -78,6 +79,8 @@ async def rerun_workflow_execution(
             raise ValueError("Invalid stored input.")
     except (ValueError, TypeError, RecursionError) as error:
         raise HTTPException(409, "The original execution input cannot be reused.") from error
+    require_execution_agents(resources, workflow)
+    require_resource_input(workflow, payload)
     _require_new_shared_dispatch(engine, workflow)
     payload_hash = compute_execution_hash(workflow.id, payload, revision=workflow.revision)
     user_context = request.state.user

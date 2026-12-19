@@ -8,7 +8,7 @@ spec:
     resourceRules:
       - apiGroups: [""]
         apiVersions: [v1]
-        operations: [CREATE]
+        operations: [CREATE, UPDATE]
         resources: [pods]
         scope: Namespaced
   matchConditions:
@@ -32,11 +32,22 @@ spec:
       message: Runner Pod does not match the current namespace and its bound plan.
       reason: Forbidden
     - expression: >-
-        has(object.metadata.creationTimestamp) && has(object.metadata.annotations) &&
-        'platform.ai/deadline-at' in object.metadata.annotations &&
-        int(timestamp(object.metadata.creationTimestamp)) <
-          int(object.metadata.annotations['platform.ai/deadline-at'])
+        request.operation != 'CREATE' ||
+        (has(object.metadata.creationTimestamp) && has(object.metadata.annotations) &&
+         'platform.ai/deadline-at' in object.metadata.annotations &&
+         int(timestamp(object.metadata.creationTimestamp)) <
+           int(object.metadata.annotations['platform.ai/deadline-at']))
       message: Runner Pod creation requires an unexpired attempt.
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'UPDATE' ||
+        (has(oldObject.metadata.annotations) &&
+         variables.bindings.all(key, key in oldObject.metadata.annotations &&
+           object.metadata.annotations[key] == oldObject.metadata.annotations[key]) &&
+         'platform.ai/namespace-uid' in oldObject.metadata.annotations &&
+         object.metadata.annotations['platform.ai/namespace-uid'] ==
+           oldObject.metadata.annotations['platform.ai/namespace-uid'])
+      message: Runner Pod plan, profile, deadline and namespace bindings are immutable.
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1

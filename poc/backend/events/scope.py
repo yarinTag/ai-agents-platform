@@ -25,7 +25,7 @@ class EventScope:
         self.selected_department = scope.get("selected_department_id")
         self.expires_at = scope.get("expires_at")
 
-    def allows(self, event) -> bool:
+    def active(self) -> bool:
         if not self.org_id or (self.expires_at and time.time() > self.expires_at):
             return False
         if self.user_id:
@@ -36,6 +36,19 @@ class EventScope:
             self.is_org_admin = user.role == "ORG_ADMIN"
             self.department_ids = {m["department_id"] for m in self.db.get_user_departments(self.user_id)
                                    if m.get("organization_id") == self.org_id and m.get("department_role") in ("MEMBER", "OPERATOR", "MANAGER", "ORG_ADMIN")}
+        return self._resources() is not None
+
+    def allows(self, event) -> bool:
+        if not self.active():
+            return False
+        if event.task_id:
+            resources = self._resources()
+            if resources is None or not resources.allows('task', event.task_id):
+                return False
+            if event.agent_id and not resources.allows('agent', event.agent_id):
+                return False
+            if event.project_id and not resources.allows('project', event.project_id):
+                return False
         if event.event_type in _TASK_ACTIVITY_TYPES:
             resources = self._resources()
             if resources is None or not resources.allows('task', event.task_id):

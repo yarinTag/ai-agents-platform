@@ -832,3 +832,6 @@ Project intelligence now reads bounded regular UTF-8 files under a canonical pro
 Interrupted SQLite resource owners can be retired offline with independent
 signed cleanup evidence. See [operator recovery](docs/operations-runbook.md#interrupted-resource-owners).
 The command never replays work or clears uncertain billing reservations.
+
+
+Review hardening binds every task-bearing global event and chat selection to current resource scope, separates hosted reader shutdown from cancellation, and rechecks budget before consuming a DAG approval. Clean sandbox failure and human approval settlement can release resource ownership when cleanup and effect receipts are confirmed.

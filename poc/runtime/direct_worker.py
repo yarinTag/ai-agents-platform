@@ -137,6 +137,10 @@ async def run_session(args, session):
                 session.save()
                 result('The model charge exceeded its reservation or could not be confirmed.', is_error=True)
                 return
+            if any(call['input'] is None for call in response['calls']):
+                session.save()
+                result('The provider returned invalid tool arguments.', is_error=True)
+                return
             messages.append(response['message'])
             event = reasoning_event(response, provider, turn)
             if reasoning and response.get('streamed'):

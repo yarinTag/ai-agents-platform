@@ -32,6 +32,7 @@ export function useAgentChat({ agent, tasks = [], visible, onClose, onTaskDispat
 
   const [resourceErrors, setResourceErrors] = useState<Record<string, string | null>>({});
   const requestGeneration = useRef(0);
+  const creating = useRef(false);
   const selectedSession = useRef(currentSessionId);
   selectedSession.current = currentSessionId;
 
@@ -39,8 +40,8 @@ export function useAgentChat({ agent, tasks = [], visible, onClose, onTaskDispat
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
-  const loadHistory = async (targetSessionId?: string | null) => {
-    if (!agent || !visible || currentScope.current !== scope) return;
+  const loadHistory = async (targetSessionId?: string | null, background = false) => {
+    if (!agent || !visible || creating.current || currentScope.current !== scope) return;
     const sessionToLoad = targetSessionId !== undefined ? targetSessionId : selectedSession.current;
     if (sessionToLoad !== selectedSession.current) return;
     const requestId = ++requestGeneration.current;
@@ -48,7 +49,7 @@ export function useAgentChat({ agent, tasks = [], visible, onClose, onTaskDispat
     const current = () => requestId === requestGeneration.current && currentScope.current === scope
       && selectedSession.current === sessionToLoad;
     try {
-      setLoading(true);
+      if (!background) setLoading(true);
       const responses = await Promise.allSettled([
         getChatHistory(agent.id, sessionToLoad),
         getPendingApprovals({ agent_id: agent.id }),
@@ -112,10 +113,14 @@ export function useAgentChat({ agent, tasks = [], visible, onClose, onTaskDispat
     setPendingApproval(null);
     setApprovalResponse('');
     setLoaded(null);
+    creating.current = false;
+    setCreatingSession(false);
+    setSending(false);
+    setResourceErrors({});
     if (visible && agent) {
       loadHistory(null);
       const interval = setInterval(() => {
-        loadHistory();
+        loadHistory(undefined, true);
       }, 3500);
       return () => { clearInterval(interval); requestGeneration.current += 1; };
     }
@@ -171,7 +176,10 @@ export function useAgentChat({ agent, tasks = [], visible, onClose, onTaskDispat
 
   const handleCreateNewSession = async (customTaskId?: string, customTitle?: string) => {
     if (!agent) return;
+    if (creating.current) return;
     const previousSession = selectedSession.current;
+    creating.current = true;
+    requestGeneration.current += 1;
     try {
       setCreatingSession(true);
       const nextNum = sessions.length + 1;
@@ -186,11 +194,15 @@ export function useAgentChat({ agent, tasks = [], visible, onClose, onTaskDispat
       selectedSession.current = newSess.id;
       setCurrentSessionId(newSess.id);
       setMessages([]);
+      creating.current = false;
       await loadHistory(newSess.id);
     } catch (err: any) {
       message.error(err.response?.data?.detail || 'Failed to create new session');
     } finally {
-      setCreatingSession(false);
+      if (currentScope.current === scope) {
+        creating.current = false;
+        setCreatingSession(false);
+      }
     }
   };
 
@@ -266,11 +278,14 @@ export function useAgentChat({ agent, tasks = [], visible, onClose, onTaskDispat
     if (!agent) return;
     const conversationId = selectedSession.current;
     try {
-      await clearChatHistory(agent.id);
+      if (!conversationId) return;
+      await clearChatHistory(agent.id, conversationId);
       if (currentScope.current !== scope || selectedSession.current !== conversationId) return;
       setMessages([]);
+      selectedSession.current = null;
+      setCurrentSessionId(null);
       message.success('Chat history cleared');
-      loadHistory(conversationId);
+      loadHistory(null);
     } catch (err) {
       message.error('Failed to clear chat');
     }

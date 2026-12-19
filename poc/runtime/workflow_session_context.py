@@ -31,6 +31,41 @@ def validate_interactive_launch(adapter, task_id, session_id, token, *, fork=Fal
     if identity:
         if identity.get('revoked') or fork or not explicit_prompt:
             raise ValueError('Interactive workflow history cannot be forked or resumed generically.')
-        authorize_start(db, task_id, identity['organization_id'], identity['execution_id'], session_id, token)
+        return identity
     elif token:
         raise ValueError('Interactive claim requires its persisted workflow step.')
+
+
+def reserve_interactive_launch(adapter, identity, task_id, session_id, token):
+    """Reserve only after synchronous runtime/configuration checks have passed."""
+    if not identity:
+        return None
+    if (task_id in adapter._processes or task_id in adapter._execution_threads.values()
+            or task_id in adapter._stop_events):
+        raise ValueError('The prior interactive runtime owner has not settled.')
+    return authorize_start(adapter.services.database(), task_id, identity['organization_id'],
+                           identity['execution_id'], session_id, token)
+
+
+def launch_worker_thread(adapter, run, agent, project, prompt, session_id, fork, turn):
+    import threading
+    from datetime import datetime
+    from runtime.models import TaskStatus
+    from storage.workflow_agent_sessions import record_turn
+
+    thread = threading.Thread(target=adapter._execute_task,
+        args=(run.run_id, agent, project, prompt, session_id, fork), daemon=True)
+    adapter._execution_threads[thread] = run.run_id
+    try:
+        thread.start()
+    except RuntimeError:
+        if thread.ident is None:
+            adapter._execution_threads.pop(thread, None)
+            if turn is not None:
+                # Thread.start rejected before a worker existed. Keep the
+                # receipt active if durable failure settlement itself fails.
+                db = adapter.services.database()
+                run.status, run.error, run.ended_at = TaskStatus.FAILED, 'Interactive worker could not start.', datetime.now()
+                db.save_task_run(run)
+                record_turn(db, run.run_id, turn)
+        raise

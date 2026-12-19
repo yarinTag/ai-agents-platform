@@ -1306,3 +1306,6 @@ lease fencing, current opt-out, revoked initiator and missing judge deferral.
 test_workflow_interruption.py uses real SQLite, a subprocess exiting mid-transaction,
 Ed25519 keys and competing writers to test retirement, rollback, stale evidence,
 pre-dispatch exclusion, unfinished calls and preserved budget reservations.
+
+
+Access policy regressions cover ordinary task/chat/approval events on an organization-wide agent in another department and reliability metrics projection. Kubernetes fixtures require literal boolean cleanup authority and reject additional Pod-level authority fields. Live cluster verification is performed by the existing isolated CI matrix.
