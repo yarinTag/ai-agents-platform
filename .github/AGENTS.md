@@ -4,6 +4,10 @@ Required backend CI runs the native npm build benchmark in an independent
 matrix shard using the same pinned Node image as the small and dashboard
 cache cases. The native report is `backend-tests-native-cache`; the ordinary
 cache timing and runtime regressions remain in `backend-tests-runtime`.
+The runtime shard explicitly selects the Python dependency-cache benchmark
+from `test_workflow_python_cache_docker.py` alongside the script sandbox cases.
+The PostgreSQL shard selects both the recorded Runner prerequisite contracts
+and the disposable Kubernetes prerequisite/admission cases.
 
 `runner-kata-host.yml` verifies hardware virtualization on a disposable x86_64
 Ubuntu runner. It then installs digest-verified Kata 4.4.0 inside a dedicated

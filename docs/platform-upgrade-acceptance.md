@@ -106,6 +106,10 @@ Production still requires
 complete governed PostgreSQL service ports, external durable backend selection,
 the current point-of-effect authority gate, independent installation
 credentials/monitoring and reviewed restore epochs.
+The opt-in external gate now binds each retained SQLite source connection to
+its current target abort and physical local thaw. Its new PostgreSQL acceptance
+case covers target-lock serialization and loss of authority; CI evidence is
+recorded separately when available.
 [Source authority](architecture/ai-52-source-freeze-cutover.md),
 [recovery](disaster-recovery.md).
 

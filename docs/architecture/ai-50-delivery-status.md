@@ -263,6 +263,13 @@ preserved. No commit, PR, Trello message or card-status change was made.
 
 ## Remaining delivery order
 
+The optional application source authority gate queries the existing PostgreSQL
+ABORTED cutover receipt and holds a shared target advisory lock during each
+retained SQLite connection. The gate rejects fresh-process missing-source
+recreation, differing local thaw and a new STAGED decision. It requires the
+explicit deployment configuration described in [source cutover](ai-52-source-freeze-cutover.md#explicit-external-source-authority).
+Full backend selection, point-of-effect fencing and recovery epochs remain open.
+
 1. AI-52/55: complete the unified PostgreSQL authority/migration/cutover design
    and implementation, current production policy adapters, budget/effect broker
    fencing and recovery/reconciliation. Avoid parallel SQLite/PG authorities.

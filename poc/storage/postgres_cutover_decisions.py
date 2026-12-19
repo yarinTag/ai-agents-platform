@@ -12,6 +12,15 @@ from .sqlite_cutover_fence import inspect_frozen
 
 class PostgresCutoverDecisions(PostgresOperationalHistory):
     @staticmethod
+    def lock_source_authority(cursor, org, *, shared=False):
+        if shared:
+            cursor.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended("
+                           "'source-cutover:' || current_schema() || ':' || %s,0))", (org,))
+        else:
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended("
+                           "'source-cutover:' || current_schema() || ':' || %s,0))", (org,))
+
+    @staticmethod
     def administrator(cursor, org, actor_id):
         actor = load_actor(cursor, org, actor_id)
         if not actor.admin:
@@ -21,6 +30,7 @@ class PostgresCutoverDecisions(PostgresOperationalHistory):
         """Explicit control-schema addition inside a signature-validated v4 namespace."""
         with self.transaction(org) as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended('configuration-schema:' || current_schema(),0))")
+            self.lock_source_authority(cursor, org)
             cursor.execute('SELECT id FROM organizations WHERE organization_id=%s AND id=%s FOR UPDATE', (org, org))
             self.administrator(cursor, org, actor_id)
             cursor.execute('''CREATE TABLE IF NOT EXISTS installation_cutover_decisions (
@@ -45,10 +55,7 @@ class PostgresCutoverDecisions(PostgresOperationalHistory):
                     WITH CHECK (organization_id=NULLIF(current_setting('app.current_org_id',true),''))''')
 
     @staticmethod
-    def _row(cursor, org, cutover_id):
-        cursor.execute('SELECT * FROM installation_cutover_decisions '
-                       'WHERE organization_id=%s AND cutover_id=%s FOR UPDATE', (org, cutover_id))
-        row = cursor.fetchone()
+    def _validate_row(row, org, cutover_id):
         if row:
             if row['state'] not in {'STAGED', 'ABORTED'}:
                 raise MigrationConflict('Unsupported cutover state cannot be aborted or replayed.')
@@ -61,6 +68,28 @@ class PostgresCutoverDecisions(PostgresOperationalHistory):
                 raise MigrationConflict('Cutover source receipt integrity changed.')
         return row
 
+    @classmethod
+    def _row(cls, cursor, org, cutover_id):
+        cursor.execute('SELECT * FROM installation_cutover_decisions '
+                       'WHERE organization_id=%s AND cutover_id=%s FOR UPDATE', (org, cutover_id))
+        return cls._validate_row(cursor.fetchone(), org, cutover_id)
+
+    @contextmanager
+    def source_open(self, org, cutover_id):
+        """Hold the external source-open decision for one local connection."""
+        with self.transaction(org) as cursor:
+            self.lock_source_authority(cursor, org, shared=True)
+            cursor.execute('SELECT * FROM installation_cutover_decisions '
+                           'WHERE organization_id=%s AND cutover_id=%s', (org, cutover_id))
+            row = self._validate_row(cursor.fetchone(), org, cutover_id)
+            if row is None or row['state'] != 'ABORTED':
+                raise MigrationConflict('Durable target abort required for application source access.')
+            cursor.execute("SELECT 1 FROM installation_cutover_decisions WHERE organization_id=%s AND state='STAGED'",
+                           (org,))
+            if cursor.fetchone():
+                raise MigrationConflict('An active staged cutover fences the application source.')
+            yield FrozenSource.model_validate_json(row['source_proof_json'])
+
     @staticmethod
     def _report(row):
         proof = FrozenSource.model_validate_json(row['source_proof_json'])
@@ -70,6 +99,7 @@ class PostgresCutoverDecisions(PostgresOperationalHistory):
     def stage(self, org, source_path, actor_id, *, max_rows=100000):
         """Read actual frozen source and reverify target rows/holds, not caller flags."""
         with self.transaction(org) as cursor:
+            self.lock_source_authority(cursor, org)
             cursor.execute('SELECT id FROM organizations WHERE organization_id=%s AND id=%s FOR UPDATE', (org, org))
             self.administrator(cursor, org, actor_id)
             proof = inspect_frozen(source_path, org, max_rows=max_rows)
@@ -105,6 +135,7 @@ class PostgresCutoverDecisions(PostgresOperationalHistory):
         prevents this cutover ID ever becoming STAGED; it does not repair data.
         """
         with self.transaction(org) as cursor:
+            self.lock_source_authority(cursor, org)
             cursor.execute('SELECT id FROM organizations WHERE organization_id=%s AND id=%s FOR UPDATE', (org, org))
             self.administrator(cursor, org, actor_id)
             proof = inspect_frozen(source_path, org, max_rows=max_rows)
@@ -128,6 +159,7 @@ class PostgresCutoverDecisions(PostgresOperationalHistory):
         if type(expected_revision) is not int or expected_revision < 1:
             raise MigrationConflict('Exact cutover revision required.')
         with self.transaction(org) as cursor:
+            self.lock_source_authority(cursor, org)
             cursor.execute('SELECT id FROM organizations WHERE organization_id=%s AND id=%s FOR UPDATE', (org, org))
             self.administrator(cursor, org, actor_id)
             row = self._row(cursor, org, cutover_id)
@@ -146,6 +178,7 @@ class PostgresCutoverDecisions(PostgresOperationalHistory):
     def aborted(self, org, cutover_id, actor_id):
         """Retain authoritative target locks until the source thaw transaction exits."""
         with self.transaction(org) as cursor:
+            self.lock_source_authority(cursor, org)
             self.administrator(cursor, org, actor_id)
             row = self._row(cursor, org, cutover_id)
             if row is None or row['state'] != 'ABORTED':

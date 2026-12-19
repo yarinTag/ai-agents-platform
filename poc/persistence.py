@@ -42,7 +42,12 @@ class DatabaseManager:
 
     def __init__(self, db_path: Optional[str] = None):
         self.max_agents = int(os.getenv("PLATFORM_MAX_AGENTS", "18"))
-        self._connection = ConnectionStore(DEFAULT_DB_PATH if db_path is None else db_path, self._init_database_tables)
+        path = DEFAULT_DB_PATH if db_path is None else db_path
+        authority = None
+        if 'PLATFORM_SQLITE_SOURCE_AUTHORITY_FILE' in os.environ:
+            from storage.source_authority import configured_source_authority
+            authority = configured_source_authority(path)
+        self._connection = ConnectionStore(path, self._init_database_tables, external_authority=authority)
         configure_repositories(self)
         self._init_database()
 

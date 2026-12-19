@@ -5,6 +5,11 @@ writer-lock serialization, missing/replaced source refusal, malformed control
 and ordinary self-healing. The PostgreSQL abort/thaw test checks that the
 same physical source becomes accessible only after its verified durable thaw
 and a copied thawed source cannot inherit that authority.
+Configured source cases also exercise strict configuration decoding, external
+STAGED and local FROZEN denial, exact abort/thaw, a shared advisory lock held
+for the local connection, missing-file denial after a fresh store construction,
+and invalidation of an old abort by a newly staged cutover. The Direct worker
+environment test verifies the authority configuration is stripped from shells.
 
 `test_postgres_backup_recovery.py` uses the disposable CI PostgreSQL container's
 native pg_dump/pg_restore tools. It encrypts one staged operational schema
@@ -165,6 +170,9 @@ and JSON to select one approval branch, then records the other as skipped
 by completion. Malformed output fails the script and releases its workspace.
 Run on a disposable POSIX Docker host with the explicit pinned image
 in `WORKFLOW_SCRIPT_TEST_IMAGE`.
+The installed Python dependency benchmark is in
+`test_workflow_python_cache_docker.py`. It shares the same pinned Docker
+fixture and supplies the phase measurement helper used by the npm benchmark.
 The multi-repository case synchronizes both real Git ref lookups and moves one
 origin branch during restoration. The Docker script receives the pinned
 contents from both receipts and respects the selected sparse path. A local
@@ -316,9 +324,10 @@ write/read-back, corruption, cleanup, revocation and canonical scope.
 `test_artifact_input_assembly.py` adds a Preparing check using the
 PostgreSQL authority journal and local files without calling Kubernetes.
 
-`test_runner_prerequisites.py` covers recorded Kubernetes object shapes, quantity
-normalization, machine profiles, UID/version drift, extra policies and an unexpected
-Job. Its explicit disposable kind cases use the real HTTPS transport and scoped
+`test_runner_prerequisite_contracts.py` covers recorded Kubernetes object shapes,
+quantity normalization, machine profiles, UID/version drift, extra policies and
+an unexpected Job. The separate `test_runner_prerequisites.py` disposable kind
+cases use the real HTTPS transport and scoped
 read-only RBAC for Standard, Large and X-Large. The fixture also uses server-side
 dry-run to check that each profile's admitted Job and Pod specs pass the Runner
 comparison and that an extra container environment variable fails it.

@@ -1,5 +1,11 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+An explicitly configured SQLite source after cutover requires a current durable
+PostgreSQL ABORTED decision, exact local THAWED receipt and no other STAGED
+decision for the organization. The application holds shared target authority
+through each local connection. Missing or replaced sources fail closed even
+after restart. See [source authority](docs/architecture/ai-52-source-freeze-cutover.md).
+
 The [P0–P3 acceptance record](docs/platform-upgrade-acceptance.md) maps original
 upgrade requirements to implemented contracts, isolated evidence and remaining
 live provider and installation gates.

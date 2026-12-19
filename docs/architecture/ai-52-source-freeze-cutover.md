@@ -143,6 +143,43 @@ frozen. There is no force-thaw switch or automated fallback. Restore/reconciliat
 must reestablish the durable target decision before recovery. The protocol orders
 target ABORTED before source writes, avoiding a pretend cross-database transaction.
 
+## Explicit external source authority
+
+Applications retaining a SQLite source after an aborted cutover can set
+`PLATFORM_SQLITE_SOURCE_AUTHORITY_FILE` to an absolute deployment-owned JSON
+file. The object has exactly five string fields:
+
+| Field | Binding |
+| --- | --- |
+| organization_id | Single source organization |
+| cutover_id | Exact 32-character lowercase hexadecimal cutover identity |
+| namespace | Existing signature-validated v4 target schema |
+| source_path | Absolute path matching the application SQLite database |
+| target_dsn_file | Absolute path to a protected PostgreSQL connection string file |
+
+The config is read while constructing DatabaseManager. Keep both files outside
+model-accessible workspaces; retain the configuration across startup and
+coordinate changes when selecting a new cutover. With the variable unset,
+ordinary SQLite startup retains its existing local authority checks.
+
+`PostgresCutoverDecisions.source_open` uses a read-only PostgreSQL transaction
+with the current schema signature and tenant-local RLS. It takes a transaction
+shared advisory lock derived from the namespace and organization, verifies
+the exact durable ABORTED receipt and refuses any STAGED decision in that
+organization. The application compares this receipt with the physical source's
+local THAWED control before opening for normal use. It holds the target lock
+until the SQLite connection commits or rolls back and closes. The target
+initialization, stage, abort and thaw authority paths take the matching
+exclusive lock before organization and source access. Target connect, lock
+and statement timeouts bound the verification attempt. Missing or invalid
+configuration, missing credentials, target unavailability, malformed receipts,
+local source loss and incompatible authority fail closed. Configured source
+opens use SQLite `mode=rw` and cannot recreate a missing database.
+
+Only trusted Direct workers inherit the configuration so their own database
+reads check the same authority. Model-directed shell environments filter it
+unconditionally, including when the deployment passthrough list names it.
+
 ## Protection limits and next live-authority gate
 
 Application `ConnectionStore` checks the local authority control before WAL
@@ -160,9 +197,11 @@ Guards cover DML on the reviewed tables, not arbitrary DDL, OS-level file mutati
 malicious database administrators, a removed/recreated SQLite file, already-issued
 external requests or processes on partitioned nodes. Trigger/table drift is detected
 on maintenance inspection/staging. The local application check cannot discover
-a missing cutover source on a fresh process without an external durable authority
-record, prevent an already-open connection's reads or replace process fencing.
-An external startup authority gate and cutover recovery epoch remain necessary.
+a missing cutover source on a fresh process without the configured external
+authority, prevent an already-open connection's reads or replace process fencing.
+The opt-in target gate covers configured source connections. A partition-safe
+point-of-effect authority, deployment-wide backend selection and cutover recovery
+epoch remain necessary.
 File ownership and trusted maintenance code remain required.
 
 Before any live activation method exists: complete PostgreSQL repository/service

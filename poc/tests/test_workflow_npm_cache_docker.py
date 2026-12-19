@@ -17,7 +17,8 @@ import pytest
 from backend.dependencies import get_workflow_engine
 from poc.tests.test_access_policy import access_lab, headers
 from poc.tests.test_repo_cache import git
-from poc.tests.test_workflow_script_docker import REPOSITORY, _benchmark_phases, _commit, _use_local_origin
+from poc.tests.test_workflow_script_docker import REPOSITORY, _commit, _use_local_origin
+from poc.tests.test_workflow_python_cache_docker import _benchmark_phases
 from workflows.engine import WorkflowEngine
 from workflows import script_dependencies
 from workflows.repo_sandbox import require_docker

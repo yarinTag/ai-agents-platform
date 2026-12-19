@@ -7,6 +7,7 @@ import pytest
 
 from storage.configuration_snapshot import MigrationConflict
 from storage.connection import ConnectionStore, SourceAuthorityUnavailable
+from storage.source_authority import CONFIG_ENV, configured_source_authority
 from storage.operational_snapshot import extract_operational_history
 from storage.sqlite_cutover_fence import freeze_source, inspect_frozen
 from poc.tests.cutover_test_support import single_org_source
@@ -164,3 +165,17 @@ def test_application_refuses_an_incompatible_reserved_authority_control(tmp_path
     with pytest.raises(SourceAuthorityUnavailable, match='control is unavailable'):
         with store.connect():
             pytest.fail('Malformed authority control yielded an application connection.')
+
+
+def test_invalid_external_authority_configuration_cannot_create_a_database(tmp_path, monkeypatch):
+    from persistence import DatabaseManager
+
+    path = tmp_path / 'missing.sqlite'
+    config = tmp_path / 'authority.json'
+    config.write_text('{"organization_id":"org-a","organization_id":"org-b"}', encoding='utf-8')
+    monkeypatch.setenv(CONFIG_ENV, str(config))
+    with pytest.raises(SourceAuthorityUnavailable, match='configuration is invalid'):
+        configured_source_authority(path)
+    with pytest.raises(SourceAuthorityUnavailable, match='configuration is invalid'):
+        DatabaseManager(path)
+    assert not path.exists()

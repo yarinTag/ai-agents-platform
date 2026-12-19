@@ -7,8 +7,16 @@ reserved control raises `SourceAuthorityUnavailable`. THAWED requires the
 recorded thaw actor and strict frozen receipt matching the physical source
 identity. A process that has observed cutover control refuses missing or
 replaced source files without compatible authority metadata. Ordinary
-unfenced SQLite self-healing remains available. A fresh process still
-requires an external durable authority gate to detect a missing cutover source.
+unfenced SQLite self-healing remains available. `source_authority.py` loads
+the explicit absolute `PLATFORM_SQLITE_SOURCE_AUTHORITY_FILE` configuration
+when creating a `DatabaseManager`. It binds the source path, organization,
+cutover ID, target namespace and external DSN file. In configured mode every
+connection needs the exact target ABORTED receipt and no current STAGED
+decision, under a shared organization/schema advisory lock held until local
+connection settlement. Missing target authority, a missing SQLite file or a
+different local THAWED receipt raises `SourceAuthorityUnavailable`. Target
+stage, initialize, abort and thaw authorization take the exclusive lock.
+See the [source authority contract](../../docs/architecture/ai-52-source-freeze-cutover.md).
 
 `task_tool_outputs` is a SQLite diagnostics table keyed by `(task_id, call_id)` with task creation identity, a redacted UTF-8 BLOB up to 256 KiB, and a truncation flag. `checkpoint_task_run` atomically stores the snapshot and `output_available` under the current running-attempt fence, with at most 1 MiB of snapshots per task. Task deletion and event replacement remove retained snapshots. The operational inventory recognizes this as an excluded source table, so imported event markers can refer to unavailable pages.
 

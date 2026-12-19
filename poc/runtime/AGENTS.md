@@ -1,5 +1,11 @@
 # AGENTS.md - Runtime & Execution Service
 
+The optional `PLATFORM_SQLITE_SOURCE_AUTHORITY_FILE` is host-only. The trusted
+Direct worker receives it for its own database authority checks. Secret
+environment filtering removes it from model-directed shell environments and
+overrides the deployment passthrough list. Keep the configuration and its DSN
+file outside tool-accessible paths.
+
 Successful Direct API workflow tool calls can retain redacted diagnostic output beyond the inline preview. Read, Glob and Bash supply text before model-side clipping. Worker snapshots are capped at 256 KiB after redaction, stripped from the private worker event before publication, and checkpointed separately. Connector output and paths excluded by preview policy are ineligible. Model tool result limits and content-free activity replay are preserved.
 
 Direct session resume acquires the saved transcript's cross-process lease

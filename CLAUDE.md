@@ -4,8 +4,10 @@ SQLite `ConnectionStore` rejects frozen cutover sources before connection
 use and rechecks under a writer transaction before schema initialization.
 Previously observed cutover sources cannot self-heal into an empty database
 within the same process. Local thaw opens only a matching physical source
-receipt. The external durable startup/cutover authority remains a separate
-installation requirement.
+receipt. `PLATFORM_SQLITE_SOURCE_AUTHORITY_FILE` explicitly enables the
+external PostgreSQL source gate. Keep its configuration and DSN outside tool
+workspaces and preserve it across restarts. An installation-wide recovery
+epoch and point-of-effect fencing remain production requirements.
 
 Saved workflow tool output is a separate diagnostic record. Keep its bytes out
 of runtime activity and event replay, and authorize each page using the workflow

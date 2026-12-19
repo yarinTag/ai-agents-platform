@@ -64,6 +64,10 @@ class RuntimeCommandBuilder:
         db = self.services.database()
         organization_id = getattr(agent_config, 'organization_id', None)
         env['PLATFORM_PROVIDER_DB'] = str(Path(db.db_path).resolve())
+        if 'PLATFORM_SQLITE_SOURCE_AUTHORITY_FILE' in os.environ:
+            # Trusted Direct workers recheck database authority before inference
+            # and connector calls. Tool shell environments strip this setting.
+            env['PLATFORM_SQLITE_SOURCE_AUTHORITY_FILE'] = os.environ['PLATFORM_SQLITE_SOURCE_AUTHORITY_FILE']
         env['PLATFORM_PROVIDER_ORGANIZATION'] = organization_id
         env['PLATFORM_PROVIDER_DEPARTMENT'] = getattr(agent_config, 'department_id', None) or ''
         from .direct_config import DIRECT_PROVIDERS
