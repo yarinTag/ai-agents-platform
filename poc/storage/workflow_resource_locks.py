@@ -5,6 +5,13 @@ import uuid
 from datetime import datetime
 
 
+class ResourceBusy(ValueError):
+    """Another execution owns the resource or current admission has changed."""
+
+
+BUSY_MESSAGE = 'Workflow resource is busy or admission changed.'
+
+
 def initialize(connection):
     connection.execute("""CREATE TABLE IF NOT EXISTS workflow_resource_locks (
         organization_id TEXT NOT NULL, department_id TEXT NOT NULL, resource_key TEXT NOT NULL,
@@ -120,15 +127,60 @@ def _acquire(connection, workflow, execution_id, key):
     return True
 
 
+def _acquire_running(connection, workflow, execution_id, key):
+    organization, department, _ = _scope(workflow, key)
+    row = connection.execute("""SELECT 1 FROM workflow_executions x JOIN workflows w ON x.workflow_id=w.id
+        WHERE x.id=? AND x.status='RUNNING' AND w.id=? AND w.revision=?
+        AND w.organization_id=? AND w.department_id=? AND x.department_id=?""",
+        (execution_id, workflow.id, workflow.revision, organization, department, department)).fetchone()
+    return bool(row and _acquire(connection, workflow, execution_id, key))
+
+
 def acquire_running(db, workflow, execution_id, key):
     with db._get_connection() as connection:
         connection.execute('BEGIN IMMEDIATE')
-        row = connection.execute("""SELECT 1 FROM workflow_executions x JOIN workflows w ON x.workflow_id=w.id
-            WHERE x.id=? AND x.status='RUNNING' AND w.id=? AND w.revision=?""",
-            (execution_id, workflow.id, workflow.revision)).fetchone()
-        acquired = bool(row and _acquire(connection, workflow, execution_id, key))
-        connection.commit()
-        return acquired
+        return _acquire_running(connection, workflow, execution_id, key)
+
+
+def settle_claimed_resource(connection, workflow, execution_id, key):
+    """Decide the resource on the caller's execution-claim transaction."""
+    if _acquire_running(connection, workflow, execution_id, key):
+        return True
+    connection.execute("""UPDATE workflow_executions SET status='FAILED',completed_at=?,error_message=?
+        WHERE id=? AND status='RUNNING'""", (datetime.now().isoformat(), BUSY_MESSAGE, execution_id))
+    return False
+
+
+def claim_resource_run(db, workflow, execution_id, trigger_type, payload, payload_hash, computed_hash,
+                       *, key, create_if_missing, statuses):
+    """Commit RUNNING and resource ownership together for ordinary execution admission."""
+    now = datetime.now().isoformat()
+    with db._get_connection() as connection:
+        connection.execute('BEGIN IMMEDIATE')
+        row = connection.execute('SELECT workflow_id,trigger_type,payload_hash,status FROM workflow_executions WHERE id=?',
+                                 (execution_id,)).fetchone()
+        if row:
+            if row['workflow_id'] != workflow.id:
+                raise ValueError('Execution belongs to another workflow.')
+            if row['trigger_type'] != trigger_type:
+                raise ValueError('Execution trigger does not match admission.')
+            if row['trigger_type'] == 'MANUAL' and row['payload_hash'] not in (None, computed_hash):
+                raise ValueError('Queued workflow revision or input changed before admission.')
+            if row['status'] not in statuses:
+                return False
+            connection.execute("""UPDATE workflow_executions SET status='RUNNING',started_at=?,payload_hash=?
+                WHERE id=?""", (now, payload_hash, execution_id))
+        else:
+            if not create_if_missing:
+                return False
+            connection.execute("""INSERT INTO workflow_executions
+                (id,workflow_id,trigger_type,trigger_payload,department_id,payload_hash,status,started_at,created_at)
+                VALUES (?,?,?,?,?,?,'RUNNING',?,?)""", (execution_id, workflow.id, trigger_type,
+                json.dumps(payload) if payload is not None else None, workflow.department_id, payload_hash, now, now))
+        acquired = settle_claimed_resource(connection, workflow, execution_id, key)
+    if not acquired:
+        raise ResourceBusy(BUSY_MESSAGE)
+    return True
 
 
 def lease_webhook_offers(db, *, now=None):

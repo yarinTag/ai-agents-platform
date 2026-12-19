@@ -127,8 +127,8 @@ class WorkflowEngine:
             trigger_payload = None
             user_context = None
         elif trigger_type == "CHANNEL":
-            from .channel_trigger_dispatch import admit_dispatch
-            admitted = admit_dispatch(self.db, execution_id, workflow, channel_lease)
+            from .channel_trigger_dispatch import prepare_channel_admission
+            admitted = prepare_channel_admission(self.db, execution_id, workflow, channel_lease)
             if admitted is None:
                 raise ValueError("Channel execution is no longer eligible or already claimed.")
             trigger_payload, user_context = admitted
@@ -190,10 +190,10 @@ class WorkflowEngine:
         else:
             from .run_claim import claim_run
             existing_exec, claimed = claim_run(self.db, workflow, execution_id, trigger_type, trigger_payload,
-                payload_hash, computed_hash, checkpoint=checkpoint, playground=playground)
+                payload_hash, computed_hash, checkpoint=checkpoint, playground=playground,
+                channel_lease=channel_lease, user_context=user_context)
             if not claimed:
                 return self.db.get_workflow_execution(execution_id)
-
         try:
             sandbox = self.sandbox_manager.create_sandbox(
                 execution_id=execution_id, source_workspace=None if playground else source_workspace,

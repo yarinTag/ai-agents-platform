@@ -25,6 +25,10 @@ batch for 60 seconds, submits `trigger_type=CRON` and clears the lease only afte
 broker confirmation. An interrupted or ambiguous publish retries the same ID.
 The isolated Cron acceptance check exercises a real UTC occurrence and a
 duplicate delivery using the actual worker and a disposable RabbitMQ service.
+For a resource-enabled Workflow, Cron verifies the delivery and current
+principal, then claims the occurrence and resource within the same SQLite
+transaction. Acquisition failure leaves the occurrence queued when the
+transaction rolls back; contention records FAILED and retains the owner.
 
 ## 1. Service Identity & Mission
 The **Scheduler & Cron Engine Service** (`poc/backend/scheduler/engine.py` & `poc/backend/scheduler/router.py`) provides headless, autonomous time-based task triggering. It enables agents to run routine maintenance, audits, security sweeps, and data syncing according to standard 5-part Cron expressions.

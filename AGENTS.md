@@ -1,5 +1,9 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+Resource-enabled manual, Cron and channel executions commit RUNNING and
+resource ownership together, with current scope and lease checks before
+allocation. See [workflow contracts](poc/workflows/AGENTS.md).
+
 Workflow owner terminal settlement records confirmed cleanup and eligible
 resource-lock removal atomically with the execution status. See
 [storage contracts](poc/storage/AGENTS.md) and [workflow controls](poc/workflows/AGENTS.md).

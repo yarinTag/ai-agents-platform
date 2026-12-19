@@ -1,5 +1,13 @@
 # SQLite storage components
 
+Resource-enabled manual and Cron admission uses one writer transaction to
+claim the execution and its scoped resource. `settle_claimed_resource` also
+checks the current organization, department and revision. Contention commits
+FAILED with `Workflow resource is busy or admission changed.` before reporting
+`ResourceBusy`; a failed transaction leaves the original queued/no-row state.
+Resource-enabled channel admission performs the same settlement within its
+verified ingress lease transaction after budget and actor checks.
+
 `update_workflow_execution(..., release_clean_lock=True)` is reserved for the
 execution owner after confirmed cleanup. It settles eligible terminal state
 and removes the lock in the same SQLite transaction, using `_release_terminal`

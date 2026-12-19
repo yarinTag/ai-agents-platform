@@ -1,5 +1,12 @@
 # Test source organization
 
+Resource admission tests abort real SQLite lock insertion for new and queued
+manual runs, scheduled occurrences and signed Telegram channel dispatches.
+The interrupted claim preserves the queued state or absence of a new row and
+creates no sandbox. An exact retry succeeds. Two simultaneous claims of the
+same execution or different executions with the same resource produce one
+RUNNING owner, and the Telegram case checks current verified input.
+
 The resource-lock tests use a temporary SQLite abort trigger on lock deletion
 to verify terminal-state rollback for normal completion and acknowledged stop.
 Removing the trigger permits each settlement to release the exact owner.

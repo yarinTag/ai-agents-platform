@@ -38,7 +38,7 @@ See [workflow contracts](../poc/workflows/AGENTS.md) and
 | --- | --- | --- | --- |
 | Conditional DAG | Validated expressions, persisted skip decisions and approval continuation | Core DAG and approval-resume cases | Customer workflows |
 | Deterministic scripts | Saved Bash/Python, read-only repository sandbox, bounded JSON result | Actual Docker script, cancellation and retry acceptance | Customer script sets |
-| Resource locks and debounce | Department-scoped durable owner and queued successor, fixed debounce, current input | Real RabbitMQ coalescing and approval-held owner tests | Reconciliation of unproven interrupted owners |
+| Resource locks and debounce | Department-scoped durable owner and queued successor, atomic manual/Cron/channel claim and confirmed terminal release, fixed debounce, current input | Real RabbitMQ coalescing, approval-held owner and SQLite transaction interruption/competing-claim cases | Reconciliation of unproven interrupted owners |
 | Interactive sessions | Signed Slack or GitHub replies, exact private task, approval/current-policy gates and `/done` | Signed local provider responses resume actual Direct worker and DAG | Dedicated Slack and GitHub App callback environment |
 | GitHub App and PAT | Host-managed scoped tokens, exact approved repositories and audit evidence | RSA and token scope fixture, parallel checkout against local Git repositories | Dedicated installation and repositories |
 | GitLab | Explicit project, pinned ref/tree/blob transport and bounded snapshot | Real local TLS and snapshot integrity cases | Dedicated GitLab project |
@@ -114,6 +114,13 @@ external decision, local thaw, shared lock and missing-source refusal. The
 Kata and Cilium jobs also passed. The native npm job in that CI run failed
 during a public package TLS handshake before the benchmark began.
 [PostgreSQL and runtime CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50469122046).
+The next required CI at `d13493b` passed, including all 375 PostgreSQL-shard
+tests, 307 runtime cases and the native npm case (zero skips in these shards).
+Both real repository script variants, the external source credential-loss
+case and the three-profile Kata and Cilium checks passed.
+[Required CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50469902965),
+[Kata](https://github.com/yarinTag/ai-agents-platform/actions/runs/50469902812),
+[Cilium](https://github.com/yarinTag/ai-agents-platform/actions/runs/50469902884).
 [Source authority](architecture/ai-52-source-freeze-cutover.md),
 [recovery](disaster-recovery.md).
 

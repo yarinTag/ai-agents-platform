@@ -6,12 +6,9 @@ from dataclasses import dataclass
 from urllib.parse import quote
 
 import yaml
+from storage.workflow_resource_locks import ResourceBusy as ResourceBusy
 
 _FIELD = re.compile(r'\{\{\s*trigger\.([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*){0,7})\s*\}\}')
-
-
-class ResourceBusy(ValueError):
-    """A different execution owns this resource."""
 
 
 @dataclass(frozen=True)

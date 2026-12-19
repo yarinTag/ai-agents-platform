@@ -1,5 +1,13 @@
 # AGENTS.md - Workflows Engine & Playbooks Service
 
+Resource-enabled manual, scheduled and verified channel executions enter
+RUNNING only in the transaction that acquires the department-scoped resource.
+For channel resources, admission first reads the server-owned parameters and
+principal, then revalidates the exact pair, lease, revision and current policy
+when claiming after the normal actor and budget checks. A changed claim fails;
+contention records a failed execution and preserves the current resource owner.
+Unowned or interrupted resource owners still require their own recovery proof.
+
 `finish_execution` passes confirmed cleanup into the terminal persistence
 transaction. The execution state and eligible resource-lock release commit
 together, including cancellation acknowledgment after owned tasks settle.

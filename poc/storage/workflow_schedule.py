@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from .records import WorkflowRevisionConflict
+from .workflow_resource_locks import BUSY_MESSAGE, ResourceBusy, settle_claimed_resource
 
 
 @dataclass(frozen=True)
@@ -168,7 +169,7 @@ def read_dispatch(db, workflow, execution_id):
     return None
 
 
-def claim_dispatch(db, workflow, execution_id, payload_hash):
+def claim_dispatch(db, workflow, execution_id, payload_hash, *, resource_key=None):
     with db._get_connection() as conn:
         conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("""SELECT * FROM workflow_schedule_deliveries WHERE execution_id=?
@@ -178,5 +179,8 @@ def claim_dispatch(db, workflow, execution_id, payload_hash):
         claimed = conn.execute("""UPDATE workflow_executions SET status='RUNNING',started_at=?,payload_hash=?
             WHERE id=? AND workflow_id=? AND trigger_type='CRON' AND status='QUEUED' AND department_id=?""",
             (datetime.now().isoformat(), payload_hash, execution_id, workflow.id, row['department_id'])).rowcount
+        busy = bool(claimed and resource_key and not settle_claimed_resource(conn, workflow, execution_id, resource_key))
         conn.commit()
+    if busy:
+        raise ResourceBusy(BUSY_MESSAGE)
     return bool(claimed)

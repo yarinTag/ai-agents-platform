@@ -1,6 +1,7 @@
 """Workflow cron admission against real scoped HTTP routes and SQLite receipts."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+import sqlite3
 
 import pytest
 
@@ -68,6 +69,26 @@ def test_workflow_schedule_skips_while_an_execution_waits_for_input(access_lab):
     assert schedule['last_slot'] == slot.isoformat()
     assert lease_publications(db, slot) == []
     assert [row.id for row in db.list_workflow_executions(workflow_id=workflow.id)] == [execution.id]
+
+
+def test_scheduled_resource_admission_rolls_back_to_queued_on_acquisition_failure(access_lab, tmp_path):
+    db, _, _ = access_lab
+    db.update_workflow('atlas_engineering_workflow', definition_json='{"lock_key":"cron-resource","steps":[]}')
+    workflow, _, _, slot = _enable_schedule(access_lab)
+    reserve_due(db, slot, calculate_next_run)
+    delivery, = lease_publications(db, slot)
+    engine = WorkflowEngine(db, sandbox_manager=SandboxManager(str(tmp_path / 'sandbox')))
+    with db._get_connection() as con:
+        con.execute("""CREATE TRIGGER interrupt_acquisition BEFORE INSERT ON workflow_resource_locks
+            BEGIN SELECT RAISE(ABORT, 'Interrupted resource acquisition'); END""")
+    with pytest.raises(sqlite3.IntegrityError, match='Interrupted resource acquisition'):
+        engine.execute_workflow(workflow.id, execution_id=delivery.execution_id, trigger_type='CRON')
+    assert db.get_workflow_execution(delivery.execution_id).status == 'QUEUED'
+    assert list(engine.sandbox_manager.base_dir.iterdir()) == []
+    with db._get_connection() as con:
+        assert con.execute('SELECT count(*) FROM workflow_resource_locks').fetchone()[0] == 0
+        con.execute('DROP TRIGGER interrupt_acquisition')
+    assert engine.execute_workflow(workflow.id, execution_id=delivery.execution_id, trigger_type='CRON').status == 'COMPLETED'
 
 
 @pytest.mark.parametrize('invalidate', ['revision', 'principal', 'disable'])

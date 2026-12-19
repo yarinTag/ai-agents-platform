@@ -3,6 +3,7 @@ import json
 import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 import pytest
 
@@ -10,9 +11,10 @@ from backend.dependencies import get_workflow_engine
 from poc.tests.test_access_policy import access_lab, headers
 from storage.workflow_resource_locks import acquire_running, claim_webhook, confirm_offer, lease_webhook_offers
 from workflows.cancellation import finish_execution
-from workflows.engine import WorkflowEngine
+from workflows.engine import WorkflowEngine, compute_execution_hash
 from workflows.parser import WorkflowParser
-from workflows.resource_locks import parse_lock_policy
+from workflows.resource_locks import ResourceBusy, parse_lock_policy
+from workflows.run_claim import claim_run
 from workflows.sandbox import SandboxManager
 
 
@@ -131,3 +133,57 @@ def test_terminal_status_and_clean_resource_release_commit_together(access_lab, 
     assert result.status == ('CANCELLED' if stop_requested else 'COMPLETED')
     with db._get_connection() as connection:
         assert connection.execute('SELECT count(*) FROM workflow_resource_locks').fetchone()[0] == 0
+
+
+@pytest.mark.parametrize('queued', [False, True])
+def test_manual_admission_and_resource_claim_commit_together(access_lab, tmp_path, queued):
+    db, _, actors = access_lab
+    engine = _workflow_engine(access_lab, tmp_path)
+    workflow = db.update_workflow('atlas_engineering_workflow', is_active=True,
+        definition_json=json.dumps({'lock_key': 'resource-a', 'steps': []}))
+    execution_id = 'atomic-manual-admission'
+    if queued:
+        db.create_workflow_execution(execution_id, workflow.id, 'MANUAL',
+                                     department_id=workflow.department_id, status='QUEUED')
+    actor_context = {'sub': actors['atlas', 'ORG_ADMIN'].id, 'org_id': 'atlas'}
+    with db._get_connection() as con:
+        con.execute("""CREATE TRIGGER interrupt_acquisition BEFORE INSERT ON workflow_resource_locks
+            BEGIN SELECT RAISE(ABORT, 'Interrupted resource acquisition'); END""")
+    with pytest.raises(sqlite3.IntegrityError, match='Interrupted resource acquisition'):
+        engine.execute_workflow(workflow.id, execution_id=execution_id, user_context=actor_context)
+    run = db.get_workflow_execution(execution_id)
+    assert (run.status if run else None) == ('QUEUED' if queued else None)
+    assert list(engine.sandbox_manager.base_dir.iterdir()) == []
+    with db._get_connection() as con:
+        assert con.execute('SELECT count(*) FROM workflow_resource_locks').fetchone()[0] == 0
+        con.execute('DROP TRIGGER interrupt_acquisition')
+    assert engine.execute_workflow(workflow.id, execution_id=execution_id, user_context=actor_context).status == 'COMPLETED'
+
+
+@pytest.mark.parametrize('same_execution', [False, True])
+def test_concurrent_admission_has_one_resource_owner(access_lab, same_execution):
+    db, _, _ = access_lab
+    workflow = db.update_workflow('atlas_engineering_workflow', is_active=True,
+        definition_json=json.dumps({'lock_key': 'shared-resource', 'steps': []}))
+    digest = compute_execution_hash(workflow.id, None, revision=workflow.revision)
+    identities = ('claim-a', 'claim-a' if same_execution else 'claim-b')
+    barrier = Barrier(2)
+
+    def claim(identity):
+        barrier.wait(timeout=10)
+        try:
+            _, acquired = claim_run(db, workflow, identity, 'MANUAL', None, digest, digest,
+                                    checkpoint=None, playground=False)
+            return 'CLAIMED' if acquired else 'DUPLICATE'
+        except ResourceBusy:
+            return 'BUSY'
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        outcomes = [workers.submit(claim, identity) for identity in identities]
+        assert sorted(item.result(timeout=10) for item in outcomes) == (
+            ['CLAIMED', 'DUPLICATE'] if same_execution else ['BUSY', 'CLAIMED'])
+    with db._get_connection() as con:
+        owner, = con.execute('SELECT execution_id FROM workflow_resource_locks').fetchall()
+        states = {row['id']: row['status'] for row in con.execute('SELECT id,status FROM workflow_executions')}
+    assert states[owner['execution_id']] == 'RUNNING'
+    assert sorted(states.values()) == (['RUNNING'] if same_execution else ['FAILED', 'RUNNING'])

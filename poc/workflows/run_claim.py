@@ -1,13 +1,13 @@
 """Take durable execution ownership before allocating a sandbox."""
-import json
 from datetime import datetime
 
-from storage.workflow_resource_locks import acquire_running
+from storage.workflow_resource_locks import claim_resource_run
 from storage.workflow_schedule import claim_dispatch as claim_scheduled_dispatch
-from .resource_locks import ResourceBusy, policy_for
+from .resource_locks import policy_for
 
 
-def claim_run(db, workflow, execution_id, trigger_type, payload, payload_hash, computed_hash, *, checkpoint, playground):
+def claim_run(db, workflow, execution_id, trigger_type, payload, payload_hash, computed_hash, *,
+              checkpoint, playground, channel_lease=None, user_context=None):
     policy = policy_for(workflow) if not playground else None
     key = policy.resource_key(payload) if policy and not checkpoint else None
     if key and (not workflow.organization_id or not workflow.department_id):
@@ -20,20 +20,27 @@ def claim_run(db, workflow, execution_id, trigger_type, payload, payload_hash, c
                 and existing.payload_hash not in (None, computed_hash)):
             raise ValueError('Queued workflow revision or input changed before admission.')
         statuses = ('RUNNING',) if checkpoint or trigger_type == 'CHANNEL' else ('PENDING', 'QUEUED')
-        claimed = claim_scheduled_dispatch(db, workflow, execution_id, payload_hash) if (
-            trigger_type == 'CRON' and not checkpoint) else db.update_workflow_execution(
-            execution_id, expected_statuses=statuses, status='RUNNING',
-            started_at=datetime.now().isoformat(), payload_hash=payload_hash)
-        if not claimed:
-            return existing, False
-    elif trigger_type == 'CRON':
+        if trigger_type == 'CRON' and not checkpoint:
+            claimed = claim_scheduled_dispatch(db, workflow, execution_id, payload_hash, resource_key=key)
+        elif key and trigger_type == 'CHANNEL':
+            from .channel_trigger_dispatch import admit_dispatch
+            claimed = admit_dispatch(db, execution_id, workflow, channel_lease,
+                                     expected=(payload, user_context), payload_hash=payload_hash) is not None
+            if not claimed:
+                raise ValueError('Channel execution is no longer eligible or already claimed.')
+        elif key:
+            claimed = claim_resource_run(db, workflow, execution_id, trigger_type, payload, payload_hash,
+                                         computed_hash, key=key, create_if_missing=False, statuses=statuses)
+        else:
+            claimed = db.update_workflow_execution(execution_id, expected_statuses=statuses, status='RUNNING',
+                                                  started_at=datetime.now().isoformat(), payload_hash=payload_hash)
+        return existing, bool(claimed)
+    if trigger_type == 'CRON':
         raise ValueError('Scheduled execution no longer exists.')
-    elif key:
-        existing = db.create_workflow_execution(execution_id, workflow.id, trigger_type,
-            trigger_payload=json.dumps(payload) if payload is not None else None,
-            department_id=workflow.department_id, payload_hash=payload_hash, status='RUNNING')
-    if key and not acquire_running(db, workflow, execution_id, key):
-        db.update_workflow_execution(execution_id, expected_statuses=('RUNNING',), status='FAILED',
-            completed_at=datetime.now().isoformat(), error_message='Workflow resource is busy or admission changed.')
-        raise ResourceBusy('Workflow resource is busy or admission changed.')
+    if trigger_type == 'CHANNEL':
+        raise ValueError('Channel execution no longer exists.')
+    if key:
+        claimed = claim_resource_run(db, workflow, execution_id, trigger_type, payload, payload_hash, computed_hash,
+                                     key=key, create_if_missing=True, statuses=('PENDING', 'QUEUED'))
+        return db.get_workflow_execution(execution_id), claimed
     return existing, True
