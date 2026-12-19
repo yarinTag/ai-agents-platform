@@ -12,8 +12,16 @@ def stopped_before_start(step):
                               error='Workflow cancellation prevented step admission.')
 
 
-def settle_step_runtime(runtime, task_id, *, stop=False):
+def settle_step_runtime(runtime, task_id, *, stop=False, confirm_undispatched=False):
     """A saved result alone cannot prove the runtime released its task."""
+    if confirm_undispatched:
+        wait = getattr(runtime, 'wait_workflow_task', None)
+        if callable(wait):
+            try:
+                if wait(task_id, confirm_undispatched=True):
+                    return True
+            except Exception:
+                pass
     method = getattr(runtime, 'stop_workflow_task' if stop else 'wait_workflow_task', None)
     if not callable(method):
         return False

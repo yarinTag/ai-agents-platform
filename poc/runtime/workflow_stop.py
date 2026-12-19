@@ -29,9 +29,14 @@ def stop_owned_workflow_task(adapter, task_id, timeout=12):
     return wait_owned_workflow_task(adapter, task_id, timeout=timeout)
 
 
-def wait_owned_workflow_task(adapter, task_id, timeout=12):
+def wait_owned_workflow_task(adapter, task_id, timeout=12, *, confirm_undispatched=False):
     """Wait for the exact runtime owner to finish callbacks and process cleanup."""
     run = adapter.get_run_status(task_id)
+    if confirm_undispatched:
+        # A synchronous launch failure can be definite only for this concrete host.
+        return (run is None and task_id not in adapter._execution_threads.values()
+                and all(task_id not in registry for registry in (adapter._processes, adapter._event_queues,
+                    adapter._reader_threads, adapter._stderr_threads, adapter._stop_events)))
     if run is None:
         return False
     deadline = time.monotonic() + timeout

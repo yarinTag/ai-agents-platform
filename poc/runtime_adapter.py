@@ -472,8 +472,8 @@ class ClaudeCodeRuntimeAdapter:
     def stop_workflow_task(self, run_id: str) -> bool:
         return stop_owned_workflow_task(self, run_id)
 
-    def wait_workflow_task(self, run_id: str) -> bool:
-        return wait_owned_workflow_task(self, run_id)
+    def wait_workflow_task(self, run_id: str, *, confirm_undispatched=False) -> bool:
+        return wait_owned_workflow_task(self, run_id, confirm_undispatched=confirm_undispatched)
 
     def shutdown(self):
         """Stop accepting runs and release this runtime's processes/subscribers."""

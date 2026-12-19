@@ -176,6 +176,13 @@ cleanup receipt rejection, malformed/unreleased workspace fences, actual
 worker exit codes, completion callback gating, concurrent child admission,
 and a reviewer followed by a dependent model step with exact budget charges.
 
+CI at `c65f0c1` identified two Playground cases in which a synchronous local
+startup rejection was classified as unresolved cancellation. The subsequent
+fix distinguishes a fresh launch with confirmed absence of runtime ownership
+from one with a possibly active owner. All 26 local Playground, cleanup,
+Direct trace, cancellation and interactive continuation cases passed.
+[Initial CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50510033591).
+
 The original implementation plan and the accepted continuation remain open
 until the required live provider and installation evidence has been obtained
 and the final reviewed PR includes the completed scope.

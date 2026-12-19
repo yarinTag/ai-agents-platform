@@ -3,6 +3,8 @@
 Direct runtime step settlement waits for task finalization, including callbacks,
 before delivering the result to downstream stages or closing its repository
 workspace. An unconfirmed stop keeps nonterminal evidence and workspace ownership.
+A synchronous startup rejection with confirmed absence of runtime ownership
+records a failed step without leaving a spurious cancellation fence.
 `waiting_for_children` stays inside the step's runtime deadline. Optional
 `reviewerAgentId` creates a scoped child task, waits for the reviewer's terminal
 result and runtime cleanup within the remaining step deadline, and includes its

@@ -192,7 +192,7 @@ class WorkflowStepRunner:
         # A missing runtime, failure, pause or timeout is never a completed step.
         updated_run = step_run
         workspace = None
-        opening_workspace = runtime_started = stop_unconfirmed = workspace_cleanup_pending = False
+        opening_workspace = runtime_started = runtime_accepted = stop_unconfirmed = workspace_cleanup_pending = False
         try:
             from .pr_write_approval import execute_approved_write, write_configuration
             pr_write = write_configuration(step)
@@ -236,6 +236,7 @@ class WorkflowStepRunner:
                     agent_id=actual_agent_id, task_id=task_id,
                     prompt=formatted_prompt, workspace=playground_workspace,
                 )
+                runtime_accepted = True
             else:
                 if workspace_config:
                     # Sandboxed code steps get a container workspace instead of a connector scope.
@@ -263,6 +264,7 @@ class WorkflowStepRunner:
                         self.runtime.start_task(task_id=task_id, agent_id=actual_agent_id,
                             prompt=f'{formatted_prompt}\nOpen PR numbers to review: {numbers[:10]}. '
                                    f'Deferred PR numbers: {numbers[10:]}.\n{REVIEW_FORMAT}')
+                        runtime_accepted = True
                     else:
                         finish(self.db, step_run, EMPTY_REVIEW)
                 elif channel_action:
@@ -270,6 +272,7 @@ class WorkflowStepRunner:
                 else:
                     runtime_started = True
                     self.runtime.start_task(task_id=task_id, agent_id=actual_agent_id, prompt=formatted_prompt)
+                    runtime_accepted = True
             import time
             deadline = time.monotonic() + min(step.timeout_seconds or 180, 300)
             approval_sent = False
@@ -339,7 +342,8 @@ class WorkflowStepRunner:
         except Exception as error:
             stopping = cancellation_requested(self.db, execution_id)
             if runtime_started and not stop_unconfirmed:
-                stop_unconfirmed = not settle_step_runtime(self.runtime, task_id, stop=True)
+                stop_unconfirmed = not settle_step_runtime(self.runtime, task_id, stop=True,
+                                                           confirm_undispatched=not runtime_accepted)
             script_workspace = None
             if stopping and script:
                 from integrations.repo_workspace import load_workspace

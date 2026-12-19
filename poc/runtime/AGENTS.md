@@ -6,6 +6,8 @@ result fails the task. Unconfirmed termination retains process ownership.
 `wait_workflow_task` joins the exact local execution thread and checks the
 current persisted task, process and reader ownership. The workflow step uses
 that proof before publishing its final result or closing a repository workspace.
+A synchronous launch failure may settle as undispatched only when the trusted
+local adapter confirms no task, process, reader or execution-thread registration.
 The trusted host records `workflow_task_cleanup_confirmed` only after its
 cleanup boundary, including completed callbacks. Worker-originated events
 cannot create this receipt. Prior-attempt identity cannot satisfy recovery.

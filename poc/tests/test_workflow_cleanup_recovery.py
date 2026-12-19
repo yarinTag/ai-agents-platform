@@ -245,6 +245,7 @@ def test_workflow_waits_for_reaped_worker_and_callback_before_resource_release(a
                 assert task.exit_code == exit_code and task.status == (TaskStatus.COMPLETED if not exit_code else TaskStatus.FAILED)
                 assert not any(event.get('type') == TASK_CLEANUP_EVENT for event in task.events)
                 assert runtime._processes[task.run_id].poll() == exit_code
+                assert not runtime.wait_workflow_task(task.run_id, confirm_undispatched=True)
                 assert detail['status'] == step['status'] == 'RUNNING'
                 assert client.post(request, headers=auth, json={'distinct': True}).status_code == 409
                 release.set()
