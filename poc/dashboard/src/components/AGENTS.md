@@ -1,5 +1,8 @@
 # AGENTS.md - UI Component Library & Design System
 
+`WorkflowStepsPanel` uses the localized workflow skills and workspace section
+heading in both supported languages.
+
 `ToolOutputPages` opens on demand from a finished call in Workflow Logs. It binds each request to the execution, step and call, cancels it on scope change, and displays one saved page at a time. Mini-Chat uses the shared compact timeline without an output page scope.
 
 Workflow step definitions preserve `max_retries`, `retry_backoff_seconds`

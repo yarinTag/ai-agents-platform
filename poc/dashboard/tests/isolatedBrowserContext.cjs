@@ -1,10 +1,10 @@
-async function openContext(browser, appOrigin, apiOrigin, token) {
+async function openContext(browser, appOrigin, apiOrigin, token, locale = 'en') {
   const context = await browser.newContext();
-  await context.addInitScript(({ appOrigin, token }) => {
+  await context.addInitScript(({ appOrigin, token, locale }) => {
     if (location.origin !== appOrigin) return;
     localStorage.setItem('agents_platform_auth_token', token);
-    localStorage.setItem('i18n_locale', 'en');
-  }, { appOrigin, token });
+    localStorage.setItem('i18n_locale', locale);
+  }, { appOrigin, token, locale });
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin === appOrigin) return route.continue();

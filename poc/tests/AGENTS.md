@@ -87,7 +87,15 @@ older summaries, filtering of unknown observation fields and revocation.
 `test_workflow_evaluation_browser.py` exercises rubric authoring and revision
 comparison in Chromium with real workflow executions, SQLite and a scripted
 loopback Direct provider. It checks the stored revision scores and one settled
-request per judge call. The dashboard CI job requires both Chromium cases.
+request per judge call. The dashboard CI job requires all three Chromium cases.
+The repository browsing Chromium case exercises an exact GitHub App repository in
+real FastAPI/SQLite, saves selected branches in individual and shared workspaces,
+reopens the shared workspace in Hebrew RTL, and opens the recorded PR changes.
+It checks filtered branch suggestions, changed-revision and revoked-access
+diff responses and the computed colors of added and removed lines.
+The RabbitMQ acceptance also exercises consumer loss before workflow admission
+and redelivery of a run already waiting on a DAG approval, with one execution
+and one owner step retained respectively.
 It checks that an anchored page survives a suffix append, rejects a changed
 prefix and can be reopened with the refreshed anchor.
 

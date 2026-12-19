@@ -90,6 +90,11 @@ that Chromium refreshes before reopening with the new snapshot.
 compares two real run revisions against the isolated FastAPI and Direct worker
 fixture. It checks stored scores, repeat-safe sampling and the member's read-only
 comparison view. The Chromium cases share the same loopback routing helper.
+The repository browser case selects and saves authorized branches in individual
+and shared workspaces, verifies their persisted values on reload in English
+and Hebrew, and reads a recorded PR diff through the
+execution's exact audit ID. Changed revisions and revoked grants must show
+the appropriate error without displaying old patches.
 
 ## Determinism
 Use explicit expected outputs, frozen/serialized inputs to check non-mutation, deferred

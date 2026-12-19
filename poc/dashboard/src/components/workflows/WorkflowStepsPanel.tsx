@@ -226,7 +226,7 @@ export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWork
                 </Card>
 
                   </> },
-                  { key: 'resources', label: 'Workflow skills and workspace', children: <>
+                  { key: 'resources', label: text.workflowSkillsWorkspace, children: <>
                 <SharedWorkspaceFields model={model} />
                 {/* Skills Management Section */}
                 <Card

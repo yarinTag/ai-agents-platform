@@ -14,6 +14,12 @@ through SQLite. The worker message carries execution identity; intake owns input
 The process-local fallback rejects them. Repeated delivery of the same execution
 ID is safe because the workflow engine claims the queued record atomically with
 its schedule authority check.
+The RabbitMQ acceptance disconnects a consumer holding an unacknowledged
+scheduled message before admission. The replacement worker must consume the
+redelivery and the duplicate publication with one persisted execution.
+The webhook acceptance also redelivers the owner of a held DAG approval while
+its resource successor is queued. It must preserve the existing owner step
+and lock until the approval settles.
 
 An already-cancelled workflow delivery is acknowledged. Engine admission
 atomically claims a run before creating its sandbox. Queue dispatch failure and

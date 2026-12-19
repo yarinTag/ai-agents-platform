@@ -5,6 +5,7 @@ import os
 from datetime import datetime
 from urllib.parse import urlsplit
 
+import aio_pika
 import pytest
 
 from backend.queue.broker import DLQ_QUEUE_NAME, QUEUE_WORKFLOW_EXECUTION, MessageBroker
@@ -94,6 +95,20 @@ async def test_workflow_cron_runs_once_through_rabbitmq(access_lab, rabbitmq_url
         assert db.get_workflow_execution(execution_id).status == 'QUEUED'
         assert (await broker.get_queue_stats())['queues'][QUEUE_WORKFLOW_EXECUTION] == 1
 
+        # A consumer connection can disappear after receiving the message but
+        # before claiming the execution. The broker must redeliver its bytes.
+        async with await aio_pika.connect(url) as interrupted:
+            channel = await interrupted.channel()
+            queue = await channel.declare_queue(QUEUE_WORKFLOW_EXECUTION, passive=True)
+            delivery = await queue.get(fail=True, no_ack=False)
+            assert json.loads(delivery.body)['execution_id'] == execution_id
+            assert not delivery.processed
+            assert db.get_workflow_execution(execution_id).status == 'QUEUED'
+            assert not list(sandbox.base_dir.iterdir())
+        async with asyncio.timeout(5):
+            while (await broker.get_queue_stats())['queues'][QUEUE_WORKFLOW_EXECUTION] != 1:
+                await asyncio.sleep(0.05)
+
         # A confirmed delivery can be repeated after interruption before recording its confirmation.
         await publisher.publish_workflow_execution(
             workflow.id, execution_id, trigger_type='CRON',
@@ -162,6 +177,10 @@ async def test_webhook_worker_coalesces_input_while_resource_waits_for_approval(
     broker = MessageBroker(rabbitmq_url)
     worker = QueueWorkerDaemon(broker=broker, db_manager=db, workflow_engine=engine)
     try:
+        await broker.connect()
+        await TaskQueuePublisher(broker).publish_workflow_execution(
+            owner.id, held.id, trigger_type='MANUAL', department_id=department, org_id='atlas',
+        )
         await worker.start()
         assert not broker.is_fallback
         await asyncio.wait_for(_wait_for_worker(db, broker, worker, independent.json()['id']), timeout=12)
@@ -182,6 +201,9 @@ async def test_webhook_worker_coalesces_input_while_resource_waits_for_approval(
         await broker.disconnect()
 
     with db._get_connection() as connection:
+        owner_steps = connection.execute('SELECT status,task_run_id FROM workflow_step_runs WHERE execution_id=?',
+                                         (held.id,)).fetchall()
+        assert len(owner_steps) == 1
         step, = connection.execute('SELECT status,task_run_id FROM workflow_step_runs WHERE execution_id=?',
                                    (execution_id,)).fetchall()
         assert (step['status'], step['task_run_id']) == ('SKIPPED', None)

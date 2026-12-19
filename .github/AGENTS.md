@@ -45,12 +45,15 @@ cancellation races, cleanup fencing and revision-bound rerun. The Chromium
 check exercises queued cancellation, an active Direct stop and rerun through
 the history table. Core also runs the isolated real-worker stop acceptance.
 
-Required Dashboard checks run the Chromium workflow trace and evaluation cases after the Vite
+Required Dashboard checks run the Chromium workflow trace, evaluation and
+repository browsing cases after the Vite
 production build on Ubuntu 24.04, supported by the pinned browser package.
 The local composite action installs Python dependencies from
 `uv.lock` and Playwright 1.59.1 in runner-owned temporary storage. It starts a
 loopback preview, runs the real FastAPI/SQLite and Direct worker fixture with
 temporary data, and fails if the test is skipped. The preview is stopped on exit.
+The repository case uses recorded GitHub responses and ephemeral App credentials
+to exercise real branch discovery and revision-bound PR diff endpoints.
 
 The Hosted Claude check runs the pinned native CLI, SDK connector and Unix
 relay in a network-disabled container. A disposable broker fixture serves

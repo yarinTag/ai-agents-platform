@@ -7,6 +7,7 @@ help. `workflowRun.ts` labels the confirmed script exit code.
 
 `repositoryBrowser.ts` localizes the branch discovery retry action in English
 and Hebrew.
+`workflowChat.ts` localizes the workflow skills and workspace section heading.
 
 Workflow Logs uses the English and Hebrew attempt ordinal from `workflowRun.ts`.
 

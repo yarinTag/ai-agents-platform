@@ -25,6 +25,8 @@ GitHub connector settings allow PAT or a deployment-managed GitHub App.
 App mode accepts explicit repository names and has no PAT discovery controls.
 Branch suggestions support retry and follow the selected department, connector
 and repository. The in-app PR diff follows the recorded run and evidence target.
+The workspace section heading and branch fields are localized for English and
+Hebrew, including the shared repository workspace.
 
 Interactive workflow runs show `WAITING_INPUT` in Workflow Logs. The page keeps
 refreshing activity and offers Stop when the server reports `can_cancel`.

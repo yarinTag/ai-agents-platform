@@ -4,6 +4,8 @@ Saved tool output is loaded on demand with the execution, step and call IDs. Abo
 
 Abort branch reads when department, connector or repository changes. Abort
 the PR diff read when its execution or evidence target changes.
+Use the paired English and Hebrew workflow skills and workspace heading
+from `workflowChat.ts`.
 
 Use the conversation and linked task returned by chat history to open
 Mini-Chat activity. Reuse the workflow event timeline and the shared SSE

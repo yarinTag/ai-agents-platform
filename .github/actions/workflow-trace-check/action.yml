@@ -1,5 +1,5 @@
 name: Workflows in Chromium
-description: Verify live Workflow Logs and evaluation through an isolated API and Direct worker.
+description: Verify live Workflow Logs, evaluation and repository browsing through an isolated API.
 runs:
   using: composite
   steps:
@@ -50,12 +50,13 @@ runs:
         report="$RUNNER_TEMP/workflow-trace.xml"
         uv run --no-sync python -m pytest --noconftest -q -p no:cacheprovider \
           --basetemp "$PLATFORM_WORKSPACE_ROOTS" --junitxml "$report" \
-          poc/tests/test_workflow_trace_browser.py poc/tests/test_workflow_evaluation_browser.py
+          poc/tests/test_workflow_trace_browser.py poc/tests/test_workflow_evaluation_browser.py \
+          poc/tests/test_workflow_repository_browser.py
         uv run --no-sync python - "$report" <<'PY'
         import sys
         from xml.etree import ElementTree
 
         cases = ElementTree.parse(sys.argv[1]).findall('.//testcase')
-        if len(cases) != 2 or any(case.find('skipped') is not None for case in cases):
-            raise SystemExit('The Chromium workflow trace and evaluation tests must run.')
+        if len(cases) != 3 or any(case.find('skipped') is not None for case in cases):
+            raise SystemExit('The Chromium workflow trace, evaluation and repository tests must run.')
         PY
