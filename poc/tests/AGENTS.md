@@ -61,6 +61,10 @@ and verifies its durable marker denies republication across instances.
 `kata_private_services.py` supplies independent fixture mTLS transport and a
 real signed CRL. The revoked-attempt fence and signed CRL deny the workload
 while a distinct control certificate still completes the TLS handshake.
+`kata_lifecycle_checks.py` observes the live VM and owned resources and
+interrupts the actual monitor socket before Running, termination and release
+settlement. The unchanged journal and protected guard must survive the
+interruption. Settlement proceeds after the scoped monitor reply is available.
 The test observes the Cilium agent endpoint and CRI sandbox disappear,
 assembles independent release evidence and verifies typed Kubernetes absence
 with the read-only observer. The monitor authorizes the exact revision and
@@ -124,6 +128,10 @@ limits. See [operations runbook](../../docs/operations-runbook.md#manual-direct-
 dedicated GitHub App repositories. It exercises real branch discovery and
 parallel shallow/sparse checkout and compares both persisted commits with
 operator-supplied expected SHAs.
+`test_workflow_impact.py` verifies the exact PR creation pin from the actual
+local Git publication and reads the real changed file patch through the
+recorded workflow audit. Repository browsing contracts reject malformed or
+mismatched creation pins.
 It checks that an anchored page survives a suffix append, rejects a changed
 prefix and can be reopened with the refreshed anchor.
 

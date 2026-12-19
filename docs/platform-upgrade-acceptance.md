@@ -89,8 +89,12 @@ scope and, for model calls, a budget.
 [Manual acceptance](operations-runbook.md#manual-direct-provider-acceptance)
 
 The source freeze and PostgreSQL STAGED/ABORTED contracts have isolated passing
-database evidence. The local SQLite application cutover fence and encrypted
-PostgreSQL backup exercise extend this coverage. Production still requires
+database evidence. Commit `5db3370` passed the local SQLite application cutover
+fence and encrypted PostgreSQL backup/restore cases (11 SQLite, 7 PostgreSQL
+decisions and one backup case, zero skips).
+[PostgreSQL CI report](https://github.com/yarinTag/ai-agents-platform/actions/runs/50422354480).
+
+Production still requires
 complete governed PostgreSQL service ports, external durable backend selection,
 the current point-of-effect authority gate, independent installation
 credentials/monitoring and reviewed restore epochs.

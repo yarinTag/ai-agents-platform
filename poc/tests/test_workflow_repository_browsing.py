@@ -6,6 +6,7 @@ import pytest
 from governance.models import PolicyDocument
 from governance.store import capture, save
 from integrations import github_prs
+from integrations.github_pr_evidence import publication_pin
 from poc.tests.test_generic_governance_api import TOOLS, auth, baseline
 from runtime.models import AgentRun, TaskStatus
 
@@ -64,6 +65,21 @@ def pull(head='a', base='b'):
     return {'number': 42, 'changed_files': 2, 'updated_at': '2026-01-01T12:00:00Z',
             'head': {'sha': head * 40, 'ref': 'change', 'repo': {'full_name': 'owner/repository'}},
             'base': {'sha': base * 40, 'ref': 'main', 'repo': {'full_name': 'owner/repository'}}}
+
+
+def test_publication_pin_uses_verified_provider_head_and_base():
+    row = {**pull(), 'draft': True, 'html_url': 'https://github.com/owner/repository/pull/42'}
+    assert publication_pin(row, 'owner/repository', 'change', 'a' * 40, 'main') == {
+        'number': 42, 'draft': True, 'head': {'sha': 'a' * 40, 'ref': 'change'},
+        'base': {'sha': 'b' * 40, 'ref': 'main'},
+    }
+    for invalid in (
+        {**row, 'draft': False}, {**row, 'number': True}, {**row, 'html_url': 'https://example.invalid/pull/42'},
+        {**row, 'head': {**row['head'], 'sha': 'c' * 40}}, {**row, 'head': None},
+        {**row, 'base': {**row['base'], 'ref': 'other'}},
+        {**row, 'base': {**row['base'], 'repo': {'full_name': 'owner/other'}}},
+    ):
+        assert publication_pin(invalid, 'owner/repository', 'change', 'a' * 40, 'main') is None
 
 
 @pytest.fixture

@@ -157,7 +157,8 @@ def test_workflow_publication_and_real_git_history_update_impact(baseline, monke
     monkeypatch.setattr(repo_workspace, '_ROOT', tmp_path / 'workspaces')
     monkeypatch.setenv('PLATFORM_REPO_CACHE_DIR', str(tmp_path / 'cache'))
     department = 'atlas_engineering'
-    db.grant_department_mcp_access(department, CONNECTOR, ['clone_repository', 'open_pull_request', 'get_pull_request'],
+    db.grant_department_mcp_access(department, CONNECTOR,
+                                  ['clone_repository', 'open_pull_request', 'get_pull_request', 'get_pull_request_diff'],
                                   organization_id='atlas')
     definition = {'steps': [{'key': 'publish', 'agent_id': department, 'prompt_template': 'Publish the report.',
         'params': {'workspace': {'connector_id': CONNECTOR, 'repository': REPOSITORY, 'mode': 'write', 'ref': 'main'},
@@ -215,7 +216,11 @@ def test_workflow_publication_and_real_git_history_update_impact(baseline, monke
         assert git(remote, 'rev-parse', 'main') == base
         pull.update(branch=draft['head'], head=git(remote, 'rev-parse', f"refs/heads/{draft['head']}"),
                     created_at=int(time.time()))
-        return {'number': 17, 'html_url': f'https://github.com/{REPOSITORY}/pull/17'}
+        pull['response'] = {'number': 17, 'html_url': f'https://github.com/{REPOSITORY}/pull/17',
+            'draft': True, 'changed_files': 1, 'updated_at': stamp(pull['created_at']),
+            'head': {'sha': pull['head'], 'ref': pull['branch'], 'repo': {'full_name': REPOSITORY}},
+            'base': {'sha': base, 'ref': 'main', 'repo': {'full_name': REPOSITORY}}}
+        return pull['response']
 
     with TestClient(provider) as github:
         def open_draft(host, path, headers, *, payload, accepted):
@@ -284,6 +289,41 @@ def test_workflow_publication_and_real_git_history_update_impact(baseline, monke
     assert evidence.status == 'COMPLETED'
     receipt = json.loads(evidence.result)
     assert receipt['draft'] is True and receipt['commit'] == pull['head'] and receipt['branch'] == pull['branch']
+    assert receipt['pull_request'] == {
+        'number': 17, 'draft': True, 'head': {'sha': pull['head'], 'ref': pull['branch']},
+        'base': {'sha': base, 'ref': 'main'},
+    }
+    diff_provider = FastAPI()
+
+    @diff_provider.get('/repos/owner/repository/pulls/17')
+    def read_draft(request: Request):
+        assert request.headers['Authorization'] == 'Bearer atlas-private-fixture-secret'
+        return pull['response']
+
+    @diff_provider.get('/repos/owner/repository/pulls/17/files')
+    def actual_diff(request: Request):
+        assert request.headers['Authorization'] == 'Bearer atlas-private-fixture-secret'
+        patch = git(remote, 'diff', base, pull['head'], '--', 'report.txt')
+        return [{'filename': 'report.txt', 'patch': patch[patch.index('@@'):], 'additions': 1, 'deletions': 1}]
+
+    with TestClient(diff_provider) as github, monkeypatch.context() as scoped_patch:
+        def read_pin(host, path, headers, params=None):
+            assert host == 'api.github.com'
+            result = github.get(path, headers=headers, params=params)
+            assert result.status_code == 200
+            return result.json()
+
+        scoped_patch.setattr(github_prs, 'request_json', read_pin)
+        run_path = f'/api/v1/workflows/executions/{execution.id}'
+        projection = client.get(run_path, headers=auth()).json()['step_runs'][0]['pr_evidence']
+        published, = [item for item in projection if item['audit_id'] == evidence.id]
+        assert published['pull_request'] == receipt['pull_request']
+        response = client.get(run_path + '/pr-diff', params={'audit_id': evidence.id}, headers=auth())
+        assert response.status_code == 200, response.text
+        changed_file, = response.json()['files']
+        assert changed_file['path'] == 'report.txt'
+        assert '-Initial report' in changed_file['patch'] and '+Updated report' in changed_file['patch']
+        assert response.json()['partial'] is False
     before, = client.get(METRICS, headers=auth()).json()['workflows']
     assert (before['pull_requests'], before['merged'], before['unobserved']) == (1, 0, 1)
 

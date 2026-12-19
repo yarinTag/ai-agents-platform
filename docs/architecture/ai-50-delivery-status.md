@@ -42,10 +42,18 @@ schema startup on a frozen cutover source. A process that has observed cutover
 authority refuses missing or replaced source files without compatible control;
 verified thaw requires the same physical source receipt. A durable external
 startup decision and complete PostgreSQL production repository ports remain
-necessary. The isolated PostgreSQL suite adds a native encrypted staged-schema
-backup/restore exercise with separate credential and backup keys.
+necessary. The isolated PostgreSQL suite at `5db3370` passed a native
+encrypted staged-schema backup/restore exercise with separate credential and
+backup keys, 11 SQLite cutover cases and 7 PostgreSQL cutover cases.
+[PostgreSQL CI report](https://github.com/yarinTag/ai-agents-platform/actions/runs/50422354480)
 [Source authority contract](ai-52-source-freeze-cutover.md) and
 [recovery acceptance](../disaster-recovery.md#isolated-postgresql-backup-acceptance).
+
+The Kata lifecycle acceptance also exercises authenticated monitor transport
+interruption at the Running, termination and Released settlement gates. The
+attempt revision and owned protection resources remain fenced until a verified
+reply is received. Installation-specific network partition and multi-node
+authority recovery remain deployment acceptance requirements.
 
 ## Historical inactive AI-56 HTTPS transport source checkpoints
 

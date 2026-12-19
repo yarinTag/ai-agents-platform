@@ -194,6 +194,13 @@ patches on any observed revision, update timestamp or file count change. Patches
 may be missing for binary or large files. The dialog identifies partial results
 and stale revisions. Existing GitHub links remain available for older evidence.
 
+New repository-workspace draft publication receipts retain the bounded PR
+creation revisions when GitHub confirms the exact draft number, repository,
+pushed branch and head commit, and target base branch and commit. The same
+audit ID can then open the pinned in-app diff with an eligible read grant.
+Incomplete creation responses retain their existing publication receipt and
+link without a pinned patch target.
+
 Branch suggestions use GitHub App `Contents: read`. The PR viewer uses
 `Pull requests: read`. [GitHub branch API](https://docs.github.com/en/rest/branches/branches#list-branches)
 and [GitHub PR files API](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests-files).

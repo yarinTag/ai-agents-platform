@@ -7,6 +7,7 @@ on:
       - 'poc/tests/runner_kata_acceptance.py'
       - 'poc/tests/runner_cilium_acceptance.py'
       - 'poc/tests/test_runner_kata_journal.py'
+      - 'poc/tests/kata_lifecycle_checks.py'
       - 'poc/tests/kata_workload_client.py'
       - 'poc/tests/kata_private_services.py'
       - 'poc/governance/sandbox_manifests.py'
@@ -188,7 +189,26 @@ jobs:
                   cursor.execute("CREATE ROLE runner_ci LOGIN PASSWORD 'disposable-ci-runner' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS")
                   cursor.execute('GRANT CONNECT, CREATE ON DATABASE runner_acceptance TO runner_ci')
           PY
-          uv run --no-sync python -m pytest --noconftest -q -s poc/tests/test_runner_kata_journal.py
+          report="$RUNNER_TEMP/kata-journal.xml"
+          uv run --no-sync python -m pytest --noconftest -q -s --junitxml "$report" poc/tests/test_runner_kata_journal.py
+          uv run --no-sync python - "$report" <<'PY'
+          import sys
+          from xml.etree import ElementTree
+
+          cases = ElementTree.parse(sys.argv[1]).findall('.//testcase')
+          expected = {f'test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster[{size}]'
+                      for size in ('Standard', 'Large', 'X-Large')}
+          assert len(cases) == len(expected) and {case.attrib['name'] for case in cases} == expected
+          assert not any(case.find('skipped') is not None for case in cases)
+          PY
+      - name: Upload exact Kata lifecycle results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kata-lifecycle-acceptance
+          path: ${{ runner.temp }}/kata-journal.xml
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Collect the disposable cluster events on failure
         if: failure()
         run: |

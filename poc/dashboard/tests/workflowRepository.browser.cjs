@@ -69,12 +69,14 @@ async function verify({ appOrigin, apiOrigin, workflowId, sharedWorkflowId, toke
     logs.setDefaultTimeout(15_000);
     await logs.goto(appOrigin + '/workflows/evidence_wf/logs?execution=evidence_exec');
     await logs.locator('#workflow-log-evidence_step').click();
-    const open = logs.getByRole('button', { name: 'View diff here', exact: true });
+    const published = logs.getByRole('region', { name: 'Recorded PR evidence', exact: true })
+      .filter({ has: logs.getByText('call_repo_browser_draft', { exact: true }) });
+    const open = published.getByRole('button', { name: 'View diff here', exact: true });
     const first = logs.waitForResponse(response => match(response, diffPath));
     await open.click();
     const diff = await first;
     assert.equal(diff.status(), 200);
-    assert.equal(new URL(diff.url()).searchParams.get('audit_id'), 'call_exec_pr');
+    assert.equal(new URL(diff.url()).searchParams.get('audit_id'), 'call_repo_browser_draft');
     const modal = logs.getByRole('dialog', { name: 'Pull request changes' });
     await modal.getByText('src/file.py', { exact: true }).click();
     for (const [line, color] of [['-old', 'rgba(248, 81, 73, 0.18)'], ['+new', 'rgba(46, 160, 67, 0.18)']]) {

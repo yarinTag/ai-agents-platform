@@ -27,7 +27,7 @@ from runner.monitor_lifecycle import RunnerLifecycleMonitor
 
 
 @contextmanager
-def private_https(app, ca_pem, server_cert):
+def private_https(app, ca_pem, server_cert, *, interrupt=None):
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
             peer = dict(item[0] for item in self.connection.getpeercert()['subject'])['commonName']
@@ -36,6 +36,10 @@ def private_https(app, ca_pem, server_cert):
                 self.send_error(400)
                 return
             body = self.rfile.read(size)
+            if interrupt is not None and interrupt.is_set():
+                self.close_connection = True
+                self.connection.shutdown(socket.SHUT_RDWR)
+                return
 
             async def forward():
                 async def authenticated_app(scope, receive, send):
@@ -110,7 +114,7 @@ def revoke_certificate(tmp_path, context, connection, issuer_key, issuer, revoke
 
 
 @contextmanager
-def private_monitor(tmp_path, observations):
+def private_monitor(tmp_path, observations, interrupt):
     """Serve exact current-scope fixture observations over a distinct private monitor channel."""
     tmp_path.mkdir(mode=0o700)
     ca_key, ca = authority_certificate()
@@ -123,5 +127,5 @@ def private_monitor(tmp_path, observations):
         lambda scope: observations[scope], reply_signer)
     app = FastAPI()
     app.include_router(monitor_evidence_router(service, lambda request: request.state.peer))
-    with private_https(app, ca_pem, server_cert) as (connection, _):
+    with private_https(app, ca_pem, server_cert, interrupt=interrupt) as (connection, _):
         yield RunnerLifecycleMonitor(RunnerMonitorClient(connection, *controller_cert, reply_signer.public_key()))

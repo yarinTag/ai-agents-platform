@@ -92,8 +92,8 @@ fixture. It checks stored scores, repeat-safe sampling and the member's read-onl
 comparison view. The Chromium cases share the same loopback routing helper.
 The repository browser case selects and saves authorized branches in individual
 and shared workspaces, verifies their persisted values on reload in English
-and Hebrew, and reads a recorded PR diff through the
-execution's exact audit ID. Changed revisions and revoked grants must show
+and Hebrew, and reads the published draft's PR diff through the
+execution's exact publication audit ID. Changed revisions and revoked grants must show
 the appropriate error without displaying old patches.
 `miniChatTrace.browser.cjs` opens the real Agents Roster drawer, submits a
 message to the selected session and verifies live reasoning, tool activity and

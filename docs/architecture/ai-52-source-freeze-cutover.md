@@ -186,4 +186,7 @@ without skips at commit `b793297`.
 
 The new application authority cases additionally exercise connection and schema
 startup denial, ordinary self-healing, observed-source file loss/replacement,
-incompatible control, and the real durable abort-to-thaw path.
+incompatible control, and the real durable abort-to-thaw path. All 11 SQLite
+and 7 PostgreSQL cutover cases passed without skips at `5db3370`, alongside the
+encrypted backup/restore acceptance.
+[PostgreSQL CI report](https://github.com/yarinTag/ai-agents-platform/actions/runs/50422354480)

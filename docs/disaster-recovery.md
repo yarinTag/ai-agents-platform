@@ -32,7 +32,11 @@ An incorrect backup key or credential key fails authentication.
 The restore is into a distinct, randomly named database before the restricted
 application role verifies the exact imported rows, durable STAGED cutover
 decision, tenant RLS and all three replay-hold layers. The original SQLite
-source remains frozen throughout the exercise. No restored authority is
+source remains frozen throughout the exercise. The backup acceptance passed
+without skips in the PostgreSQL CI at `5db3370`.
+[PostgreSQL CI report](https://github.com/yarinTag/ai-agents-platform/actions/runs/50422354480)
+
+No restored authority is
 activated. Deployment-specific key custody, recovery epochs and reconciliation
 of effects after the backup cutoff remain part of the real recovery procedure.
 Provider rotation and operational recovery require the designated deployment exercise.

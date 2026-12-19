@@ -172,6 +172,19 @@ def test_real_mutual_tls_requires_controller_certificate_and_rejects_replay(tmp_
         assert not thread.is_alive()
 
 
+def test_private_monitor_recovers_after_an_authenticated_transport_disconnect(tmp_path, signed_observation):
+    from poc.tests.kata_private_services import private_monitor
+
+    scope, proof, _, _ = signed_observation
+    interrupt = threading.Event()
+    with private_monitor(tmp_path / 'interruptible-monitor', {scope: proof}, interrupt) as lifecycle:
+        interrupt.set()
+        with pytest.raises(MonitorChannelError, match='MONITOR_OBSERVATION_UNVERIFIED'):
+            lifecycle.client.observe(scope)
+        interrupt.clear()
+        assert lifecycle.client.observe(scope) == proof
+
+
 @pytest.mark.skipif(os.name != 'posix', reason='Private spool requires POSIX descriptor-relative I/O')
 def test_spool_rejects_link_and_observes_atomic_replacement(tmp_path, signed_observation):
     scope, proof, _, _ = signed_observation

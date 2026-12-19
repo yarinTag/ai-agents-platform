@@ -1,5 +1,11 @@
 # Optional external adapters
 
+Repository-workspace draft publication keeps a bounded `pull_request` pin in
+its audit receipt only when the provider confirms the canonical number/URL,
+draft status, exact head repository/ref/commit and exact base repository/ref/SHA.
+The base is the provider's observed PR creation revision. Incomplete or
+contradictory creation details supply no pinned diff target.
+
 ### Repository dependency archives
 
 `repo_deps_cache.py` reads at most the opened entry's reported size plus one byte.

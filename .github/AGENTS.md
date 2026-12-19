@@ -29,7 +29,10 @@ relays the encrypted TLS records between the guest bootstrap client and the
 private receiver. The fixture engine consumes the verified input in tmpfs,
 emits its digest and guest boot identity, and uses the signed Running gate.
 The independent fixture monitor serves Running, termination and release
-observations over its own challenge-bound mTLS endpoint. The receiver loads a
+observations over its own challenge-bound mTLS endpoint. At each of the three
+settlement gates the fixture interrupts the authenticated connection before the
+reply, verifies the unchanged journal, and restores the channel for settlement.
+The receiver loads a
 signed CRL and demonstrates that the workload certificate is rejected while
 the control certificate remains usable. The Cilium agent endpoint inventory,
 CRI sandbox, scratch and capsule absence feed a signed release observation.
@@ -39,6 +42,8 @@ The lifecycle acceptance runs for distinct Standard, Large and X-Large
 profiles (500m/512Mi, 1000m/1024Mi, 2000m/2048Mi) in sequence. It checks
 the actual charged quota, containerd OCI resources, QEMU's kubelet Pod
 cgroup limits and the guest CPU capacity before completing each run.
+The workflow requires exactly the three non-skipped profile cases and uploads
+their JUnit results as `kata-lifecycle-acceptance`.
 
 Core backend CI runs `test_workflow_controls.py` for operator list/detail flags,
 cancellation races, cleanup fencing and revision-bound rerun. The Chromium

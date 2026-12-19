@@ -422,6 +422,10 @@ def publish_workspace(db, step, workspace, summary):
             raise ToolAccessError('GitHub returned an unexpected pull request response.')
         receipt = {'changed': True, 'branch': branch, 'commit': commit, 'changed_files': len(names),
                    'pull_request_url': url, 'pull_request_number': response.get('number'), 'draft': True}
+        from .github_pr_evidence import publication_pin
+        pinned = publication_pin(response, config.repository, branch, commit, workspace['base_branch'])
+        if pinned:
+            receipt['pull_request'] = pinned
         _finish(db, audit, receipt)
         return receipt
     except ToolAccessError as exc:

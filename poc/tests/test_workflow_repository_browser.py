@@ -12,6 +12,7 @@ from fastapi import HTTPException, Request, Response
 from starlette.middleware.cors import CORSMiddleware
 
 from integrations import github_app_auth, github_prs
+from integrations.github_pr_evidence import publication_pin
 from poc.tests.test_direct_trace_acceptance import listen_on_loopback
 from poc.tests.test_generic_governance_api import TOOLS, auth, baseline
 from poc.tests.test_shared_workspace_contract import shared_definition
@@ -43,6 +44,15 @@ def test_chromium_selects_branch_and_reads_exact_pr_evidence(evidence, monkeypat
         'app_id': 71, 'installation_id': 81, 'private_key': pem, 'repositories': {repository: 901},
     }}}))
     block(db, 'clone_repository', branches=['private/review'])
+    draft = {**pull(), 'draft': True, 'html_url': f'https://github.com/{repository}/pull/42'}
+    db.save_mcp_tool({'id': 'draft_browser_tool', 'connector_id': connector,
+                      'name': 'open_pull_request', 'description': 'Publication evidence'})
+    db.save_mcp_tool_call({'id': 'call_repo_browser_draft', 'connector_id': connector, 'tool_id': 'draft_browser_tool',
+        'agent_id': department, 'task_id': 'evidence_task', 'run_id': 'evidence_task', 'status': 'COMPLETED',
+        'arguments': {'repository': repository, 'branch': 'change', 'commit': 'a' * 40},
+        'result': json.dumps({'pull_request_number': 42, 'commit': 'a' * 40, 'draft': True,
+            'pull_request': publication_pin(draft, repository, 'change', 'a' * 40, 'main')}),
+        'started_at': datetime.now().isoformat()})
     workflow = db.create_workflow(id='repository-browser', name='Repository browser', organization_id=org,
         department_id=department, is_active=False, definition_json=json.dumps({'steps': [{
             'key': 'inspect', 'name': 'Inspect', 'agent_id': department, 'prompt_template': 'Inspect.',

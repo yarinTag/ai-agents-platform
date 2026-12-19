@@ -1,5 +1,11 @@
 # AGENTS.md - REST API Routers Architecture & Contracts
 
+Completed repository-workspace publication audits can provide a bounded
+provider-confirmed PR creation pin via `step_runs[].pr_evidence[].pull_request`.
+The existing `/api/v1/workflows/executions/{execution_id}/pr-diff?audit_id=...`
+path uses that pin under the same recorded and current read authorization and
+head/base revalidation as other PR evidence.
+
 `GET /api/v1/workflows/executions/{execution_id}/steps/{step_id}/tool-output/{call_id}?page=0` rechecks current execution and step-task access and requires a finished event with a saved output marker for the exact call. The uncached response contains `text`, `page`, `next_page` and `truncated`, with at most 8,192 Unicode code points per page. Missing output and out-of-range pages return 404. Activity replay and event history carry no saved page text.
 
 Workflow execution details include a one-based `step_runs[].attempt`
