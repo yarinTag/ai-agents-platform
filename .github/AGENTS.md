@@ -45,7 +45,7 @@ cancellation races, cleanup fencing and revision-bound rerun. The Chromium
 check exercises queued cancellation, an active Direct stop and rerun through
 the history table. Core also runs the isolated real-worker stop acceptance.
 
-Required Dashboard checks run the Chromium workflow trace, evaluation and
+Required Dashboard checks run the Chromium workflow trace, Mini-Chat, evaluation and
 repository browsing cases after the Vite
 production build on Ubuntu 24.04, supported by the pinned browser package.
 The local composite action installs Python dependencies from
@@ -54,6 +54,8 @@ loopback preview, runs the real FastAPI/SQLite and Direct worker fixture with
 temporary data, and fails if the test is skipped. The preview is stopped on exit.
 The repository case uses recorded GitHub responses and ephemeral App credentials
 to exercise real branch discovery and revision-bound PR diff endpoints.
+The Mini-Chat case verifies real Direct worker streaming, conversation-bound
+scope switching and replay in the built dashboard.
 
 The PostgreSQL persistence job also runs an encrypted backup and restore of
 one disposable staged cutover schema. Its admin DSN and service container ID

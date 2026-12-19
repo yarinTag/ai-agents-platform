@@ -1,5 +1,9 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+The [P0–P3 acceptance record](docs/platform-upgrade-acceptance.md) maps original
+upgrade requirements to implemented contracts, isolated evidence and remaining
+live provider and installation gates.
+
 SQLite application connections and schema initialization now consult the
 single-source cutover control. An observed frozen or missing authority
 source cannot be reopened or self-healed by that process.

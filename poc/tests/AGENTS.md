@@ -99,7 +99,12 @@ older summaries, filtering of unknown observation fields and revocation.
 `test_workflow_evaluation_browser.py` exercises rubric authoring and revision
 comparison in Chromium with real workflow executions, SQLite and a scripted
 loopback Direct provider. It checks the stored revision scores and one settled
-request per judge call. The dashboard CI job requires all three Chromium cases.
+request per judge call. The dashboard CI job requires all four Chromium cases.
+`test_mini_chat_trace_browser.py` streams from a real Direct worker through
+the selected conversation, switches to a separate reserved session while that
+worker is running, and reopens the owning conversation to replay its exact
+Read/Edit activity, reasoning timing, diff and completion. The other
+conversation retains its original placeholder and no real task or transcript.
 The repository browsing Chromium case exercises an exact GitHub App repository in
 real FastAPI/SQLite, saves selected branches in individual and shared workspaces,
 reopens the shared workspace in Hebrew RTL, and opens the recorded PR changes.

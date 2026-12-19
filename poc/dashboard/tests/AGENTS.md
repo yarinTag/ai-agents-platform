@@ -95,6 +95,10 @@ and shared workspaces, verifies their persisted values on reload in English
 and Hebrew, and reads a recorded PR diff through the
 execution's exact audit ID. Changed revisions and revoked grants must show
 the appropriate error without displaying old patches.
+`miniChatTrace.browser.cjs` opens the real Agents Roster drawer, submits a
+message to the selected session and verifies live reasoning, tool activity and
+diffs. It switches to another conversation during the run and verifies its
+empty trace before reopening the original and checking replay and completion.
 
 ## Determinism
 Use explicit expected outputs, frozen/serialized inputs to check non-mutation, deferred
