@@ -1,9 +1,16 @@
 """Take durable execution ownership before allocating a sandbox."""
 from datetime import datetime
 
-from storage.workflow_resource_locks import claim_resource_run
+from storage.workflow_resource_locks import begin_resource_dispatch, claim_resource_run
 from storage.workflow_schedule import claim_dispatch as claim_scheduled_dispatch
 from .resource_locks import policy_for
+
+
+def activate_resource_dispatch(db, workflow, execution_id, payload, *, checkpoint, playground):
+    if checkpoint or playground:
+        return True
+    policy = policy_for(workflow)
+    return not policy or begin_resource_dispatch(db, workflow, execution_id, policy.resource_key(payload))
 
 
 def claim_run(db, workflow, execution_id, trigger_type, payload, payload_hash, computed_hash, *,

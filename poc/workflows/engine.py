@@ -20,7 +20,6 @@ from .ports import WorkflowStore, WorkflowNotifications
 from runtime.protocol import RuntimeAdapter
 from .parser import WorkflowParser, WorkflowDefinition, WorkflowStepDefinition
 from .sandbox import SandboxManager
-
 from .execution_models import BudgetExceededError, MCPGovernanceViolationError, UnauthorizedUserDepartmentError, WorkflowStepResult
 from .conditions import evaluate_condition_rule, evaluate_trigger_conditions
 from .branch_routing import BranchRouting
@@ -28,8 +27,8 @@ from .step_runner import WorkflowStepRunner
 from .stages import group_steps_into_stages
 from .agent_scope import require_agent_scope, require_workflow_actor
 from .cancellation import cancellation_requested, finish_execution
+from .run_claim import activate_resource_dispatch, claim_run
 from .shared_run_admission import declares_shared_workspace, lock_shared_execution, require_run_lock, require_shared_admission
-
 logger = logging.getLogger(__name__)
 
 
@@ -188,12 +187,13 @@ class WorkflowEngine:
                 return self.db.get_workflow_execution(execution_id)
             existing_exec = self.db.get_workflow_execution(execution_id)
         else:
-            from .run_claim import claim_run
             existing_exec, claimed = claim_run(self.db, workflow, execution_id, trigger_type, trigger_payload,
                 payload_hash, computed_hash, checkpoint=checkpoint, playground=playground,
                 channel_lease=channel_lease, user_context=user_context)
             if not claimed:
                 return self.db.get_workflow_execution(execution_id)
+        if not activate_resource_dispatch(self.db, workflow, execution_id, trigger_payload, checkpoint=checkpoint, playground=playground):
+            return self.db.get_workflow_execution(execution_id)
         try:
             sandbox = self.sandbox_manager.create_sandbox(
                 execution_id=execution_id, source_workspace=None if playground else source_workspace,

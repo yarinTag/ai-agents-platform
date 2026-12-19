@@ -1,5 +1,10 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Resource-enabled workflow admission atomically claims the lock and execution.
+Consume the exact pre-dispatch authority before allocating a sandbox. Never
+expire activated or legacy ownership by time alone; release after confirmed
+cleanup. See [workflow contracts](poc/workflows/AGENTS.md).
+
 SQLite `ConnectionStore` rejects frozen cutover sources before connection
 use and rechecks under a writer transaction before schema initialization.
 Previously observed cutover sources cannot self-heal into an empty database

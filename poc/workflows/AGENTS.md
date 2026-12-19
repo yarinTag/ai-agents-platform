@@ -1,5 +1,11 @@
 # AGENTS.md - Workflows Engine & Playbooks Service
 
+Before its first sandbox allocation a resource-enabled initial run must
+consume its 60-second pre-dispatch authority. Cancellation, expiry, competing
+recovery and activation serialize on SQLite's writer transaction. A worker
+whose unused claim was retired cannot allocate a sandbox or admit a step.
+Existing and already activated runs require normal cleanup evidence.
+
 Resource-enabled manual, scheduled and verified channel executions enter
 RUNNING only in the transaction that acquires the department-scoped resource.
 For channel resources, admission first reads the server-owned parameters and

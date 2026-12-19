@@ -3,14 +3,17 @@ import json
 import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from threading import Barrier
 
 import pytest
 
 from backend.dependencies import get_workflow_engine
 from poc.tests.test_access_policy import access_lab, headers
-from storage.workflow_resource_locks import acquire_running, claim_webhook, confirm_offer, lease_webhook_offers
-from workflows.cancellation import finish_execution
+from runtime.models import AgentRun, TaskStatus
+from storage.workflow_resource_locks import (PRE_DISPATCH_SECONDS, acquire_running, begin_resource_dispatch, claim_webhook,
+                                            confirm_offer, initialize, lease_webhook_offers)
+from workflows.cancellation import admit_step, finish_execution
 from workflows.engine import WorkflowEngine, compute_execution_hash
 from workflows.parser import WorkflowParser
 from workflows.resource_locks import ResourceBusy, parse_lock_policy
@@ -187,3 +190,104 @@ def test_concurrent_admission_has_one_resource_owner(access_lab, same_execution)
         states = {row['id']: row['status'] for row in con.execute('SELECT id,status FROM workflow_executions')}
     assert states[owner['execution_id']] == 'RUNNING'
     assert sorted(states.values()) == (['RUNNING'] if same_execution else ['FAILED', 'RUNNING'])
+
+
+def _claim_recoverable(db, identity):
+    workflow = db.get_workflow('atlas_engineering_workflow')
+    digest = compute_execution_hash(workflow.id, None, revision=workflow.revision)
+    assert claim_run(db, workflow, identity, 'MANUAL', None, digest, digest,
+                     checkpoint=None, playground=False)[1]
+    return workflow, parse_lock_policy(json.loads(workflow.definition_json)).resource_key(None)
+
+
+@pytest.mark.parametrize('activated,recorded_effect', [(False, False), (True, False), (False, True)])
+def test_only_provably_undispatched_resource_claim_expires(access_lab, activated, recorded_effect):
+    db, _, _ = access_lab
+    db.update_workflow('atlas_engineering_workflow', definition_json='{"lock_key":"recovery-resource","steps":[]}')
+    workflow, key = _claim_recoverable(db, 'interrupted-owner')
+    if activated:
+        assert begin_resource_dispatch(db, workflow, 'interrupted-owner', key)
+    if recorded_effect:
+        db.update_workflow_execution('interrupted-owner', sandbox_path='unsettled-workspace')
+    future = time.time() + PRE_DISPATCH_SECONDS + 1
+    lease_webhook_offers(db, now=future)
+    if activated or recorded_effect:
+        assert db.get_workflow_execution('interrupted-owner').status == 'RUNNING'
+        with pytest.raises(ResourceBusy):
+            _claim_recoverable(db, 'competing-owner')
+    else:
+        assert db.get_workflow_execution('interrupted-owner').status == 'FAILED'
+        assert not begin_resource_dispatch(db, workflow, 'interrupted-owner', key)
+        _claim_recoverable(db, 'competing-owner')
+        with db._get_connection() as con:
+            owner, = con.execute('SELECT execution_id FROM workflow_resource_locks').fetchall()
+            assert owner['execution_id'] == 'competing-owner'
+
+
+def test_pre_dispatch_cancel_releases_exact_owner_without_starting_work(access_lab):
+    db, _, actors = access_lab
+    db.update_workflow('atlas_engineering_workflow', definition_json='{"lock_key":"recovery-resource","steps":[]}')
+    workflow, key = _claim_recoverable(db, 'cancel-before-effect')
+    actor = actors['atlas', 'ORG_ADMIN']
+    assert db.request_workflow_cancellation('cancel-before-effect', 'atlas', actor.id,
+                                            allow_running=True).status == 'CANCELLING'
+    assert not begin_resource_dispatch(db, workflow, 'cancel-before-effect', key)
+    assert db.get_workflow_execution('cancel-before-effect').status == 'CANCELLED'
+    _claim_recoverable(db, 'next-owner')
+
+
+def test_resource_worker_cannot_admit_steps_until_authority_is_consumed(access_lab):
+    db, _, _ = access_lab
+    db.update_workflow('atlas_engineering_workflow', definition_json='{"lock_key":"recovery-resource","steps":[]}')
+    workflow, key = _claim_recoverable(db, 'pending-owner')
+    task = AgentRun('wf_task_pending_owner', 'atlas_engineering_agent', None, 'Scoped step',
+                    TaskStatus.RUNNING, datetime.now(), organization_id='atlas')
+    record = {'id': 'pending-step', 'execution_id': 'pending-owner', 'step_key': 'test',
+              'agent_id': task.agent_id, 'status': 'RUNNING', 'task_run_id': task.run_id,
+              'input_data': None, 'output_data': None, 'input_tokens': 0, 'output_tokens': 0,
+              'cost_usd': 0.0, 'started_at': None, 'completed_at': None}
+    assert not admit_step(db, task, record)
+    assert db.get_task_run(task.run_id) is None
+    assert begin_resource_dispatch(db, workflow, 'pending-owner', key)
+    assert admit_step(db, task, record)
+    assert db.get_task_run(task.run_id) is not None
+
+
+def test_pre_dispatch_activation_and_expiration_are_mutually_exclusive(access_lab):
+    db, _, _ = access_lab
+    db.update_workflow('atlas_engineering_workflow', definition_json='{"lock_key":"recovery-resource","steps":[]}')
+    workflow, key = _claim_recoverable(db, 'racing-owner')
+    with db._get_connection() as con:
+        deadline = con.execute('SELECT pre_dispatch_until FROM workflow_resource_locks').fetchone()[0]
+    barrier = Barrier(2)
+
+    def activate():
+        barrier.wait(timeout=10)
+        return begin_resource_dispatch(db, workflow, 'racing-owner', key, now=deadline - 1)
+
+    def reap():
+        barrier.wait(timeout=10)
+        lease_webhook_offers(db, now=deadline + 1)
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        activated, reaped = workers.submit(activate), workers.submit(reap)
+        won = activated.result(timeout=10)
+        reaped.result(timeout=10)
+    run = db.get_workflow_execution('racing-owner')
+    with db._get_connection() as con:
+        lock = con.execute('SELECT pre_dispatch_until FROM workflow_resource_locks').fetchone()
+    if won:
+        assert run.status == 'RUNNING' and lock is not None and lock['pre_dispatch_until'] is None
+    else:
+        assert run.status == 'FAILED' and lock is None
+
+
+def test_existing_resource_lock_schema_cannot_gain_pre_dispatch_authority(tmp_path):
+    with sqlite3.connect(tmp_path / 'legacy-lock.sqlite') as con:
+        con.execute("""CREATE TABLE workflow_resource_locks (
+            organization_id TEXT NOT NULL, department_id TEXT NOT NULL, resource_key TEXT NOT NULL,
+            execution_id TEXT NOT NULL UNIQUE, paused_clean INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(organization_id,department_id,resource_key))""")
+        con.execute("INSERT INTO workflow_resource_locks VALUES ('org','dept','resource','legacy-owner',0)")
+        initialize(con)
+        assert con.execute('SELECT pre_dispatch_until FROM workflow_resource_locks').fetchone() == (None,)

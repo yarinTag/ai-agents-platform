@@ -15,7 +15,9 @@ def stopped_before_start(step):
 def admit_step(db, task, record):
     with db._get_connection() as conn:
         conn.execute('BEGIN IMMEDIATE')
-        if not conn.execute("SELECT 1 FROM workflow_executions WHERE id=? AND status='RUNNING'",
+        if not conn.execute("""SELECT 1 FROM workflow_executions x WHERE id=? AND status='RUNNING'
+                            AND NOT EXISTS (SELECT 1 FROM workflow_resource_locks l
+                                WHERE l.execution_id=x.id AND l.pre_dispatch_until IS NOT NULL)""",
                             (record['execution_id'],)).fetchone():
             return False
         db.save_task_run(task, connection=conn)

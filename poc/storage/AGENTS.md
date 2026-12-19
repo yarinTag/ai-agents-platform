@@ -1,5 +1,17 @@
 # SQLite storage components
 
+`workflow_resource_locks.pre_dispatch_until` is a nullable epoch deadline.
+New claim rows receive 60 seconds; migration of legacy rows leaves NULL
+(work may already have started). `begin_resource_dispatch` consumes the
+exact unexpired owner, current workflow scope and revision before execution.
+Cancellation or expiry can retire a pending owner and release its resource
+only while the deadline is unconsumed and no sandbox path, linked steps,
+tool context, tool scope, repository workspace, approval, session or model
+reservation is recorded. The webhook
+offer poll retires at most twenty eligible expired owners per transaction;
+another admission can also retire an expired owner of its exact resource.
+Activated or evidence-bearing ownership remains fenced until confirmed release.
+
 Resource-enabled manual and Cron admission uses one writer transaction to
 claim the execution and its scoped resource. `settle_claimed_resource` also
 checks the current organization, department and revision. Contention commits

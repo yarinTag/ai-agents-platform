@@ -1,5 +1,10 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+New workflow resource claims carry a bounded pre-dispatch authority. The
+engine consumes it before allocating a sandbox. Only expired, unconsumed
+claims with no recorded work can be retired automatically. Existing and
+activated locks retain the confirmed-cleanup release boundary.
+
 Resource-enabled manual, Cron and channel executions commit RUNNING and
 resource ownership together, with current scope and lease checks before
 allocation. See [workflow contracts](poc/workflows/AGENTS.md).

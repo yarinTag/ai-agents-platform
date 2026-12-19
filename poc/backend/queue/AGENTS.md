@@ -9,6 +9,9 @@ only due queued executions with an available resource lock. Each batch leases up
 to twenty IDs for 60 seconds. Broker confirmation clears the offer lease. Errors
 or interruptions retain it for retry. A race for the lock requeues the same ID
 through SQLite. The worker message carries execution identity; intake owns input.
+Before selecting offers, the writer transaction retires up to twenty expired
+pre-dispatch owners with no recorded execution effects. Consumed or legacy
+ownership remains fenced. A late worker cannot consume a retired claim.
 
 `publish_workflow_execution` requires durable RabbitMQ for `CRON` messages.
 The process-local fallback rejects them. Repeated delivery of the same execution

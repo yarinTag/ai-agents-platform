@@ -38,7 +38,7 @@ See [workflow contracts](../poc/workflows/AGENTS.md) and
 | --- | --- | --- | --- |
 | Conditional DAG | Validated expressions, persisted skip decisions and approval continuation | Core DAG and approval-resume cases | Customer workflows |
 | Deterministic scripts | Saved Bash/Python, read-only repository sandbox, bounded JSON result | Actual Docker script, cancellation and retry acceptance | Customer script sets |
-| Resource locks and debounce | Department-scoped durable owner and queued successor, atomic manual/Cron/channel claim and confirmed terminal release, fixed debounce, current input | Real RabbitMQ coalescing, approval-held owner and SQLite transaction interruption/competing-claim cases | Reconciliation of unproven interrupted owners |
+| Resource locks and debounce | Department-scoped durable owner and queued successor, atomic manual/Cron/channel claim, fenced pre-dispatch recovery and confirmed terminal release, fixed debounce, current input | Real RabbitMQ coalescing, approval-held owner and SQLite transaction interruption/competing-claim cases | Reconciliation of interrupted owners after dispatch authority is consumed |
 | Interactive sessions | Signed Slack or GitHub replies, exact private task, approval/current-policy gates and `/done` | Signed local provider responses resume actual Direct worker and DAG | Dedicated Slack and GitHub App callback environment |
 | GitHub App and PAT | Host-managed scoped tokens, exact approved repositories and audit evidence | RSA and token scope fixture, parallel checkout against local Git repositories | Dedicated installation and repositories |
 | GitLab | Explicit project, pinned ref/tree/blob transport and bounded snapshot | Real local TLS and snapshot integrity cases | Dedicated GitLab project |
@@ -121,6 +121,12 @@ case and the three-profile Kata and Cilium checks passed.
 [Required CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50469902965),
 [Kata](https://github.com/yarinTag/ai-agents-platform/actions/runs/50469902812),
 [Cilium](https://github.com/yarinTag/ai-agents-platform/actions/runs/50469902884).
+
+Commit `b63830f` also passed required CI, RabbitMQ, PostgreSQL, Kata and Cilium.
+That revision covers atomic manual/Cron/channel resource acquisition and the
+configured retained-source facade's successful application initialization and
+subsequent denial after a new cutover is staged.
+[CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50470762027).
 [Source authority](architecture/ai-52-source-freeze-cutover.md),
 [recovery](disaster-recovery.md).
 

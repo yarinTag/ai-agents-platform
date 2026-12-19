@@ -1,5 +1,14 @@
 # Test source organization
 
+Resource recovery tests exercise unconsumed expiry, denial of late activation,
+same-resource successor admission, retention after activation or recorded
+work, cancellation before dispatch and legacy lock column migration using
+real SQLite. No active resource owner is released based on elapsed time alone.
+The RabbitMQ case disconnects an unacknowledged consumer after the actual
+webhook claim, advances its unused deadline in the test database and checks
+that the real worker retires the old execution and completes a same-resource
+successor with no old step, sandbox or dead-letter record.
+
 Resource admission tests abort real SQLite lock insertion for new and queued
 manual runs, scheduled occurrences and signed Telegram channel dispatches.
 The interrupted claim preserves the queued state or absence of a new row and

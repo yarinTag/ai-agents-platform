@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import time
 from datetime import datetime
 from urllib.parse import urlsplit
 
@@ -14,6 +15,7 @@ from backend.queue.worker import QueueWorkerDaemon
 from backend.scheduler.engine import CronSchedulerEngine
 from backend.dependencies import get_workflow_engine
 from poc.tests.test_access_policy import access_lab, headers
+from storage.workflow_resource_locks import claim_webhook, confirm_offer, lease_webhook_offers
 from workflows.engine import WorkflowEngine
 from workflows.sandbox import SandboxManager
 
@@ -211,3 +213,54 @@ async def test_webhook_worker_coalesces_input_while_resource_waits_for_approval(
     assert {run.id for run in db.list_workflow_executions(workflow_id=workflow.id)} == {
         execution_id, independent.json()['id'],
     }
+
+
+@pytest.mark.asyncio
+async def test_webhook_recovers_disconnected_consumer_before_resource_dispatch(access_lab, rabbitmq_url, tmp_path):
+    db, client, actors = access_lab
+    auth = headers(actors['atlas', 'ORG_ADMIN'])
+    workflow = db.update_workflow('atlas_engineering_workflow', is_active=True,
+        definition_json=json.dumps({'lock_key': '{{trigger.resource}}', 'steps': []}))
+    path = f'/api/v1/workflows/webhook/{workflow.webhook_token}'
+    sandbox = SandboxManager(str(tmp_path / 'sandbox'))
+    engine = WorkflowEngine(db, sandbox_manager=sandbox)
+    client.app.dependency_overrides[get_workflow_engine] = lambda: engine
+    first = client.post(path, headers=auth, json={'resource': 'shared'})
+    assert first.status_code == 202, first.text
+    interrupted_id = first.json()['id']
+    broker = MessageBroker(rabbitmq_url)
+    worker = QueueWorkerDaemon(broker=broker, db_manager=db, workflow_engine=engine)
+    try:
+        await broker.connect()
+        offer, = lease_webhook_offers(db)
+        await TaskQueuePublisher(broker).publish_workflow_execution(workflow.id, interrupted_id,
+            trigger_type='WEBHOOK', department_id=workflow.department_id, org_id=workflow.organization_id,
+            require_durable=True)
+        confirm_offer(db, offer)
+        async with await aio_pika.connect(rabbitmq_url) as interrupted:
+            channel = await interrupted.channel()
+            queue = await channel.declare_queue(QUEUE_WORKFLOW_EXECUTION, passive=True)
+            delivery = await queue.get(fail=True, no_ack=False)
+            assert json.loads(delivery.body)['execution_id'] == interrupted_id
+            assert claim_webhook(db, workflow, interrupted_id) == {'resource': 'shared'}
+            assert db.get_workflow_execution(interrupted_id).status == 'RUNNING'
+            assert not delivery.processed and not list(sandbox.base_dir.iterdir())
+        # Advance only the unused claim deadline in this isolated database.
+        with db._get_connection() as con:
+            con.execute('UPDATE workflow_resource_locks SET pre_dispatch_until=? WHERE execution_id=?',
+                        (time.time() - 1, interrupted_id))
+        second = client.post(path, headers=auth, json={'resource': 'shared'})
+        assert second.status_code == 202 and second.json()['id'] != interrupted_id
+        successor = second.json()['id']
+        await worker.start()
+        await asyncio.wait_for(_wait_for_worker(db, broker, worker, successor), timeout=12)
+        retired = db.get_workflow_execution(interrupted_id)
+        assert retired.status == 'FAILED' and retired.sandbox_path is None
+        assert retired.error_message == 'Workflow resource admission expired before dispatch.'
+        with db._get_connection() as con:
+            assert not con.execute('SELECT 1 FROM workflow_step_runs WHERE execution_id=?', (interrupted_id,)).fetchone()
+            assert not con.execute('SELECT 1 FROM workflow_resource_locks').fetchone()
+        assert (await broker.get_queue_stats())['queues'][DLQ_QUEUE_NAME] == 0
+    finally:
+        await worker.stop()
+        await broker.disconnect()
