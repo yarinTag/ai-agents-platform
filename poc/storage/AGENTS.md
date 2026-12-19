@@ -859,3 +859,11 @@ snapshot is advisory. The transactional claim still decides who can dispatch.
 initiator. QUEUED and expired LEASED records can be claimed together with
 their immutable run provenance. Only a current 120-second lease can settle
 or defer. Model dispatch still uses the shared at-most-once score journal.
+
+storage.workflow_interruption is an offline SQLite operator command. A consumed
+resource claim, current organization and department, exact recursive task origins,
+released workspaces, settled calls and fresh installation-bound Ed25519 statement
+are required. BEGIN IMMEDIATE covers snapshot verification, RUNNING to FAILED or
+CANCELLING to CANCELLED, eligible task/step closure, signed audit_logs insertion
+and lock removal. No migration, startup worker, refund or replay. See the
+[runbook](../../docs/operations-runbook.md#interrupted-resource-owners).

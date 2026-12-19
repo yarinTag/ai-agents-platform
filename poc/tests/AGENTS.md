@@ -1302,3 +1302,7 @@ evidence in the saved history.
 
 `test_workflow_evaluation_jobs.py` checks deterministic enrollment, stale
 lease fencing, current opt-out, revoked initiator and missing judge deferral.
+
+test_workflow_interruption.py uses real SQLite, a subprocess exiting mid-transaction,
+Ed25519 keys and competing writers to test retirement, rollback, stale evidence,
+pre-dispatch exclusion, unfinished calls and preserved budget reservations.

@@ -178,3 +178,46 @@ identifiers. A separate isolated Slack binding and authenticated thread
 provide the interactive-session acceptance. Send a verified reply and
 `/done` to the selected thread while its workflow is waiting and verify the
 same runtime session and following DAG step.
+
+## Interrupted resource owners
+
+Use this offline procedure only for ordinary SQLite installations under exclusive
+operator control. Disable worker startup, schedulers and queue consumers first.
+Exclude shared runs, cutover installations and externally managed source authority.
+Use the existing approval or session recovery procedure for outstanding gates.
+Keep a backup and retain the external incident record. A missing PID, timeout,
+empty runtime map or missing sandbox path cannot prove cleanup.
+
+From poc, inspect the exact resource owner without initializing the application.
+
+    python -m storage.workflow_interruption DATABASE INSTALLATION EXECUTION
+
+The output is an **unsigned proposal**. Its true fields are required assertions,
+not observed facts. An independent monitor must match the installation, exact
+execution, scoped tasks and snapshot against its own observations. Verify the old
+owner cannot restart, all workers and descendants have exited, all containers,
+network resources and sandbox directories are removed, and every publication,
+connector write and in-flight model request has a known operational outcome.
+Reconcile remote state against provider receipts. Never retry an ambiguous write.
+A final invoice may remain unknown and its budget reservation remains intact.
+If any evidence is missing, keep the lock and investigate.
+
+The deployment monitor signs the exact UTF-8 bytes of Python
+`json.dumps(statement, sort_keys=True, separators=(',', ':'), allow_nan=False)`
+with Ed25519. Store the proposal object under `statement` and the hexadecimal
+signature under `signature` in a JSON receipt. Only the trusted local operator
+may select the installation and its pre-provisioned raw 32-byte public key.
+Never use a key supplied by a workflow or receipt sender. The CLI is a privileged
+database maintenance tool. It does not provide a monitor or manage trust roots.
+
+    python -m storage.workflow_interruption DATABASE INSTALLATION EXECUTION --public-key PINNED_KEY --receipt RECEIPT
+
+Within five minutes of issuance the command rechecks the current snapshot under
+the SQLite writer lock. Future, changed, invalid and already consumed statements
+cannot authorize retirement. RUNNING becomes FAILED and CANCELLING becomes
+CANCELLED. Unfinished eligible tasks and steps follow the same outcome.
+The transaction preserves completed work and billing records, saves the signed
+receipt and signer fingerprint in audit_logs as workflow.interruption.retired,
+then releases exactly one owner. Verify that audit entry before restarting
+consumers. No step, PR, tool call or workflow is replayed. Review a new run
+separately. No production activation or automatic interruption detector is included.

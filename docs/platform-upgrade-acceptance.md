@@ -39,8 +39,8 @@ See [workflow contracts](../poc/workflows/AGENTS.md) and
 | --- | --- | --- | --- |
 | Conditional DAG | Validated expressions, persisted skip decisions and approval continuation | Core DAG and approval-resume cases | Customer workflows |
 | Deterministic scripts | Saved Bash/Python, read-only repository sandbox, bounded JSON result | Actual Docker script, cancellation and retry acceptance | Customer script sets |
-| Resource locks and debounce | Department-scoped durable owner and queued successor, atomic manual/Cron/channel claim, fenced pre-dispatch recovery and confirmed terminal release, persisted cleanup boundary and exact task observations, fixed debounce, current input | Real RabbitMQ coalescing, approval-held owner, SQLite transaction/restart recovery and actual Direct worker exit/callback cases; required CI pending | Reconciliation of interrupted active owners with unresolved effects |
-| Maker-checker and delegation settlement | Reviewer completes within the step deadline and budget; child insertion, parent wait and eligible continuation are atomic | Real loopback reviewer and dependent step, two competing SQLite child reservations; required CI pending | Customer multi-agent workflows and interrupted active task reconciliation |
+| Resource locks and debounce | Department-scoped durable owner and queued successor, atomic manual/Cron/channel claim, fenced pre-dispatch recovery and confirmed terminal release, persisted cleanup boundary and exact task observations, fixed debounce, current input | Real RabbitMQ coalescing, approval-held owner, SQLite transaction/restart recovery and actual Direct worker exit/callback cases | Independent deployment evidence for interrupted owners |
+| Maker-checker and delegation settlement | Reviewer completes within the step deadline and budget; child insertion, parent wait and eligible continuation are atomic | Real loopback reviewer and dependent step, two competing SQLite child reservations | Customer multi-agent workflows and live recovery drills |
 | Interactive sessions | Signed Slack or GitHub replies, exact private task, approval/current-policy gates and `/done` | Signed local provider responses resume actual Direct worker and DAG | Dedicated Slack and GitHub App callback environment |
 | GitHub App and PAT | Host-managed scoped tokens, exact approved repositories and audit evidence | RSA and token scope fixture, parallel checkout against local Git repositories | Dedicated installation and repositories |
 | GitLab | Explicit project, pinned ref/tree/blob transport and bounded snapshot | Real local TLS and snapshot integrity cases | Dedicated GitLab project |
@@ -186,3 +186,10 @@ Direct trace, cancellation and interactive continuation cases passed.
 The original implementation plan and the accepted continuation remain open
 until the required live provider and installation evidence has been obtained
 and the final reviewed PR includes the completed scope.
+
+The Playground correction at 6e9648a passed [required CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50510884769),
+[Kata](https://github.com/yarinTag/ai-agents-platform/actions/runs/50510884746)
+and [Cilium](https://github.com/yarinTag/ai-agents-platform/actions/runs/50510884745).
+Subsequent offline [interruption retirement](operations-runbook.md#interrupted-resource-owners)
+requires independent signed evidence. A deployment monitor and live incident
+exercise remain separate from local SQLite crash tests.

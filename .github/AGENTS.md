@@ -461,3 +461,6 @@ The security suite additionally selects poc/tests/test_context_file_versions.py 
 sandbox and network admission changes. The job creates and removes its own
 loopback kind cluster with the default CNI disabled, installs the pinned Cilium
 release and runs `poc/tests/runner_cilium_acceptance.py`.
+
+The runtime shard includes test_workflow_interruption.py for offline signed
+retirement and competing SQLite writers. It needs no deployment key or cluster.
