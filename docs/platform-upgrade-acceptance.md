@@ -106,10 +106,14 @@ Production still requires
 complete governed PostgreSQL service ports, external durable backend selection,
 the current point-of-effect authority gate, independent installation
 credentials/monitoring and reviewed restore epochs.
-The opt-in external gate now binds each retained SQLite source connection to
-its current target abort and physical local thaw. Its new PostgreSQL acceptance
-case covers target-lock serialization and loss of authority; CI evidence is
-recorded separately when available.
+The opt-in external gate binds each retained SQLite source connection to
+its current target abort and physical local thaw. The PostgreSQL shard at
+`fa6b630` passed all 375 tests including 12 SQLite and 8 PostgreSQL cutover
+cases, with zero skips and failures. The configured source case verifies the
+external decision, local thaw, shared lock and missing-source refusal. The
+Kata and Cilium jobs also passed. The native npm job in that CI run failed
+during a public package TLS handshake before the benchmark began.
+[PostgreSQL and runtime CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50469122046).
 [Source authority](architecture/ai-52-source-freeze-cutover.md),
 [recovery](disaster-recovery.md).
 

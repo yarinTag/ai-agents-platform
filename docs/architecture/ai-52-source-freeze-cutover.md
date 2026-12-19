@@ -229,3 +229,9 @@ incompatible control, and the real durable abort-to-thaw path. All 11 SQLite
 and 7 PostgreSQL cutover cases passed without skips at `5db3370`, alongside the
 encrypted backup/restore acceptance.
 [PostgreSQL CI report](https://github.com/yarinTag/ai-agents-platform/actions/runs/50422354480)
+
+At `fa6b630`, all 375 PostgreSQL-shard cases passed with no failures or skips,
+including 12 local cutover and 8 target cutover cases. The new application
+configuration case proves real PostgreSQL shared advisory exclusion, exact local
+thaw, missing-file refusal and invalidation after a subsequent staged source.
+[PostgreSQL CI report](https://github.com/yarinTag/ai-agents-platform/actions/runs/50469122046)
