@@ -137,9 +137,12 @@ The separate `workflow-history` v5 profile adds the 15 P0–P3 workflow tables
 to the 62-table operational inventory and introduces the matching version-2
 source freeze, exact stage/abort and external authority. The PostgreSQL shard
 at `1062604` passed all 386 tests, including eleven new v5 cases, with zero
-failures and skips. Current-authorized v5 evidence and tool-output readers
-are selected for the next isolated database verification.
+failures and skips. The subsequent v5 archive reader at `4f00a50` passed
+required CI, including 387 PostgreSQL cases with zero failures or skips.
+The new reader case verifies current scope, member revocation, exact output
+pages and redaction, and denial for missing or changed recovery holds.
 [PostgreSQL CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50476384789).
+[Reader CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50477164449).
 [Workflow history contract](architecture/ai-52-workflow-history-migration.md).
 [Source authority](architecture/ai-52-source-freeze-cutover.md),
 [recovery](disaster-recovery.md).

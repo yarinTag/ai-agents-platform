@@ -140,6 +140,11 @@ errors or skips. All eleven new v5 preview/import/freeze and guard-extension
 cases passed against their selected source and target fixtures.
 [PostgreSQL CI report](https://github.com/yarinTag/ai-agents-platform/actions/runs/50476384789).
 
+Commit `4f00a50` passed all 387 PostgreSQL cases without errors, failures or
+skips. Its archive reader case verified the exact authorized output pages,
+metadata, redaction, current membership revocation and altered/missing holds.
+[Reader CI report](https://github.com/yarinTag/ai-agents-platform/actions/runs/50477164449).
+
 The [native backup acceptance](../disaster-recovery.md#isolated-postgresql-backup-acceptance)
 also selects v5 for encrypted dump, restore, exact receipt/hold verification
 and authorized post-restore history reads in a separate disposable database.
