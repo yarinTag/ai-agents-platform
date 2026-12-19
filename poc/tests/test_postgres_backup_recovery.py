@@ -18,10 +18,12 @@ from poc.tests.test_configuration_migration import source
 from poc.tests.test_execution_migration import history_source
 from poc.tests.test_operational_migration import operational_migration
 from poc.tests.test_runner_postgres import journal
-from storage.operational_postgres import OperationalHistoryMigration
+from poc.tests.test_workflow_history_migration import single_workflow_source, workflow_source, workflow_migration, CALL_ID
 from storage.operational_snapshot import extract_operational_history
-from storage.postgres_cutover_decisions import PostgresCutoverDecisions
+from storage.postgres_authorized_workflow_history import PostgresAuthorizedWorkflowHistory
+from storage.postgres_cutover_decisions import PostgresCutoverDecisions, PostgresWorkflowCutoverDecisions
 from storage.sqlite_cutover_fence import freeze_source, inspect_frozen
+from storage.workflow_history_snapshot import extract_workflow_history
 
 
 def backup_configuration():
@@ -75,8 +77,19 @@ def restored_database(admin_dsn, restricted_dsn):
                 cursor.execute(sql.SQL('DROP DATABASE {} WITH (FORCE)').format(sql.Identifier(name)))
 
 
-def test_encrypted_postgres_backup_restores_exact_held_authority(single_org_source, operational_migration, tmp_path):
+@pytest.mark.parametrize('profile', ['operational-history', 'workflow-history'])
+def test_encrypted_postgres_backup_restores_exact_held_authority(profile, request, tmp_path):
     container, admin_dsn, restricted_dsn = backup_configuration()
+    if profile == 'workflow-history':
+        source_path = request.getfixturevalue('single_workflow_source')
+        migration = request.getfixturevalue('workflow_migration')
+        extractor = extract_workflow_history
+        decisions_class = PostgresWorkflowCutoverDecisions
+    else:
+        source_path = request.getfixturevalue('single_org_source')
+        migration = request.getfixturevalue('operational_migration')
+        extractor = extract_operational_history
+        decisions_class = PostgresCutoverDecisions
     import psycopg2
     remote_identity = postgres_command(container, 'psql', '-XAt', '-U', 'postgres', '-d', 'runner_acceptance',
                                        '-c', 'SELECT system_identifier FROM pg_control_system()').decode().strip()
@@ -89,18 +102,17 @@ def test_encrypted_postgres_backup_restores_exact_held_authority(single_org_sour
     aad = b'organization-provider:v1:org-a:fixture'
     nonce = os.urandom(12)
     ciphertext = AESGCM(content_key).encrypt(nonce, credential, aad)
-    with closing(sqlite3.connect(single_org_source)) as connection:
+    with closing(sqlite3.connect(source_path)) as connection:
         with connection:
             connection.execute('UPDATE organization_provider_credentials SET ciphertext=?,nonce=? '
                                "WHERE organization_id='org-a' AND provider='fixture'", (ciphertext, nonce))
-    snapshot = extract_operational_history(single_org_source, 'org-a')
-    migration = operational_migration
+    snapshot = extractor(source_path, 'org-a')
     migration.apply(snapshot, expected_sha256=snapshot.sha256)
-    proof = freeze_source(single_org_source, 'org-a', 'user-org-a', 'c' * 32,
-                          expected_sha256=snapshot.sha256)
-    decisions = PostgresCutoverDecisions(migration.connect, migration.namespace)
+    proof = freeze_source(source_path, 'org-a', 'user-org-a', 'c' * 32,
+                          expected_sha256=snapshot.sha256, profile=profile)
+    decisions = decisions_class(migration.connect, migration.namespace)
     decisions.initialize('org-a', 'user-org-a')
-    staged = decisions.stage('org-a', single_org_source, 'user-org-a')
+    staged = decisions.stage('org-a', source_path, 'user-org-a')
 
     dump = postgres_command(container, 'pg_dump', '-U', 'postgres', '-d', 'runner_acceptance',
                             '--format=custom', '--schema', migration.namespace)
@@ -115,16 +127,18 @@ def test_encrypted_postgres_backup_restores_exact_held_authority(single_org_sour
     sealed = backup.read_bytes()
     with pytest.raises(InvalidTag):
         AESGCM(AESGCM.generate_key(bit_length=256)).decrypt(sealed[:12], sealed[12:], backup_aad)
+    with pytest.raises(InvalidTag):
+        AESGCM(backup_key).decrypt(sealed[:12], sealed[12:], backup_aad + b':wrong-snapshot')
     with restored_database(admin_dsn, restricted_dsn) as (name, connect):
         postgres_command(container, 'pg_restore', '-U', 'postgres', '-d', name,
                          '--exit-on-error', '--single-transaction',
                          input_bytes=AESGCM(backup_key).decrypt(sealed[:12], sealed[12:], backup_aad))
-        restored = PostgresCutoverDecisions(connect, migration.namespace)
-        assert restored.stage('org-a', single_org_source, 'user-org-a') == staged
+        restored = decisions_class(connect, migration.namespace)
+        assert restored.stage('org-a', source_path, 'user-org-a') == staged
         with restored.transaction('org-a') as cursor:
             cursor.execute('SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user')
             assert dict(cursor.fetchone()) == {'rolsuper': False, 'rolbypassrls': False}
-            rows = OperationalHistoryMigration.read_rows(cursor, 'org-a')
+            rows = migration.read_rows(cursor, 'org-a')
             assert rows == snapshot.rows
             cursor.execute('SELECT ciphertext,nonce FROM organization_provider_credentials '
                            "WHERE organization_id='org-a' AND provider='fixture'")
@@ -142,4 +156,12 @@ def test_encrypted_postgres_backup_restores_exact_held_authority(single_org_sour
             assert cursor.fetchall() == []
             cursor.execute('SELECT * FROM organization_provider_credentials')
             assert cursor.fetchall() == []
-    assert inspect_frozen(single_org_source, 'org-a') == proof
+        if profile == 'workflow-history':
+            history = PostgresAuthorizedWorkflowHistory(connect, migration.namespace)
+            page = history.get_tool_output_page('org-a', 'exec-a', 'step-a', CALL_ID, 1, actor_id='viewer-a')
+            assert page['archive_only'] and 'token=[REDACTED]' in page['text']
+            evidence = history.get_execution_evidence('org-a', 'exec-eval', actor_id='viewer-a')
+            assert evidence['evaluations']['items'][0]['score'] == 75
+            with pytest.raises(PermissionError):
+                history.get_tool_output_page('org-a', 'exec-a', 'step-a', CALL_ID, 1, actor_id='user-org-b')
+    assert inspect_frozen(source_path, 'org-a') == proof

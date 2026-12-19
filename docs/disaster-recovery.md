@@ -24,10 +24,11 @@ Proof rotation invalidates outstanding challenges. Existing links require separa
 
 The required PostgreSQL CI job uses `test_postgres_backup_recovery.py` to
 exercise native pg_dump and pg_restore on a single disposable staged
-operational schema. It stores the custom-format archive as AES-256-GCM
+operational schema, with separate v4 and v5 workflow-history cases. It stores the custom-format archive as AES-256-GCM
 ciphertext, bound to its namespace and source snapshot digest. The backup key
 and the fixture provider credential key are separately generated for the test.
-An incorrect backup key or credential key fails authentication.
+An incorrect backup key, source-snapshot associated data or credential key
+fails authentication.
 
 The restore is into a distinct, randomly named database before the restricted
 application role verifies the exact imported rows, durable STAGED cutover
@@ -35,6 +36,11 @@ decision, tenant RLS and all three replay-hold layers. The original SQLite
 source remains frozen throughout the exercise. The backup acceptance passed
 without skips in the PostgreSQL CI at `5db3370`.
 [PostgreSQL CI report](https://github.com/yarinTag/ai-agents-platform/actions/runs/50422354480)
+
+The v5 acceptance additionally reads an exact, redacted tool-output page and
+saved evaluation score using a current authorized personal member from the
+restored database, and verifies denial for an unrelated organization. Its
+retained raw archive data stays under the same immutable recovery holds.
 
 No restored authority is
 activated. Deployment-specific key custody, recovery epochs and reconciliation

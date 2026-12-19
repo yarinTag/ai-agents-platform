@@ -132,3 +132,7 @@ The PostgreSQL shard at commit `1062604` passed all 386 tests without failures,
 errors or skips. All eleven new v5 preview/import/freeze and guard-extension
 cases passed against their selected source and target fixtures.
 [PostgreSQL CI report](https://github.com/yarinTag/ai-agents-platform/actions/runs/50476384789).
+
+The [native backup acceptance](../disaster-recovery.md#isolated-postgresql-backup-acceptance)
+also selects v5 for encrypted dump, restore, exact receipt/hold verification
+and authorized post-restore history reads in a separate disposable database.

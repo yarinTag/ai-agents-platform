@@ -1,5 +1,11 @@
 # Test source organization
 
+Native encrypted backup acceptance covers both v4 and v5 archive targets.
+The v5 restore includes all workflow-capability rows and verifies the
+current-authorized evaluation and redacted tool-page read ports in the
+separately restored database. Incorrect key or snapshot associated data fails
+authentication before restore.
+
 The v5 archive reader test covers current manager/member access, bounded
 execution metadata with no tokens, UTF-8 page continuation and redaction,
 exact execution/step/call matching, revoked membership and missing output
