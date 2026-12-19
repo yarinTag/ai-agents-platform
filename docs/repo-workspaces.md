@@ -401,6 +401,20 @@ uncached run took 8.71 s. The prefetched warm run reduced that uncached time
 by 32.30%. The encrypted entry was 77.2 MB.
 [Paired runtime CI report](https://github.com/yarinTag/ai-agents-platform/actions/runs/50252319340)
 
+A subsequent same-host dashboard trial used identical sources, image and
+script with independently scoped gzip level-1 and level-6 archives. Three
+alternating warm samples and one cold sample per level gave:
+
+| Compression | Encrypted archive | Cold workflow | Median warm workflow | Median archive input |
+| --- | ---: | ---: | ---: | ---: |
+| Level 1 | 78.65 MB | 12.82 s | 4.66 s | 2.31 s |
+| Level 6 | 68.17 MB | 17.96 s | 4.54 s | 2.04 s |
+
+Level 6 reduced archive size by 13.3% and median warm workflow time by
+2.54%, while the cold archive export increased from 5.00 s to 10.22 s.
+Level 1 remains the default to keep initial publication fast.
+[Compression runtime CI report](https://github.com/yarinTag/ai-agents-platform/actions/runs/50366274698)
+
 The runtime CI report for commit `b818838` measured these median total
 workflow times across three runs per mode. The baseline disables dependency
 caching. The npm baseline uses the vendored, offline tarballs.
