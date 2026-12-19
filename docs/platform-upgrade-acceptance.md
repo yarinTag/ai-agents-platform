@@ -127,6 +127,18 @@ That revision covers atomic manual/Cron/channel resource acquisition and the
 configured retained-source facade's successful application initialization and
 subsequent denial after a new cutover is staged.
 [CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50470762027).
+
+Commit `8b7bf8a` passed required CI, including the real RabbitMQ case where
+the consumer disconnected after claiming the execution and before consuming
+dispatch authority. Only the unconsumed owner expired, and its successor ran.
+[CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50471659737).
+
+The separate `workflow-history` v5 profile adds the 15 P0–P3 workflow tables
+to the 62-table operational inventory and introduces the matching version-2
+source freeze, exact stage/abort and external authority. Its isolated source
+tests cover all added tables and legacy compatibility; PostgreSQL verification
+is recorded after the required shard runs.
+[Workflow history contract](architecture/ai-52-workflow-history-migration.md).
 [Source authority](architecture/ai-52-source-freeze-cutover.md),
 [recovery](disaster-recovery.md).
 

@@ -1,5 +1,12 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+The opt-in `workflow-history` v5 migration captures 77 tables, including
+Cron, resource/webhook ownership, interactive sessions, PR impact, evaluation
+and retained tool-output bytes. Every new record receives an archive-only
+hold. A version-2 source freeze binds the expanded trigger inventory and a
+v5-specific PostgreSQL stage/abort decision. See the
+[workflow history migration](docs/architecture/ai-52-workflow-history-migration.md).
+
 New workflow resource claims carry a bounded pre-dispatch authority. The
 engine consumes it before allocating a sandbox. Only expired, unconsumed
 claims with no recorded work can be retired automatically. Existing and

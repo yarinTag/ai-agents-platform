@@ -1,5 +1,12 @@
 # Test source organization
 
+`test_workflow_history_migration.py` stages one synthetic evidence row in each
+of the 15 new inventory tables, verifies exact preview and CLI digest, rejects
+foreign/inconsistent lineage, checks every additional DML guard, and exercises
+real PostgreSQL import/retry, sticky holds, tenant RLS, versioned stage/abort
+and configured-source access. The legacy cutover test also verifies guard
+extension from a confirmed thawed v1 source without changing its prior receipt.
+
 Resource recovery tests exercise unconsumed expiry, denial of late activation,
 same-resource successor admission, retention after activation or recorded
 work, cancellation before dispatch and legacy lock column migration using

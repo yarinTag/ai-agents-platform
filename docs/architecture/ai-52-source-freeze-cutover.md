@@ -5,6 +5,12 @@ decision contracts. Subsequent isolated CI exercised them against real SQLite
 and PostgreSQL with a restricted RLS role. The current application stays on
 SQLite and the PostgreSQL target remains staged/archive authority.
 
+The separate [workflow-history v5 profile](ai-52-workflow-history-migration.md)
+uses the same protocol with receipt schema version 2 and the expanded 77-table
+guard inventory. Select the matching profile explicitly for new freeze and
+external-authority configuration. The v1/v4 contracts below retain their
+original identity and digest.
+
 ## Scope and non-executable decisions
 
 This slice supplies real database-DML freeze code and durable STAGED/ABORTED target
@@ -147,15 +153,19 @@ target ABORTED before source writes, avoiding a pretend cross-database transacti
 
 Applications retaining a SQLite source after an aborted cutover can set
 `PLATFORM_SQLITE_SOURCE_AUTHORITY_FILE` to an absolute deployment-owned JSON
-file. The object has exactly five string fields:
+file. The object has five required string fields:
 
 | Field | Binding |
 | --- | --- |
 | organization_id | Single source organization |
 | cutover_id | Exact 32-character lowercase hexadecimal cutover identity |
-| namespace | Existing signature-validated v4 target schema |
+| namespace | Existing signature-validated target schema matching the selected profile |
 | source_path | Absolute path matching the application SQLite database |
 | target_dsn_file | Absolute path to a protected PostgreSQL connection string file |
+
+The optional string `profile` selects `operational-history` (the default v4
+contract) or `workflow-history` (v5). A profile/receipt/schema mismatch denies
+application source access.
 
 The config is read while constructing DatabaseManager. Keep both files outside
 model-accessible workspaces; retain the configuration across startup and

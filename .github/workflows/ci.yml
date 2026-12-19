@@ -325,6 +325,7 @@ jobs:
           poc/tests/test_execution_migration.py
           poc/tests/test_agent_migration.py
           poc/tests/test_operational_migration.py
+          poc/tests/test_workflow_history_migration.py
           poc/tests/test_memory_migration_lineage.py
           poc/tests/test_task_context_migration.py
           poc/tests/test_postgres_current_authority.py

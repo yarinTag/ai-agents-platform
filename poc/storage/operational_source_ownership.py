@@ -28,7 +28,7 @@ def check_scoped(connection, org, table, key, identifiers):
             raise MigrationConflict(f'Foreign or unowned operational reference in {table}.')
 
 
-def validate_source_ownership(connection, org, rows):
+def validate_source_ownership(connection, org, rows, *, covered_tables=()):
     present = {row['name'] for row in connection.execute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*'")}
     known = {table.name for table in spec.TABLES} | {
@@ -36,19 +36,20 @@ def validate_source_ownership(connection, org, rows):
         'workflow_agent_session_checkpoints'} | SCHEDULE_TABLES | RESOURCE_DISPATCH_TABLES | INTERACTIVE_SESSION_TABLES | IMPACT_TABLES | EVALUATION_TABLES
     if present - known:
         raise MigrationConflict('Source contains tables outside the reviewed operational inventory.')
-    for table in sorted(present & SCHEDULE_TABLES):
+    covered_tables = set(covered_tables)
+    for table in sorted(present & SCHEDULE_TABLES - covered_tables):
         if connection.execute(f'SELECT 1 FROM {table} WHERE organization_id=? LIMIT 1', (org,)).fetchone():
             raise MigrationConflict('Workflow schedule history requires a separate migration inventory.')
-    for table in sorted(present & RESOURCE_DISPATCH_TABLES):
+    for table in sorted(present & RESOURCE_DISPATCH_TABLES - covered_tables):
         if connection.execute(f'SELECT 1 FROM {table} WHERE organization_id=? LIMIT 1', (org,)).fetchone():
             raise MigrationConflict('Workflow resource dispatch state requires a separate migration inventory.')
-    for table in sorted(present & INTERACTIVE_SESSION_TABLES):
+    for table in sorted(present & INTERACTIVE_SESSION_TABLES - covered_tables):
         if connection.execute(f'SELECT 1 FROM {table} WHERE organization_id=? LIMIT 1', (org,)).fetchone():
             raise MigrationConflict('Interactive workflow session state requires a separate migration inventory.')
-    for table in sorted(present & IMPACT_TABLES):
+    for table in sorted(present & IMPACT_TABLES - covered_tables):
         if connection.execute(f'SELECT 1 FROM {table} WHERE organization_id=? LIMIT 1', (org,)).fetchone():
             raise MigrationConflict('Workflow impact history requires a separate migration inventory.')
-    for table in sorted(present & EVALUATION_TABLES):
+    for table in sorted(present & EVALUATION_TABLES - covered_tables):
         if connection.execute(f'SELECT 1 FROM {table} WHERE organization_id=? LIMIT 1', (org,)).fetchone():
             raise MigrationConflict('Online evaluation history requires a separate migration inventory.')
     if 'sandbox_runner_attempts' in present and connection.execute(

@@ -8,6 +8,8 @@ The runtime shard explicitly selects the Python dependency-cache benchmark
 from `test_workflow_python_cache_docker.py` alongside the script sandbox cases.
 The PostgreSQL shard selects both the recorded Runner prerequisite contracts
 and the disposable Kubernetes prerequisite/admission cases.
+It also selects the workflow-history v5 preview, exact import/hold/RLS and
+versioned source-freeze tests alongside the existing v1–v4 migration cases.
 
 `runner-kata-host.yml` verifies hardware virtualization on a disposable x86_64
 Ubuntu runner. It then installs digest-verified Kata 4.4.0 inside a dedicated

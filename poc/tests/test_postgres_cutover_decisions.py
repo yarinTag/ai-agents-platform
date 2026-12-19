@@ -179,3 +179,19 @@ def test_configured_application_requires_current_external_abort_and_exact_local_
             pytest.fail('An old abort bypassed the newly staged cutover.')
     with pytest.raises(SourceAuthorityUnavailable, match='Durable target source authority'):
         application.get_workflow('wf-org-a')
+
+
+def test_thawed_v4_source_can_extend_to_v5_guard_inventory(single_org_source, decisions):
+    from storage.workflow_history_snapshot import extract_workflow_history
+
+    first = freeze(single_org_source)
+    decisions.stage('org-a', single_org_source, 'user-org-a')
+    decisions.abort('org-a', first.cutover_id, 1, 'user-org-a')
+    thaw_aborted_source(single_org_source, 'org-a', 'user-org-a', first.cutover_id, decisions)
+    snapshot = extract_workflow_history(single_org_source, 'org-a')
+    second = freeze_source(single_org_source, 'org-a', 'user-org-a', 'd' * 32,
+                           expected_sha256=snapshot.sha256, profile='workflow-history')
+    assert second.schema_version == 2 and second.guards_sha256 != first.guards_sha256
+    assert inspect_frozen(single_org_source, 'org-a') == second
+    with pytest.raises(MigrationConflict, match='profile differs'):
+        decisions.record_abort('org-a', single_org_source, 'user-org-a')

@@ -263,6 +263,14 @@ preserved. No commit, PR, Trello message or card-status change was made.
 
 ## Remaining delivery order
 
+The workflow-history v5 archive and version-2 freeze expand the reviewed
+source inventory to 77 tables and preserve new Workflow capability evidence
+with sticky replay holds. The exact target profile and matching abort receipt
+are required for configured source access. See
+[workflow history migration](ai-52-workflow-history-migration.md).
+Production backend ports, shared workspace/Runner recovery, point-of-effect
+authority and live activation remain open.
+
 The optional application source authority gate queries the existing PostgreSQL
 ABORTED cutover receipt and holds a shared target advisory lock during each
 retained SQLite connection. The gate rejects fresh-process missing-source

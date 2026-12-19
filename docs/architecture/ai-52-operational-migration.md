@@ -1,5 +1,11 @@
 # AI-52 / AI-55 operational persistence migration
 
+For an installation using the newer workflow capabilities, the separate
+[workflow-history v5 profile](ai-52-workflow-history-migration.md) captures
+the previously excluded Cron, resource, session, impact, evaluation and
+tool-output evidence. The v4 contracts below describe the unchanged legacy
+inventory and signature.
+
 The source inventory recognizes `task_tool_outputs` as local diagnostics.
 Its saved output bytes are excluded from v4 capture, and the imported event
 history can contain availability markers for pages that stayed on the

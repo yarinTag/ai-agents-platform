@@ -1,5 +1,12 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Use `poc/migrate_configuration.py --profile workflow-history` to preview or
+explicitly import P0–P3 workflow evidence into a fresh v5 PostgreSQL schema.
+The version-2 source freeze and `profile: workflow-history` external source
+authority bind that exact schema and receipt. All imports remain held for
+archive inspection and reviewed recovery. See
+[migration contracts](docs/architecture/ai-52-workflow-history-migration.md).
+
 Resource-enabled workflow admission atomically claims the lock and execution.
 Consume the exact pre-dispatch authority before allocating a sandbox. Never
 expire activated or legacy ownership by time alone; release after confirmed

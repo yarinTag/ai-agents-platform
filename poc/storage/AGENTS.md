@@ -1,5 +1,19 @@
 # SQLite storage components
 
+`workflow_history_spec.py` adds 15 tables to the 62-table operational v4
+inventory. `WorkflowHistoryMigration` and `workflow-history` CLI preview/apply
+use format v5, exact source digests and three sticky replay-hold layers.
+The new inventory checks source scope, pinned workflow revisions, Cron input,
+resource identity, session/task lineage, merge/revert evidence, saved rubric and
+weighted scores, and bounded UTF-8 tool output. Existing v4 signatures and
+receipts remain valid. `freeze_source(..., profile='workflow-history')` guards
+the complete profile and produces `FrozenWorkflowSource` version2;
+`PostgresWorkflowCutoverDecisions` requires a signature-validated v5 target.
+A verified THAWED v1 source may extend its guard inventory in the same writer
+transaction. Frozen or downgraded profile changes reject. Explicit
+`profile: workflow-history` in the source authority JSON selects the v5 gate.
+See [migration contracts](../../docs/architecture/ai-52-workflow-history-migration.md).
+
 `workflow_resource_locks.pre_dispatch_until` is a nullable epoch deadline.
 New claim rows receive 60 seconds; migration of legacy rows leaves NULL
 (work may already have started). `begin_resource_dispatch` consumes the

@@ -6,7 +6,7 @@ import re
 
 from .connection import SourceAuthorityUnavailable
 from .execution_snapshot import json_value
-from .postgres_cutover_decisions import PostgresCutoverDecisions
+from .postgres_cutover_decisions import PostgresCutoverDecisions, PostgresWorkflowCutoverDecisions
 
 CONFIG_ENV = 'PLATFORM_SQLITE_SOURCE_AUTHORITY_FILE'
 
@@ -43,7 +43,8 @@ def configured_source_authority(source_path):
         if not config_path.is_absolute():
             raise ValueError()
         config = json_value({'authority': config_path.read_text(encoding='utf-8')}, 'authority', dict)
-        if set(config) != {'organization_id', 'cutover_id', 'namespace', 'source_path', 'target_dsn_file'}:
+        required = {'organization_id', 'cutover_id', 'namespace', 'source_path', 'target_dsn_file'}
+        if set(config) not in (required, required | {'profile'}):
             raise ValueError()
         if any(not isinstance(value, str) or not value.strip() for value in config.values()):
             raise ValueError()
@@ -68,7 +69,12 @@ def configured_source_authority(source_path):
             finally:
                 connection.close()
 
-        decisions = PostgresCutoverDecisions(connect, config['namespace'])
+        profile = config.get('profile', 'operational-history')
+        decisions_class = {'operational-history': PostgresCutoverDecisions,
+                           'workflow-history': PostgresWorkflowCutoverDecisions}.get(profile)
+        if decisions_class is None:
+            raise ValueError()
+        decisions = decisions_class(connect, config['namespace'])
         return PostgresSourceAuthority(decisions, config['organization_id'],
                                        config['cutover_id'], configured_path)
     except (ValueError, OSError, TypeError, KeyError, RuntimeError):
