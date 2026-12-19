@@ -20,7 +20,9 @@ Configured source cases also exercise strict configuration decoding, external
 STAGED and local FROZEN denial, exact abort/thaw, a shared advisory lock held
 for the local connection, unavailable target credentials after confirmed thaw,
 missing-file denial after a fresh store construction,
-and invalidation of an old abort by a newly staged cutover. The Direct worker
+successful `DatabaseManager` initialization and ordinary repository reads,
+and invalidation of an old abort on an existing manager by a newly staged
+cutover. The Direct worker
 environment test verifies the authority configuration is stripped from shells.
 
 `test_postgres_backup_recovery.py` uses the disposable CI PostgreSQL container's

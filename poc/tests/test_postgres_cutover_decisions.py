@@ -148,6 +148,8 @@ def test_configured_application_requires_current_external_abort_and_exact_local_
     with decisions.transaction('org-a') as cursor:
         cursor.execute(lock_sql, ('org-a',))
         assert cursor.fetchone()['acquired'] is True
+    application = DatabaseManager(single_org_source)
+    assert application.get_workflow('wf-org-a').organization_id == 'org-a'
 
     unavailable_dsn = tmp_path / 'unavailable-target-dsn'
     dsn_file.rename(unavailable_dsn)
@@ -175,3 +177,5 @@ def test_configured_application_requires_current_external_abort_and_exact_local_
     with pytest.raises(SourceAuthorityUnavailable, match='Durable target source authority'):
         with store.connect():
             pytest.fail('An old abort bypassed the newly staged cutover.')
+    with pytest.raises(SourceAuthorityUnavailable, match='Durable target source authority'):
+        application.get_workflow('wf-org-a')
