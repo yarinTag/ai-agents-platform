@@ -94,6 +94,8 @@ class RuntimeCommandBuilder:
         env["PYTHONPATH"] = os.pathsep.join(filter(None, (poc_dir, existing_pythonpath)))
         if run_id:
             env["PLATFORM_PARENT_TASK_ID"] = run_id
+            env['PLATFORM_PROVIDER_TASK_ID'] = run_id
+            env['PLATFORM_PROVIDER_AGENT_ID'] = str(agent_config.id)
         if project_id:
             env["PLATFORM_PROJECT_ID"] = project_id
         return env

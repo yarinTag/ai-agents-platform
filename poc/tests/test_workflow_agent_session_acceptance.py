@@ -55,6 +55,8 @@ def test_signed_thread_resumes_real_worker_and_restores_its_dag(baseline, monkey
     monkeypatch.setenv('PLATFORM_DISABLED_CAPABILITIES', 'scheduler-worker,intelligence,notifications')
     monkeypatch.setenv('PLATFORM_SECRETS_KEY', base64.b64encode(b't' * 32).decode())
     monkeypatch.setenv('PLATFORM_STREAM_ANTHROPIC', 'true')
+    monkeypatch.setenv('DIRECT_ANTHROPIC_INPUT_USD_PER_MILLION', '2')
+    monkeypatch.setenv('DIRECT_ANTHROPIC_OUTPUT_USD_PER_MILLION', '3')
     monkeypatch.setenv('NO_PROXY', '127.0.0.1')
     OrganizationRuntimeSettings(db, 'atlas').save(
         {'runtime_provider': 'direct_anthropic'}, {'direct_anthropic': 'interactive-fixture'}, ACTOR,

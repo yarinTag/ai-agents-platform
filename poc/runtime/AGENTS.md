@@ -1,5 +1,24 @@
 # AGENTS.md - Runtime & Execution Service
 
+`direct_budget.DirectBudget` receives host-owned `PLATFORM_PROVIDER_TASK_ID`,
+`PLATFORM_PROVIDER_AGENT_ID` and the existing provider organization/department
+binding. The command builder strips inherited provider context, and shell
+tools strip these variables too. For each actual Direct HTTP attempt, after
+connector/credential checks, it reserves the full transcript's UTF-8 byte
+bound plus 4096 framing bytes and the selected output limit at configured
+rates. Anthropic uses twice the input rate for the reservation and charges
+cache creation conservatively at that rate. Exact recognized thread recovery
+and HTTP 429 settle the rejected attempt at zero before a new reservation.
+Incomplete stream, malformed usage or ambiguous transport failure retains
+the hold. A confirmed charge above its reservation is recorded and stops
+continuation. Model-only authoring/judging remains on its existing separate
+host reservation path, with the worker's explicit `--max-budget-usd` checked
+against the same request-size calculation. Department-less tasks retain
+existing cost reporting. Resuming a verified interactive session uses its
+durable active turn receipt, with full private source checks remaining in the
+trusted host dispatcher.
+The bound relies on configured rates and the provider honoring token limits.
+
 `has_saved_tool_output` matches the exact retained tool-finished availability
 marker. `page_tool_output` re-redacts an already-authorized snapshot, caps it
 at 256 KiB, and returns up to 8192 characters for pages 0–31 with `next_page`

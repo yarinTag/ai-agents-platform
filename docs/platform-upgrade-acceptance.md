@@ -27,6 +27,7 @@ See [runtime contracts](../poc/runtime/AGENTS.md) and
 | Cron | Revision/principal-bound UTC occurrence, durable reservation and confirmed RabbitMQ dispatch | Real RabbitMQ schedule acceptance, duplicate publication and lost unacknowledged delivery recovery | Customer scheduling topology |
 | Cancel and rerun | Atomic queued cancel, active Direct stop, cleanup fence, same-input rerun | API race cases, actual worker termination, Chromium history controls | Installed worker failure reconciliation |
 | Step retry and optional failure | Direct first-request rate-limit and confirmed script-exit retries, same pinned source/image, bounded backoff | Direct failure cases and actual Docker pinned-script retry tests | Customer workloads |
+| Direct API department budget | Per-HTTP-attempt reservation on the shared durable ledger, current task/workflow lineage and conservative usage settlement | Real SQLite and loopback HTTP cases for concurrency, insufficient funds, unknown usage, overrun, retry, cancellation and v5 preview; required CI pending | Dedicated paid model and verified server rates |
 | Windows resume | Cross-platform file lease and immutable task/conversation continuation | Windows Direct resume job and local Windows session tests | Dedicated provider chat |
 
 See [workflow contracts](../poc/workflows/AGENTS.md) and
@@ -146,6 +147,19 @@ pages and redaction, and denial for missing or changed recovery holds.
 [Workflow history contract](architecture/ai-52-workflow-history-migration.md).
 [Source authority](architecture/ai-52-source-freeze-cutover.md),
 [recovery](disaster-recovery.md).
+
+The subsequent required CI at `ec60e5f` succeeded, including the v5 native
+encrypted PostgreSQL restore and current-authorized history and budget projection.
+[Required CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50478039816).
+
+The Direct budget continuation passed 81 local regression cases, including
+both signed interactive workflow continuations, evaluation and relevance.
+One Windows symlink case lacked the required local privilege and the native
+Unix socket case was deselected. The Windows MCP stdio success case also
+failed on a clean `ec60e5f` baseline; the Linux CI path provides its required
+coverage. A subsequent nine-case local Direct and v5 source preview run
+passed after adopting the nonempty standalone reservation identity. The
+active worker cancellation case separately verified the retained hold.
 
 The original implementation plan and the accepted continuation remain open
 until the required live provider and installation evidence has been obtained

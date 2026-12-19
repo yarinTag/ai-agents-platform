@@ -234,6 +234,8 @@ def test_workflow_publication_and_real_git_history_update_impact(baseline, monke
         if execution_mode == 'workflow':
             monkeypatch.setenv('PLATFORM_SECRETS_KEY', base64.b64encode(b'i' * 32).decode())
             monkeypatch.setenv('PLATFORM_STREAM_ANTHROPIC', 'false')
+            monkeypatch.setenv('DIRECT_ANTHROPIC_INPUT_USD_PER_MILLION', '2')
+            monkeypatch.setenv('DIRECT_ANTHROPIC_OUTPUT_USD_PER_MILLION', '3')
             monkeypatch.setenv('NO_PROXY', '127.0.0.1')
             OrganizationRuntimeSettings(db, 'atlas').save({'runtime_provider': 'direct_anthropic'},
                 {'direct_anthropic': 'isolated-impact-fixture'}, 'atlas_ORG_ADMIN')

@@ -9,7 +9,7 @@ import yaml
 from runtime.completion_validation import redact_candidate
 from runtime.direct_config import DIRECT_PROVIDERS
 from runtime.direct_outcomes import unwrap_model_json
-from runtime.direct_pricing import amount, pricing
+from runtime.direct_pricing import amount, pricing, request_cost_bound
 from runtime.workflow_chat import infer_tool_free
 from storage.hosted_budget import reserve, settle
 from storage import workflow_online_evaluations as journal
@@ -143,8 +143,7 @@ def evaluate_one(db, runtime, pinned, prepared, selected, price, user_id, still_
     identifier = journal.claim(db, pinned, selected, evidence_sha, user_id)
     if identifier is None:
         return 'existing'
-    input_rate, output_rate = price['rates']
-    maximum_cost = (MAX_INPUT_TOKENS * input_rate + MAX_OUTPUT_TOKENS * output_rate) / 1_000_000
+    maximum_cost = request_cost_bound(selected['provider_id'], MAX_INPUT_TOKENS, MAX_OUTPUT_TOKENS, price['rates'])
     scope = SimpleNamespace(organization_id=pinned['organization_id'], department_id=pinned['department_id'],
         execution_id=identifier, task_id=identifier, model=selected['model_id'])
 

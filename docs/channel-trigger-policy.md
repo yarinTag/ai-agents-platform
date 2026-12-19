@@ -30,6 +30,9 @@ Set `PLATFORM_CHANNEL_TRIGGER_WORKER=1` to enable the consumer. Monitor ingress 
 
 The optional relevance rule follows the deterministic match. Its strict result uses a decision, confidence and categorical reason, while input extraction remains the fixed deterministic mapping. The channel worker uses the organization Direct API model and reserves a conservative allowance in the existing department budget ledger. Unavailable pricing, insufficient budget, uncertainty and invalid output block dispatch. The event/workflow claim prevents replay of an interrupted provider request. At most four relevance calls are attempted per event.
 
+The relevance reservation uses the same configured-rate bound as other Direct
+model requests, including the conservative Anthropic cache-creation allowance.
+
 Managers can edit the relevance criterion and confidence threshold in Channel trigger settings. Preview reports deterministic eligibility and indicates when runtime classification would still be required. Recent relevance outcomes, including blocked decisions, are visible in the same panel without exposing original messages or provider responses.
 
 Optional sender_ids narrows the existing linked and authorized sender set. cooldown_seconds and max_runs_per_hour apply per workflow across revisions. A durable dispatch uses a slot regardless of its eventual outcome. Serialized reservation prevents concurrent events from bypassing the configured allowance.

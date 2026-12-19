@@ -10,13 +10,14 @@ from poc.tests.test_access_policy import access_lab, headers
 from poc.tests.test_direct_provider_live import BudgetedAcceptanceRuntime, provider_configuration
 from poc.tests.test_direct_trace_acceptance import configure_workflow_engine
 from runtime.direct_config import model_setting
+from runtime.direct_pricing import request_cost_bound
 from storage.runtime_settings import OrganizationRuntimeSettings
 from workflows.evaluator import MAX_INPUT_TOKENS, MAX_OUTPUT_TOKENS
 
 
 def test_real_paid_judge_compares_two_saved_workflow_revisions(access_lab, monkeypatch, record_property):
     provider, model, secret, rates, budget = provider_configuration('PLATFORM_LIVE_EVALUATION_ACCEPTANCE')
-    judge_maximum = (MAX_INPUT_TOKENS * rates[0] + MAX_OUTPUT_TOKENS * rates[1]) / 1_000_000
+    judge_maximum = request_cost_bound(provider, MAX_INPUT_TOKENS, MAX_OUTPUT_TOKENS, rates)
     generation_budget = (budget - 2 * judge_maximum) / 2
     if generation_budget <= 0:
         raise ValueError('The approved acceptance budget must cover two judge reservations and two generation phases.')
@@ -100,10 +101,12 @@ def test_real_paid_judge_compares_two_saved_workflow_revisions(access_lab, monke
         with db._get_connection() as connection:
             grades = connection.execute('SELECT execution_id,workflow_revision,score FROM workflow_online_evaluations')
             assert {tuple(row) for row in grades} == {(first_id, workflow.revision, 0), (second_id, next_revision, 100)}
-            charges = connection.execute('SELECT state,charged_micros,reserved_micros FROM hosted_model_requests').fetchall()
-        assert len(charges) == 2 and all(row['state'] == 'SETTLED' and
+            charges = connection.execute('SELECT task_id,execution_id,state,charged_micros,reserved_micros FROM hosted_model_requests').fetchall()
+        assert len(charges) == 4 and all(row['state'] == 'SETTLED' and
             0 < row['charged_micros'] <= row['reserved_micros'] for row in charges)
-        judge_cost = sum(row['charged_micros'] / 1_000_000 for row in charges)
+        judge_charges = [row for row in charges if row['task_id'] == row['execution_id']]
+        assert len(judge_charges) == 2
+        judge_cost = sum(row['charged_micros'] / 1_000_000 for row in judge_charges)
         assert sum(workflow_costs) + judge_cost <= budget
         record_property('provider', provider)
         record_property('model', model)

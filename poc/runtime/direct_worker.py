@@ -9,7 +9,8 @@ import json
 import os
 from .direct_config import validate_model
 from .direct_pricing import call_cost, pricing, totals
-from .direct_http import DirectAPIError, DirectRateLimitError, DirectStreamError, add_tool_results, request
+from .direct_budget import DirectBudget, DirectBudgetError
+from .direct_http import DirectAPIError, DirectRateLimitError, add_tool_results, request
 from .direct_sessions import DirectSession, session_lease
 from .direct_reasoning import reasoning_event
 from .direct_tools import DirectTools
@@ -50,6 +51,7 @@ async def run_session(args, session):
     if args.json_schema:
         system += '\nReturn your final answer as JSON matching this schema: ' + args.json_schema
     price_policy = pricing(provider, model)
+    budget = DirectBudget(provider, model, price_policy, args.max_tokens, args.resume, args.max_budget_usd)
     token_rates = price_policy['rates']
     if token_rates is None and args.max_budget_usd is not None:
         raise DirectAPIError('Configure ' + provider.upper() +
@@ -91,13 +93,6 @@ async def run_session(args, session):
                     result(str(exc), is_error=True)
                     return
             inventory = finalizer.inventory(tools.inventory) if finalizer else tools.inventory
-            if args.max_budget_usd is not None:
-                # Conservative UTF-8 byte upper bound for text tokens, plus framing.
-                upper = len(json.dumps([system, messages, inventory], ensure_ascii=False).encode()) + 4096
-                reservation = (upper * token_rates[0] + args.max_tokens * token_rates[1]) / 1_000_000
-                if totals(run_calls)['known_cost_usd'] + reservation > args.max_budget_usd:
-                    result('The remaining API budget is too small for another model request.', is_error=True)
-                    return
             def guard():
                 if tools.connector is not None:
                     tools.connector.inventory()
@@ -108,31 +103,40 @@ async def run_session(args, session):
             preview = StreamTextPreview(tools.sandbox, turn, emit) if streaming and tools.connector is None else None
             reasoning = StreamReasoningPreview(tools.sandbox, turn, emit) if preview else None
             try:
-                request_attempted = True
                 response = await asyncio.to_thread(request, provider, model, system, messages,
                                                   inventory, args.max_tokens, session, guard,
                                                   progress if streaming else None,
                                                   preview.accept if preview else None,
-                                                  reasoning.accept if reasoning else None)
-            except DirectStreamError as exc:
-                usage_unknown = session.prior_usage_unknown = True
-                session.save()
-                result(str(exc), is_error=True)
-                return
-            except DirectAPIError as exc:
+                                                  reasoning.accept if reasoning else None, budget)
+            except Exception as exc:
+                if budget.dispatched:
+                    request_attempted = True
+                    usage_unknown = session.prior_usage_unknown = True
+                    budget.finish()
+                    session.save()
                 retry = {'retryable_failure': 'first_request_rate_limit'} if turn == 1 and isinstance(exc, DirectRateLimitError) else {}
-                result(str(exc), is_error=True, **retry)
+                error = str(exc) if isinstance(exc, (DirectAPIError, DirectBudgetError)) else 'Direct API request could not be authorized or confirmed.'
+                result(error, is_error=True, **retry)
                 return
+            request_attempted = True
             if response.get('transport'):
                 emit(response['transport'])
             input_tokens += response['input_tokens']
             output_tokens += response['output_tokens']
             usage_call = call_cost(response, price_policy)
+            metered = budget.identity is not None
+            exceeded = budget.finish(usage_call['cost_usd'], usage_call)
+            if not response.get('usage_confirmed', True):
+                usage_unknown = session.prior_usage_unknown = True
             run_calls.append(usage_call)
             session.usage_calls.append(usage_call)
             emit({'type': 'usage', 'provider': provider, 'model': model, 'turn': turn,
-                  **usage_call, 'cost_summary': totals(run_calls), 'session_cost_summary': totals(
+                  **usage_call, 'cost_summary': totals(run_calls, prior_unknown=usage_unknown), 'session_cost_summary': totals(
                       session.usage_calls, prior_unknown=session.prior_usage_unknown)})
+            if exceeded or (usage_call['cost_usd'] is None and (metered or args.max_budget_usd is not None)):
+                session.save()
+                result('The model charge exceeded its reservation or could not be confirmed.', is_error=True)
+                return
             messages.append(response['message'])
             event = reasoning_event(response, provider, turn)
             if reasoning and response.get('streamed'):
@@ -265,7 +269,7 @@ async def run(args):
 def main():
     try:
         asyncio.run(run(arguments()))
-    except DirectAPIError as exc:
+    except (DirectAPIError, DirectBudgetError) as exc:
         emit({'type': 'result', 'is_error': True, 'result': str(exc)})
     except Exception as exc:
         # Do not expose arbitrary HTTP bodies, headers, tool arguments or keys.

@@ -1,5 +1,22 @@
 # SQLite storage components
 
+`direct_budget.reserve_direct` resolves the task's current running state,
+agent, organization and department plus all parent/root workflow origins on
+the same `BEGIN IMMEDIATE` connection as `hosted_budget.reserve_on_connection`.
+The same snapshot checks the original provider credential version and exact
+step/agent/status link. Ambiguous lineage, cross-tenant ancestry, cancelled execution, moved agent,
+missing workflow ownership or unresolved prior task charge refuse dispatch.
+For a resumed interactive turn, the host first verifies the private provider
+source as before. The worker rechecks the persisted session binding, current
+initiator/claimed message and unfinished turn receipt on the budget cursor
+without loading host-only provider profiles.
+Direct departmental requests reuse `hosted_model_requests` with provider
+pricing provenance, exact workflow execution (`direct_personal:<task-id>` for standalone),
+task and integer micro-USD reservations. `RESERVED` survives process loss;
+`UNKNOWN` holds the full amount and `SETTLED` records confirmed charge.
+The existing department spend projection accounts for settled requests
+alongside workflow aggregates and authoring spend without a new schema.
+
 Department budget checks and Hosted reservations compute workflow spend,
 API-key authoring spend, unbooked settled request cost and outstanding
 reservations on one existing SQLite transaction. The reservation holds

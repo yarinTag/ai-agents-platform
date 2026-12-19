@@ -4,13 +4,18 @@ import os
 import sqlite3
 import sys
 import uuid
+from datetime import datetime
 from pathlib import Path
 from subprocess import run
 
 import pytest
 
-from storage.configuration_snapshot import MigrationConflict
+from persistence import DatabaseManager
+from runtime.models import AgentRun, TaskStatus
+from storage.configuration_snapshot import MigrationConflict, digest
 from storage.connection import ConnectionStore, SourceAuthorityUnavailable
+from storage.direct_budget import DirectBudgetContext, reserve_direct
+from storage.hosted_budget import settle
 from storage.cutover_contracts import parse_source_proof
 from storage.operational_snapshot import extract_operational_history
 from storage.postgres_cutover_decisions import PostgresCutoverDecisions, PostgresWorkflowCutoverDecisions
@@ -161,6 +166,22 @@ def test_workflow_history_preview_retains_all_new_capabilities(workflow_source):
     preview = run([sys.executable, str(cli), '--source', str(workflow_source), '--organization', 'org-a',
                    '--profile', 'workflow-history'], capture_output=True, text=True, check=True)
     assert json.loads(preview.stdout) == report
+
+
+def test_workflow_history_preserves_direct_standalone_unknown_reservation(workflow_source):
+    db = DatabaseManager(str(workflow_source))
+    task = AgentRun('direct-personal', 'agent-a', None, 'Fixture', TaskStatus.RUNNING,
+                    datetime.now(), organization_id='org-a')
+    db.save_task_run(task)
+    context = DirectBudgetContext(task.run_id, task.agent_id, 'org-a', 'dept-org-a', 'fixture-model', 'fixture', '7')
+    identity = reserve_direct(db, context, 0.05, {'provider': 'fixture', 'rates': [2, 3]})
+    settle(db, identity)
+    snapshot = extract_workflow_history(workflow_source, 'org-a')
+    row, = [row for row in snapshot.rows['hosted_model_requests'] if row['id'] == identity]
+    assert (row['execution_id'], row['task_id'], row['state'], row['reserved_micros'], row['charged_micros']) == (
+        'direct_personal:' + task.run_id, task.run_id, 'UNKNOWN', 50_000, None)
+    assert 'RETAIN_UNRESOLVED_BUDGET_RESERVATION' in recovery_holds(snapshot.rows)[
+        'hosted_model_requests', digest([identity])]
 
 
 @pytest.mark.parametrize('mutation', [

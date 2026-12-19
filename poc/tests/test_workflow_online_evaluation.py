@@ -166,7 +166,7 @@ def test_two_revisions_advance_samples_and_charge_each_run_once_through_direct_w
         with db._get_connection() as conn:
             holds = conn.execute("""SELECT organization_id, department_id, reserved_micros, charged_micros
                 FROM hosted_model_requests WHERE state='RESERVED'""").fetchall()
-        assert [tuple(hold) for hold in holds] == [(ORG, DEPT, 38_912, None)]
+        assert [tuple(hold) for hold in holds] == [(ORG, DEPT, 71_680, None)]
         received.append(report)
         accuracy, clarity = reports[report]
         return {'id': 'fixture-judgment', 'role': 'assistant', 'stop_reason': 'end_turn',
@@ -229,13 +229,19 @@ def test_two_revisions_advance_samples_and_charge_each_run_once_through_direct_w
     assert [(row['workflow_revision'], row['mean_score'], row['scored']) for row in groups] == [(2, 80, 1), (1, 75, 3)]
     assert len({(row['provider'], row['model'], row['rubric_sha256']) for row in groups}) == 1
     with db._get_connection() as conn:
-        rows = conn.execute('SELECT organization_id,department_id,state,charged_micros,usage_json FROM hosted_model_requests').fetchall()
+        rows = conn.execute('SELECT * FROM hosted_model_requests').fetchall()
+        evaluation_ids = {row['id'] for row in conn.execute('SELECT id FROM workflow_online_evaluations')}
+        task_links = {row['task_run_id']: row['execution_id'] for row in conn.execute('SELECT task_run_id,execution_id FROM workflow_step_runs')}
         jobs = conn.execute('SELECT execution_id,state,outcome FROM workflow_evaluation_jobs ORDER BY execution_id').fetchall()
     assert {tuple(job) for job in jobs} == {
         (identifier, 'DONE', 'scored' if report == 'summary alpha' else 'existing')
         for report, identifier in completed.items()
     }
-    assert len(rows) == 4
+    assert len(rows) == 8
+    assert {row['task_id'] for row in rows} == evaluation_ids | task_links.keys()
     for row in rows:
-        assert tuple(row)[:4] == (ORG, DEPT, 'SETTLED', 36)
-        assert json.loads(row['usage_json']) == {'input_tokens': 12, 'output_tokens': 4}
+        assert (row['organization_id'], row['department_id'], row['state'], row['charged_micros']) == (ORG, DEPT, 'SETTLED', 36)
+        assert row['execution_id'] == task_links.get(row['task_id'], row['task_id'])
+        usage = json.loads(row['usage_json'])
+        assert (usage['input_tokens'], usage['output_tokens']) == (12, 4)
+    assert db.get_department_monthly_spend(DEPT) == pytest.approx(0.000288)

@@ -1,5 +1,11 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+Trusted departmental Direct API task workers reserve each model HTTP attempt
+in the shared durable model-request ledger before dispatch. Current task and
+workflow ownership, concurrent reservations and uncertain charges are checked
+against the same SQLite transaction. See [runtime](poc/runtime/AGENTS.md)
+and [storage](poc/storage/AGENTS.md).
+
 Budget reservation and checks now calculate spend on their own SQLite
 snapshot. The v5 archive offers an exact period and manager-scoped budget
 projection using the same unbooked charge calculation. See

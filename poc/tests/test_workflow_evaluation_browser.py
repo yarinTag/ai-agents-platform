@@ -82,7 +82,9 @@ def test_chromium_compares_two_scored_workflow_revisions(access_lab, monkeypatch
             with db._get_connection() as conn:
                 grades = conn.execute('SELECT workflow_revision,score FROM workflow_online_evaluations ORDER BY workflow_revision')
                 assert [tuple(grade) for grade in grades] == [(2, 64), (3, 82)]
-                charges = conn.execute('SELECT state,charged_micros FROM hosted_model_requests')
-                assert [tuple(charge) for charge in charges] == [('SETTLED', 36), ('SETTLED', 36)]
+                charges = conn.execute('SELECT task_id,execution_id,state,charged_micros FROM hosted_model_requests').fetchall()
+                assert len(charges) == 4 and all(row['state'] == 'SETTLED' and row['charged_micros'] == 36 for row in charges)
+                assert sum(row['task_id'] == row['execution_id'] for row in charges) == 2
+                assert db.get_department_monthly_spend(department) == pytest.approx(0.000144)
         finally:
             runtime.shutdown()

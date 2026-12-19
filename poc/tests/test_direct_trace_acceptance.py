@@ -186,6 +186,8 @@ def configure_direct_provider(db, operator, monkeypatch):
     monkeypatch.setenv('PLATFORM_SECRETS_KEY', base64.b64encode(b't' * 32).decode())
     monkeypatch.setenv('PLATFORM_STREAM_ANTHROPIC', 'true')
     monkeypatch.setenv('NO_PROXY', '127.0.0.1')
+    monkeypatch.setenv('DIRECT_ANTHROPIC_INPUT_USD_PER_MILLION', '2')
+    monkeypatch.setenv('DIRECT_ANTHROPIC_OUTPUT_USD_PER_MILLION', '3')
     OrganizationRuntimeSettings(db, operator.organization_id).save(
         {'runtime_provider': 'direct_anthropic'}, {'direct_anthropic': 'isolated-provider-fixture'}, operator.id,
     )
@@ -311,6 +313,11 @@ def test_direct_read_edit_replays_after_a_real_disconnect(access_lab, monkeypatc
                 assert not any('fixture-private-signature' in str(frame) for frame in replayed)
                 assert db.get_task_run(task_id).result == 'הקובץ עודכן.'
                 assert db.get_task_run(task_id).status == TaskStatus.COMPLETED
+                with db._get_connection() as conn:
+                    charges = conn.execute('SELECT * FROM hosted_model_requests WHERE task_id=?', (task_id,)).fetchall()
+                assert len(charges) == 3 and all(row['state'] == 'SETTLED' for row in charges)
+                assert all(row['charged_micros'] > 0 and row['reserved_micros'] >= row['charged_micros'] for row in charges)
+                assert all(row['execution_id'] == (execution_path.rsplit('/', 1)[-1] if execution_path else 'direct_personal:' + task_id) for row in charges)
                 model_read = prompts[1][-1]['content'][0]['content']
                 assert model_read == ('מצב לפני\n' + suffix)[:30_000]
                 assert prompts[2][-1]['content'][0]['content'] == 'File edited.'
@@ -330,6 +337,8 @@ def test_direct_read_edit_replays_after_a_real_disconnect(access_lab, monkeypatc
                                         and event.get('status') == 'available']
                     assert saved_reasoning['duration_ms'] == final_reasoning['duration_ms']
                     assert saved_reasoning['duration_source'] == final_reasoning['duration_source']
+                assert db.get_department_monthly_spend(department) == pytest.approx(
+                    sum(row['charged_micros'] for row in charges) / 1_000_000, abs=1e-6)
         finally:
             reasoning_gate.set()
             for gate in gates:
@@ -415,6 +424,10 @@ def test_workflow_retries_a_rejected_first_request_and_skips_optional_dependents
                 assert [row['attempt'] for row in retries] == [1, 2]
                 assert len({row['task_run_id'] for row in retries}) == 2
                 assert [db.get_task_run(row['task_run_id']).retry_count for row in retries] == [0, 1]
+                with db._get_connection() as conn:
+                    rejected, = conn.execute('SELECT state,charged_micros FROM hosted_model_requests WHERE task_id=?',
+                                             (retries[0]['task_run_id'],)).fetchall()
+                assert tuple(rejected) == ('SETTLED', 0)
                 assert {row['step_key']: row['status'] for row in rows} == {
                     'retry': 'COMPLETED', 'optional': 'FAILED', 'continue': 'COMPLETED', 'blocked': 'SKIPPED',
                 }

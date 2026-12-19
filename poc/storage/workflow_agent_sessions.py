@@ -75,7 +75,7 @@ def validate_thread(db, workflow, config, user_id):
         authorize_source(connection, db, workflow, config, user_id)
 
 
-def _current(connection, row, expected_status='WAITING_INPUT'):
+def current_session_binding(connection, row, expected_status='WAITING_INPUT'):
     return bool(connection.execute("""SELECT 1 FROM workflow_executions x JOIN workflows w ON w.id=x.workflow_id
         JOIN workflow_step_runs s ON s.execution_id=x.id AND s.step_key=? AND s.task_run_id=?
         JOIN task_runs t ON t.run_id=s.task_run_id AND t.agent_id=s.agent_id
@@ -85,9 +85,13 @@ def _current(connection, row, expected_status='WAITING_INPUT'):
           AND json_extract(ctx.context_json,'$.initiator_id')=?
           AND json_extract(ctx.context_json,'$.workflow_revision')=w.revision""",
         (row['step_key'], row['task_id'], row['execution_id'], expected_status, row['workflow_revision'],
-         row['organization_id'], row['department_id'], row['session_id'], row['initiator_id'])).fetchone()) and source_current(connection, row) and (
+         row['organization_id'], row['department_id'], row['session_id'], row['initiator_id'])).fetchone()) and (
         _rank(connection, row['organization_id'], row['department_id'], row['initiator_id']) >= 2
         and (not is_hosted_session(row['session_id']) or _hosted_actor_bound(connection, row)))
+
+
+def _current(connection, row, expected_status='WAITING_INPUT'):
+    return current_session_binding(connection, row, expected_status) and source_current(connection, row)
 
 
 def _hosted_actor_bound(connection, row):
@@ -251,7 +255,7 @@ def settle_input(db, identifier, sequence, token, *, finished=False):
                                         (identifier,)).fetchone()
         if checkpoint and not finished and not _turn_finished(connection, row['task_id'], row['turns']):
             return False
-        claim = _current_claim(connection, row, token)
+        claim = current_session_claim(connection, row, token)
         if not claim or claim['sequence'] != sequence or claim['kind'] != ('DONE' if finished else 'MESSAGE'):
             return False
         changed = connection.execute("""UPDATE workflow_agent_session_inputs SET state='CONSUMED'
@@ -285,7 +289,7 @@ def authorize_start(db, task_id, org, execution_id, session_id, token):
         if row:
             if not session_id or session_id != row['session_id'] or not token or not _resume_authority(connection, row):
                 raise SessionConflict('Interactive turn lacks current session authority.')
-            claim = _current_claim(connection, row, token)
+            claim = current_session_claim(connection, row, token)
             if not claim or claim['kind'] != 'MESSAGE':
                 raise SessionConflict('Interactive turn lacks its reserved input.')
         elif token or session_id:
@@ -302,10 +306,10 @@ def authorize_start(db, task_id, org, execution_id, session_id, token):
 
 def _resume_authority(connection, row):
     return (row['state'] == 'RESUMING' and row['expires_at'] > int(time.time()) and _current(connection, row)
-            and bool(_current_claim(connection, row)))
+            and bool(current_session_claim(connection, row)))
 
 
-def _current_claim(connection, row, token=None):
+def current_session_claim(connection, row, token=None):
     return connection.execute("""SELECT i.sequence,i.kind FROM workflow_agent_session_inputs i
         JOIN external_identity_links l ON l.organization_id=i.organization_id AND l.subject=i.sender_subject
             AND l.user_id=i.sender_id AND l.connector_id=? AND l.account=? AND l.provider=?

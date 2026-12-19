@@ -1,5 +1,8 @@
 # GitHub automation
 
+The runtime shard runs `test_direct_budget.py` beside the existing Direct
+trace acceptance. It uses disposable SQLite and loopback HTTP only.
+
 Required backend CI runs the native npm build benchmark in an independent
 matrix shard using the same pinned Node image as the small and dashboard
 cache cases. The native report is `backend-tests-native-cache`; the ordinary

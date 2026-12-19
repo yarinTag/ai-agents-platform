@@ -63,24 +63,29 @@ def reserved_total(conn, department_id, month):
 
 
 def reserve(db, context, amount_usd, pricing):
+    with db._get_connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        return reserve_on_connection(conn, context, amount_usd, pricing)
+
+
+def reserve_on_connection(conn, context, amount_usd, pricing):
+    """Reserve on an existing immediate transaction after checking caller authority."""
     amount = micros(amount_usd)
     now = datetime.now().isoformat()
     identity = 'hosted_call_' + uuid.uuid4().hex
-    with db._get_connection() as conn:
-        conn.execute('BEGIN IMMEDIATE')
-        department = conn.execute('SELECT organization_id,monthly_budget_usd FROM departments WHERE id=?',
-                                  (context.department_id,)).fetchone()
-        if not department or department['organization_id'] != context.organization_id:
-            raise ValueError('Hosted department budget context is invalid.')
-        period = now[:7] + '%'
-        booked = micros(monthly_spend(conn, context.department_id, period))
-        held = reserved_total(conn, context.department_id, period)
-        if booked + held + amount >= micros(department['monthly_budget_usd']):
-            raise ValueError('Department budget cannot reserve another hosted model request.')
-        conn.execute('''INSERT INTO hosted_model_requests
-            (id,organization_id,department_id,execution_id,task_id,model,reserved_micros,state,pricing_json,created_at)
-            VALUES(?,?,?,?,?,?,?,'RESERVED',?,?)''', (identity, context.organization_id, context.department_id,
-            context.execution_id, context.task_id, context.model, amount, json.dumps(pricing), now))
+    department = conn.execute('SELECT organization_id,monthly_budget_usd FROM departments WHERE id=?',
+                              (context.department_id,)).fetchone()
+    if not department or department['organization_id'] != context.organization_id:
+        raise ValueError('Department budget context is invalid.')
+    period = now[:7] + '%'
+    booked = micros(monthly_spend(conn, context.department_id, period))
+    held = reserved_total(conn, context.department_id, period)
+    if booked + held + amount >= micros(department['monthly_budget_usd']):
+        raise ValueError('Department budget cannot reserve another model request.')
+    conn.execute('''INSERT INTO hosted_model_requests
+        (id,organization_id,department_id,execution_id,task_id,model,reserved_micros,state,pricing_json,created_at)
+        VALUES(?,?,?,?,?,?,?,'RESERVED',?,?)''', (identity, context.organization_id, context.department_id,
+        context.execution_id, context.task_id, context.model, amount, json.dumps(pricing), now))
     return identity
 
 

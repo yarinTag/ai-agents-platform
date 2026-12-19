@@ -91,6 +91,10 @@ def test_active_stop_reaps_direct_process_and_cancels_the_unadmitted_step(access
                 assert db.get_task_run(task_id).status == TaskStatus.CANCELLED
                 assert process.poll() is not None and task_id not in runtime._processes and not sandbox.exists()
                 assert len(prompts) == 1 and not release_provider.is_set()
+                with db._get_connection() as conn:
+                    hold, = conn.execute('SELECT * FROM hosted_model_requests WHERE task_id=?', (task_id,)).fetchall()
+                assert hold['state'] in ('RESERVED', 'UNKNOWN') and hold['charged_micros'] is None
+                assert hold['reserved_micros'] > 0 and db.check_department_budget(department)['reserved_usd'] > 0
         finally:
             release_provider.set()
             runtime.shutdown()

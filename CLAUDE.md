@@ -1,5 +1,9 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Set explicit server-side model input/output prices for paid departmental
+Direct API tasks. Each dispatch uses the shared durable department budget;
+unconfirmed usage retains the reservation. See [runtime contracts](poc/runtime/AGENTS.md).
+
 Use `poc/migrate_configuration.py --profile workflow-history` to preview or
 explicitly import P0–P3 workflow evidence into a fresh v5 PostgreSQL schema.
 The version-2 source freeze and `profile: workflow-history` external source

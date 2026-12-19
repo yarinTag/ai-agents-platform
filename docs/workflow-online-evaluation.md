@@ -4,6 +4,9 @@ Use the Workflow settings drawer to choose completed output steps and write
 weighted grading criteria. Saving the rubric creates a workflow revision.
 Both the exact loaded revision and the rubric digest are captured before a
 production run starts. Existing runs without that binding are ineligible.
+Tool-free judges reserve separately from task requests using the shared
+configured-rate bound, including the conservative Anthropic cache allowance.
+The department budget counts both model calls once.
 
     settings:
       online_evaluation:

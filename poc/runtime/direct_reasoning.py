@@ -62,6 +62,7 @@ def responses_body(model, system, messages, tools, max_tokens):
 
 
 def responses_result(data, model):
+    from .direct_pricing import confirmed_usage
     items = data.get('output') or []
     text = '\n'.join(block['text'] for item in items if item.get('type') == 'message'
                      for block in item.get('content', []) if block.get('type') == 'output_text')
@@ -73,8 +74,7 @@ def responses_result(data, model):
     return {'text': text, 'calls': calls, 'message': {'role': 'assistant', 'response_items': items},
             'stop_reason': (data.get('incomplete_details') or {}).get('reason') or data.get('status'),
             'truncated': data.get('status') != 'completed', 'model': data.get('model', model),
-            'input_tokens': int(usage.get('input_tokens', 0)),
-            'output_tokens': int(usage.get('output_tokens', 0)), 'reasoning': summaries}
+            **confirmed_usage(usage), 'reasoning': summaries}
 
 
 def reasoning_event(response, provider, turn):

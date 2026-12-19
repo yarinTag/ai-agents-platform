@@ -8,6 +8,7 @@ from .completion_validation import tool_input
 from .direct_reasoning import (anthropic_thinking, compatible_reasoning,
                                openai_reasoning_model, responses_body, responses_result)
 from .reasoning_timing import ReasoningTiming
+from .direct_pricing import confirmed_usage
 
 
 class DirectAPIError(ValueError):
@@ -40,7 +41,7 @@ def _stream_response(client, url, headers, body, decoder, progress, on_text, on_
 
 
 def request(provider, model, system, messages, tools, max_tokens, session=None, guard=None, progress=None,
-            on_text=None, on_reasoning=None):
+            on_text=None, on_reasoning=None, budget=None):
     _, key, base = configuration(provider)
     anthropic = provider == 'direct_anthropic'
     responses = provider == 'direct_openai' and openai_reasoning_model(model)
@@ -87,6 +88,8 @@ def request(provider, model, system, messages, tools, max_tokens, session=None, 
             if guard:
                 guard()
             configuration(provider)  # Recheck revocation/rotation before every HTTP attempt.
+            if budget:
+                budget.before_send(original_body)
             if not threaded and not responses and progress is not None:
                 decoder = assemble_anthropic_message if anthropic else assemble_chat_completion
                 stream_body = body if anthropic else {**body, 'stream_options': {'include_usage': True}}
@@ -101,6 +104,8 @@ def request(provider, model, system, messages, tools, max_tokens, session=None, 
                 except ValueError:
                     action, error = None, None
                 if action == 'replay':
+                    if budget:
+                        budget.finish(0)
                     if guard:
                         guard()
                     configuration(provider)
@@ -116,8 +121,12 @@ def request(provider, model, system, messages, tools, max_tokens, session=None, 
                         full['thinking'] = thinking
                     body, transport = prepare(full, session)
                     transport.update(mode='replay', reason=error)
+                    if budget:
+                        budget.before_send(full)
                     response = client.post(base + endpoint, headers=headers, json=body)
                 elif action == 'unthreaded':
+                    if budget:
+                        budget.finish(0)
                     if guard:
                         guard()
                     configuration(provider)
@@ -130,6 +139,8 @@ def request(provider, model, system, messages, tools, max_tokens, session=None, 
                                  'reason': error, 'messages_sent': len(messages),
                                  'request_bytes': len(json.dumps(body, ensure_ascii=False).encode())}
                     threaded = False
+                    if budget:
+                        budget.before_send(body)
                     response = client.post(base + endpoint, headers=headers, json=body)
     except httpx.TimeoutException as exc:
         raise DirectAPIError('The API request timed out. Check the provider status or try again.') from exc
@@ -141,6 +152,8 @@ def request(provider, model, system, messages, tools, max_tokens, session=None, 
             404: 'The model or API endpoint was not found.', 429: 'Rate limit or API quota exceeded.'}
         # Never persist a provider body which may echo credentials or request content.
         error = DirectRateLimitError if response.status_code == 429 else DirectAPIError
+        if response.status_code == 429 and budget:
+            budget.finish(0)
         raise error(f'API HTTP {response.status_code}: ' + reasons.get(response.status_code, 'Provider request failed.'))
     data = streamed_data if streamed_data is not None else response.json()
     if responses:
@@ -148,7 +161,7 @@ def request(provider, model, system, messages, tools, max_tokens, session=None, 
     if threaded:
         from .anthropic_threads import accept
         accept(session, data, messages)
-    usage = data.get('usage') or {}
+    usage = data.get('usage')
     reasoning = []
     stop_reason = data.get('stop_reason')
     if anthropic:
@@ -172,10 +185,9 @@ def request(provider, model, system, messages, tools, max_tokens, session=None, 
     return {'stop_reason': stop_reason, 'transport': transport, 'streamed': streamed_data is not None,
         'response_id': data.get('id'), 'text': text, 'calls': calls, 'message': message, 'truncated': truncated, 'reasoning': reasoning,
         'reasoning_timing': reasoning_timing if reasoning else {},
-        'provider_cost_usd': usage.get('cost') if provider == 'direct_openrouter' else None,
+        'provider_cost_usd': usage.get('cost') if provider == 'direct_openrouter' and isinstance(usage, dict) else None,
         'model': data.get('model', model),
-        'input_tokens': int(usage.get('input_tokens', usage.get('prompt_tokens', 0))),
-        'output_tokens': int(usage.get('output_tokens', usage.get('completion_tokens', 0)))}
+        **confirmed_usage(usage, anthropic=anthropic)}
 
 
 def add_tool_results(provider, messages, results):

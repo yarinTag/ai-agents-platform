@@ -3,7 +3,7 @@ import time
 from types import SimpleNamespace
 
 from runtime.channel_relevance import MAX_OUTPUT_TOKENS, infer_relevance
-from runtime.direct_pricing import pricing
+from runtime.direct_pricing import pricing, request_cost_bound
 from runtime.direct_outcomes import unwrap_model_json
 from storage.hosted_budget import reserve, settle
 
@@ -79,8 +79,7 @@ def _evaluate(db, runtime, claim, plan):
         if price['rates'] is None:
             _record(db, plan, 'ERROR', 'pricing_unavailable', selected=selected)
             return
-        input_rate, output_rate = price['rates']
-        budget = (MAX_INPUT_TOKENS * input_rate + MAX_OUTPUT_TOKENS * output_rate) / 1_000_000
+        budget = request_cost_bound(selected['provider_id'], MAX_INPUT_TOKENS, MAX_OUTPUT_TOKENS, price['rates'])
         key = f'channel_relevance:{plan.event_id}:{plan.workflow_id}'
         context = SimpleNamespace(organization_id=workflow.organization_id, department_id=workflow.department_id,
                                   execution_id=key, task_id=key, model=selected['model_id'])

@@ -1,5 +1,18 @@
 # Test source organization
 
+`test_direct_budget.py` uses real SQLite competing task reservations and a
+loopback model endpoint reached via the ordinary chat worker subprocess.
+It checks pre-dispatch refusal, the committed in-flight reservation, unknown
+usage retention and task/department cancellation fences. Direct trace cases
+also check three settled request rows with the actual task/execution links.
+Pricing cases reject absent, contradictory and malformed usage counts.
+Provider overrun records the observed charge and stops the task. Evaluation
+acceptance separately verifies one task request and one judge request for
+each execution, with no duplicate department spend. Active cancellation of
+an actual streaming worker checks that its uncertain request remains held.
+Workflow-history v5 preview verifies an actual standalone reservation survives
+with its nonempty synthetic execution identity and unresolved-budget hold.
+
 Hosted budget regression covers the shared same-connection spend calculation
 with simultaneous real SQLite reservations, unknown outcome retention and
 no double booking. The v5 archive authority test checks booked workflow and

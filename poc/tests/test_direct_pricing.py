@@ -1,7 +1,7 @@
 """Pricing/session accounting contracts without inference or mocked transports."""
 import json
 import pytest
-from runtime.direct_pricing import call_cost, pricing, totals
+from runtime.direct_pricing import call_cost, confirmed_usage, pricing, totals
 from runtime.direct_sessions import DirectSession
 from backend.api.workflow_costs import task_cost
 
@@ -67,6 +67,16 @@ def test_partial_or_invalid_rates_are_rejected(monkeypatch):
     monkeypatch.setenv('DIRECT_OPENAI_OUTPUT_USD_PER_MILLION', 'NaN')
     with pytest.raises(ValueError):
         pricing('direct_openai', 'model')
+
+
+@pytest.mark.parametrize('usage', [None, {}, {'input_tokens': 2}, {'input_tokens': True, 'output_tokens': 0},
+    {'input_tokens': 2, 'prompt_tokens': 1, 'output_tokens': 0}, {'input_tokens': 2, 'output_tokens': -1},
+    {'prompt_tokens': 2, 'completion_tokens': 1, 'total_tokens': 4}])
+def test_unconfirmed_usage_cannot_be_a_zero_charge(usage):
+    counts = confirmed_usage(usage)
+    assert not counts['usage_confirmed']
+    policy = {'rates': [2, 3], 'source': 'CONFIGURED_ESTIMATE', 'source_url': None, 'reference_rates': None}
+    assert call_cost(counts, policy)['cost_usd'] is None
 
 
 def test_session_accounting_survives_resume_but_fork_starts_new_spend(tmp_path, monkeypatch):
