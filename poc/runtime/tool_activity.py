@@ -15,12 +15,34 @@ _CALL_ID = re.compile(r'[0-9a-f]{32}')
 _OUTCOMES = {'returned', 'failed', 'permission_required', 'interrupted'}
 _OUTPUT_BYTES = 30_000
 TOOL_OUTPUT_BYTES = 256 * 1024
+TOOL_OUTPUT_PAGE_CHARS = 8192
 _CAPTURE_BYTES = 1024 * 1024 + 256
 TOOL_OUTPUT_WIRE_FIELD = '_tool_output_snapshot'
 _INPUT_FIELDS = {
     'Read': ('file_path',), 'Write': ('file_path',), 'Edit': ('file_path',),
     'Glob': ('pattern',), 'Grep': ('path', 'pattern'), 'Bash': ('command', 'timeout'),
 }
+
+
+def has_saved_tool_output(events, call_id):
+    return any(isinstance(event, dict) and event.get('type') == 'tool_finished'
+               and event.get('tool_call_id') == call_id and event.get('output_available') is True
+               for event in events)
+
+
+def page_tool_output(content, truncated, page):
+    """Common bounded, redacted projection for an already-authorized output."""
+    if type(page) is not int or not 0 <= page <= 31:
+        raise ValueError('Invalid tool output page.')
+    encoded = redact_candidate(content).encode('utf-8')
+    truncated = truncated or len(encoded) > TOOL_OUTPUT_BYTES
+    text = encoded[:TOOL_OUTPUT_BYTES].decode('utf-8', errors='ignore')
+    start = page * TOOL_OUTPUT_PAGE_CHARS
+    if start >= len(text):
+        return None
+    end = start + TOOL_OUTPUT_PAGE_CHARS
+    return {'text': text[start:end], 'page': page,
+            'next_page': page + 1 if end < len(text) else None, 'truncated': bool(truncated)}
 
 
 def project_tool_activity(event):

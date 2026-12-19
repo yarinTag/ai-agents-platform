@@ -1,5 +1,10 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+The v5 archive exposes current-personal-authority schedule and execution
+evidence, plus individual redacted tool-output pages tied to the exact
+execution, step, task and observed call. The existing SQLite API shares its
+page projection. [History read contracts](docs/architecture/ai-52-workflow-history-migration.md).
+
 The opt-in `workflow-history` v5 migration captures 77 tables, including
 Cron, resource/webhook ownership, interactive sessions, PR impact, evaluation
 and retained tool-output bytes. Every new record receives an archive-only

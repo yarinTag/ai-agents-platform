@@ -5,8 +5,7 @@ from itertools import islice
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 
-from runtime.completion_validation import redact_candidate
-from runtime.tool_activity import TOOL_OUTPUT_BYTES, project_tool_activity, retain_tool_activity
+from runtime.tool_activity import has_saved_tool_output, page_tool_output, project_tool_activity, retain_tool_activity
 from ..dependencies import get_db_manager
 from ..security.identity import load_actor
 from ..security.resource_access import Resources
@@ -14,7 +13,6 @@ from ..security.response_policy import sanitize
 
 router = APIRouter()
 RECENT_STEP_EVENTS = 500
-TOOL_OUTPUT_PAGE_CHARS = 8192
 _OBSERVATION_DETAILS = {
     'tool_started': ('input_preview',),
     'tool_finished': ('output_preview', 'output_truncated', 'output_available', 'diff'),
@@ -66,28 +64,16 @@ def get_workflow_tool_output(
     db=Depends(get_db_manager),
 ):
     task = _scoped_step_task(request, db, execution_id, step_id)
-    if task is None or not any(
-        isinstance(event, dict) and event.get('type') == 'tool_finished'
-        and event.get('tool_call_id') == call_id and event.get('output_available') is True
-        for event in task.events
-    ):
+    if task is None or not has_saved_tool_output(task.events, call_id):
         raise HTTPException(404, 'Tool output is unavailable.')
     stored = db.read_tool_output(task.run_id, task.created_at, call_id)
     if stored is None:
         raise HTTPException(404, 'Tool output is unavailable.')
-    content, truncated = stored
-    content = redact_candidate(content).encode('utf-8')
-    truncated = truncated or len(content) > TOOL_OUTPUT_BYTES
-    content = content[:TOOL_OUTPUT_BYTES].decode('utf-8', errors='ignore')
-    start = page * TOOL_OUTPUT_PAGE_CHARS
-    if start >= len(content):
+    result = page_tool_output(*stored, page)
+    if result is None:
         raise HTTPException(404, 'Tool output page is unavailable.')
-    end = start + TOOL_OUTPUT_PAGE_CHARS
     response.headers['Cache-Control'] = 'no-store'
-    return {
-        'text': content[start:end], 'page': page,
-        'next_page': page + 1 if end < len(content) else None, 'truncated': truncated,
-    }
+    return result
 
 
 @router.get('/executions/{execution_id}/steps/{step_id}/events')

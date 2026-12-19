@@ -90,6 +90,35 @@ inventories and recovery gates. Production repository ports, backend selection,
 point-of-effect fencing, key/backup recovery and installation acceptance are
 still required before any live PostgreSQL activation.
 
+## Current-authorized archive reads
+
+`PostgresAuthorizedWorkflowHistory(connect, namespace)` uses the existing
+v5 signature and current personal identity transaction. The inherited v4
+metadata read contracts also operate on this profile.
+
+- `get_workflow_schedule(org, workflow_id, actor_id=..., selected_department=...)`
+  returns the saved principal, revision, expression and occurrence state to a
+  current manager of both the workflow and recorded department.
+- `get_execution_evidence(org, execution_id, actor_id=..., selected_department=..., limit=50)`
+  returns fixed schedule, lock, webhook, session, evaluation and impact-scan
+  metadata up to 100 records per section. Each section declares `has_more`.
+  No session IDs, provider credentials, lease tokens, checkpoint payloads or
+  messages appear in those projections. Task-backed sessions require current
+  task lineage access as well as execution access.
+- `get_tool_output_page(org, execution_id, step_id, call_id, page, actor_id=..., selected_department=...)`
+  requires the exact execution, step, current task lineage, original task
+  creation identity, and a retained finished event carrying the requested
+  call's availability marker. It verifies the matching v5 execution, task and
+  tool-output holds against the original import receipt. It then uses the same
+  bounded 8192-character re-redacted page projection as the live SQLite HTTP
+  route. Missing call evidence or a page beyond the retained output returns
+  absence; current access denial and missing/changed holds fail closed.
+
+Every projected evidence row requires a matching archive recovery hold and
+original source digest. These read ports are intended for authorized archive
+inspection. They do not enable provider effects, release holds or change the
+active HTTP/storage backend.
+
 ## Isolated verification
 
 `test_workflow_history_migration.py` uses a real SQLite inventory and the
@@ -98,3 +127,8 @@ tables, the CLI preview, scope and lineage rejection, exact target rows,
 sticky holds, RLS, source-freeze guards and matching external abort authority.
 `test_postgres_cutover_decisions.py` also exercises extending a confirmed
 thawed v1 source to version 2. The legacy v4 suite remains selected.
+
+The PostgreSQL shard at commit `1062604` passed all 386 tests without failures,
+errors or skips. All eleven new v5 preview/import/freeze and guard-extension
+cases passed against their selected source and target fixtures.
+[PostgreSQL CI report](https://github.com/yarinTag/ai-agents-platform/actions/runs/50476384789).

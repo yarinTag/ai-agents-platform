@@ -1,5 +1,10 @@
 # Test source organization
 
+The v5 archive reader test covers current manager/member access, bounded
+execution metadata with no tokens, UTF-8 page continuation and redaction,
+exact execution/step/call matching, revoked membership and missing output
+hold. Existing Direct trace HTTP acceptance verifies the shared page projection.
+
 `test_workflow_history_migration.py` stages one synthetic evidence row in each
 of the 15 new inventory tables, verifies exact preview and CLI digest, rejects
 foreign/inconsistent lineage, checks every additional DML guard, and exercises

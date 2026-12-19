@@ -1,5 +1,10 @@
 # AGENTS.md - Runtime & Execution Service
 
+`has_saved_tool_output` matches the exact retained tool-finished availability
+marker. `page_tool_output` re-redacts an already-authorized snapshot, caps it
+at 256 KiB, and returns up to 8192 characters for pages 0–31 with `next_page`
+and `truncated`. The live SQLite API and v5 archive reader reuse this projection.
+
 The optional `PLATFORM_SQLITE_SOURCE_AUTHORITY_FILE` is host-only. The trusted
 Direct worker receives it for its own database authority checks. Secret
 environment filtering removes it from model-directed shell environments and

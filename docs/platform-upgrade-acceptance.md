@@ -135,9 +135,11 @@ dispatch authority. Only the unconsumed owner expired, and its successor ran.
 
 The separate `workflow-history` v5 profile adds the 15 P0–P3 workflow tables
 to the 62-table operational inventory and introduces the matching version-2
-source freeze, exact stage/abort and external authority. Its isolated source
-tests cover all added tables and legacy compatibility; PostgreSQL verification
-is recorded after the required shard runs.
+source freeze, exact stage/abort and external authority. The PostgreSQL shard
+at `1062604` passed all 386 tests, including eleven new v5 cases, with zero
+failures and skips. Current-authorized v5 evidence and tool-output readers
+are selected for the next isolated database verification.
+[PostgreSQL CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50476384789).
 [Workflow history contract](architecture/ai-52-workflow-history-migration.md).
 [Source authority](architecture/ai-52-source-freeze-cutover.md),
 [recovery](disaster-recovery.md).

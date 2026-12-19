@@ -217,28 +217,34 @@ def validate_source_ownership(connection, org, rows):
         check_scoped(connection, org, parent, 'id', identities)
 
 
+_RECORD_REASONS = {
+    'workflow_schedules': 'REISSUE_SCHEDULE_OR_DELIVERY',
+    'workflow_schedule_deliveries': 'DO_NOT_DISPATCH_IMPORTED_WORKFLOW',
+    'workflow_resource_locks': 'RESOURCE_OWNER_REQUIRES_RECONCILIATION',
+    'workflow_webhook_dispatches': 'DO_NOT_DISPATCH_IMPORTED_WORKFLOW',
+    'workflow_agent_sessions': 'RUNTIME_SESSION_NOT_RESUMABLE',
+    'workflow_agent_session_inputs': 'DO_NOT_REPLAY_IMPORTED_SESSION_INPUT',
+    'workflow_agent_session_checkpoints': 'RUNTIME_SESSION_NOT_RESUMABLE',
+    'workflow_agent_turns': 'RUNTIME_SESSION_NOT_RESUMABLE',
+    'workflow_pr_impact_scans': 'DO_NOT_RESUME_IMPORTED_SCAN_LEASE',
+    'workflow_evaluation_run_revisions': 'CURRENT_RUBRIC_REVALIDATION_REQUIRED',
+    'workflow_online_evaluations': 'DO_NOT_DISPATCH_IMPORTED_JUDGE',
+    'workflow_evaluation_jobs': 'DO_NOT_DISPATCH_IMPORTED_JUDGE',
+    'task_tool_outputs': 'CURRENT_TASK_SCOPE_REVALIDATION_REQUIRED',
+}
+
+
+def record_hold_reasons(table):
+    return sorted({'ARCHIVE_ONLY', 'CURRENT_AUTHORITY_REVALIDATION_REQUIRED',
+                   _RECORD_REASONS.get(table, 'CURRENT_AUTHORITY_REVALIDATION_REQUIRED')})
+
+
 def recovery_holds(rows):
     result = base.recovery_holds(rows)
-    reasons = {
-        'workflow_schedules': 'REISSUE_SCHEDULE_OR_DELIVERY',
-        'workflow_schedule_deliveries': 'DO_NOT_DISPATCH_IMPORTED_WORKFLOW',
-        'workflow_resource_locks': 'RESOURCE_OWNER_REQUIRES_RECONCILIATION',
-        'workflow_webhook_dispatches': 'DO_NOT_DISPATCH_IMPORTED_WORKFLOW',
-        'workflow_agent_sessions': 'RUNTIME_SESSION_NOT_RESUMABLE',
-        'workflow_agent_session_inputs': 'DO_NOT_REPLAY_IMPORTED_SESSION_INPUT',
-        'workflow_agent_session_checkpoints': 'RUNTIME_SESSION_NOT_RESUMABLE',
-        'workflow_agent_turns': 'RUNTIME_SESSION_NOT_RESUMABLE',
-        'workflow_pr_impact_scans': 'DO_NOT_RESUME_IMPORTED_SCAN_LEASE',
-        'workflow_evaluation_run_revisions': 'CURRENT_RUBRIC_REVALIDATION_REQUIRED',
-        'workflow_online_evaluations': 'DO_NOT_DISPATCH_IMPORTED_JUDGE',
-        'workflow_evaluation_jobs': 'DO_NOT_DISPATCH_IMPORTED_JUDGE',
-        'task_tool_outputs': 'CURRENT_TASK_SCOPE_REVALIDATION_REQUIRED',
-    }
     for table in spec.ADDITIONAL_TABLES:
         for row in rows[table.name]:
             key = digest([row[column] for column in table.keys])
-            result[table.name, key] = sorted({'ARCHIVE_ONLY', 'CURRENT_AUTHORITY_REVALIDATION_REQUIRED',
-                                              reasons.get(table.name, 'CURRENT_AUTHORITY_REVALIDATION_REQUIRED')})
+            result[table.name, key] = record_hold_reasons(table.name)
     return result
 
 

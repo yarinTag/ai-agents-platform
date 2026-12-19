@@ -1,5 +1,15 @@
 # SQLite storage components
 
+`PostgresAuthorizedWorkflowHistory` is a v5 scoped archive reader extending
+the existing personal metadata facade. `get_workflow_schedule` requires
+current workflow and recorded department management authority;
+`get_execution_evidence` returns at most 100 content-free records per fixed
+evidence section. Every returned row requires its exact v5 imported hold and
+source receipt. `get_tool_output_page` checks the current execution and task
+lineage, exact step/call/task creation, observed availability marker, matching
+execution/task/output holds and bounded UTF-8 before projecting one redacted
+page. Credentials, input text and session/lease tokens stay out of metadata.
+
 `workflow_history_spec.py` adds 15 tables to the 62-table operational v4
 inventory. `WorkflowHistoryMigration` and `workflow-history` CLI preview/apply
 use format v5, exact source digests and three sticky replay-hold layers.

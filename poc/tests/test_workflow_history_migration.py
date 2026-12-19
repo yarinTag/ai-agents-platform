@@ -14,6 +14,7 @@ from storage.connection import ConnectionStore, SourceAuthorityUnavailable
 from storage.cutover_contracts import parse_source_proof
 from storage.operational_snapshot import extract_operational_history
 from storage.postgres_cutover_decisions import PostgresCutoverDecisions, PostgresWorkflowCutoverDecisions
+from storage.postgres_authorized_workflow_history import PostgresAuthorizedWorkflowHistory
 from storage.source_authority import CONFIG_ENV, configured_source_authority
 from storage.sqlite_cutover_fence import freeze_source, inspect_frozen, thaw_aborted_source
 from storage.workflow_history_postgres import WorkflowHistoryMigration
@@ -27,6 +28,9 @@ from poc.tests.test_configuration_migration import source
 from poc.tests.test_execution_migration import history_source
 from poc.tests.test_agent_migration import agent_source
 from poc.tests.test_runner_postgres import journal
+
+CALL_ID = '1' * 32
+TOOL_OUTPUT = ('private-redacted-output\n' + 'א' * 8192 + '\ntoken=synthetic-sensitive-value').encode('utf-8')
 
 
 @pytest.fixture
@@ -44,6 +48,10 @@ def workflow_source(operational_source):
     resource = parse_lock_policy(definition).resource_key({})
     slot = '2026-12-01T00:00:00+00:00'
     with connection_store.connect() as con:
+        con.execute("INSERT INTO users (id,organization_id,email,full_name,role) VALUES "
+                    "('viewer-a','org-a','viewer@example.invalid','Viewer','MEMBER')")
+        con.execute("INSERT INTO department_members (id,department_id,user_id,role) VALUES "
+                    "('viewer-member','dept-org-a','viewer-a','MEMBER')")
         con.executemany('INSERT INTO workflow_executions (id,workflow_id,trigger_type,trigger_payload,status,department_id) '
             "VALUES (?,'wf-org-a',?,?,?,'dept-org-a')", [
                 ('exec-cron', 'CRON', json.dumps({'scheduled_at': slot}), 'QUEUED'),
@@ -103,8 +111,10 @@ def workflow_source(operational_source):
             (revision, rubric.digest, 'e' * 64, '{"quality":75}'))
         con.execute('''INSERT INTO workflow_evaluation_jobs (execution_id,organization_id,initiator_id,state,
             next_attempt_at,lease_until,token) VALUES ('exec-eval','org-a','user-org-a','LEASED',200,300,'private-eval-token')''')
+        con.execute("UPDATE task_runs SET events=? WHERE run_id='task-a'", (json.dumps([{'type': 'tool_finished',
+            'name': 'Read', 'tool_call_id': CALL_ID, 'turn': 1, 'outcome': 'returned', 'output_available': True}]),))
         con.execute('''INSERT INTO task_tool_outputs (task_id,call_id,task_created_at,content,truncated)
-            VALUES ('task-a','observed-call','2026-11-20',?,0)''', ('private-redacted-output'.encode(),))
+            VALUES ('task-a',?,'2026-11-20',?,0)''', (CALL_ID, TOOL_OUTPUT))
     return operational_source
 
 
@@ -142,7 +152,7 @@ def test_workflow_history_preview_retains_all_new_capabilities(workflow_source):
     assert all(len(snapshot.rows[table.name]) == 1 for table in ADDITIONAL_TABLES)
     assert all(any(key[0] == table.name for key in recovery_holds(snapshot.rows)) for table in ADDITIONAL_TABLES)
     assert any('RESOURCE_OWNER_REQUIRES_RECONCILIATION' in reasons for reasons in recovery_holds(snapshot.rows).values())
-    assert snapshot.rows['task_tool_outputs'][0]['content'] == b'private-redacted-output'
+    assert snapshot.rows['task_tool_outputs'][0]['content'] == TOOL_OUTPUT
     assert snapshot.rows['workflow_resource_locks'][0]['pre_dispatch_until'] == 12345
     rendered = json.dumps(report) + repr(snapshot)
     for content in ('private-interactive-reply', 'private-redacted-output', 'private-scan-token', 'private-checkpoint', 'private-eval-token'):
@@ -247,3 +257,46 @@ def test_workflow_history_cutover_stages_and_requires_matching_external_abort(si
     with pytest.raises(SourceAuthorityUnavailable):
         with wrong_profile.connect():
             pytest.fail('A legacy authority profile opened a v5 source.')
+
+
+def test_v5_archive_views_recheck_current_authority_and_each_tool_page(workflow_source, workflow_migration):
+    snapshot = extract_workflow_history(workflow_source, 'org-a')
+    workflow_migration.apply(snapshot, expected_sha256=snapshot.sha256)
+    history = PostgresAuthorizedWorkflowHistory(workflow_migration.connect, workflow_migration.namespace)
+    schedule = history.get_workflow_schedule('org-a', 'wf-org-a', actor_id='user-org-a')
+    assert schedule['expression'] == '* * * * *' and schedule['archive_only'] and not schedule['replay_allowed']
+    with pytest.raises(PermissionError):
+        history.get_workflow_schedule('org-a', 'wf-org-a', actor_id='viewer-a')
+
+    evidence = history.get_execution_evidence('org-a', 'exec-eval', actor_id='viewer-a', limit=1)
+    assert evidence['evaluations']['items'][0]['score'] == 75
+    assert evidence['evaluation_jobs']['items'][0]['state'] == 'LEASED'
+    assert 'private-eval-token' not in str(evidence) and 'private-scan-token' not in str(evidence)
+    sessions = history.get_execution_evidence('org-a', 'exec-session', actor_id='viewer-a')['sessions']['items']
+    assert sessions[0]['state'] == 'WAITING'
+    assert 'session_id' not in sessions[0] and 'credential_version' not in sessions[0]
+
+    page1 = history.get_tool_output_page('org-a', 'exec-a', 'step-a', CALL_ID, 0, actor_id='viewer-a')
+    page2 = history.get_tool_output_page('org-a', 'exec-a', 'step-a', CALL_ID, 1, actor_id='viewer-a')
+    assert len(page1['text']) == 8192 and page1['next_page'] == 1 and page2['next_page'] is None
+    assert not page1['truncated'] and 'token=[REDACTED]' in page2['text']
+    assert 'synthetic-sensitive-value' not in page2['text']
+    assert history.get_tool_output_page('org-a', 'exec-a', 'step-a', '2' * 32, 0, actor_id='viewer-a') is None
+    assert history.get_tool_output_page('org-a', 'exec-eval', 'step-a', CALL_ID, 0, actor_id='viewer-a') is None
+    assert history.get_tool_output_page('org-a', 'exec-a', 'step-a', CALL_ID, 2, actor_id='viewer-a') is None
+    with pytest.raises(PermissionError):
+        history.get_tool_output_page('org-a', 'exec-a', 'step-a', CALL_ID, 0, actor_id='user-org-b')
+    with workflow_migration.transaction('org-a') as cursor:
+        cursor.execute("DELETE FROM department_members WHERE user_id='viewer-a'")
+    with pytest.raises(PermissionError):
+        history.get_tool_output_page('org-a', 'exec-a', 'step-a', CALL_ID, 1, actor_id='viewer-a')
+    with pytest.raises(PermissionError):
+        history.get_execution_evidence('org-a', 'exec-eval', actor_id='viewer-a')
+    with workflow_migration.transaction('org-a') as cursor:
+        cursor.execute("UPDATE operational_recovery_holds SET reasons_json='[\"ARCHIVE_ONLY\"]' WHERE source_table='task_tool_outputs'")
+    with pytest.raises(MigrationConflict, match='hold is missing or changed'):
+        history.get_tool_output_page('org-a', 'exec-a', 'step-a', CALL_ID, 0, actor_id='user-org-a')
+    with workflow_migration.transaction('org-a') as cursor:
+        cursor.execute("DELETE FROM operational_recovery_holds WHERE source_table='task_tool_outputs'")
+    with pytest.raises(MigrationConflict, match='hold is missing or changed'):
+        history.get_tool_output_page('org-a', 'exec-a', 'step-a', CALL_ID, 0, actor_id='user-org-a')
