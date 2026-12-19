@@ -292,6 +292,10 @@ jobs:
                   cursor.execute('GRANT CONNECT, CREATE ON DATABASE runner_acceptance TO runner_ci')
           PY
       - name: Run real migration, ownership and RLS contracts
+        env:
+          RUNNER_TEST_REQUIRE_BACKUP: '1'
+          RUNNER_TEST_BACKUP_CONTAINER: ${{ job.services.postgres.id }}
+          RUNNER_TEST_BACKUP_ADMIN_DSN: postgresql://postgres:disposable-ci-admin@127.0.0.1:5432/runner_acceptance
         run: >-
           uv run --no-sync python -m pytest --noconftest -q
           poc/tests/test_runner_postgres.py
@@ -326,6 +330,7 @@ jobs:
           poc/tests/test_postgres_capability_inspection.py
           poc/tests/test_sqlite_cutover_fence.py
           poc/tests/test_postgres_cutover_decisions.py
+          poc/tests/test_postgres_backup_recovery.py
           --junitxml=reports/postgres.xml
       - name: Reject skipped PostgreSQL evidence
         if: always()

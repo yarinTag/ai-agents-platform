@@ -1,9 +1,9 @@
 # AI-52 / AI-55 source freeze and staged cutover decisions
 
-Status: source implementation, 2026-11-27. No source database was opened/frozen,
-PostgreSQL connection initialized, CLI/migration/test/build/import/typecheck run,
-application/worker stopped or provider action performed. User authorization remains
-implementation and source review only. The current application stays on SQLite.
+The source-only milestone on 2026-11-27 introduced the freeze and staged
+decision contracts. Subsequent isolated CI exercised them against real SQLite
+and PostgreSQL with a restricted RLS role. The current application stays on
+SQLite and the PostgreSQL target remains staged/archive authority.
 
 ## Scope and non-executable decisions
 
@@ -145,12 +145,24 @@ target ABORTED before source writes, avoiding a pretend cross-database transacti
 
 ## Protection limits and next live-authority gate
 
+Application `ConnectionStore` checks the local authority control before WAL
+configuration and before returning a connection. During schema initialization
+it also holds `BEGIN IMMEDIATE` and rechecks the control before DDL/seeding.
+The same SQLite writer lock serializes startup and source freeze. A frozen,
+missing/ambiguous or incompatible reserved control prevents application access.
+A THAWED control requires a recorded thaw actor and its strict source receipt
+matching the physical database identity. A process that observes cutover
+control keeps the path in its known-source inventory and refuses self-healing
+or a replacement without the control. Ordinary databases continue to recreate
+their local schema if their file is removed.
+
 Guards cover DML on the reviewed tables, not arbitrary DDL, OS-level file mutation,
 malicious database administrators, a removed/recreated SQLite file, already-issued
 external requests or processes on partitioned nodes. Trigger/table drift is detected
-on inspection/staging, but the application is not yet wired to an external durable
-startup authority gate. Existing self-healing SQLite behavior is unchanged; it must
-not be used after a future committed cutover as an implicit empty-DB fallback.
+on maintenance inspection/staging. The local application check cannot discover
+a missing cutover source on a fresh process without an external durable authority
+record, prevent an already-open connection's reads or replace process fencing.
+An external startup authority gate and cutover recovery epoch remain necessary.
 File ownership and trusted maintenance code remain required.
 
 Before any live activation method exists: complete PostgreSQL repository/service
@@ -160,7 +172,7 @@ writers/brokers; reconcile UNKNOWN effects and independently prove deployment,
 network/VM isolation, model quality and cleanup. STAGED cannot substitute for these
 requirements or complete AI-52/55/50.
 
-## Unexecuted verification source
+## Isolated verification
 
 cutover_test_support.py creates a real one-organization SQLite source and uses
 the existing isolated restricted-role PostgreSQL fixture. test_sqlite_cutover_fence.py
@@ -168,5 +180,10 @@ and test_postgres_cutover_decisions.py cover previously-open/prepared writers,
 new writes/control tampering, exact retries, changed previews, multi-tenant refusal,
 guard drift, copied-file identity, target receipt/hold verification, revision CAS,
 durable abort/thaw, failed verification recovery, multiple staged sources, current
-target admin revocation and RLS. Required PostgreSQL CI selection was updated,
-not run. Only source review, physical line counts and git diff --check were used.
+target admin revocation and RLS. The 7 SQLite and 7 PostgreSQL cases passed
+without skips at commit `b793297`.
+[PostgreSQL CI report](https://github.com/yarinTag/ai-agents-platform/actions/runs/50419135356)
+
+The new application authority cases additionally exercise connection and schema
+startup denial, ordinary self-healing, observed-source file loss/replacement,
+incompatible control, and the real durable abort-to-thaw path.

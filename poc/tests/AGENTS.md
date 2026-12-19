@@ -1,5 +1,17 @@
 # Test source organization
 
+SQLite cutover tests verify application connection and schema startup refusal,
+writer-lock serialization, missing/replaced source refusal, malformed control
+and ordinary self-healing. The PostgreSQL abort/thaw test checks that the
+same physical source becomes accessible only after its verified durable thaw
+and a copied thawed source cannot inherit that authority.
+
+`test_postgres_backup_recovery.py` uses the disposable CI PostgreSQL container's
+native pg_dump/pg_restore tools. It encrypts one staged operational schema
+backup with a fresh key, restores into a separately named database, and checks
+the exact source digest, STAGED decision, all three recovery hold layers,
+tenant RLS and decryption of a synthetic separately encrypted provider credential.
+
 Dependency cache pipe coverage uses a real bounded pipe for gzip, legacy tar,
 truncated and oversized entries. The Docker dashboard trial alternates
 prefetched and sequential warm input against the same encrypted entry and

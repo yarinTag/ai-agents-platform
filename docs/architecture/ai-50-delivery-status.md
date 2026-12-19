@@ -37,6 +37,16 @@ The CI relay and certificate authority are disposable fixture infrastructure.
 See [the lifecycle contract](ai-56-runner-lifecycle.md) for the tested scope.
 Production activation requires separate approval and installation evidence.
 
+The local SQLite application authority check now rejects new connections and
+schema startup on a frozen cutover source. A process that has observed cutover
+authority refuses missing or replaced source files without compatible control;
+verified thaw requires the same physical source receipt. A durable external
+startup decision and complete PostgreSQL production repository ports remain
+necessary. The isolated PostgreSQL suite adds a native encrypted staged-schema
+backup/restore exercise with separate credential and backup keys.
+[Source authority contract](ai-52-source-freeze-cutover.md) and
+[recovery acceptance](../disaster-recovery.md#isolated-postgresql-backup-acceptance).
+
 ## Historical inactive AI-56 HTTPS transport source checkpoints
 
 The explicit lifecycle monitor now obtains engine-start, termination and

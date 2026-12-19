@@ -1,10 +1,11 @@
-"""Unexecuted actual SQLite/PG decision, abort and source-thaw contracts."""
+"""Real SQLite/PostgreSQL cutover decision, abort and source-thaw contracts."""
 import shutil
 import sqlite3
 
 import pytest
 
 from storage.configuration_snapshot import MigrationConflict
+from storage.connection import ConnectionStore, SourceAuthorityUnavailable
 from storage.sqlite_cutover_fence import freeze_source, inspect_frozen, thaw_aborted_source
 from poc.tests.cutover_test_support import single_org_source, decisions
 from poc.tests.test_configuration_migration import source
@@ -32,19 +33,28 @@ def test_target_stage_reverifies_real_rows_holds_and_source(single_org_source, d
     assert inspect_frozen(single_org_source, 'org-a') == proof
 
 
-def test_abort_is_durable_before_source_thaw_and_never_reopens_same_id(single_org_source, decisions):
+def test_abort_is_durable_before_source_thaw_and_never_reopens_same_id(single_org_source, decisions, tmp_path):
     proof = freeze(single_org_source)
+    store = ConnectionStore(single_org_source, lambda: None)
     decisions.stage('org-a', single_org_source, 'user-org-a')
     with pytest.raises(MigrationConflict, match='revision changed'):
         decisions.abort('org-a', proof.cutover_id, 999, 'user-org-a')
     aborted = decisions.abort('org-a', proof.cutover_id, 1, 'user-org-a')
     assert aborted == decisions.abort('org-a', proof.cutover_id, 1, 'user-org-a')
     assert aborted['revision'] == 2 and not aborted['activation_allowed']
+    with pytest.raises(SourceAuthorityUnavailable, match='frozen for cutover'):
+        with store.connect():
+            pytest.fail('Target abort alone opened the frozen SQLite source.')
     thawed = thaw_aborted_source(single_org_source, 'org-a', 'user-org-a', proof.cutover_id, decisions)
     assert thawed['source_state'] == 'THAWED' and not thawed['dispatch_allowed']
     assert thawed == thaw_aborted_source(single_org_source, 'org-a', 'user-org-a', proof.cutover_id, decisions)
-    with sqlite3.connect(single_org_source) as connection:
+    with store.connect() as connection:
         connection.execute("UPDATE task_runs SET result='source restored after abort' WHERE run_id='task-a'")
+    copied = tmp_path / 'copied-thawed.sqlite'
+    shutil.copyfile(single_org_source, copied)
+    with pytest.raises(SourceAuthorityUnavailable, match='identity could not be verified'):
+        with ConnectionStore(copied, lambda: None).connect():
+            pytest.fail('Copied source inherited another physical file\'s thaw.')
     with pytest.raises(MigrationConflict, match='aborted cutover identity'):
         freeze_source(single_org_source, 'org-a', 'user-org-a', proof.cutover_id,
                       expected_sha256=proof.snapshot_sha256)

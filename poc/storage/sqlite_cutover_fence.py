@@ -59,14 +59,20 @@ def control_row(connection):
     return rows[0]
 
 
-def validate_control(connection, identity, row):
+def validate_control_identity(identity, row):
     if row['state'] not in {'FROZEN', 'THAWED'}:
         raise MigrationConflict('Unsupported source authority state.')
     proof = FrozenSource.model_validate_json(row['proof_json'])
     if (proof.organization_id != row['organization_id'] or proof.cutover_id != row['cutover_id'] or
             proof.frozen_by != row['frozen_by'] or
-            proof.source_identity_sha256 != identity or proof.guards_sha256 != row['guards_sha256'] or
-            proof.guards_sha256 != guard_digest(connection)):
+            proof.source_identity_sha256 != identity or proof.guards_sha256 != row['guards_sha256']):
+        raise MigrationConflict('Source freeze receipt or guard integrity changed.')
+    return proof
+
+
+def validate_control(connection, identity, row):
+    proof = validate_control_identity(identity, row)
+    if proof.guards_sha256 != guard_digest(connection):
         raise MigrationConflict('Source freeze receipt or guard integrity changed.')
     return proof
 

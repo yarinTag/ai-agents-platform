@@ -55,6 +55,12 @@ temporary data, and fails if the test is skipped. The preview is stopped on exit
 The repository case uses recorded GitHub responses and ephemeral App credentials
 to exercise real branch discovery and revision-bound PR diff endpoints.
 
+The PostgreSQL persistence job also runs an encrypted backup and restore of
+one disposable staged cutover schema. Its admin DSN and service container ID
+are restricted to the job's disposable PostgreSQL instance. The acceptance
+restores into a randomly named database, checks exact rows and recovery holds
+as the restricted RLS role, and drops that database on completion.
+
 The Hosted Claude check runs the pinned native CLI, SDK connector and Unix
 relay in a network-disabled container. A disposable broker fixture serves
 the Messages SSE exchange and checks the exact authorization and tool calls.

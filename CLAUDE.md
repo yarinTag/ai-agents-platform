@@ -1,5 +1,12 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+SQLite `ConnectionStore` rejects frozen cutover sources before connection
+use and rechecks under a writer transaction before schema initialization.
+Previously observed cutover sources cannot self-heal into an empty database
+within the same process. Local thaw opens only a matching physical source
+receipt. The external durable startup/cutover authority remains a separate
+installation requirement.
+
 Saved workflow tool output is a separate diagnostic record. Keep its bytes out
 of runtime activity and event replay, and authorize each page using the workflow
 execution, linked task and observed call.

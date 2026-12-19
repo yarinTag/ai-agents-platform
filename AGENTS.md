@@ -1,5 +1,10 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+SQLite application connections and schema initialization now consult the
+single-source cutover control. An observed frozen or missing authority
+source cannot be reopened or self-healed by that process.
+See [the source freeze contract](docs/architecture/ai-52-source-freeze-cutover.md).
+
 Workflow Logs can page through saved, redacted Direct API tool output. A checkpoint
 publishes availability after the bounded SQLite write, and every page request
 uses the exact authorized execution, step and call. See [REST API](poc/backend/api/AGENTS.md).

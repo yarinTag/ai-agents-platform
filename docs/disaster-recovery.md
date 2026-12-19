@@ -20,4 +20,19 @@ Proof rotation invalidates outstanding challenges. Existing links require separa
 2. Compare provider effects against surviving receipts. A backup taken before a side effect cannot establish that replay is safe. Keep workers isolated while reconciling unclear outcomes.
 3. Reapply required revocations and rotations through authorized admin controls. Restore one database and receiver, then follow a newly authorized event to its run before reopening the remaining routes.
 
-Procedures were checked against repository source. Provider rotation, restores and delivery require a separately authorized deployment exercise.
+### Isolated PostgreSQL backup acceptance
+
+The required PostgreSQL CI job uses `test_postgres_backup_recovery.py` to
+exercise native pg_dump and pg_restore on a single disposable staged
+operational schema. It stores the custom-format archive as AES-256-GCM
+ciphertext, bound to its namespace and source snapshot digest. The backup key
+and the fixture provider credential key are separately generated for the test.
+An incorrect backup key or credential key fails authentication.
+
+The restore is into a distinct, randomly named database before the restricted
+application role verifies the exact imported rows, durable STAGED cutover
+decision, tenant RLS and all three replay-hold layers. The original SQLite
+source remains frozen throughout the exercise. No restored authority is
+activated. Deployment-specific key custody, recovery epochs and reconciliation
+of effects after the backup cutoff remain part of the real recovery procedure.
+Provider rotation and operational recovery require the designated deployment exercise.

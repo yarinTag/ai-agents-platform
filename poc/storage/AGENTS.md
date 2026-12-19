@@ -1,5 +1,15 @@
 # SQLite storage components
 
+`ConnectionStore` checks the local SQLite source authority control before
+WAL setup or yielding an application connection. Initialization rechecks under
+`BEGIN IMMEDIATE` before schema DDL and seeding. A FROZEN or incompatible
+reserved control raises `SourceAuthorityUnavailable`. THAWED requires the
+recorded thaw actor and strict frozen receipt matching the physical source
+identity. A process that has observed cutover control refuses missing or
+replaced source files without compatible authority metadata. Ordinary
+unfenced SQLite self-healing remains available. A fresh process still
+requires an external durable authority gate to detect a missing cutover source.
+
 `task_tool_outputs` is a SQLite diagnostics table keyed by `(task_id, call_id)` with task creation identity, a redacted UTF-8 BLOB up to 256 KiB, and a truncation flag. `checkpoint_task_run` atomically stores the snapshot and `output_available` under the current running-attempt fence, with at most 1 MiB of snapshots per task. Task deletion and event replacement remove retained snapshots. The operational inventory recognizes this as an excluded source table, so imported event markers can refer to unavailable pages.
 
 `sessions.capture_task_session` updates both runtime session ID columns for

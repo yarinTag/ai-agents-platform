@@ -1,10 +1,12 @@
-"""Unexecuted real SQLite source freeze contracts; no application/provider runtime."""
+"""Real SQLite source freeze and application connection authority contracts."""
+from contextlib import closing
 import shutil
 import sqlite3
 
 import pytest
 
 from storage.configuration_snapshot import MigrationConflict
+from storage.connection import ConnectionStore, SourceAuthorityUnavailable
 from storage.operational_snapshot import extract_operational_history
 from storage.sqlite_cutover_fence import freeze_source, inspect_frozen
 from poc.tests.cutover_test_support import single_org_source
@@ -93,3 +95,72 @@ def test_ordinary_connection_cannot_delete_freeze_control(single_org_source):
             connection.execute('DELETE FROM platform_authority_fence')
         connection.rollback()
     assert inspect_frozen(single_org_source, 'org-a').report()['source_state'] == 'FROZEN'
+
+
+def test_application_connections_and_schema_startup_refuse_a_frozen_source(single_org_source):
+    def initialize_tables():
+        with store.connect() as connection:
+            connection.execute('CREATE TABLE bootstrap_probe(id INTEGER PRIMARY KEY)')
+
+    store = ConnectionStore(single_org_source, initialize_tables)
+    with store.connect() as connection:
+        assert connection.execute("SELECT 1 FROM organizations WHERE id='org-a'").fetchone()
+    proof = freeze(single_org_source)
+    with pytest.raises(SourceAuthorityUnavailable, match='frozen for cutover'):
+        with store.connect():
+            pytest.fail('Frozen source yielded an application connection.')
+    with pytest.raises(SourceAuthorityUnavailable, match='frozen for cutover'):
+        store.initialize()
+    fresh = ConnectionStore(single_org_source, lambda: None)
+    with pytest.raises(SourceAuthorityUnavailable, match='frozen for cutover'):
+        with fresh.connect():
+            pytest.fail('Fresh application accessed the frozen source.')
+    assert inspect_frozen(single_org_source, 'org-a') == proof
+
+
+def test_observed_cutover_source_cannot_self_heal_after_file_loss(single_org_source):
+    freeze(single_org_source)
+    store = ConnectionStore(single_org_source, lambda: pytest.fail('Missing cutover source was recreated.'))
+    with pytest.raises(SourceAuthorityUnavailable, match='frozen for cutover'):
+        with store.connect():
+            pytest.fail('Frozen source yielded an application connection.')
+    moved = single_org_source.with_name('retained-frozen.sqlite')
+    single_org_source.rename(moved)
+    with pytest.raises(SourceAuthorityUnavailable, match='cutover source is missing'):
+        with store.connect():
+            pytest.fail('Missing cutover source yielded an application connection.')
+    assert not single_org_source.exists() and moved.exists()
+    with sqlite3.connect(single_org_source) as replacement:
+        replacement.execute('CREATE TABLE unrelated(id INTEGER PRIMARY KEY)')
+    with pytest.raises(SourceAuthorityUnavailable, match='control is absent'):
+        with store.connect():
+            pytest.fail('Replacement file inherited the source authority.')
+
+
+def test_ordinary_application_database_preserves_self_healing(tmp_path):
+    path = tmp_path / 'ordinary.sqlite'
+
+    def initialize_tables():
+        with store.connect() as connection:
+            assert connection.in_transaction
+            with closing(sqlite3.connect(path, timeout=0)) as competitor:
+                with pytest.raises(sqlite3.OperationalError, match='locked'):
+                    competitor.execute('BEGIN IMMEDIATE')
+            connection.execute('CREATE TABLE IF NOT EXISTS records(id INTEGER PRIMARY KEY)')
+
+    store = ConnectionStore(path, initialize_tables)
+    store.initialize()
+    path.unlink()
+    with store.connect() as connection:
+        assert connection.execute("SELECT 1 FROM sqlite_master WHERE name='records'").fetchone()
+        assert not connection.execute('SELECT * FROM records').fetchall()
+
+
+def test_application_refuses_an_incompatible_reserved_authority_control(tmp_path):
+    path = tmp_path / 'invalid-control.sqlite'
+    with sqlite3.connect(path) as connection:
+        connection.execute('CREATE TABLE platform_authority_fence(id INTEGER PRIMARY KEY)')
+    store = ConnectionStore(path, lambda: pytest.fail('Incompatible authority control was initialized.'))
+    with pytest.raises(SourceAuthorityUnavailable, match='control is unavailable'):
+        with store.connect():
+            pytest.fail('Malformed authority control yielded an application connection.')
