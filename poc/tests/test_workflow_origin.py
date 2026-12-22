@@ -114,6 +114,13 @@ def test_history_stream_enriches_legacy_events_and_activity_filters_office(db):
     with TestClient(app) as client:
         response = client.get('/events/stream?after_sequence=0&live=false')
         assert response.status_code == 200
+        # A historical task's agent/account ownership cannot establish the
+        # workflow's own missing tenant binding.
+        assert '"workflow_execution_id": "execution"' not in response.text
+        with db._get_connection() as conn:
+            conn.execute("UPDATE workflows SET organization_id=? WHERE id=?", ('origin-org', 'wf'))
+        response = client.get('/events/stream?after_sequence=0&live=false')
+        assert response.status_code == 200
         assert '"workflow_execution_id": "execution"' in response.text
         response = client.get('/events/system/recent-activity?execution_scope=office&limit=1')
         assert response.status_code == 200

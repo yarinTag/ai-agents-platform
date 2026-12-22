@@ -308,6 +308,7 @@ def test_uid_precondition_blocks_replacement_after_read(kube_case):
         if len(calls) == 2:
             delete(case.admin, path, case.job.uid)
             create(case.admin, path.rsplit('/', 1)[0], case.job_manifest)
+        return True
 
     assert dispatch(case, authorize=replace_before_delete).state == 'UNKNOWN'
     assert case.admin.get(path).json()['metadata']['uid'] != case.job.uid
@@ -333,6 +334,7 @@ def test_policy_revocation_before_mutation_preserves_job(kube_case):
         calls.append(True)
         if len(calls) == 2:
             raise PermissionError('private policy detail must not escape')
+        return True
 
     result = dispatch(case, authorize=current_policy)
     assert result.state == 'NOT_DISPATCHED'
@@ -349,6 +351,7 @@ def test_recovery_epoch_change_before_dispatch_preserves_job(kube_case):
         calls.append(True)
         if len(calls) == 2:
             case.journal.rotate_recovery_epoch('org-a', 'install-a')
+        return True
 
     assert dispatch(case, authorize=recover).state == 'NOT_DISPATCHED'
     assert case.admin.get(resource_path(case.namespace, case.job)).status_code == 200
@@ -375,6 +378,7 @@ def test_real_rbac_denial_after_preflight_remains_uncertain(kube_case):
             path = f'/apis/rbac.authorization.k8s.io/v1/namespaces/{case.namespace}/rolebindings/cleanup'
             delete(case.admin, path, case.binding['metadata']['uid'])
             wait_job_delete_denied(case.admin, case.namespace)
+        return True
 
     assert dispatch(case, authorize=revoke_rbac).state == 'UNKNOWN'
     assert case.admin.get(resource_path(case.namespace, case.job)).status_code == 200
@@ -399,6 +403,7 @@ def test_prestart_guard_cleanup_uses_real_api_uid(kube_case):
 
     def authorize(plan, operation, resource):
         assert plan == case.plan and operation == 'Delete' and resource == account
+        return True
 
     result = dispatch_cleanup(case.cleanup, case.api, 'org-a', row['attempt_id'], row['revision'],
                               'Delete', account, authorize=authorize)
@@ -427,3 +432,14 @@ def test_actual_tls_rejection_has_secret_free_diagnostics(kube_case, tmp_path):
         assert 'private' not in str(error.value)
     finally:
         client.close()
+
+
+def test_cleanup_rejects_implicit_or_nonboolean_authority(kube_case):
+    case = kube_case
+    attempt = case.plan.attempt.attempt_id
+    before = case.journal.get('org-a', attempt)
+    for decision in (None, False, 1, 'allowed'):
+        with pytest.raises(RunnerConflict, match='policy denied'):
+            dispatch(case, authorize=lambda *_: decision)
+        assert case.journal.get('org-a', attempt) == before
+        assert case.admin.get(resource_path(case.namespace, case.job)).status_code == 200
