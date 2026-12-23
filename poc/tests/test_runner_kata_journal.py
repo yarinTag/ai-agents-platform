@@ -70,7 +70,7 @@ def temporary_credential(namespace):
             'rules': [
                 {'apiGroups': [''], 'resources': ['namespaces'], 'verbs': ['create']},
                 {'apiGroups': [''], 'resources': ['namespaces'], 'resourceNames': [namespace],
-                 'verbs': ['get', 'delete']},
+                 'verbs': ['get', 'delete', 'retire']},
                 {'apiGroups': ['node.k8s.io'], 'resources': ['runtimeclasses'], 'resourceNames': [RUNTIME],
                  'verbs': ['get']},
             ]})
@@ -116,7 +116,7 @@ def authorize_namespace(namespace):
                 {'apiGroups': ['networking.k8s.io'], 'resources': ['networkpolicies'],
                  'verbs': ['create', 'get', 'list']},
                 {'apiGroups': ['networking.k8s.io'], 'resources': ['networkpolicies'],
-                 'resourceNames': ['deny-all'], 'verbs': ['delete']},
+                 'resourceNames': ['deny-all'], 'verbs': ['delete', 'retire']},
                 {'apiGroups': ['batch'], 'resources': ['jobs'], 'verbs': ['create', 'get']},
                 {'apiGroups': ['batch'], 'resources': ['jobs'], 'resourceNames': ['agent'], 'verbs': ['delete']},
                 {'apiGroups': [''], 'resources': ['pods'], 'verbs': ['get', 'list']},
@@ -191,6 +191,7 @@ def test_signed_ready_start_stop_and_cleanup_on_the_kata_cluster(secured, journa
     namespace = build_sandbox_bundle(profile, definition.attempt)[0]['metadata']['name']
     admission = Path(__file__).resolve().parents[1] / 'governance' / 'sandbox-network-admission.yaml'
     kubectl('apply', '-f', str(admission))
+    kubectl('apply', '-f', str(admission.with_name('sandbox-namespace-admission.yaml')))
     credential = temporary_credential(namespace)
     observer_credential = read_only_release_credential(namespace)
     journal.register_installation(org, 'install-a')

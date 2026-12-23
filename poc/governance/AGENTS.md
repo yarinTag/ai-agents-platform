@@ -44,8 +44,12 @@ overhead equality remains a mandatory pre-dispatch deployment check.
 `^sbx-[0-9a-f]{24}-[0-9a-f]{32}$` unless the object is named `deny-all`,
 selects every Pod, declares Ingress and Egress and has no traffic rules.
 It matches the request namespace independently of object and namespace labels.
-Installation, delete authority, policy RBAC and CNI enforcement are separate
-gates. See [AI-53 network admission](../../docs/architecture/ai-53-sandbox-isolation.md#runner-networkpolicy-admission).
+DELETE requires an additional resource-name scoped RBAC verb, `retire`, on the
+exact NetworkPolicy. The trusted namespace controller can also remove policies
+after a Namespace is terminating. The companion namespace admission policy
+requires `retire` on the exact Namespace before DELETE. Installation must
+grant both permissions only to the trusted cleanup principal. Its journal
+still requires independent termination evidence and exact UID-bound removal. See [AI-53 network admission](../../docs/architecture/ai-53-sandbox-isolation.md#runner-networkpolicy-admission).
 
 `sandbox-job-admission.yaml` supplies a separate installer-owned Kubernetes
 policy and binding. Job CREATE and UPDATE in a reserved Runner namespace require

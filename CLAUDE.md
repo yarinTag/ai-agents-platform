@@ -636,3 +636,6 @@ The command never replays work or clears uncertain billing reservations.
 
 
 Review hardening uses authorization headers for dashboard SSE, scoped conversation clear, host-only cancellation signaling, atomic approval budget checks and fail-closed Kubernetes cleanup decisions. Unknown external effects continue to hold ownership.
+
+
+Runner deny-all NetworkPolicy and Namespace DELETE admission require a resource-scoped retire permission for the trusted cleanup principal. The namespace controller can finish terminating namespaces. The dedicated Kata fixture grants the additional permissions and exercises the journal-backed cleanup path.

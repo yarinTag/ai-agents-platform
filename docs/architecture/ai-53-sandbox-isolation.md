@@ -123,9 +123,17 @@ effect on the match. Install the policy and binding before creating attempts.
 [Kubernetes admission policy reference](https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/)
 
 Existing policies must still be checked by the Runner's prerequisite inventory.
-The rule covers creation and changes to native NetworkPolicy objects. Protect
-removal and admission configuration with installation RBAC and the Runner
-termination protocol. CNI enforcement and CNI-specific policy resources,
+The policy also checks DELETE with the Kubernetes CEL authorizer. A native
+RBAC `delete` grant alone cannot remove the guard. The installation grants the
+trusted cleanup principal `retire` on the exact `networkpolicies/deny-all`
+resource in its attempt namespace. Namespace DELETE similarly requires
+`retire` on the exact Namespace through the companion namespace admission
+policy. The namespace controller can remove residual policies after the
+namespace enters termination. Install both policies before admitting attempts.
+The cleanup principal remains subject to the existing durable journal and
+independent termination proof before using these permissions. Cluster
+administrators who can edit admission or RBAC remain installation trust roots.
+[CEL authorization checks](https://kubernetes.io/docs/reference/using-api/cel/) CNI enforcement and CNI-specific policy resources,
 including cluster-scoped policies, require separate installation controls and
 packet tests. The disposable kind test exercises the Kubernetes admission
 decision without running a workload.

@@ -265,3 +265,6 @@ were executed. Durable operation fencing/controller integration remains open.
 
 
 Cleanup authorization must return literal True for each mutation. Workload verification rejects hostAliases, imagePullSecrets and non-default hostUsers alongside the existing exact security context.
+
+
+Install the network and namespace admission bindings together. Runner cleanup credentials require the additional exact-resource retire RBAC verb for the deny-all NetworkPolicy and Namespace. This is cluster-side authorization in addition to the existing journal, UID and independent termination gates.

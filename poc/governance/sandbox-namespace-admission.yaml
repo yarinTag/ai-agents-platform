@@ -8,7 +8,7 @@ spec:
     resourceRules:
       - apiGroups: [""]
         apiVersions: [v1]
-        operations: [UPDATE]
+        operations: [UPDATE, DELETE]
         resources: [namespaces, namespaces/status, namespaces/finalize]
         scope: Cluster
   matchConditions:
@@ -33,6 +33,7 @@ spec:
       expression: "has(object.metadata.labels) ? object.metadata.labels : {}"
   validations:
     - expression: >-
+        request.operation == 'DELETE' || (
         variables.annotationKeys.all(key,
           key in variables.oldAnnotations ?
             key in variables.newAnnotations && variables.oldAnnotations[key] == variables.newAnnotations[key] :
@@ -40,8 +41,13 @@ spec:
         variables.labelKeys.all(key,
           key in variables.oldLabels ?
             key in variables.newLabels && variables.oldLabels[key] == variables.newLabels[key] :
-            !(key in variables.newLabels))
+            !(key in variables.newLabels)))
       message: Runner Namespace plan annotations, identity labels and Pod Security labels are immutable.
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'DELETE' ||
+        authorizer.group('').resource('namespaces').name(request.name).check('retire').allowed()
+      message: Runner Namespace removal requires dedicated retirement authority.
       reason: Forbidden
 ---
 apiVersion: admissionregistration.k8s.io/v1

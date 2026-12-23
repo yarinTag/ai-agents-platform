@@ -1311,3 +1311,6 @@ pre-dispatch exclusion, unfinished calls and preserved budget reservations.
 Access policy regressions cover ordinary task/chat/approval events on an organization-wide agent in another department and reliability metrics projection. Kubernetes fixtures require literal boolean cleanup authority and reject additional Pod-level authority fields. Live cluster verification is performed by the existing isolated CI matrix.
 
 Legacy event replay tests reject an unowned workflow origin even when its task and agent belong to the caller, then verify enrichment once ownership is explicitly established in the fixture. Kubernetes cleanup callbacks return literal True on an authorized path; None, False and truthy non-booleans cannot reserve or mutate cleanup.
+
+
+The real Kubernetes admission test exercises ordinary native delete authority with impersonation, confirms denial for both protection and Namespace, then grants exact named retire permission and verifies dry-run acceptance. Kata cleanup has narrowly scoped retire grants for verified retirement.

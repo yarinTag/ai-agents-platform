@@ -176,6 +176,7 @@ def test_disposable_cluster_enforces_runner_network_policy_at_admission(cluster)
             })
             cleanup.callback(delete, admin, f'/api/v1/namespaces/{name}', result['metadata']['uid'])
         install_admission_policy(admin, cleanup, 'sandbox-network-admission.yaml')
+        install_admission_policy(admin, cleanup, 'sandbox-namespace-admission.yaml')
 
         extra = deepcopy(policy)
         extra['metadata']['name'] = 'extra'
@@ -197,12 +198,70 @@ def test_disposable_cluster_enforces_runner_network_policy_at_admission(cluster)
                                    headers={'Content-Type': 'application/merge-patch+json'})
             _assert_network_admission_denied(response)
         assert admin.get(policy_path).json()['metadata']['uid'] == created['metadata']['uid']
+        _verify_retirement_permissions(admin, cleanup, namespace_name, policy_path)
 
         extra['metadata']['namespace'] = ordinary_namespace
         ordinary = f'/apis/networking.k8s.io/v1/namespaces/{ordinary_namespace}/networkpolicies'
         assert create(admin, f'{ordinary}?dryRun=All', extra)['metadata']['name'] == 'extra'
 
         delete(admin, policy_path, created['metadata']['uid'])
+
+
+def _verify_retirement_permissions(admin, cleanup, namespace, policy_path):
+    """A real RBAC delete grant cannot bypass the named retirement gate."""
+    subject = 'retirement-' + uuid4().hex
+    rbac = '/apis/rbac.authorization.k8s.io/v1'
+    roles = f'{rbac}/namespaces/{namespace}/roles'
+    role = create(admin, roles, {
+        'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'Role',
+        'metadata': {'name': subject},
+        'rules': [{'apiGroups': ['networking.k8s.io'], 'resources': ['networkpolicies'],
+                   'resourceNames': ['deny-all'], 'verbs': ['delete']}],
+    })
+    binding = create(admin, f'{rbac}/namespaces/{namespace}/rolebindings', {
+        'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'RoleBinding',
+        'metadata': {'name': subject},
+        'roleRef': {'apiGroup': 'rbac.authorization.k8s.io', 'kind': 'Role', 'name': subject},
+        'subjects': [{'kind': 'User', 'name': subject}],
+    })
+    assert binding['metadata']['name'] == subject
+    cluster_role = create(admin, f'{rbac}/clusterroles', {
+        'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'ClusterRole',
+        'metadata': {'name': subject},
+        'rules': [{'apiGroups': [''], 'resources': ['namespaces'],
+                   'resourceNames': [namespace], 'verbs': ['delete']}],
+    })
+    cleanup.callback(delete, admin, f'{rbac}/clusterroles/{subject}', cluster_role['metadata']['uid'])
+    cluster_binding = create(admin, f'{rbac}/clusterrolebindings', {
+        'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'ClusterRoleBinding',
+        'metadata': {'name': subject},
+        'roleRef': {'apiGroup': 'rbac.authorization.k8s.io', 'kind': 'ClusterRole', 'name': subject},
+        'subjects': [{'kind': 'User', 'name': subject}],
+    })
+    cleanup.callback(delete, admin, f'{rbac}/clusterrolebindings/{subject}', cluster_binding['metadata']['uid'])
+    headers = {'Impersonate-User': subject}
+    for path, message in ((policy_path, 'Runner network protection removal requires dedicated retirement authority'),
+                          (f'/api/v1/namespaces/{namespace}', 'Runner Namespace removal requires dedicated retirement authority')):
+        deadline = time.monotonic() + 20
+        while True:
+            response = admin.delete(f'{path}?dryRun=All', headers=headers)
+            if response.status_code == 403 and message in response.json()['message']:
+                break
+            if time.monotonic() >= deadline or response.status_code != 403:
+                pytest.fail(f'Unexpected retirement admission status {response.status_code}: {response.text}')
+            time.sleep(0.2)
+    # The extra grant is resource-name scoped and exercised on the same actor.
+    role['rules'][0]['verbs'].append('retire')
+    admin.put(f'{roles}/{subject}', json=role).raise_for_status()
+    deadline = time.monotonic() + 20
+    while True:
+        response = admin.delete(f'{policy_path}?dryRun=All', headers=headers)
+        if response.status_code in (200, 202):
+            break
+        if time.monotonic() >= deadline or response.status_code != 403:
+            pytest.fail(f'Explicit retirement permission failed: {response.text}')
+        time.sleep(0.2)
+    assert admin.get(policy_path).status_code == 200
 
 
 def _assert_network_admission_denied(response):

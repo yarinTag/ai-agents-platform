@@ -835,3 +835,6 @@ The command never replays work or clears uncertain billing reservations.
 
 
 Review hardening binds every task-bearing global event and chat selection to current resource scope, separates hosted reader shutdown from cancellation, and rechecks budget before consuming a DAG approval. Clean sandbox failure and human approval settlement can release resource ownership when cleanup and effect receipts are confirmed.
+
+
+Runner network protection and Namespace removal now require an exact additional Kubernetes RBAC retire permission at admission. The controlled cleanup path still enforces independent termination evidence and UID-bound deletion. See the [isolation contract](docs/architecture/ai-53-sandbox-isolation.md#runner-networkpolicy-admission).
