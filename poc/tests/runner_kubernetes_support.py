@@ -255,6 +255,10 @@ def _verify_pod_isolation_admission(admin, cleanup, pods_path, template):
     del changed['spec']['activeDeadlineSeconds']
     response = admin.post(f'{pods_path}?dryRun=All', json=changed)
     assert response.status_code == 403, response.text
+    assert any(message in response.json()['message'] for message in (
+        'Runner Pods require their fixed bounded active deadline',
+        'Runner workload must match the installation-approved profile',
+    )), response.text
 
     changed = deepcopy(pod)
     changed['spec']['containers'][0]['env'].append({'name': 'FIXTURE', 'value': 'changed'})

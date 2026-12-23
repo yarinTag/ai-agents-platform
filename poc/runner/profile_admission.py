@@ -58,6 +58,7 @@ def build_profile_admission(profiles: RunnerMachineProfiles) -> tuple[dict, dict
                     variables.digest in variables.approved &&
                     size(variables.pod.containers) == 1 &&
                     variables.pod.runtimeClassName == variables.profile['runtime'] &&
+                    has(variables.pod.activeDeadlineSeconds) &&
                     variables.pod.activeDeadlineSeconds == int(variables.profile['deadline']) &&
                     variables.agent.image == variables.profile['image'] &&
                     variables.agent.securityContext.runAsUser == int(variables.profile['uid']) &&

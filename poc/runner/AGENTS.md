@@ -271,3 +271,5 @@ Install the network and namespace admission bindings together. Runner cleanup cr
 
 
 The approved-profile renderer pins the Pod activeDeadlineSeconds field to profile.deadline_seconds. Job creation retains its absolute bound, and live Job/Pod read-back rejects removed or modified Pod caps and out-of-profile Job duration. The admitted Job controller identity is checked by Pod admission; a different installation controller must be explicitly granted the scoped synthetic launch verb.
+
+The approved-profile CEL policy checks activeDeadlineSeconds presence before comparison, so a missing field yields a normal denied admission decision instead of an evaluation error.
