@@ -1317,3 +1317,6 @@ The real Kubernetes admission test exercises ordinary native delete authority wi
 
 
 Runner Pod cases verify the manifest's independent deadline, read-back rejection of altered deadlines, an unprivileged Pod writer with a forged owner denied by real admission, missing owner/deadline denied, and immutability of the actual controller owner. The real Job-generated Pod still uses its approved profile cap.
+
+
+Automatic interruption coverage uses a real SQLite owner, real subprocess termination, filesystem absence and private loopback mTLS. It verifies that active and partially cleaned attempts remain held, fresh signed evidence retires through the CronSchedulerEngine entry point, and stale nonce, changed snapshot, stopped scheduler and absent/unauthorized evidence are denied.

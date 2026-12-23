@@ -79,3 +79,6 @@ expressions.py owns calculate_next_run/get_upcoming_runs/validate_cron_expressio
 
 Worker/manual dispatch share dispatch_scheduled_job. It accepts synchronous or awaitable RuntimeAdapter returns and requires a nonempty run ID before recording dispatch. Worker busy detection uses list_runs; no unavailable get_active_runs concrete method is assumed.
 Final source review also aligned TASK_CREATED.task_id with the normalized dispatch run_id; it no longer references the removed task_run local after dispatch extraction. No scheduler or test was executed.
+
+
+interruption_worker runs only with workflows enabled and PLATFORM_WORKFLOW_INTERRUPTION_MONITOR_CONFIG. It scans up to four current consumed resource owners in execution ID order, wraps its cursor and retries on a 60-second interval. Remote or verification failure holds the owner. The scheduler shutdown event prevents new settlement.

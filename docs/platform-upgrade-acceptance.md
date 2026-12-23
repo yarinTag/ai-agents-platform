@@ -193,3 +193,24 @@ and [Cilium](https://github.com/yarinTag/ai-agents-platform/actions/runs/5051088
 Subsequent offline [interruption retirement](operations-runbook.md#interrupted-resource-owners)
 requires independent signed evidence. A deployment monitor and live incident
 exercise remain separate from local SQLite crash tests.
+
+
+The review regression correction at 08c6098 passed [required CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/51177555998),
+[Kata](https://github.com/yarinTag/ai-agents-platform/actions/runs/51177556424)
+and [Cilium](https://github.com/yarinTag/ai-agents-platform/actions/runs/51177556013).
+The additional network and Namespace retirement gate at 2ec660a passed
+[required CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/51251328121),
+[Kata](https://github.com/yarinTag/ai-agents-platform/actions/runs/51251328168)
+and [Cilium](https://github.com/yarinTag/ai-agents-platform/actions/runs/51251328235).
+The Pod deadline and controller ownership changes at 5bf968d passed
+[Kubernetes and required CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/51252677408),
+[Kata](https://github.com/yarinTag/ai-agents-platform/actions/runs/51252677356)
+and [Cilium](https://github.com/yarinTag/ai-agents-platform/actions/runs/51252677334).
+The first Chromium attempt timed out waiting for a highlighted Python token.
+A targeted rerun of the same commit passed.
+
+The optional workflow interruption monitor now supports automated reconciliation
+of consumed ordinary SQLite resource owners. Local verification includes 43
+workflow interruption, scheduler impact and sandbox profile cases with real
+SQLite, loopback mTLS, a stopped subprocess and filesystem cleanup. A live
+independent evidence source and installation configuration remain necessary.

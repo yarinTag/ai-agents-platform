@@ -642,3 +642,6 @@ Runner deny-all NetworkPolicy and Namespace DELETE admission require a resource-
 
 
 Runner workload manifests now carry the profile's activeDeadlineSeconds in the Pod template. Job duration may be shortened to fit remaining absolute lifetime. The Pod admission binding requires trusted Job-controller creation authority and an immutable Job owner; workload read-back validates exact Pod cap and bounded Job duration.
+
+
+The optional workflow interruption worker uses PLATFORM_WORKFLOW_INTERRUPTION_MONITOR_CONFIG for explicit host-owned mTLS trust and pinned monitor key. A fresh v2 nonce and independently signed evidence digest bind every retirement to the current SQLite snapshot. No automatic replay or production activation.

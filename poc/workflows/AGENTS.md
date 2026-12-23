@@ -554,3 +554,6 @@ Changing the sample percentage preserves score comparability.
 
 
 Sandbox mkdir failures with verified target absence settle through finish_execution; ambiguous startup remains owned for reconciliation. Human approval terminal settlement releases a confirmed clean pause only when all recorded merge receipts are COMPLETED or NOT_DISPATCHED. DAG resume checks budgets on the approval claim transaction and validates shared ownership before claim.
+
+
+interruption_monitor defines an explicitly mounted private /private/v1/workflow-interruption route and mTLS client. Deployment peer authority and independent observation lookup are required. The signed v2 statement binds a fresh nonce, execution and snapshot, plus a separate independent evidence digest; the monitor's request assertions cannot establish cleanup.

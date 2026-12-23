@@ -383,3 +383,6 @@ initiator and a matching enabled rubric policy.
 
 
 Chat clear requires conversation_id and current task/project authority. Events review every task-bearing event, sanitize frames and close revoked idle connections. Workflow rerun shares the normal execution preflight.
+
+
+The opt-in interruption scheduler polls consumed resource owners in batches of four every minute. It fetches bounded private mTLS observations and settles exact, fresh evidence only through the current SQLite connection.

@@ -220,4 +220,58 @@ The transaction preserves completed work and billing records, saves the signed
 receipt and signer fingerprint in audit_logs as workflow.interruption.retired,
 then releases exactly one owner. Verify that audit entry before restarting
 consumers. No step, PR, tool call or workflow is replayed. Review a new run
-separately. No production activation or automatic interruption detector is included.
+separately. The offline command remains independent of the optional automated recovery worker described below.
+
+### Optional continuous interruption reconciliation
+
+Enable only after provisioning a separate monitor with access to independent
+process-tree, container, filesystem and remote-effect evidence. The platform's
+workflow-enabled scheduler accepts a host-managed JSON configuration through
+`PLATFORM_WORKFLOW_INTERRUPTION_MONITOR_CONFIG`. The file contains exactly
+the following fields, with deployment-specific paths.
+
+```json
+{
+  "installation": "installation-id",
+  "server": "https://private-monitor.example.invalid",
+  "ca_file": "/etc/platform/recovery/ca.pem",
+  "cert_file": "/etc/platform/recovery/client-cert.pem",
+  "key_file": "/etc/platform/recovery/client-key.pem",
+  "public_key_file": "/etc/platform/recovery/monitor-ed25519.raw"
+}
+```
+
+The public key is the raw 32-byte Ed25519 key of the independent monitor.
+The scheduler polls four consumed resource claims per pass, rotates through
+execution IDs every 60 seconds, and uses the application's current SQLite
+source authority. It excludes cutover and shared workspace ownership and
+retains ambiguous tool outcomes and unresolved workspace cleanup.
+
+The private `POST /private/v1/workflow-interruption` ingress uses
+`workflows.interruption_monitor.interruption_monitor_router` with a trusted
+mutual-TLS peer resolver and `WorkflowInterruptionMonitor`. Supply a peer
+authorization callback and independent observation lookup. The lookup must
+verify the exact installation, organization, department, execution,
+snapshot_sha256 and task IDs using its own evidence source. It returns those
+scope fields, literal true values for owner_fenced, process_tree_stopped,
+sandbox_removed and external_effects_reconciled, an integer observed_at UTC
+timestamp and evidence_sha256 referencing the independent incident record.
+Missing, stale or contradictory evidence must produce a denial. The monitor
+does not derive these observations from the scheduler's affirmative proposal.
+
+The v2 proposal contains a fresh 256-bit nonce. The monitor signs canonical
+JSON of `{"statement": proposal, "evidence_sha256": digest}`. The controller
+pin verifies the signature, exact nonce, installation, scope and current
+snapshot under BEGIN IMMEDIATE. A stale response cannot release a resource.
+The transaction keeps unresolved charges reserved, saves the signed receipt
+and evidence digest to audit_logs and retires the interrupted execution with
+no automatic replay. Shutdown aborts new settlement. Failure or inability
+to verify the remote evidence leaves ownership intact for a later scan or
+operator investigation.
+
+The monitoring route is intentionally mounted only by the separately operated
+private monitoring service. A real installation needs its independently
+verified evidence source and private trust credentials before enabling the
+scheduler. Tests exercise real SQLite, an actual stopped process, filesystem
+cleanup and loopback mutual TLS. No production monitor has been configured
+or activated.

@@ -870,3 +870,6 @@ and lock removal. No migration, startup worker, refund or replay. See the
 
 
 Conversation clearance is an exact agent/conversation/project/task CAS. Scoped activation closes only matching visible sessions. DAG approval claims and interactive checkpoint budgets use the current writer connection; NULL monthly budgets retain the 100 USD default. Resource cleanup flags require an actual execution update or acknowledged cancellation, and stop acknowledgement atomically transitions settled `CANCELLING` step rows to `CANCELLED` once all owned tasks and repository workspaces are terminal/released.
+
+
+workflow_interruption's v2 automatic path shares the offline v1 snapshot and retirement transaction, but uses the application's current source authority, a fresh 256-bit nonce and signed evidence_sha256. The candidate scan is bounded and excludes unconsumed/terminal claims; changed snapshots, stale proof and stopping workers leave ownership intact.

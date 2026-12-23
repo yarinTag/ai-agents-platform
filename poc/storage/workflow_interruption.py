@@ -2,6 +2,8 @@
 import argparse
 import hashlib
 import json
+import re
+import secrets
 import sqlite3
 import time
 import uuid
@@ -95,14 +97,75 @@ def _snapshot(conn, execution):
     return dict(owner=owner, steps=steps, tasks=tasks, evidence=evidence, calls=calls, charges=charges)
 
 
-def challenge(snapshot, installation, issued):
+def challenge(snapshot, installation, issued, nonce=None):
     owner = snapshot['owner']
     _require(type(issued) is int and isinstance(installation, str) and installation.strip())
-    return dict(protocol='workflow-interruption-v1', installation=installation, issued=issued,
+    statement = dict(protocol='workflow-interruption-v1', installation=installation, issued=issued,
                 execution=owner['id'], organization=owner['organization_id'], department=owner['department_id'],
                 snapshot_sha256=_digest(snapshot), tasks=[task['run_id'] for task in snapshot['tasks']],
                 owner_fenced=True, process_tree_stopped=True, sandbox_removed=True,
                 external_effects_reconciled=True, decision='retire_without_replay')
+    if nonce is not None:
+        _require(isinstance(nonce, str) and re.fullmatch('[0-9a-f]{64}', nonce))
+        statement.update(protocol='workflow-interruption-v2', nonce=nonce)
+    return statement
+
+
+def _ordinary_source(conn):
+    _require(not conn.execute("""SELECT 1 FROM sqlite_master WHERE name='platform_authority_fence'
+        OR name GLOB 'cutover_guard_*'""").fetchone())
+
+
+def _verify_receipt(snapshot, installation, receipt, public_key, *, proposal=None):
+    fields = {'statement', 'signature'} | ({'evidence_sha256'} if proposal is not None else set())
+    _require(isinstance(receipt, dict) and set(receipt) == fields)
+    statement = receipt['statement']
+    _require(isinstance(statement, dict))
+    _require(isinstance(receipt['signature'], str) and re.fullmatch('[0-9a-fA-F]{128}', receipt['signature']))
+    nonce = proposal['nonce'] if proposal is not None else None
+    expected = challenge(snapshot, installation, statement.get('issued'), nonce)
+    _require(_canonical(statement) == _canonical(expected))
+    if proposal is not None:
+        _require(_canonical(proposal) == _canonical(expected))
+    key = Ed25519PublicKey.from_public_bytes(public_key)
+    signed = expected
+    if proposal is not None:
+        evidence = receipt['evidence_sha256']
+        _require(isinstance(evidence, str) and re.fullmatch('[0-9a-f]{64}', evidence))
+        signed = {'statement': expected, 'evidence_sha256': evidence}
+    key.verify(bytes.fromhex(receipt['signature']), _canonical(signed))
+    _require(0 <= time.time() - expected['issued'] <= 300)
+
+
+def interruption_candidates(db, after=''):
+    """Bounded ordered scan of consumed resource claims; no age-based retirement."""
+    with db._get_connection() as conn:
+        conn.execute('BEGIN')
+        _ordinary_source(conn)
+        return [row['execution_id'] for row in conn.execute("""SELECT l.execution_id
+            FROM workflow_resource_locks l JOIN workflow_executions x ON x.id=l.execution_id
+            WHERE l.execution_id>? AND l.pre_dispatch_until IS NULL AND l.paused_clean=0
+                AND x.status IN ('RUNNING','CANCELLING') AND x.completed_at IS NULL
+            ORDER BY l.execution_id LIMIT 4""", (after,))]
+
+
+def prepare_automatic_recovery(db, execution, installation):
+    """Use the application's current DB authority and a fresh monitor challenge."""
+    with db._get_connection() as conn:
+        conn.execute('BEGIN')
+        _ordinary_source(conn)
+        return challenge(_snapshot(conn, execution), installation, int(time.time()), secrets.token_hex(32))
+
+
+def settle_automatic_recovery(db, proposal, public_key, receipt, *, stopped=lambda: False):
+    """CAS the signed current snapshot after the independent monitor responds."""
+    with db._get_connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        _ordinary_source(conn)
+        _require(not stopped())
+        snapshot = _snapshot(conn, proposal['execution'])
+        _verify_receipt(snapshot, proposal['installation'], receipt, public_key, proposal=proposal)
+        return _retire(conn, snapshot, receipt, hashlib.sha256(public_key).hexdigest())
 
 
 def _retire(conn, snapshot, receipt, key_id):
@@ -136,19 +199,11 @@ def recover(path, execution, installation, *, public_key=None, receipt=None):
     try:
         with conn:
             conn.execute('BEGIN' if receipt is None else 'BEGIN IMMEDIATE')
-            _require(not conn.execute("""SELECT 1 FROM sqlite_master WHERE name='platform_authority_fence'
-                OR name GLOB 'cutover_guard_*'""").fetchone())
+            _ordinary_source(conn)
             snapshot = _snapshot(conn, execution)
             if receipt is None:
                 return challenge(snapshot, installation, int(time.time()))
-            _require(isinstance(receipt, dict) and set(receipt) == {'statement', 'signature'})
-            statement = receipt['statement']
-            _require(isinstance(statement, dict))
-            expected = challenge(snapshot, installation, statement.get('issued'))
-            _require(_canonical(statement) == _canonical(expected))
-            key = Ed25519PublicKey.from_public_bytes(public_key)
-            key.verify(bytes.fromhex(receipt['signature']), _canonical(expected))
-            _require(0 <= time.time() - expected['issued'] <= 300)
+            _verify_receipt(snapshot, installation, receipt, public_key)
             return _retire(conn, snapshot, receipt, hashlib.sha256(public_key).hexdigest())
     finally:
         conn.close()

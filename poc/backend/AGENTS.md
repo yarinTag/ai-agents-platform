@@ -221,3 +221,6 @@ The Cron lifecycle also processes opted-in personal samples.
 
 
 Global event delivery rechecks task lineage and current access during replay and idle polling. Chat session listing, activation and clearance apply current project and task scope. Rerun performs synchronous step-agent and resource-input admission.
+
+
+Workflow-enabled scheduler lifecycle can start the optional private interruption monitor poller using host-managed configuration. It joins the existing shutdown event and requires independent evidence for atomic resource retirement.

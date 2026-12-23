@@ -11,6 +11,7 @@ from .dispatch import dispatch_scheduled_job
 from .evaluation_worker import run as run_evaluation_worker
 from .expressions import calculate_next_run, get_upcoming_runs, validate_cron_expression
 from .impact_worker import run as run_impact_worker
+from .interruption_worker import configured as interruption_configured, run as run_interruption_worker
 from .workflow_dispatch import poll_due_workflows
 
 from persistence import DatabaseManager
@@ -52,6 +53,7 @@ class CronSchedulerEngine:
         self._task: Optional[asyncio.Task] = None
         self._impact_task: Optional[asyncio.Task] = None
         self._evaluation_task: Optional[asyncio.Task] = None
+        self._interruption_task: Optional[asyncio.Task] = None
         self._impact_stop = asyncio.Event()
 
     def start(self):
@@ -64,6 +66,8 @@ class CronSchedulerEngine:
             self._impact_stop.clear()
             self._impact_task = asyncio.create_task(run_impact_worker(self.db, self._impact_stop))
             self._evaluation_task = asyncio.create_task(run_evaluation_worker(self.db, self.runtime, self._impact_stop))
+            if interruption_configured():
+                self._interruption_task = asyncio.create_task(run_interruption_worker(self.db, self._impact_stop))
         logger.info("CronSchedulerEngine started successfully.")
 
     async def stop(self):
@@ -72,10 +76,10 @@ class CronSchedulerEngine:
             return
         self._running = False
         self._impact_stop.set()
-        maintenance = [task for task in (self._impact_task, self._evaluation_task) if task is not None]
+        maintenance = [task for task in (self._impact_task, self._evaluation_task, self._interruption_task) if task is not None]
         if maintenance:
             await asyncio.gather(*maintenance)
-        self._impact_task = self._evaluation_task = None
+        self._impact_task = self._evaluation_task = self._interruption_task = None
         if self._task and not self._task.done():
             self._task.cancel()
             try:
