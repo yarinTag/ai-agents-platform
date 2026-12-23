@@ -43,6 +43,7 @@ def build_sandbox_bundle(profile: SandboxProfile, attempt: SandboxAttempt) -> li
         'serviceAccountName': 'sandbox', 'automountServiceAccountToken': False,
         'enableServiceLinks': False, 'hostNetwork': False, 'hostPID': False,
         'hostIPC': False, 'shareProcessNamespace': False, 'restartPolicy': 'Never',
+        'activeDeadlineSeconds': profile.deadline_seconds,
         'terminationGracePeriodSeconds': 10, 'securityContext': security,
         'containers': [{
             'name': 'agent', 'image': profile.image, 'imagePullPolicy': 'Always',

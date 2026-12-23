@@ -838,3 +838,6 @@ Review hardening binds every task-bearing global event and chat selection to cur
 
 
 Runner network protection and Namespace removal now require an exact additional Kubernetes RBAC retire permission at admission. The controlled cleanup path still enforces independent termination evidence and UID-bound deletion. See the [isolation contract](docs/architecture/ai-53-sandbox-isolation.md#runner-networkpolicy-admission).
+
+
+Runner Pods carry an independently bounded, profile-pinned deadline and require an immutable Job owner and trusted controller authority. Job admission and read-back retain the absolute attempt bound and spot duration drift.

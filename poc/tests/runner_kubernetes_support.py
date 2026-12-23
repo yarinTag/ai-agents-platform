@@ -199,10 +199,40 @@ def _assert_runtimeclass_protected(response):
     assert 'Installed Runner RuntimeClasses cannot be replaced' in response.json()['message'], response.text
 
 
+def _fixture_job_owner():
+    return {'apiVersion': 'batch/v1', 'kind': 'Job', 'name': 'agent',
+            'uid': str(uuid.uuid4()), 'controller': True}
+
+
+def _assert_direct_pod_denied(admin, pod, pods_path):
+    namespace = pods_path.split('/')[4]
+    rbac = f'/apis/rbac.authorization.k8s.io/v1/namespaces/{namespace}'
+    user = 'pod-writer-' + uuid.uuid4().hex
+    create(admin, f'{rbac}/roles', {
+        'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'Role', 'metadata': {'name': user},
+        'rules': [{'apiGroups': [''], 'resources': ['pods'], 'verbs': ['create']}],
+    })
+    create(admin, f'{rbac}/rolebindings', {
+        'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'RoleBinding', 'metadata': {'name': user},
+        'roleRef': {'apiGroup': 'rbac.authorization.k8s.io', 'kind': 'Role', 'name': user},
+        'subjects': [{'kind': 'User', 'name': user}],
+    })
+    deadline = time.monotonic() + 20
+    while True:
+        response = admin.post(f'{pods_path}?dryRun=All', json=pod, headers={'Impersonate-User': user})
+        if (response.status_code == 403 and
+                'Runner Pods require a trusted Job controller and immutable Job owner' in response.json()['message']):
+            return
+        if time.monotonic() >= deadline or response.status_code != 403:
+            pytest.fail(f'Unexpected direct Pod admission response: {response.text}')
+        time.sleep(0.2)
+
+
 def _verify_pod_isolation_admission(admin, cleanup, pods_path, template):
     install_admission_policy(admin, cleanup, 'sandbox-pod-isolation-admission.yaml')
     pod = {'apiVersion': 'v1', 'kind': 'Pod',
-           'metadata': {**template['metadata'], 'name': 'isolation-probe'}, 'spec': template['spec']}
+           'metadata': {**template['metadata'], 'name': 'isolation-probe',
+                        'ownerReferences': [_fixture_job_owner()]}, 'spec': template['spec']}
     changed = deepcopy(pod)
     changed['spec']['containers'][0]['command'] = ['/unused']
     deadline = time.monotonic() + 20
@@ -216,6 +246,15 @@ def _verify_pod_isolation_admission(admin, cleanup, pods_path, template):
     assert response.status_code == 403, response.text
     assert 'Runner containers require the pinned entrypoint and fixed environment' in response.json()['message']
     assert create(admin, f'{pods_path}?dryRun=All', pod)['metadata']['name'] == 'isolation-probe'
+    _assert_direct_pod_denied(admin, pod, pods_path)
+    changed = deepcopy(pod)
+    del changed['metadata']['ownerReferences']
+    response = admin.post(f'{pods_path}?dryRun=All', json=changed)
+    assert response.status_code == 403 and 'immutable Job owner' in response.json()['message']
+    changed = deepcopy(pod)
+    del changed['spec']['activeDeadlineSeconds']
+    response = admin.post(f'{pods_path}?dryRun=All', json=changed)
+    assert response.status_code == 403, response.text
 
     changed = deepcopy(pod)
     changed['spec']['containers'][0]['env'].append({'name': 'FIXTURE', 'value': 'changed'})
@@ -261,6 +300,7 @@ def verify_pod_deadline_admission(admin, cleanup, plan, job):
     template = bind_manifest(expired_job, expired, uid)['spec']['template']
     expired_pod = {'apiVersion': 'v1', 'kind': 'Pod', 'metadata': {
         **template['metadata'], 'name': 'expired-attempt', 'creationTimestamp': '1970-01-02T00:00:00Z',
+        'ownerReferences': [_fixture_job_owner()],
     }, 'spec': template['spec']}
     deadline = time.monotonic() + 20
     while True:
@@ -297,12 +337,18 @@ def verify_pod_deadline_admission(admin, cleanup, plan, job):
     pod, = pods
     owner, = pod['metadata']['ownerReferences']
     assert owner['uid'] == admitted['metadata']['uid'] and owner['controller'] is True
+    assert pod['spec']['activeDeadlineSeconds'] == plan.profile.deadline_seconds
     for key, value in job['spec']['template']['metadata']['annotations'].items():
         assert pod['metadata']['annotations'][key] == value
     assert pod['spec']['nodeSelector']['test.platform.ai/runner'] == 'prerequisite-fixture'
     assert not pod['spec'].get('nodeName')
     agent, = pod['spec']['containers']
     path = f"{pods_path}/{pod['metadata']['name']}"
+    changed_owner = {**owner, 'uid': str(uuid.uuid4())}
+    response = admin.patch(f'{path}?dryRun=All',
+                           json={'metadata': {'ownerReferences': [changed_owner]}},
+                           headers={'Content-Type': 'application/merge-patch+json'})
+    assert response.status_code == 403 and 'immutable Job owner' in response.json()['message'], response.text
     response = admin.patch(f'{path}/resize?dryRun=All', json={'spec': {'containers': [{
         'name': 'agent', 'resources': {'requests': {'cpu': '100m'}, 'limits': {'cpu': '100m'}},
     }]}}, headers={'Content-Type': 'application/strategic-merge-patch+json'})

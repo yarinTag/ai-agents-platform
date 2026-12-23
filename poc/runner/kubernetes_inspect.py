@@ -4,7 +4,7 @@ from typing import Protocol
 
 from governance.sandbox_manifests import build_sandbox_bundle
 from .kubernetes_protocol import bind_manifest, resource_receipt
-from .kubernetes_workload import matches_workload_spec
+from .kubernetes_workload import matches_job_deadline, matches_workload_spec
 from .models import OwnedResource, RunnerPlan, validate_plan
 
 
@@ -133,7 +133,8 @@ def inspect_job(reader: ClusterReader, plan: RunnerPlan,
             return Inspection('UNKNOWN', 'JOB_IDENTITY_MISMATCH')
         template = expected['spec']['template']
         spec = job['spec']
-        if (not _template_metadata_matches(spec['template']['metadata'], template['metadata'])
+        if (not matches_job_deadline(spec, expected['spec'])
+                or not _template_metadata_matches(spec['template']['metadata'], template['metadata'])
                 or not matches_workload_spec(spec['template']['spec'], template['spec'])
                 or spec.get('managedBy', 'kubernetes.io/job-controller') != 'kubernetes.io/job-controller'
                 or any(type(spec.get(key)) is not int or spec[key] != expected['spec'][key]

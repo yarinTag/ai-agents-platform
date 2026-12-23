@@ -65,7 +65,11 @@ remain separate gates.
 The API-assigned creation timestamp must precede the immutable deadline. The
 Pod annotations must match the namespace UID and the namespace's plan, profile
 and deadline. The Job policy enforces the same bindings in the Pod template at
-CREATE and UPDATE.
+CREATE and UPDATE. Each Pod carries an immutable activeDeadlineSeconds cap
+from the approved profile, and Job duration can be shortened to fit the
+remaining absolute attempt lifetime. Pod CREATE requires an immutable single
+controller owner for Job agent, and the authenticated Job controller or
+installation-authorized launch principal. A native create grant is insufficient.
 
 `sandbox-pod-isolation-admission.yaml` adds Pod CREATE/UPDATE validation and
 denies the ephemeral-container subresource in reserved namespaces. It requires

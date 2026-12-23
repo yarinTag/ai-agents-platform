@@ -1314,3 +1314,6 @@ Legacy event replay tests reject an unowned workflow origin even when its task a
 
 
 The real Kubernetes admission test exercises ordinary native delete authority with impersonation, confirms denial for both protection and Namespace, then grants exact named retire permission and verifies dry-run acceptance. Kata cleanup has narrowly scoped retire grants for verified retirement.
+
+
+Runner Pod cases verify the manifest's independent deadline, read-back rejection of altered deadlines, an unprivileged Pod writer with a forged owner denied by real admission, missing owner/deadline denied, and immutability of the actual controller owner. The real Job-generated Pod still uses its approved profile cap.

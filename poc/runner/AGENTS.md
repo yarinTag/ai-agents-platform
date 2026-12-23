@@ -268,3 +268,6 @@ Cleanup authorization must return literal True for each mutation. Workload verif
 
 
 Install the network and namespace admission bindings together. Runner cleanup credentials require the additional exact-resource retire RBAC verb for the deny-all NetworkPolicy and Namespace. This is cluster-side authorization in addition to the existing journal, UID and independent termination gates.
+
+
+The approved-profile renderer pins the Pod activeDeadlineSeconds field to profile.deadline_seconds. Job creation retains its absolute bound, and live Job/Pod read-back rejects removed or modified Pod caps and out-of-profile Job duration. The admitted Job controller identity is checked by Pod admission; a different installation controller must be explicitly granted the scoped synthetic launch verb.

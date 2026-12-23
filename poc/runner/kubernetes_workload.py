@@ -17,6 +17,14 @@ def _same_json(observed, expected):
     return json.dumps(observed, sort_keys=True) == json.dumps(expected, sort_keys=True)
 
 
+def matches_job_deadline(observed, expected):
+    # Job duration may be shortened to fit the remaining absolute lifetime.
+    # The Pod's independent cap remains exactly the installation profile.
+    duration = observed.get('activeDeadlineSeconds')
+    return (type(duration) is int and
+            0 < duration <= expected['activeDeadlineSeconds'])
+
+
 def matches_workload_spec(observed, expected):
     """Compare the isolation-sensitive Job template and resulting Pod fields."""
     if (any(observed.get(key, False) is not False for key in
@@ -25,7 +33,7 @@ def matches_workload_spec(observed, expected):
             or observed.get('enableServiceLinks') is not False
             or any(not _same_json(observed.get(key), expected[key]) for key in
                    ('os', 'runtimeClassName', 'serviceAccountName', 'restartPolicy',
-                    'terminationGracePeriodSeconds', 'securityContext', 'volumes'))
+                    'activeDeadlineSeconds', 'terminationGracePeriodSeconds', 'securityContext', 'volumes'))
             or any(observed.get(key) for key in ('initContainers', 'ephemeralContainers', 'resourceClaims',
                                                 'hostAliases', 'imagePullSecrets'))
             or observed.get('hostUsers', True) is not True
@@ -74,7 +82,8 @@ def verify_workload_objects(reader, plan, resources, claim, *, container_id=None
                 or resource_receipt(job_object, job_manifest) != job):
             raise WorkloadInputDenied('WORKLOAD_INPUT_CLUSTER_OWNERSHIP_CHANGED')
         spec = job_object['spec']
-        if (spec.get('suspend', False) is not False or spec.get('managedBy', 'kubernetes.io/job-controller') != 'kubernetes.io/job-controller'
+        if (not matches_job_deadline(spec, job_manifest['spec'])
+                or spec.get('suspend', False) is not False or spec.get('managedBy', 'kubernetes.io/job-controller') != 'kubernetes.io/job-controller'
                 or any(type(spec.get(field)) is not int or spec[field] != expected
                        for field, expected in (('backoffLimit', 0), ('completions', 1), ('parallelism', 1)))
                 or any(item.get('status') == 'True' and item.get('type') in ('Complete', 'Failed', 'FailureTarget', 'SuccessCriteriaMet')

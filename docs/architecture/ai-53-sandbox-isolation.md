@@ -243,3 +243,20 @@ Local runtime verification remains prohibited by repository instructions.
   for Restricted controls; platform-specific admission is still required.
 - [PID limits](https://kubernetes.io/docs/concepts/policy/pid-limiting/)
   for node/kubelet limits rather than a fictitious Pod resource.
+
+### Pod controller and deadline admission
+
+The Pod template carries the profile's independent `activeDeadlineSeconds`.
+The approved-profile admission contract requires that exact cap, while the
+Job's duration is shortened at dispatch to fit the remaining absolute deadline.
+The Pod admission policy also rejects an absent or altered cap, expired
+creation, or a changed namespace binding. The Job controller must create a
+Pod with exactly one controlling batch/v1 Job owner named agent. The owner
+reference is immutable. The default job-controller service account and the
+standard kube-controller-manager identity are accepted. Installations using
+a different authenticated Job controller principal grant that trusted identity
+the synthetic `launch` verb on Pods in the exact Runner namespace. Ordinary
+Pod create authority is insufficient. An installation administrator with
+wildcard authority remains a trust root. Runtime read-back verifies the exact
+acknowledged Job UID and profile, so a syntactically valid owner reference
+does not by itself authorize execution or input delivery.

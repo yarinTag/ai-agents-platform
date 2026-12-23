@@ -22,6 +22,7 @@ def build_profile_admission(profiles: RunnerMachineProfiles) -> tuple[dict, dict
         profile.fingerprint(): {
             'image': profile.image, 'runtime': profile.runtime_class,
             'uid': str(profile.uid), 'gid': str(profile.gid), 'scratch': f'{profile.scratch_mib}Mi',
+            'deadline': str(profile.deadline_seconds),
             **sandbox_resource_limits(profile),
         }
         for profile in (profiles.standard, profiles.large, profiles.x_large)
@@ -57,6 +58,7 @@ def build_profile_admission(profiles: RunnerMachineProfiles) -> tuple[dict, dict
                     variables.digest in variables.approved &&
                     size(variables.pod.containers) == 1 &&
                     variables.pod.runtimeClassName == variables.profile['runtime'] &&
+                    variables.pod.activeDeadlineSeconds == int(variables.profile['deadline']) &&
                     variables.agent.image == variables.profile['image'] &&
                     variables.agent.securityContext.runAsUser == int(variables.profile['uid']) &&
                     variables.agent.securityContext.runAsGroup == int(variables.profile['gid']) &&

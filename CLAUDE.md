@@ -639,3 +639,6 @@ Review hardening uses authorization headers for dashboard SSE, scoped conversati
 
 
 Runner deny-all NetworkPolicy and Namespace DELETE admission require a resource-scoped retire permission for the trusted cleanup principal. The namespace controller can finish terminating namespaces. The dedicated Kata fixture grants the additional permissions and exercises the journal-backed cleanup path.
+
+
+Runner workload manifests now carry the profile's activeDeadlineSeconds in the Pod template. Job duration may be shortened to fit remaining absolute lifetime. The Pod admission binding requires trusted Job-controller creation authority and an immutable Job owner; workload read-back validates exact Pod cap and bounded Job duration.

@@ -45,6 +45,9 @@ spec:
         has(object.spec.activeDeadlineSeconds) &&
         object.spec.activeDeadlineSeconds > 0 &&
         object.spec.activeDeadlineSeconds <= 3600 &&
+        has(object.spec.template.spec.activeDeadlineSeconds) &&
+        object.spec.template.spec.activeDeadlineSeconds >= object.spec.activeDeadlineSeconds &&
+        object.spec.template.spec.activeDeadlineSeconds <= 3600 &&
         (request.operation == 'CREATE' ?
           has(object.metadata.creationTimestamp) &&
           has(object.metadata.annotations) &&
