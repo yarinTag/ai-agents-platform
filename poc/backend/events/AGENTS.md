@@ -112,3 +112,6 @@ source checks. Stored event content/history is preserved.
 
 
 All task-bearing events require current task visibility, including workflow and immutable personal department lineage. SSE sanitizes payloads, checks current user, department and expiration on idle iterations, and emits access_revoked before closing.
+
+
+EventScope refreshes current identity and departments once per event; task-bearing activity reuses one Resources instance and the exact authorized task identity. No projection is retained between events or across an idle heartbeat.

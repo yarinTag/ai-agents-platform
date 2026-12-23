@@ -7,6 +7,7 @@ from config import AgentConfig
 from runtime.models import AgentRun, TaskStatus
 from events.service import EventService
 from events.bus import EventBus
+from poc.tests.test_access_policy import access_lab
 
 
 @pytest.fixture
@@ -126,3 +127,32 @@ def test_history_stream_enriches_legacy_events_and_activity_filters_office(db):
         assert response.status_code == 200
         assert [row['entity_id'] for row in response.json()['activity']] == ['office']
         assert client.get('/events/system/recent-activity?execution_scope=bad').status_code == 422
+
+def test_activity_refreshes_authority_once_per_event_and_rejects_revoked_scope(access_lab):
+    from backend.events.scope import EventScope
+    from events import PlatformEvent
+
+    db, _, actors = access_lab
+    task = AgentRun("scope-per-event", "atlas_engineering_agent", None, "fixture",
+                    TaskStatus.RUNNING, datetime.now(), organization_id="atlas")
+    db.save_task_run(task)
+    member = actors["atlas", "MEMBER"]
+
+    class ObservedScope(EventScope):
+        projections = 0
+
+        def _resources(self):
+            self.projections += 1
+            return super()._resources()
+
+    scope = ObservedScope(db, dict(org_id="atlas", user_id=member.id,
+                                   selected_department_id="atlas_engineering"))
+    event = PlatformEvent(event_id="fixture", event_type="execution.tool.end", task_id=task.run_id,
+                          agent_id=task.agent_id, payload={})
+    assert scope.allows(event)
+    assert scope.projections == 1
+    assert scope.allows(event)
+    assert scope.projections == 2
+    db.remove_user_from_department("atlas_engineering", member.id)
+    assert not scope.allows(event)
+    assert scope.projections == 3

@@ -386,3 +386,6 @@ Chat clear requires conversation_id and current task/project authority. Events r
 
 
 The opt-in interruption scheduler polls consumed resource owners in batches of four every minute. It fetches bounded private mTLS observations and settles exact, fresh evidence only through the current SQLite connection.
+
+
+Global event authorization now refreshes once per event and reuses the current task/project/agent resource cache within that event. Existing revocation checks and frame sanitization remain in place.

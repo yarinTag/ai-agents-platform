@@ -224,3 +224,6 @@ Global event delivery rechecks task lineage and current access during replay and
 
 
 Workflow-enabled scheduler lifecycle can start the optional private interruption monitor poller using host-managed configuration. It joins the existing shutdown event and requires independent evidence for atomic resource retirement.
+
+
+EventScope constructs one fresh resource projection per streamed event and reuses it for activity identity, preserving current user and selected department revalidation.

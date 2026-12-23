@@ -214,3 +214,12 @@ of consumed ordinary SQLite resource owners. Local verification includes 43
 workflow interruption, scheduler impact and sandbox profile cases with real
 SQLite, loopback mTLS, a stopped subprocess and filesystem cleanup. A live
 independent evidence source and installation configuration remain necessary.
+
+A paired Windows microbenchmark of 100 activity authorization decisions on
+an isolated real SQLite database compared the previous EventScope source
+against the revised source using the same administrator, task and event. Three
+alternating samples had median times of 5.393 s and 2.975 s respectively, a
+44.84% reduction in authorization time. The scope is a single event; the test
+revokes the selected department between events and confirms immediate denial.
+This measures the resource authorization path independently of SSE transport
+and browser rendering.

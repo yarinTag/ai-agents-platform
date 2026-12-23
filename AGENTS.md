@@ -844,3 +844,6 @@ Runner Pods carry an independently bounded, profile-pinned deadline and require 
 
 
 An opt-in workflow scheduler now polls consumed SQLite resource owners through a private challenge-bound mTLS interruption monitor. Exact signed snapshots and evidence digests settle the same atomic retirement path as the offline CLI. See [automatic interruption reconciliation](docs/operations-runbook.md#optional-continuous-interruption-reconciliation).
+
+
+Global event activity now reuses one fresh current resource projection within each event. Account, department and exact task authority are reloaded on subsequent events, avoiding duplicate SQLite reads during replay.

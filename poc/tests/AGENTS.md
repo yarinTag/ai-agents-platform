@@ -1322,3 +1322,6 @@ Runner Pod cases verify the manifest's independent deadline, read-back rejection
 Automatic interruption coverage uses a real SQLite owner, real subprocess termination, filesystem absence and private loopback mTLS. It verifies that active and partially cleaned attempts remain held, fresh signed evidence retires through the CronSchedulerEngine entry point, and stale nonce, changed snapshot, stopped scheduler and absent/unauthorized evidence are denied.
 
 The missing Pod deadline case requires HTTP 403 and one of the explicit Pod/profile admission denial reasons.
+
+
+Event scope regression counts one resource projection per activity event against real SQLite, and revokes the selected department between events to prove current access is still enforced.

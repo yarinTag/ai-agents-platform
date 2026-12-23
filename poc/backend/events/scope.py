@@ -26,35 +26,39 @@ class EventScope:
         self.expires_at = scope.get("expires_at")
 
     def active(self) -> bool:
+        return self._current_resources() is not None
+
+    def _current_resources(self):
         if not self.org_id or (self.expires_at and time.time() > self.expires_at):
-            return False
+            return None
         if self.user_id:
             user = self.db.get_user(self.user_id)
             if (not user or user.status != "ACTIVE" or user.organization_id != self.org_id
                     or user.role not in LEVELS):
-                return False
+                return None
             self.is_org_admin = user.role == "ORG_ADMIN"
             self.department_ids = {m["department_id"] for m in self.db.get_user_departments(self.user_id)
                                    if m.get("organization_id") == self.org_id and m.get("department_role") in ("MEMBER", "OPERATOR", "MANAGER", "ORG_ADMIN")}
-        return self._resources() is not None
+        return self._resources()
 
     def allows(self, event) -> bool:
-        if not self.active():
+        # Refresh identity and department authority for every event. Within
+        # that event, reuse the same resource projection and task lookup.
+        resources = self._current_resources()
+        if resources is None:
             return False
+        if event.event_type in _TASK_ACTIVITY_TYPES:
+            if not resources.allows('task', event.task_id):
+                return False
+            task = resources.get('task', event.task_id)
+            return task.agent_id == event.agent_id and task.project_id == event.project_id
         if event.task_id:
-            resources = self._resources()
-            if resources is None or not resources.allows('task', event.task_id):
+            if not resources.allows('task', event.task_id):
                 return False
             if event.agent_id and not resources.allows('agent', event.agent_id):
                 return False
             if event.project_id and not resources.allows('project', event.project_id):
                 return False
-        if event.event_type in _TASK_ACTIVITY_TYPES:
-            resources = self._resources()
-            if resources is None or not resources.allows('task', event.task_id):
-                return False
-            task = resources.get('task', event.task_id)
-            return task.agent_id == event.agent_id and task.project_id == event.project_id
         if event.event_type == 'memory.created':
             identifier = event.payload.get('id') if isinstance(event.payload, dict) else None
             if not isinstance(identifier, str) or not identifier:
@@ -62,8 +66,7 @@ class EventScope:
             memory = self.db.get_project_memory(identifier)
             if not memory:
                 return False
-            resources = self._resources()
-            if resources is None or not visible_memory(resources, event.project_id, memory):
+            if not visible_memory(resources, event.project_id, memory):
                 return False
         key = (event.task_id, event.agent_id, event.project_id)
         # Ownership/membership can move or be revoked while a stream remains open.

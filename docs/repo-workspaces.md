@@ -461,3 +461,13 @@ fixtures have a smaller installation cost and remain below that target;
 performance depends on the dependency set and the fixed workflow overhead.
 The native encrypted entry was 4.81 MB, with a cold cached run of 67.38 s.
 [Runtime and native-cache CI reports](https://github.com/yarinTag/ai-agents-platform/actions/runs/50256562979)
+
+
+A local Windows archive-only experiment used the installed dashboard npm
+dependency tree and the same cache-worker gzip archive of 58,309,225
+bytes. Three alternating restore samples compared the existing sequential
+decompressor with an experimental bounded expanded-byte prefetcher. Median
+extraction was 9.636 s versus 9.402 s (2.43% reduction), with one expanded-byte
+sample taking 11.407 s. No expanded-byte prefetch change was adopted on this
+evidence. This host filesystem microbenchmark excludes Docker transport,
+authorization, checkout and script execution.
