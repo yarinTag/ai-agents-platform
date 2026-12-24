@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
 import sqlite3
+import uuid
 
 import pytest
 
@@ -36,12 +37,17 @@ def live_pg(operational_source, journal):
         conn.execute(
             "UPDATE departments SET monthly_budget_usd = 2.0, budget_action = 'BLOCK' WHERE id = 'dept-org-a'"
         )
-    namespace = f'live_{journal.namespace[-10:]}'
+    namespace = 'live_ports_' + uuid.uuid4().hex[:20]
     migration = WorkflowHistoryMigration(journal.connect, namespace)
     snapshot = extract_workflow_history(operational_source, 'org-a')
     migration.apply(snapshot, expected_sha256=snapshot.sha256)
     ports = PostgresLivePorts(journal.connect, namespace)
-    return ports, journal.connect, namespace
+    try:
+        yield ports, journal.connect, namespace
+    finally:
+        from psycopg2 import sql
+        with journal.transaction('org-a') as cursor:
+            cursor.execute(sql.SQL('DROP SCHEMA IF EXISTS {} CASCADE').format(sql.Identifier(namespace)))
 
 
 def test_live_ports_crud_and_personal_authority(live_pg):
@@ -120,10 +126,12 @@ def test_concurrent_resource_lock_and_budget_fencing_on_postgres(live_pg):
 
 
 def test_verify_active_authority_enforces_staged_cutover_decision(single_org_source, journal):
-    namespace = f'auth_{journal.namespace[-10:]}'
+    namespace = 'auth_ports_' + uuid.uuid4().hex[:20]
     migration = WorkflowHistoryMigration(journal.connect, namespace)
     snapshot = extract_workflow_history(single_org_source, 'org-a')
     migration.apply(snapshot, expected_sha256=snapshot.sha256)
+    decisions = PostgresWorkflowCutoverDecisions(journal.connect, namespace)
+    decisions.initialize('org-a', 'user-org-a')
     cutover_id = 'b' * 32
     cfg = StorageBackendConfig(
         backend='postgres',
@@ -133,16 +141,20 @@ def test_verify_active_authority_enforces_staged_cutover_decision(single_org_sou
         namespace=namespace,
         profile='workflow-history',
     )
-    # Fails closed before a STAGED decision exists.
-    with pytest.raises(BackendSelectionError):
-        verify_active_authority(cfg, connect=journal.connect)
+    try:
+        # Fails closed before a STAGED decision exists.
+        with pytest.raises(BackendSelectionError):
+            verify_active_authority(cfg, connect=journal.connect)
 
-    freeze_source(
-        single_org_source, 'org-a', 'user-org-a', cutover_id,
-        expected_sha256=snapshot.sha256, profile='workflow-history',
-    )
-    decisions = PostgresWorkflowCutoverDecisions(journal.connect, namespace)
-    decisions.stage('org-a', single_org_source, 'user-org-a')
-    proof = verify_active_authority(cfg, connect=journal.connect)
-    assert proof.backend == 'postgres'
-    assert proof.authority_decision_id == cutover_id
+        freeze_source(
+            single_org_source, 'org-a', 'user-org-a', cutover_id,
+            expected_sha256=snapshot.sha256, profile='workflow-history',
+        )
+        decisions.stage('org-a', single_org_source, 'user-org-a')
+        proof = verify_active_authority(cfg, connect=journal.connect)
+        assert proof.backend == 'postgres'
+        assert proof.authority_decision_id == cutover_id
+    finally:
+        from psycopg2 import sql
+        with journal.transaction('org-a') as cursor:
+            cursor.execute(sql.SQL('DROP SCHEMA IF EXISTS {} CASCADE').format(sql.Identifier(namespace)))

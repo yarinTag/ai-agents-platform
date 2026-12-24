@@ -155,26 +155,29 @@ class PostgresLivePorts:
         with self.transaction(org_id) as cursor:
             actor = load_actor(cursor, org_id, user_id)
             actor.require(department_id, 2)
-            cursor.execute(
-                """SELECT execution_id, pre_dispatch_until, paused_clean
-                   FROM workflow_resource_locks
-                   WHERE organization_id = %s AND department_id = %s AND resource_key = %s
-                   FOR UPDATE""",
-                (org_id, department_id, resource_key),
-            )
-            existing = cursor.fetchone()
-            if existing is not None:
-                if existing['execution_id'] == execution_id:
-                    return dict(existing)
-                raise LockConflictError('Resource lock is already owned by another execution.')
             until = now + pre_dispatch_seconds
             cursor.execute(
                 """INSERT INTO workflow_resource_locks
                    (organization_id, department_id, resource_key, execution_id, paused_clean, pre_dispatch_until)
-                   VALUES (%s, %s, %s, %s, 0, %s) RETURNING *""",
+                   VALUES (%s, %s, %s, %s, 0, %s)
+                   ON CONFLICT (organization_id, department_id, resource_key) DO NOTHING
+                   RETURNING *""",
                 (org_id, department_id, resource_key, execution_id, until),
             )
-            return dict(cursor.fetchone())
+            inserted = cursor.fetchone()
+            if inserted is not None:
+                return dict(inserted)
+            cursor.execute(
+                """SELECT organization_id, department_id, resource_key, execution_id,
+                          paused_clean, pre_dispatch_until
+                   FROM workflow_resource_locks
+                   WHERE organization_id = %s AND department_id = %s AND resource_key = %s""",
+                (org_id, department_id, resource_key),
+            )
+            existing = cursor.fetchone()
+            if existing is not None and existing['execution_id'] == execution_id:
+                return dict(existing)
+            raise LockConflictError('Resource lock is already owned by another execution.')
 
     def release_resource_lock(self, org_id, user_id, *, department_id, resource_key, execution_id):
         """Release a resource lock owned by execution_id and record an audit entry."""
