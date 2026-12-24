@@ -42,23 +42,7 @@ class DepartmentsRepository:
         """Fetch a department by ID."""
         with self._get_connection() as conn:
             conn.execute('BEGIN')
-            row = conn.execute("SELECT * FROM departments WHERE id = ?", (id,)).fetchone()
-            if not row:
-                return None
-            d = dict(row)
-            return Department(
-                id=d['id'],
-                name=d['name'],
-                description=d.get('description'),
-                monthly_budget_usd=float(d['monthly_budget_usd']) if d.get('monthly_budget_usd') is not None else 100.0,
-                current_spend_usd=monthly_spend(conn, id, datetime.now().strftime('%Y-%m') + '%'),
-                budget_action=d.get('budget_action') or 'HARD_STOP',
-                alert_threshold_pct=float(d.get('alert_threshold_pct') or 80.0),
-                organization_id=d.get('organization_id'),
-                parent_department_id=d.get('parent_department_id'),
-                created_at=d.get('created_at'),
-                updated_at=d.get('updated_at')
-            )
+            return department_on_connection(conn, id)
 
     def list_departments(self, organization_id: Optional[str] = None) -> List[Department]:
         """List all departments, optionally filtered by organization_id."""
@@ -113,6 +97,27 @@ class DepartmentsRepository:
         with self._get_connection() as conn:
             conn.execute('BEGIN')
             return budget_on_connection(conn, department_id, requested_cost)
+
+
+def department_on_connection(conn, id):
+    """Map a department and its spend using the supplied transaction."""
+    row = conn.execute("SELECT * FROM departments WHERE id = ?", (id,)).fetchone()
+    if not row:
+        return None
+    d = dict(row)
+    return Department(
+        id=d['id'],
+        name=d['name'],
+        description=d.get('description'),
+        monthly_budget_usd=float(d['monthly_budget_usd']) if d.get('monthly_budget_usd') is not None else 100.0,
+        current_spend_usd=monthly_spend(conn, id, datetime.now().strftime('%Y-%m') + '%'),
+        budget_action=d.get('budget_action') or 'HARD_STOP',
+        alert_threshold_pct=float(d.get('alert_threshold_pct') or 80.0),
+        organization_id=d.get('organization_id'),
+        parent_department_id=d.get('parent_department_id'),
+        created_at=d.get('created_at'),
+        updated_at=d.get('updated_at')
+    )
 
 
 def budget_on_connection(conn, department_id, requested_cost=0.0):

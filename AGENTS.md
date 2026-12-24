@@ -1,5 +1,9 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+Deterministic repository scripts use a fresh read-only SQLite authorization
+transaction for each periodic scope check, including the exact active task and
+workflow revision. See [storage](poc/storage/AGENTS.md).
+
 Slack Socket Mode and Telegram polling share the portable nonblocking
 database-local file lease. See [backend contracts](poc/backend/AGENTS.md).
 

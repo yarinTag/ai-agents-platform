@@ -55,16 +55,21 @@ def capture(db, organization_id, department_id):
     native_capture = getattr(db, 'capture_capability_policies', None)
     if callable(native_capture):
         return native_capture(organization_id, department_id)
-    records = []
     with db._get_connection() as conn:
         conn.execute('BEGIN')
-        for scope_type, scope_id in (('organization', organization_id), ('department', department_id)):
-            row = conn.execute('SELECT * FROM capability_policies WHERE organization_id=? AND scope_type=? AND scope_id=?',
-                               (organization_id, scope_type, scope_id)).fetchone()
-            value = dict(row) if row else {'organization_id': organization_id, 'scope_type': scope_type,
-                'scope_id': scope_id, 'revision': 0, 'updated_by': None, 'updated_at': None}
-            value['document'] = json.loads(value.pop('document_json')) if row else PolicyDocument().model_dump()
-            PolicyDocument.model_validate(value['document'])
-            records.append(value)
+        return capture_on_connection(conn, organization_id, department_id)
+
+
+def capture_on_connection(conn, organization_id, department_id):
+    """Read both policy layers on the supplied current transaction."""
+    records = []
+    for scope_type, scope_id in (('organization', organization_id), ('department', department_id)):
+        row = conn.execute('SELECT * FROM capability_policies WHERE organization_id=? AND scope_type=? AND scope_id=?',
+                           (organization_id, scope_type, scope_id)).fetchone()
+        value = dict(row) if row else {'organization_id': organization_id, 'scope_type': scope_type,
+            'scope_id': scope_id, 'revision': 0, 'updated_by': None, 'updated_at': None}
+        value['document'] = json.loads(value.pop('document_json')) if row else PolicyDocument().model_dump()
+        PolicyDocument.model_validate(value['document'])
+        records.append(value)
     return {'organization_id': organization_id, 'department_id': department_id,
             'captured_at': datetime.now(timezone.utc).isoformat(), 'policies': records}

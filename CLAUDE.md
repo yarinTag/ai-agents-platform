@@ -1,5 +1,9 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Repository script rechecks share one current read-only SQLite transaction for
+task lineage, policy, initiator, grants and budget. Each later check opens a
+fresh transaction. See [workflow contracts](poc/workflows/AGENTS.md).
+
 Outbound Slack and Telegram workers use the shared portable file lease for
 same-host ownership on Windows and Linux.
 

@@ -1,5 +1,12 @@
 # Test source organization
 
+Repository script authorization tests compare independent current SQLite reads
+with one read-only transaction (three alternating five-check samples). They
+exercise stable within-check scope, fresh grant/membership/budget/policy and
+revision/cancellation denial, removed metadata, read-only writes and expired
+view access. The Docker dashboard benchmark alternates current authorization
+strategies on the same encrypted cache entry.
+
 `test_workflow_cleanup_recovery.py` exercises durable terminal lock retirement
 after a new SQLite facade, stale cleanup proof denial, concurrent delegation,
 actual Direct worker exit/callback ordering and review task accounting through

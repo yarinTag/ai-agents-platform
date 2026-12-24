@@ -223,3 +223,15 @@ alternating samples had median times of 5.393 s and 2.975 s respectively, a
 revokes the selected department between events and confirms immediate denial.
 This measures the resource authorization path independently of SSE transport
 and browser rendering.
+
+
+The activity authorization optimization at f6ba06b passed
+[required CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/51257418242),
+[Kata](https://github.com/yarinTag/ai-agents-platform/actions/runs/51257418174)
+and [Cilium](https://github.com/yarinTag/ai-agents-platform/actions/runs/51257418183).
+The repository script authorization continuation passed 90 local isolated
+regression cases, with one POSIX-only descriptor-relative lockfile test
+skipped on Windows. A paired SQLite microbenchmark of three alternating
+five-check samples measured median 818.63 ms versus 25.55 ms (96.88%
+reduction in authorization time). The Docker warm-run trial measures the
+end-to-end impact independently.

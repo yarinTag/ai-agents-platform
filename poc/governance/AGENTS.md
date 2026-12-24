@@ -1,5 +1,10 @@
 # Capability governance
 
+`store.capture_on_connection` maps and validates both capability policy layers
+on an existing read transaction. Ordinary SQLite capture retains its own
+transaction; repository script rechecks share a fresh transaction with current
+identity, grants and budget through the existing capture port.
+
 `github.run_repository_script` is an execution capability for an exact repository,
 enforced on the isolated server path. It requires an explicit department grant and
 has no model-callable tool. Existing inherited default GitHub grants omit it.

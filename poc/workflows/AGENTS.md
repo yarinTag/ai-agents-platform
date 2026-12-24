@@ -1,5 +1,12 @@
 # AGENTS.md - Workflows Engine & Playbooks Service
 
+`script_runner` establishes exact current task/execution/revision and operation
+metadata at admission. Each periodic script, cache-restore/export or subsequent
+result check uses its own read-only SQLite authorization transaction, with the
+existing single- or multi-repository checks and deadline. Cache publication also
+revalidates current scope after task settlement. The view ends before external
+I/O; the periodic recheck interval is retained.
+
 Direct runtime step settlement waits for task finalization, including callbacks,
 before delivering the result to downstream stages or closing its repository
 workspace. An unconfirmed stop keeps nonterminal evidence and workspace ownership.

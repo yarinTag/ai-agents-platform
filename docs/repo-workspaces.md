@@ -398,6 +398,19 @@ networkless sandbox, removes compiler intermediates, queries SQLite through
 the installed binding, and verifies the same binary digest on warm runs.
 This measures repeated native-build workloads alongside the offline
 dashboard and small package trials.
+Periodic script authorization now reads the current task, workflow revision,
+personal initiator, connector grants, department budget and capability layers
+within one fresh read-only SQLite transaction. Reusing row mappings and
+transaction-local memoization reduces repeated connection and policy-read
+overhead. The view is closed before external I/O, and the next periodic check
+opens a new source-authorized transaction. Missing operation metadata is denied.
+A paired Windows Python 3.14 SQLite microbenchmark with three alternating
+five-check samples measured median 818.63 ms with independent reads and
+25.55 ms with the shared transaction (96.88% reduction in the authorization
+path). This excludes Docker execution and dependency extraction.
+The dashboard Docker benchmark compares both authorization strategies on
+the same cache entry.
+
 The npm benchmark records each run's checkout and policy, container start,
 cache preparation, script, publication and cleanup times where applicable.
 For warm runs, it also measures when the host has handed the archive to the

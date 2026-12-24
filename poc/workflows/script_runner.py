@@ -8,8 +8,10 @@ from integrations.repo_workspace import authorize_workspace, close_workspace, op
 from integrations.tool_definitions import ToolAccessError
 from runtime.mcp_bridge import redact_result
 from runtime.models import TaskStatus
+from storage.repository_authorization import repository_authorization
 
 from .repo_sandbox import capture_container_output
+from .git_clone_runner import require_running
 from .script_attempts import exit_event, image_digest, source_digest
 from .script_config import checkout_input
 from .script_sandbox_worker import OUTPUT_BYTES, invalid_constant, unique_object
@@ -41,41 +43,40 @@ def execute_script(db, step, run, execution_id, config, *, output_sanitizer=None
     source = checkout_input(step)
     deadline = time.monotonic() + min(max(step.timeout_seconds, 1), 1800)
 
-    def require_active():
-        execution = db.get_workflow_execution(execution_id)
-        task = db.get_task_run(run.run_id)
-        if not execution or execution.status != 'RUNNING' or not task or task.status != TaskStatus.RUNNING:
-            raise ToolAccessError('Script task is cancelled or no longer running.')
+    def authorize():
+        with repository_authorization(db) as current:
+            require_running(current, execution_id, run.run_id, deadline)
+            check_scope(current)
+
+    def authorize_scope():
+        with repository_authorization(db) as current:
+            check_scope(current)
+
     options = config.model_dump()
     if attempt:
         options['attempt'] = attempt + 1
     if source:
         from integrations.git_clone_step import authorize_sources
-        from .git_clone_runner import open_checkout_workspace, read_checkout, require_running
+        from .git_clone_runner import open_checkout_workspace, read_checkout
         producer, repositories, commits = read_checkout(db, execution_id, source.step)
 
-        def authorize_scope():
-            authorize_sources(db, execution_id, producer, repositories)
-            authorize_sources(db, execution_id, step, repositories)
-
-        def authorize():
-            require_running(db, execution_id, run.run_id, deadline)
-            authorize_scope()
+        def check_scope(current):
+            authorize_sources(current, execution_id, producer, repositories)
+            authorize_sources(current, execution_id, step, repositories)
 
         cache_inputs = commits
         if retry_source and source_digest(cache_inputs) != retry_source['source_sha256']:
             raise ToolAccessError('The pinned script sources changed before retry.')
         options['repository'] = source.repository
+        require_running(db, execution_id, run.run_id, deadline)
+        check_scope(db)  # Establish operation metadata before read-only rechecks.
         workspace = open_checkout_workspace(db, execution_id, run, step, repositories, commits, authorize)
     else:
-        def authorize_scope():
-            authorize_workspace(db, execution_id, step, target)
+        def check_scope(current):
+            authorize_workspace(current, execution_id, step, target)
 
-        def authorize():
-            require_active()
-            authorize_scope()
-
-        authorize()
+        require_running(db, execution_id, run.run_id, deadline)
+        check_scope(db)  # Establish operation metadata before read-only rechecks.
         workspace = open_workspace(db, run.run_id, execution_id, step, target,
                                    pinned_commit=retry_source.get('commit') if retry_source else None)
         cache_inputs = {'repository': target.repository, 'commit': workspace.get('commit')}

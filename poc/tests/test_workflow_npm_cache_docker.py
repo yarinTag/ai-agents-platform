@@ -1,6 +1,7 @@
 """Install locked npm dependencies in a networkless repository sandbox and restore them."""
 import base64
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 import hashlib
 import json
 import os
@@ -20,7 +21,7 @@ from poc.tests.test_repo_cache import git
 from poc.tests.test_workflow_script_docker import REPOSITORY, _commit, _use_local_origin
 from poc.tests.test_workflow_python_cache_docker import _benchmark_phases
 from workflows.engine import WorkflowEngine
-from workflows import script_dependencies
+from workflows import script_dependencies, script_runner
 from workflows.repo_sandbox import require_docker
 from workflows.sandbox import SandboxManager
 from workflows.script_dependencies import DependencyCache
@@ -288,15 +289,22 @@ def test_npm_cache_restores_locked_node_modules_in_docker(
         sequential_worker = tmp_path / 'sequential_dependency_worker.py'
         sequential_worker.write_text(script_dependencies._WORKER.read_text(encoding='utf-8')
             + '\nfrom contextlib import nullcontext as ArchivePrefetch\n', encoding='utf-8')
-        warm, sequential = [], []
+        timings = {mode: [] for mode in ('warm', 'sequential', 'independent')}
         for index in range(1, 4):
-            modes = ('warm', 'sequential') if index % 2 else ('sequential', 'warm')
+            modes = ('warm', 'sequential', 'independent')
+            if not index % 2:
+                modes = modes[::-1]
             for mode in modes:
                 with monkeypatch.context() as patch:
                     if mode == 'sequential':
                         patch.setattr(script_dependencies, '_WORKER', sequential_worker)
+                    if mode == 'independent':
+                        patch.setattr(script_runner, 'repository_authorization', nullcontext)
                     elapsed = run(f'{mode}_{index}', cache_hit=True, updated_manifest=False)
-                (warm if mode == 'warm' else sequential).append(elapsed)
+                timings[mode].append(elapsed)
+        warm, sequential = timings['warm'], timings['sequential']
+        record_property('median_authorization_snapshot_reduction_pct',
+                        round(100 * (1 - median(warm) / median(timings['independent'])), 2))
         record_property('median_prefetch_reduction_pct', round(100 * (1 - median(warm) / median(sequential)), 2))
     else:
         warm = [run(f'warm_{index}', cache_hit=True, updated_manifest=False) for index in range(1, 4)]

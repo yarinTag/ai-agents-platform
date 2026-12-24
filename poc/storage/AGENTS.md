@@ -1,5 +1,13 @@
 # SQLite storage components
 
+`repository_authorization.repository_authorization(db)` opens a source-authorized
+SQLite connection with query_only and BEGIN for a single current script scope
+check. It reuses reviewed repository getters and same-connection department,
+budget and capability-policy readers. Its memoization is transaction-local;
+closing invalidates getters and clears cached results. Missing operation
+metadata fails closed during rechecks. Admission establishes metadata before
+read-only checks. No schema change.
+
 Resource lock `paused_clean` retains the confirmed sandbox cleanup boundary for
 waiting DAG approvals and terminal execution owners. Terminal finalization
 records it on the same writer transaction as the final status and immediate
