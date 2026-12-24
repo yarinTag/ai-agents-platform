@@ -8,15 +8,23 @@ from storage.backend_selection import (
     resolve_storage_backend,
     verify_active_authority,
 )
+from storage.source_authority import CONFIG_ENV as SQLITE_AUTHORITY_ENV
 
 
-def test_default_backend_is_sqlite_when_unconfigured(monkeypatch):
+def test_default_backend_is_sqlite_when_unconfigured(monkeypatch, tmp_path):
     monkeypatch.delenv(BACKEND_CONFIG_ENV, raising=False)
+    monkeypatch.delenv(SQLITE_AUTHORITY_ENV, raising=False)
     cfg = resolve_storage_backend()
     assert cfg.backend == 'sqlite'
     proof = verify_active_authority(cfg)
     assert proof.backend == 'sqlite'
     assert proof.recovery_epoch == 1
+    assert proof.authority_decision_id is None
+
+    # Even when BACKEND_CONFIG_ENV is unset, an invalid SQLite source authority gate fails closed.
+    monkeypatch.setenv(SQLITE_AUTHORITY_ENV, 'relative/invalid.json')
+    with pytest.raises(BackendSelectionError):
+        resolve_storage_backend(source_path=tmp_path / 'app.db')
 
 
 def test_postgres_backend_config_validation_fails_closed(tmp_path, monkeypatch):
@@ -41,7 +49,6 @@ def test_postgres_backend_config_validation_fails_closed(tmp_path, monkeypatch):
     assert resolved.recovery_epoch == 2
     assert resolved.namespace == 'tenant_live'
 
-    # Reject public namespace, invalid epoch, relative dsn path, bad decision id, extra keys.
     for mutation in (
         {'namespace': 'public'},
         {'namespace': 'pg_internal'},
@@ -57,15 +64,25 @@ def test_postgres_backend_config_validation_fails_closed(tmp_path, monkeypatch):
         with pytest.raises(BackendSelectionError):
             resolve_storage_backend()
 
+    # Duplicate JSON keys fail closed.
+    cfg_file.write_text('{"backend":"sqlite","backend":"postgres"}', encoding='utf-8')
+    with pytest.raises(BackendSelectionError):
+        resolve_storage_backend()
+
     # Relative config file path fails closed.
     monkeypatch.setenv(BACKEND_CONFIG_ENV, 'relative/backend.json')
     with pytest.raises(BackendSelectionError):
         resolve_storage_backend()
 
 
-def test_sqlite_backend_rejects_unexpected_fields(tmp_path, monkeypatch):
+def test_sqlite_backend_rejects_unexpected_fields_and_does_not_echo_unverified_decision(tmp_path, monkeypatch):
     cfg_file = tmp_path / 'sqlite.json'
-    cfg_file.write_text(json.dumps({'backend': 'sqlite', 'unexpected': 1}), encoding='utf-8')
+    cfg_file.write_text(json.dumps({'backend': 'sqlite', 'authority_decision_id': 'c' * 32}), encoding='utf-8')
     monkeypatch.setenv(BACKEND_CONFIG_ENV, str(cfg_file))
+    cfg = resolve_storage_backend()
+    proof = verify_active_authority(cfg)
+    assert proof.authority_decision_id is None
+
+    cfg_file.write_text(json.dumps({'backend': 'sqlite', 'unexpected': 1}), encoding='utf-8')
     with pytest.raises(BackendSelectionError):
         resolve_storage_backend()

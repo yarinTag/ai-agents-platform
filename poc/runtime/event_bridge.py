@@ -6,7 +6,7 @@ import re
 from .tool_activity import project_tool_activity
 
 logger = logging.getLogger(__name__)
-_BACKENDS = {'direct_api', 'claude_code'}
+_BACKENDS = {'direct_api', 'claude_code', 'sandbox_runner'}
 _MODEL_PHASES = {'responding', 'generating'}
 _TOOL_NAME = re.compile(r'[A-Za-z0-9_.:-]{1,128}')
 

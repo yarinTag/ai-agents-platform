@@ -4,6 +4,7 @@ import time
 import uuid
 from datetime import datetime
 
+from .workflow_interruption import RecoveryDenied, _snapshot as _interruption_snapshot
 from .workflow_resource_locks import _release_terminal
 from .workflow_resource_recovery import TASK_CLEANUP_CONFIRMED
 
@@ -12,7 +13,11 @@ _OWNED_CTE = """WITH RECURSIVE owned(run_id) AS (
     UNION SELECT t.run_id FROM task_runs t JOIN owned o ON t.parent_task_id=o.run_id OR t.root_task_id=o.run_id
 ) """
 _TERMINAL_EXEC = ('COMPLETED', 'FAILED', 'CANCELLED')
-_TERMINAL_STEP = ('COMPLETED', 'FAILED', 'CANCELLED', 'SKIPPED')
+_UNRELEASED_WS_PRED = (
+    "COALESCE(json_extract(CASE WHEN json_valid(workspace_json) "
+    "THEN workspace_json ELSE '{}' END,'$.state'),'') <> 'RELEASED'"
+)
+_LIST_LIMIT = 100
 
 
 def _rows(conn, sql, *args):
@@ -25,6 +30,14 @@ def _parse_workspace_state(raw):
     except (ValueError, TypeError):
         return 'INVALID'
     return parsed.get('state') if isinstance(parsed, dict) else 'INVALID'
+
+
+def _can_prepare_interruption(conn, execution_id):
+    try:
+        _interruption_snapshot(conn, execution_id)
+        return True
+    except RecoveryDenied:
+        return False
 
 
 def _inspect_lock_row(conn, lock, now):
@@ -42,6 +55,13 @@ def _inspect_lock_row(conn, lock, now):
         'started_at': None, 'completed_at': None, 'error_message': None,
         'department_id': lock['department_id'], 'workflow_name': None, 'workflow_revision': None,
     }
+    queued_count = int(conn.execute(
+        """SELECT COUNT(*) AS cnt
+           FROM workflow_webhook_dispatches d
+           JOIN workflow_executions x ON x.id = d.execution_id AND x.status = 'QUEUED'
+           WHERE d.organization_id = ? AND d.department_id = ? AND d.resource_key = ?""",
+        (lock['organization_id'], lock['department_id'], lock['resource_key']),
+    ).fetchone()['cnt'])
     queued = _rows(
         conn,
         """SELECT d.execution_id, d.workflow_id, d.workflow_revision, d.ready_at, d.next_offer_at
@@ -68,13 +88,13 @@ def _inspect_lock_row(conn, lock, now):
     )
     workspaces = _rows(
         conn,
-        'SELECT task_id, workspace_json FROM workflow_repo_workspaces WHERE execution_id = ? ORDER BY task_id LIMIT 20',
+        'SELECT task_id, workspace_json FROM workflow_repo_workspaces '
+        f'WHERE execution_id = ? AND {_UNRELEASED_WS_PRED} ORDER BY task_id LIMIT 20',
         execution_id,
     )
     unreleased_workspaces = [
         {'task_id': row['task_id'], 'state': _parse_workspace_state(row['workspace_json'])}
         for row in workspaces
-        if _parse_workspace_state(row['workspace_json']) != 'RELEASED'
     ]
     active_tool_calls = _rows(
         conn,
@@ -111,18 +131,27 @@ def _inspect_lock_row(conn, lock, now):
     status = exec_info['status']
     pre_until = lock['pre_dispatch_until']
     paused_clean = bool(lock['paused_clean'])
-    if pre_until is not None and pre_until <= now:
+    can_retire_clean_terminal = (
+        status in _TERMINAL_EXEC and paused_clean
+        and not active_steps and not unconfirmed_tasks and not unreleased_workspaces
+    )
+    if status in _TERMINAL_EXEC:
+        ownership_state = 'terminal_ready_to_retire' if can_retire_clean_terminal else 'terminal_awaiting_cleanup'
+    elif pre_until is not None and pre_until <= now:
         ownership_state = 'pre_dispatch_expired'
     elif pre_until is not None:
         ownership_state = 'pre_dispatch'
     elif paused_clean and status == 'WAITING_APPROVAL':
         ownership_state = 'paused_clean'
-    elif status in _TERMINAL_EXEC:
-        ownership_state = 'terminal_awaiting_cleanup'
     elif pre_until is None and not paused_clean and status in ('RUNNING', 'CANCELLING') and not exec_info['completed_at']:
         ownership_state = 'active_interruption_candidate'
     else:
         ownership_state = 'active'
+
+    can_prepare_recovery = (
+        ownership_state == 'active_interruption_candidate'
+        and _can_prepare_interruption(conn, execution_id)
+    )
 
     missing_evidence = []
     if active_steps:
@@ -142,16 +171,6 @@ def _inspect_lock_row(conn, lock, now):
     if unknown_billing:
         missing_evidence.append('unknown_billing_reservation_preserved')
 
-    can_retire_clean_terminal = (
-        status in _TERMINAL_EXEC and paused_clean
-        and not active_steps and not unconfirmed_tasks and not unreleased_workspaces
-    )
-    can_prepare_recovery = (
-        ownership_state == 'active_interruption_candidate'
-        and not unreleased_workspaces and not active_tool_calls
-        and not open_approvals and not open_sessions
-    )
-
     return {
         'execution_id': execution_id,
         'organization_id': lock['organization_id'],
@@ -160,6 +179,7 @@ def _inspect_lock_row(conn, lock, now):
         'workflow_id': exec_info['workflow_id'],
         'workflow_name': exec_info['workflow_name'],
         'workflow_revision': exec_info['workflow_revision'],
+        'current_workflow_revision': exec_info['workflow_revision'],
         'execution_status': status,
         'trigger_type': exec_info['trigger_type'],
         'started_at': exec_info['started_at'],
@@ -168,7 +188,7 @@ def _inspect_lock_row(conn, lock, now):
         'pre_dispatch_until': pre_until,
         'ownership_state': ownership_state,
         'queued_webhooks': queued,
-        'queued_webhook_count': len(queued),
+        'queued_webhook_count': queued_count,
         'blockers': {
             'active_steps': active_steps,
             'unconfirmed_tasks': unconfirmed_tasks,
@@ -185,46 +205,51 @@ def _inspect_lock_row(conn, lock, now):
 
 
 def list_resource_locks(db, organization_id, department_ids=None, *, now=None):
-    """Return scoped resource-lock ownership diagnostics in one read transaction."""
+    """Return (diagnostics, truncated) for scoped resource locks in one read-only transaction."""
     now = time.time() if now is None else now
+    where = 'organization_id = ?'
+    params = [organization_id]
+    if department_ids is not None:
+        dept_list = sorted({d for d in department_ids if d})
+        if not dept_list:
+            return [], False
+        placeholders = ','.join('?' for _ in dept_list)
+        where += f' AND department_id IN ({placeholders})'
+        params.extend(dept_list)
     with db._get_connection() as conn:
+        conn.execute('PRAGMA query_only = ON')
         conn.execute('BEGIN')
-        if department_ids is None:
-            locks = _rows(
-                conn,
-                """SELECT organization_id, department_id, resource_key, execution_id, paused_clean, pre_dispatch_until
-                   FROM workflow_resource_locks WHERE organization_id = ?
-                   ORDER BY department_id, resource_key, execution_id LIMIT 100""",
-                organization_id,
-            )
-        else:
-            dept_list = sorted({d for d in department_ids if d})
-            if not dept_list:
-                return []
-            placeholders = ','.join('?' for _ in dept_list)
+        try:
             locks = _rows(
                 conn,
                 f"""SELECT organization_id, department_id, resource_key, execution_id, paused_clean, pre_dispatch_until
-                    FROM workflow_resource_locks WHERE organization_id = ? AND department_id IN ({placeholders})
-                    ORDER BY department_id, resource_key, execution_id LIMIT 100""",
-                organization_id, *dept_list,
+                    FROM workflow_resource_locks WHERE {where}
+                    ORDER BY department_id, resource_key, execution_id LIMIT {_LIST_LIMIT + 1}""",
+                *params,
             )
-        return [_inspect_lock_row(conn, lock, now) for lock in locks]
+            truncated = len(locks) > _LIST_LIMIT
+            return [_inspect_lock_row(conn, lock, now) for lock in locks[:_LIST_LIMIT]], truncated
+        finally:
+            conn.rollback()
 
 
 def get_execution_resource_lock(db, execution_id, *, now=None):
     """Return resource-lock diagnostics for one execution, or None if not held."""
     now = time.time() if now is None else now
     with db._get_connection() as conn:
+        conn.execute('PRAGMA query_only = ON')
         conn.execute('BEGIN')
-        row = conn.execute(
-            """SELECT organization_id, department_id, resource_key, execution_id, paused_clean, pre_dispatch_until
-               FROM workflow_resource_locks WHERE execution_id = ?""",
-            (execution_id,),
-        ).fetchone()
-        if row is None:
-            return None
-        return _inspect_lock_row(conn, dict(row), now)
+        try:
+            row = conn.execute(
+                """SELECT organization_id, department_id, resource_key, execution_id, paused_clean, pre_dispatch_until
+                   FROM workflow_resource_locks WHERE execution_id = ?""",
+                (execution_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            return _inspect_lock_row(conn, dict(row), now)
+        finally:
+            conn.rollback()
 
 
 def retire_clean_terminal_owner(db, execution_id, actor_id):

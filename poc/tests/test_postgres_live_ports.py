@@ -1,7 +1,6 @@
 """Live PostgreSQL v5 domain ports, RLS isolation, and concurrent budget/lock fencing."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-import json
 import sqlite3
 import uuid
 
@@ -50,7 +49,7 @@ def live_pg(operational_source, journal):
             cursor.execute(sql.SQL('DROP SCHEMA IF EXISTS {} CASCADE').format(sql.Identifier(namespace)))
 
 
-def test_live_ports_crud_and_personal_authority(live_pg):
+def test_live_ports_crud_personal_authority_and_no_cross_dept_takeover(live_pg):
     ports, _, _ = live_pg
     depts = ports.list_departments('org-a', 'manager')
     assert [d['id'] for d in depts] == ['dept-org-a']
@@ -63,19 +62,40 @@ def test_live_ports_crud_and_personal_authority(live_pg):
     assert saved['id'] == 'ag-pg-1'
     assert any(a['id'] == 'ag-pg-1' for a in ports.list_agents('org-a', 'member'))
 
-    # Non-admin cannot list users or audit logs.
+    # Org admin creates an agent in dept-other; dept-org-a manager cannot hijack or transfer it.
+    ports.save_agent('org-a', 'user-org-a', agent_id='ag-other', name='Other', department_id='dept-other')
+    with pytest.raises(PermissionError):
+        ports.save_agent('org-a', 'manager', agent_id='ag-other', name='Hijack', department_id='dept-org-a')
+    with pytest.raises(PermissionError):
+        ports.save_agent('org-a', 'user-org-a', agent_id='ag-other', name='Transfer', department_id='dept-org-a')
+
+    # Non-admin cannot list users or audit logs; admin sees agent.saved audit entries.
     with pytest.raises(PermissionError):
         ports.list_users('org-a', 'manager')
     with pytest.raises(PermissionError):
         ports.list_audit_logs('org-a', 'manager')
+    with pytest.raises(ValueError):
+        ports.list_audit_logs('org-a', 'user-org-a', limit=0)
+    audits = ports.list_audit_logs('org-a', 'user-org-a', limit=10)
+    assert any(a['action'] == 'agent.saved' and a['entity_id'] == 'ag-pg-1' for a in audits)
 
 
-def test_concurrent_resource_lock_and_budget_fencing_on_postgres(live_pg):
+def test_concurrent_resource_lock_release_boundary_and_budget_fencing(live_pg):
     ports, _, _ = live_pg
     workflows = ports.list_workflows('org-a', 'operator')
     wf_id = workflows[0]['id']
+    with pytest.raises(ValueError):
+        ports.create_execution('org-a', 'operator', execution_id='bad', workflow_id=wf_id, status='COMPLETED')
+
     ports.create_execution('org-a', 'operator', execution_id='pg-exec-1', workflow_id=wf_id, status='RUNNING')
     ports.create_execution('org-a', 'operator', execution_id='pg-exec-2', workflow_id=wf_id, status='RUNNING')
+
+    with pytest.raises(ValueError):
+        ports.claim_resource_lock(
+            'org-a', 'operator',
+            department_id='dept-org-a', resource_key='repo:core', execution_id='pg-exec-1',
+            pre_dispatch_seconds=0,
+        )
 
     # Two concurrent callers race for the same resource lock; exactly one wins.
     def try_claim(exec_id):
@@ -91,6 +111,15 @@ def test_concurrent_resource_lock_and_budget_fencing_on_postgres(live_pg):
     with ThreadPoolExecutor(2) as pool:
         outcomes = sorted(pool.map(try_claim, ('pg-exec-1', 'pg-exec-2')))
     assert outcomes == ['conflict', 'won']
+
+    # Active lock cannot be released by OPERATOR or even MANAGER while execution is RUNNING.
+    with pytest.raises(PermissionError):
+        ports.release_resource_lock(
+            'org-a', 'operator', department_id='dept-org-a', resource_key='repo:core', execution_id='pg-exec-1'
+        )
+    assert ports.release_resource_lock(
+        'org-a', 'manager', department_id='dept-org-a', resource_key='repo:core', execution_id='pg-exec-1'
+    ) is False
 
     # Two concurrent $1.50 reservations against a $2.00 monthly budget; exactly one succeeds.
     now = datetime(2026, 12, 24, 12, 0, 0, tzinfo=timezone.utc)
@@ -112,7 +141,13 @@ def test_concurrent_resource_lock_and_budget_fencing_on_postgres(live_pg):
     assert statuses == ['exceeded', 'reserved']
     won_id = next(r[1] for r in results if r[0] == 'reserved')
 
-    # Settle to $0.25 actual spend; now a second $1.50 reservation fits ($0.25 + $1.50 <= $2.00).
+    # SETTLED without charged_usd and UNKNOWN with charged_usd are both rejected.
+    with pytest.raises(ValueError):
+        ports.settle_department_budget('org-a', 'operator', request_id=won_id, state='SETTLED', charged_usd=None)
+    with pytest.raises(ValueError):
+        ports.settle_department_budget('org-a', 'operator', request_id=won_id, state='UNKNOWN', charged_usd=0.25)
+
+    # Settle to $0.25 actual spend; now a second $1.50 reservation fits ($0.25 + $1.50 < $2.00).
     settled = ports.settle_department_budget(
         'org-a', 'operator', request_id=won_id, state='SETTLED', charged_usd=0.25,
     )
@@ -123,6 +158,35 @@ def test_concurrent_resource_lock_and_budget_fencing_on_postgres(live_pg):
         model='claude-sonnet', reserved_usd=1.50, now=now,
     )
     assert second['state'] == 'RESERVED'
+
+    # Settled terminal paused_clean execution can be retired by manager with audit entry.
+    with ports.transaction('org-a') as cursor:
+        cursor.execute(
+            "UPDATE workflow_executions SET status = 'COMPLETED' WHERE organization_id = 'org-a' AND id = 'pg-exec-1'"
+        )
+        cursor.execute(
+            """UPDATE workflow_resource_locks SET paused_clean = 1
+               WHERE organization_id = 'org-a' AND execution_id = 'pg-exec-1'"""
+        )
+    # Find which execution won the lock; retire it if pg-exec-1 won, else mark pg-exec-2 terminal too.
+    with ports.transaction('org-a') as cursor:
+        cursor.execute(
+            "UPDATE workflow_executions SET status = 'COMPLETED' WHERE organization_id = 'org-a' AND id = 'pg-exec-2'"
+        )
+        cursor.execute(
+            """UPDATE workflow_resource_locks SET paused_clean = 1
+               WHERE organization_id = 'org-a' AND execution_id = 'pg-exec-2'"""
+        )
+        cursor.execute(
+            """SELECT execution_id FROM workflow_resource_locks
+               WHERE organization_id = 'org-a' AND department_id = 'dept-org-a' AND resource_key = 'repo:core'"""
+        )
+        winner = cursor.fetchone()['execution_id']
+    assert ports.release_resource_lock(
+        'org-a', 'manager', department_id='dept-org-a', resource_key='repo:core', execution_id=winner
+    ) is True
+    audits = ports.list_audit_logs('org-a', 'user-org-a', limit=20)
+    assert any(a['action'] == 'workflow.resource_lock.retired' and a['entity_id'] == winner for a in audits)
 
 
 def test_verify_active_authority_enforces_staged_cutover_decision(single_org_source, journal):

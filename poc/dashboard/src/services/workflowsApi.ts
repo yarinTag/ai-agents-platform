@@ -115,6 +115,24 @@ export const recoverSharedWorkspace = (executionId: string) =>
     `/api/v1/workflows/executions/${encodeURIComponent(executionId)}/shared-workspace/recover`
   );
 
+export interface WorkflowQueuedWebhook {
+  execution_id: string;
+  workflow_id: string;
+  workflow_revision: number;
+  ready_at: number;
+  next_offer_at: number | null;
+}
+
+export interface WorkflowResourceLockBlockers {
+  active_steps: Array<{ id: string; step_key: string; status: string }>;
+  unconfirmed_tasks: Array<{ run_id: string; status: string }>;
+  unreleased_workspaces: Array<{ task_id: string; state: string }>;
+  active_tool_calls: Array<{ id: string; tool_id: string; status: string }>;
+  open_approvals: Array<{ id: string; status: string }>;
+  open_sessions: Array<{ id: string; state: string }>;
+  unknown_billing_reservations: Array<{ id: string; model: string; state: string; reserved_micros: number }>;
+}
+
 export interface WorkflowResourceLockDiagnostic {
   execution_id: string;
   organization_id: string;
@@ -123,6 +141,7 @@ export interface WorkflowResourceLockDiagnostic {
   workflow_id: string | null;
   workflow_name: string | null;
   workflow_revision: number | null;
+  current_workflow_revision?: number | null;
   execution_status: string;
   trigger_type: string | null;
   started_at: string | null;
@@ -130,7 +149,9 @@ export interface WorkflowResourceLockDiagnostic {
   paused_clean: boolean;
   pre_dispatch_until: number | null;
   ownership_state: string;
+  queued_webhooks: WorkflowQueuedWebhook[];
   queued_webhook_count: number;
+  blockers: WorkflowResourceLockBlockers;
   missing_evidence: string[];
   can_retire_clean_terminal: boolean;
   can_prepare_recovery: boolean;
@@ -148,7 +169,7 @@ export interface InterruptionProposalResponse {
 }
 
 export const getWorkflowResourceLocks = (departmentId?: string | null, signal?: AbortSignal) =>
-  api.get<{ locks: WorkflowResourceLockDiagnostic[] }>('/api/v1/workflows/resource-locks', {
+  api.get<{ locks: WorkflowResourceLockDiagnostic[]; truncated?: boolean }>('/api/v1/workflows/resource-locks', {
     params: departmentId ? { department_id: departmentId } : {},
     signal,
   });

@@ -7,8 +7,11 @@ workspaces, active steps/tool calls, open approvals/sessions, and preserved
 audit logging. `backend_selection` parses `PLATFORM_STORAGE_BACKEND_CONFIG` and
 verifies active PostgreSQL `STAGED` cutover authority before writes.
 `postgres_live_ports.PostgresLivePorts` provides opt-in RLS-enforced v5 live
-domain ports for departments, users, agents, workflows, executions, resource
-locks (`FOR UPDATE`), concurrent monthly budget reservation/settlement, and audit.
+domain ports for departments, users, agents (blocking cross-department takeover),
+workflows, executions, atomic resource locks (`ON CONFLICT DO NOTHING` +
+confirmed-cleanup level-3 retirement), concurrent monthly budget reservation/
+settlement (`pg_advisory_xact_lock` matching SQLite `hosted_budget` semantics),
+archive-hold refusal, and audit logs.
 
 `repository_authorization.repository_authorization(db)` opens a source-authorized
 SQLite connection with query_only and BEGIN for a single current script scope

@@ -157,7 +157,7 @@ def prepare_automatic_recovery(db, execution, installation):
         return challenge(_snapshot(conn, execution), installation, int(time.time()), secrets.token_hex(32))
 
 
-def settle_automatic_recovery(db, proposal, public_key, receipt, *, stopped=lambda: False):
+def settle_automatic_recovery(db, proposal, public_key, receipt, *, stopped=lambda: False, operator_actor=None):
     """CAS the signed current snapshot after the independent monitor responds."""
     with db._get_connection() as conn:
         conn.execute('BEGIN IMMEDIATE')
@@ -165,10 +165,11 @@ def settle_automatic_recovery(db, proposal, public_key, receipt, *, stopped=lamb
         _require(not stopped())
         snapshot = _snapshot(conn, proposal['execution'])
         _verify_receipt(snapshot, proposal['installation'], receipt, public_key, proposal=proposal)
-        return _retire(conn, snapshot, receipt, hashlib.sha256(public_key).hexdigest())
+        return _retire(conn, snapshot, receipt, hashlib.sha256(public_key).hexdigest(),
+                       operator_actor=operator_actor)
 
 
-def _retire(conn, snapshot, receipt, key_id):
+def _retire(conn, snapshot, receipt, key_id, *, operator_actor=None):
     owner = snapshot['owner']
     execution = owner['id']
     status = 'CANCELLED' if owner['status'] == 'CANCELLING' else 'FAILED'
@@ -186,6 +187,15 @@ def _retire(conn, snapshot, receipt, key_id):
     conn.execute("""INSERT INTO audit_logs(id,action,actor,entity_type,entity_id,details,timestamp)
         VALUES (?,'workflow.interruption.retired',?,'workflow_execution',?,?,?)""",
         (uuid.uuid4().hex, key_id, execution, _canonical(receipt).decode(), now))
+    if operator_actor:
+        conn.execute("""INSERT INTO audit_logs(id,action,actor,entity_type,entity_id,details,timestamp)
+            VALUES (?,'workflow.interruption.reconciled',?,'workflow_execution',?,?,?)""",
+            (uuid.uuid4().hex, operator_actor, execution, _canonical({
+                'organization_id': owner['organization_id'],
+                'installation': receipt['statement']['installation'],
+                'monitor_key_sha256': key_id,
+                'settled_status': status,
+            }).decode(), now))
     _require(conn.execute('DELETE FROM workflow_resource_locks WHERE execution_id=?', (execution,)).rowcount == 1)
     return status
 

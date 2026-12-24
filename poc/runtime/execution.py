@@ -136,9 +136,14 @@ class TaskExecutor:
                 raise ValueError('Project and agent organization do not match.')
             agent_config = replace(agent_config, organization_id=stored_agent.organization_id)
             run.organization_id = stored_agent.organization_id
-            from .execution_backends import require_backend
+            from .execution_backends import BackendUnavailable, ExecutionBackend, require_backend
             backend = require_backend('claude_code' if personal_hosted else selected_backend or backend_for_task(db, run_id),
                                       playground=playground_workspace is not None)
+            if backend.id == ExecutionBackend.SANDBOX_RUNNER:
+                raise BackendUnavailable(
+                    'Isolated Sandbox Runner cluster dispatch is not wired into local task execution; '
+                    'host fallback is forbidden.'
+                )
             if hosted_attempt is not None and backend.id.value != 'claude_code':
                 raise ValueError('A hosted workspace attempt requires the persisted Claude Code backend.')
             if direct_attempt is not None and backend.id.value != 'direct_api':

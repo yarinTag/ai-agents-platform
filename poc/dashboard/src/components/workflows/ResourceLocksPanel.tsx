@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, Input, Modal, Space, Table, Tag, Typography, message } from 'antd';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Button, Descriptions, Input, Modal, Space, Table, Tag, Typography, message } from 'antd';
 import { CopyOutlined, LockOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import {
   getWorkflowResourceLocks,
@@ -22,14 +22,33 @@ const STATE_COLORS: Record<string, string> = {
   pre_dispatch: 'blue',
   pre_dispatch_expired: 'orange',
   paused_clean: 'cyan',
+  terminal_ready_to_retire: 'lime',
   terminal_awaiting_cleanup: 'gold',
   active_interruption_candidate: 'red',
   active: 'green',
 };
 
+function isCanceledError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const record = err as { name?: unknown; code?: unknown };
+  return record.name === 'CanceledError' || record.code === 'ERR_CANCELED';
+}
+
+function extractDetail(err: unknown, fallback: string): string {
+  if (!err || typeof err !== 'object') return fallback;
+  const response = (err as { response?: { data?: { detail?: unknown } } }).response;
+  const detail = response?.data?.detail;
+  return typeof detail === 'string' && detail.trim() ? detail : fallback;
+}
+
+function formatMicros(micros: number): string {
+  return `$${(micros / 1_000_000).toFixed(4)}`;
+}
+
 export const ResourceLocksPanel: React.FC<Props> = ({ departmentId, canManage }) => {
   const text = useResourceLocksText();
   const [locks, setLocks] = useState<WorkflowResourceLockDiagnostic[]>([]);
+  const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -40,25 +59,47 @@ export const ResourceLocksPanel: React.FC<Props> = ({ departmentId, canManage })
   const [receiptText, setReceiptText] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const load = useCallback(async (signal?: AbortSignal) => {
+  const loadControllerRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef(0);
+  const activeTargetIdRef = useRef<string | null>(null);
+
+  const load = useCallback(async () => {
+    loadControllerRef.current?.abort();
+    const controller = new AbortController();
+    loadControllerRef.current = controller;
+    const seq = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      const res = await getWorkflowResourceLocks(departmentId, signal);
+      const res = await getWorkflowResourceLocks(departmentId, controller.signal);
+      if (seq !== requestSeqRef.current) return;
       setLocks(res.data?.locks || []);
-    } catch (err: any) {
-      if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') return;
-      setError(text.loadError);
+      setTruncated(Boolean(res.data?.truncated));
+    } catch (err: unknown) {
+      if (isCanceledError(err) || seq !== requestSeqRef.current) return;
+      setError(extractDetail(err, text.loadError));
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [departmentId, text.loadError]);
 
   useEffect(() => {
-    const controller = new AbortController();
-    load(controller.signal);
-    return () => controller.abort();
+    void load();
+    return () => {
+      loadControllerRef.current?.abort();
+    };
   }, [load]);
+
+  const closeModal = () => {
+    if (submitting) return;
+    activeTargetIdRef.current = null;
+    setTarget(null);
+    setInstallation('');
+    setProposal(null);
+    setReceiptText('');
+  };
 
   const handleRetireClean = async (executionId: string) => {
     setBusyId(executionId);
@@ -66,14 +107,15 @@ export const ResourceLocksPanel: React.FC<Props> = ({ departmentId, canManage })
       await retireCleanWorkflowResourceLock(executionId);
       message.success(text.retiredOk);
       await load();
-    } catch {
-      message.error(text.retireFailed);
+    } catch (err: unknown) {
+      message.error(extractDetail(err, text.retireFailed));
     } finally {
       setBusyId(null);
     }
   };
 
   const openReconcile = (row: WorkflowResourceLockDiagnostic) => {
+    activeTargetIdRef.current = row.execution_id;
     setTarget(row);
     setInstallation('');
     setProposal(null);
@@ -82,22 +124,43 @@ export const ResourceLocksPanel: React.FC<Props> = ({ departmentId, canManage })
 
   const handleGenerateProposal = async () => {
     if (!target || !installation.trim()) return;
+    const targetId = target.execution_id;
     setSubmitting(true);
     try {
-      const res = await prepareWorkflowInterruptionProposal(target.execution_id, installation.trim());
+      const res = await prepareWorkflowInterruptionProposal(targetId, installation.trim());
+      if (activeTargetIdRef.current !== targetId) return;
       setProposal(res.data);
-    } catch {
-      message.error(text.proposalError);
+    } catch (err: unknown) {
+      if (activeTargetIdRef.current === targetId) {
+        message.error(extractDetail(err, text.proposalError));
+      }
     } finally {
-      setSubmitting(false);
+      if (activeTargetIdRef.current === targetId) {
+        setSubmitting(false);
+      }
+    }
+  };
+
+  const handleCopyProposal = async () => {
+    if (!proposal) return;
+    if (!navigator.clipboard?.writeText) {
+      message.warning(text.copyFailed);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(proposal.proposal_json);
+      message.success(text.copied);
+    } catch {
+      message.warning(text.copyFailed);
     }
   };
 
   const handleSubmitReceipt = async () => {
     if (!target || !proposal) return;
+    const targetId = target.execution_id;
     let parsed: Record<string, unknown>;
     try {
-      const value = JSON.parse(receiptText);
+      const value: unknown = JSON.parse(receiptText);
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('invalid');
       parsed = value as Record<string, unknown>;
     } catch {
@@ -106,15 +169,96 @@ export const ResourceLocksPanel: React.FC<Props> = ({ departmentId, canManage })
     }
     setSubmitting(true);
     try {
-      await reconcileWorkflowInterruption(target.execution_id, proposal.proposal_json, parsed);
+      await reconcileWorkflowInterruption(targetId, proposal.proposal_json, parsed);
+      if (activeTargetIdRef.current !== targetId) return;
       message.success(text.reconciledOk);
-      setTarget(null);
-      await load();
-    } catch {
-      message.error(text.reconcileFailed);
-    } finally {
+      activeTargetIdRef.current = null;
       setSubmitting(false);
+      setTarget(null);
+      setInstallation('');
+      setProposal(null);
+      setReceiptText('');
+      await load();
+    } catch (err: unknown) {
+      if (activeTargetIdRef.current === targetId) {
+        message.error(extractDetail(err, text.reconcileFailed));
+      }
+    } finally {
+      if (activeTargetIdRef.current === targetId) {
+        setSubmitting(false);
+      }
     }
+  };
+
+  const renderExpanded = (row: WorkflowResourceLockDiagnostic) => {
+    const b = row.blockers;
+    const webhooks = row.queued_webhooks || [];
+    return (
+      <Descriptions size="small" column={1} bordered>
+        <Descriptions.Item label={text.queuedWebhooksTitle}>
+          {webhooks.length === 0 ? text.none : (
+            <Space wrap size={[4, 4]}>
+              {webhooks.map(w => (
+                <Tag key={w.execution_id} dir="ltr">{w.execution_id} (rev {w.workflow_revision})</Tag>
+              ))}
+            </Space>
+          )}
+        </Descriptions.Item>
+        {(b?.active_steps?.length ?? 0) > 0 && (
+          <Descriptions.Item label={text.activeSteps}>
+            <Space wrap size={[4, 4]}>
+              {b.active_steps.map(s => <Tag key={s.id} dir="ltr">{s.step_key}: {s.status}</Tag>)}
+            </Space>
+          </Descriptions.Item>
+        )}
+        {(b?.unconfirmed_tasks?.length ?? 0) > 0 && (
+          <Descriptions.Item label={text.unconfirmedTasks}>
+            <Space wrap size={[4, 4]}>
+              {b.unconfirmed_tasks.map(t => <Tag key={t.run_id} color="volcano" dir="ltr">{t.run_id} ({t.status})</Tag>)}
+            </Space>
+          </Descriptions.Item>
+        )}
+        {(b?.unreleased_workspaces?.length ?? 0) > 0 && (
+          <Descriptions.Item label={text.unreleasedWorkspaces}>
+            <Space wrap size={[4, 4]}>
+              {b.unreleased_workspaces.map(w => <Tag key={w.task_id} color="volcano" dir="ltr">{w.task_id}: {w.state}</Tag>)}
+            </Space>
+          </Descriptions.Item>
+        )}
+        {(b?.active_tool_calls?.length ?? 0) > 0 && (
+          <Descriptions.Item label={text.activeToolCalls}>
+            <Space wrap size={[4, 4]}>
+              {b.active_tool_calls.map(c => <Tag key={c.id} dir="ltr">{c.tool_id} ({c.status})</Tag>)}
+            </Space>
+          </Descriptions.Item>
+        )}
+        {(b?.open_approvals?.length ?? 0) > 0 && (
+          <Descriptions.Item label={text.openApprovals}>
+            <Space wrap size={[4, 4]}>
+              {b.open_approvals.map(a => <Tag key={a.id} dir="ltr">{a.id} ({a.status})</Tag>)}
+            </Space>
+          </Descriptions.Item>
+        )}
+        {(b?.open_sessions?.length ?? 0) > 0 && (
+          <Descriptions.Item label={text.openSessions}>
+            <Space wrap size={[4, 4]}>
+              {b.open_sessions.map(s => <Tag key={s.id} dir="ltr">{s.id} ({s.state})</Tag>)}
+            </Space>
+          </Descriptions.Item>
+        )}
+        {(b?.unknown_billing_reservations?.length ?? 0) > 0 && (
+          <Descriptions.Item label={text.unknownBilling}>
+            <Space wrap size={[4, 4]}>
+              {b.unknown_billing_reservations.map(r => (
+                <Tag key={r.id} color="purple" dir="ltr">
+                  {r.id} ({r.model} · {r.state} · {formatMicros(r.reserved_micros)})
+                </Tag>
+              ))}
+            </Space>
+          </Descriptions.Item>
+        )}
+      </Descriptions>
+    );
   };
 
   const columns = [
@@ -125,7 +269,7 @@ export const ResourceLocksPanel: React.FC<Props> = ({ departmentId, canManage })
       render: (key: string) => (
         <Space size={6}>
           <LockOutlined style={{ color: '#f59e0b' }} />
-          <Typography.Text code>{key}</Typography.Text>
+          <Typography.Text code dir="ltr">{key}</Typography.Text>
         </Space>
       ),
     },
@@ -135,7 +279,7 @@ export const ResourceLocksPanel: React.FC<Props> = ({ departmentId, canManage })
       render: (_: unknown, row: WorkflowResourceLockDiagnostic) => (
         <div>
           <div style={{ fontWeight: 600 }}>{row.workflow_name || row.workflow_id || row.execution_id}</div>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>{row.execution_id}</Typography.Text>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }} dir="ltr">{row.execution_id}</Typography.Text>
         </div>
       ),
     },
@@ -163,7 +307,7 @@ export const ResourceLocksPanel: React.FC<Props> = ({ departmentId, canManage })
           <Space wrap size={[4, 4]}>
             {items.map(item => (
               <Tag key={item} color={item === 'unknown_billing_reservation_preserved' ? 'purple' : 'volcano'}>
-                {item}
+                {text.evidenceLabels[item] || item}
               </Tag>
             ))}
           </Space>
@@ -201,16 +345,18 @@ export const ResourceLocksPanel: React.FC<Props> = ({ departmentId, canManage })
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 12 }}>
-        <Button icon={<ReloadOutlined />} onClick={() => load()} loading={loading}>
+        <Button icon={<ReloadOutlined />} onClick={() => void load()} loading={loading}>
           {text.refresh}
         </Button>
       </div>
       {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 12 }} />}
+      {truncated && <Alert type="warning" showIcon message={text.truncatedWarning} style={{ marginBottom: 12 }} />}
       <Table
         dataSource={locks}
         columns={columns}
         rowKey="execution_id"
         loading={loading}
+        expandable={{ expandedRowRender: renderExpanded }}
         locale={{ emptyText: text.empty }}
         pagination={{ pageSize: 10 }}
         scroll={{ x: 'max-content' }}
@@ -218,29 +364,38 @@ export const ResourceLocksPanel: React.FC<Props> = ({ departmentId, canManage })
       <Modal
         title={text.modalTitle}
         open={Boolean(target)}
-        onCancel={() => setTarget(null)}
+        onCancel={closeModal}
+        closable={!submitting}
+        maskClosable={!submitting}
         footer={null}
         width={640}
       >
         {target && (
           <Space direction="vertical" style={{ width: '100%' }} size={12}>
             <div>
-              <Typography.Text strong>{target.resource_key}</Typography.Text>{' '}
-              <Typography.Text type="secondary">({target.execution_id})</Typography.Text>
+              <Typography.Text strong dir="ltr">{target.resource_key}</Typography.Text>{' '}
+              <Typography.Text type="secondary" dir="ltr">({target.execution_id})</Typography.Text>
             </div>
             <div>
-              <div style={{ marginBottom: 4 }}>{text.installationLabel}</div>
+              <label htmlFor="rl-installation" style={{ display: 'block', marginBottom: 4 }}>
+                {text.installationLabel}
+              </label>
               <Space.Compact style={{ width: '100%' }}>
                 <Input
+                  id="rl-installation"
+                  dir="ltr"
                   value={installation}
-                  onChange={e => setInstallation(e.target.value)}
+                  onChange={e => {
+                    setInstallation(e.target.value);
+                    if (proposal) setProposal(null);
+                  }}
                   placeholder={text.installationPlaceholder}
                 />
                 <Button
                   type="primary"
                   loading={submitting}
                   disabled={!installation.trim()}
-                  onClick={handleGenerateProposal}
+                  onClick={() => void handleGenerateProposal()}
                 >
                   {text.generateProposal}
                 </Button>
@@ -249,19 +404,17 @@ export const ResourceLocksPanel: React.FC<Props> = ({ departmentId, canManage })
             {proposal && (
               <>
                 <Alert type="info" showIcon message={text.proposalReady} />
-                <TextArea rows={4} readOnly value={proposal.proposal_json} />
-                <Button
-                  icon={<CopyOutlined />}
-                  onClick={() => {
-                    navigator.clipboard?.writeText(proposal.proposal_json);
-                    message.success(text.copied);
-                  }}
-                >
+                <TextArea rows={4} readOnly dir="ltr" value={proposal.proposal_json} />
+                <Button icon={<CopyOutlined />} onClick={() => void handleCopyProposal()}>
                   {text.copyProposal}
                 </Button>
                 <div>
-                  <div style={{ marginBottom: 4 }}>{text.receiptLabel}</div>
+                  <label htmlFor="rl-receipt" style={{ display: 'block', marginBottom: 4 }}>
+                    {text.receiptLabel}
+                  </label>
                   <TextArea
+                    id="rl-receipt"
+                    dir="ltr"
                     rows={5}
                     value={receiptText}
                     onChange={e => setReceiptText(e.target.value)}
@@ -273,7 +426,7 @@ export const ResourceLocksPanel: React.FC<Props> = ({ departmentId, canManage })
                   danger
                   loading={submitting}
                   disabled={!receiptText.trim()}
-                  onClick={handleSubmitReceipt}
+                  onClick={() => void handleSubmitReceipt()}
                 >
                   {text.submitReceipt}
                 </Button>

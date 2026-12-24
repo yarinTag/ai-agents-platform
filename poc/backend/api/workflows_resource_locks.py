@@ -2,7 +2,8 @@
 import json
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+import stat
+from typing import Any, Dict, Optional, Tuple
 
 from cryptography.exceptions import InvalidSignature
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -24,6 +25,7 @@ from ..security.identity import load_actor
 from ..security.resource_access import Resources
 
 router = APIRouter()
+_MAX_MONITOR_CONFIG_BYTES = 65536
 
 
 class InterruptionProposalRequest(BaseModel):
@@ -38,30 +40,88 @@ class InterruptionReconcileRequest(BaseModel):
     receipt: Dict[str, Any]
 
 
-def _load_trusted_monitor_public_key() -> bytes:
-    """Load the host-configured Ed25519 monitor public key; never accept untrusted caller keys."""
+def _strict_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError('Duplicate JSON key.')
+        result[key] = value
+    return result
+
+
+def _reject_constant(token):
+    raise ValueError(f'Unsupported JSON constant {token!r}.')
+
+
+def _read_regular_bytes(raw_path: str, *, max_bytes: int, label: str) -> bytes:
+    path = Path(raw_path)
+    if not path.is_absolute():
+        raise HTTPException(409, f'Configured {label} path must be absolute.')
+    try:
+        info = os.lstat(path)
+    except OSError as error:
+        raise HTTPException(409, f'Configured {label} cannot be accessed.') from error
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+        raise HTTPException(409, f'Configured {label} must be a regular non-symlink file.')
+    if info.st_size > max_bytes:
+        raise HTTPException(409, f'Configured {label} exceeds maximum allowed size.')
+    try:
+        return path.read_bytes()
+    except OSError as error:
+        raise HTTPException(409, f'Configured {label} cannot be read.') from error
+
+
+def _validate_installation(value: str) -> str:
+    if (not isinstance(value, str) or not value or value != value.strip()
+            or len(value) > 128 or any(ord(ch) < 32 for ch in value)):
+        raise HTTPException(400, 'Installation identifier must be a non-empty string without control characters.')
+    return value
+
+
+def _read_monitor_config() -> Optional[Dict[str, Any]]:
+    config_path = os.environ.get('PLATFORM_WORKFLOW_INTERRUPTION_MONITOR_CONFIG', '').strip()
+    if not config_path:
+        return None
+    raw = _read_regular_bytes(config_path, max_bytes=_MAX_MONITOR_CONFIG_BYTES, label='interruption monitor config')
+    try:
+        cfg = json.loads(raw.decode('utf-8'), object_pairs_hook=_strict_pairs, parse_constant=_reject_constant)
+    except (UnicodeDecodeError, ValueError) as error:
+        raise HTTPException(409, 'Configured interruption monitor config is not valid strict JSON.') from error
+    if not isinstance(cfg, dict):
+        raise HTTPException(409, 'Configured interruption monitor config must be a JSON object.')
+    if 'installation' in cfg and cfg['installation'] is not None:
+        inst = cfg['installation']
+        if (not isinstance(inst, str) or not inst or inst != inst.strip()
+                or len(inst) > 128 or any(ord(ch) < 32 for ch in inst)):
+            raise HTTPException(409, 'Configured interruption monitor installation is invalid.')
+    return cfg
+
+
+def _load_configured_installation() -> Optional[str]:
+    cfg = _read_monitor_config()
+    if cfg is None:
+        return None
+    return cfg.get('installation')
+
+
+def _load_trusted_monitor_settings() -> Tuple[bytes, Optional[str]]:
+    """Load host-configured Ed25519 monitor public key and optional pinned installation."""
     key_file = os.environ.get('PLATFORM_WORKFLOW_INTERRUPTION_PUBLIC_KEY_FILE', '').strip()
-    if not key_file:
-        config_path = os.environ.get('PLATFORM_WORKFLOW_INTERRUPTION_MONITOR_CONFIG', '').strip()
-        if config_path:
-            try:
-                cfg = json.loads(Path(config_path).read_text(encoding='utf-8'))
-                if isinstance(cfg, dict) and isinstance(cfg.get('public_key_file'), str):
-                    key_file = cfg['public_key_file'].strip()
-            except (OSError, ValueError):
-                key_file = ''
+    configured_installation: Optional[str] = None
+    cfg = _read_monitor_config()
+    if cfg is not None:
+        configured_installation = cfg.get('installation')
+        if not key_file and isinstance(cfg.get('public_key_file'), str):
+            key_file = cfg['public_key_file'].strip()
     if not key_file:
         raise HTTPException(
             409,
             'No host-configured interruption monitor public key is available for reconciliation.',
         )
-    try:
-        raw = Path(key_file).read_bytes()
-    except OSError as error:
-        raise HTTPException(409, 'Configured interruption monitor public key cannot be read.') from error
+    raw = _read_regular_bytes(key_file, max_bytes=32, label='interruption monitor public key')
     if len(raw) != 32:
         raise HTTPException(409, 'Configured interruption monitor public key must be 32 raw Ed25519 bytes.')
-    return raw
+    return raw, configured_installation
 
 
 @router.get('/resource-locks')
@@ -77,8 +137,14 @@ def list_workflow_resource_locks(
     org_id = scope.get('org_id')
     if not org_id:
         raise HTTPException(403, 'Organization context is required to inspect resource locks.')
+    selected_dept = scope.get('selected_department_id')
     if scope.get('is_org_admin'):
-        department_ids = [department_id] if department_id else None
+        if department_id:
+            department_ids = [department_id]
+        elif selected_dept:
+            department_ids = [selected_dept]
+        else:
+            department_ids = None
     else:
         allowed = list(scope.get('department_ids') or [])
         if department_id:
@@ -87,11 +153,9 @@ def list_workflow_resource_locks(
             department_ids = [department_id]
         else:
             department_ids = allowed
-    locks = [
-        item for item in list_resource_locks(db, org_id, department_ids)
-        if resources.allows('execution', item['execution_id'], 1)
-    ]
-    return {'locks': locks}
+    raw_locks, truncated = list_resource_locks(db, org_id, department_ids)
+    locks = [item for item in raw_locks if resources.allows('execution', item['execution_id'], 1)]
+    return {'locks': locks, 'truncated': truncated}
 
 
 @router.get('/executions/{execution_id}/resource-lock')
@@ -138,9 +202,10 @@ def prepare_workflow_interruption_proposal(
     """Issue a nonce-bound workflow-interruption-v2 challenge for an eligible stuck owner."""
     actor = load_actor(request, db)
     Resources(actor).require('execution', execution_id, 3)
-    installation = body.installation.strip()
-    if not installation:
-        raise HTTPException(400, 'Installation identifier is required.')
+    installation = _validate_installation(body.installation)
+    configured_installation = _load_configured_installation()
+    if configured_installation is not None and installation != configured_installation:
+        raise HTTPException(409, 'Requested installation does not match host interruption monitor configuration.')
     try:
         proposal = prepare_automatic_recovery(db, execution_id, installation)
     except RecoveryDenied as error:
@@ -167,11 +232,15 @@ def reconcile_workflow_interruption(
     """Settle an interrupted resource owner using a host-trusted Ed25519 monitor receipt."""
     actor = load_actor(request, db)
     Resources(actor).require('execution', execution_id, 3)
+    if body.proposal is not None and body.proposal_json is not None:
+        raise HTTPException(400, 'Supply either proposal or proposal_json, not both.')
     if body.proposal is not None:
         proposal = body.proposal
     elif body.proposal_json:
         try:
-            proposal = json.loads(body.proposal_json)
+            proposal = json.loads(
+                body.proposal_json, object_pairs_hook=_strict_pairs, parse_constant=_reject_constant
+            )
         except ValueError as error:
             raise HTTPException(400, 'Invalid proposal_json payload.') from error
         if not isinstance(proposal, dict):
@@ -180,9 +249,14 @@ def reconcile_workflow_interruption(
         raise HTTPException(400, 'Either proposal or proposal_json is required.')
     if proposal.get('execution') != execution_id:
         raise HTTPException(400, 'Recovery proposal execution does not match the requested execution.')
-    public_key = _load_trusted_monitor_public_key()
+    public_key, configured_installation = _load_trusted_monitor_settings()
+    if configured_installation is not None and proposal.get('installation') != configured_installation:
+        raise HTTPException(409, 'Proposal installation does not match host interruption monitor configuration.')
+    actor_id = actor.user_id or actor.service or 'operator'
     try:
-        settled_status = settle_automatic_recovery(db, proposal, public_key, body.receipt)
+        settled_status = settle_automatic_recovery(
+            db, proposal, public_key, body.receipt, operator_actor=actor_id
+        )
     except (RecoveryDenied, InvalidSignature, ValueError, KeyError) as error:
         raise HTTPException(409, 'Signed interruption receipt was rejected or execution state changed.') from error
     return {'reconciled': True, 'execution_id': execution_id, 'status': settled_status}
