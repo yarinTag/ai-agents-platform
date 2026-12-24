@@ -203,16 +203,20 @@ class PostgresLivePorts:
 
     def reserve_department_budget(self, org_id, user_id, *, department_id, execution_id,
                                   task_id, model, reserved_usd, pricing=None, now=None):
-        """Atomically reserve model spend under a department FOR UPDATE lock."""
+        """Atomically reserve model spend serialized per (org, department) without lock-upgrade deadlock."""
         now_dt = now or datetime.now(timezone.utc)
         month_prefix = now_dt.strftime('%Y-%m') + '%'
         req_micros = micros(reserved_usd)
         with self.transaction(org_id) as cursor:
+            cursor.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended('dept-budget:' || %s || ':' || %s, 0))",
+                (org_id, department_id),
+            )
             actor = load_actor(cursor, org_id, user_id)
             actor.require(department_id, 2)
             cursor.execute(
                 """SELECT id, monthly_budget_usd, budget_action
-                   FROM departments WHERE organization_id = %s AND id = %s FOR UPDATE""",
+                   FROM departments WHERE organization_id = %s AND id = %s""",
                 (org_id, department_id),
             )
             dept = cursor.fetchone()
