@@ -9,12 +9,9 @@ The **PostgreSQL RLS & Database Infrastructure Service** (`poc/backend/db/`) pro
 * **Kernel-Level Row-Level Security (`init_postgres_rls.sql`)**:
   * Applies `ENABLE ROW LEVEL SECURITY` across `departments`, `users`, `agents`, `task_runs`, `interactions`, `workflows`, and `audit_logs`.
   * Evaluates `organization_id = NULLIF(current_setting('app.current_org_id', true), '')` to guarantee zero data leakage between enterprise tenants.
-* **Session Scope Injection (`postgres_adapter.py`)**:
-  * `PostgresRLSManager.get_scoped_connection(organization_id)` automatically injects the tenant context using `set_config('app.current_org_id', ...)`.
-  * Guarantees that any query executed within the connection cannot read or write data belonging to another tenant.
-* **Dual-Engine Compatibility**:
-  * Preserves local SQLite support for zero-dependency development and testing.
-  * Activates PostgreSQL RLS when `DATABASE_URL` is set in production or container environments.
+  * Mounted by `docker-compose.enterprise.yml` as the PostgreSQL init script.
+* **Governed PostgreSQL Application Ports**:
+  * The legacy unreferenced `postgres_adapter.py` (`PostgresRLSManager`) helper was removed in favor of the schema-validated, RLS-enforced v5 ports under `poc/storage/` (`postgres_live_ports.py`, `postgres_identity.py`, `postgres_configuration_store.py`, `backend_selection.py`).
 
 ---
 

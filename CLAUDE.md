@@ -173,8 +173,7 @@ the boundaries. No local runtime verification or active migration is authorized.
 
 Repository examples use generic identities and relative documentation links.
 poc/config/projects.json contains relative demo/skills examples to configure before
-use. explore_fcc.py uses optional FCC_PYTHON_PATH and FCC_HOME (otherwise the current
-Python environment and dynamically resolved home). Local Git discovery requires
+use. Local Git discovery requires
 PLATFORM_LOCAL_GIT_ROOT; repository-report templates require explicit target_repo.
 Persisted databases/history are separate operator data, not rewritten by source
 cleanup. No local runtime verification is performed under current restrictions.
