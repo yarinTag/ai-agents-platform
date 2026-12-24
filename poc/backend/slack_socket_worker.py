@@ -1,15 +1,17 @@
 """Authenticated, outbound Slack Socket Mode for explicitly configured installations."""
 import asyncio
-import fcntl
 import hashlib
 import json
 import logging
 import re
 import time
+from contextlib import ExitStack
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from integrations.identity_proofs import InvalidProof
 from integrations.provider_http import request_json
+from runtime.file_lock import LeaseBusyError, file_lease
 from storage.external_identities import connector_settings
 
 from .api.channel_ingress import MAX_BODY, receive_slack_socket
@@ -108,21 +110,21 @@ async def _reconnect(db, connector_id, version, token):
 
 async def run(stop):
     workers = {}
-    lock = None
+    lease = ExitStack()
+    locked = False
     try:
         db = get_db_manager()
         while not stop.is_set():
             try:
                 configured = await asyncio.to_thread(_configurations, db)
-                if configured and lock is None:
-                    candidate = open(str(db.db_path.resolve()) + '.slack-socket.lock', 'a')
+                if configured and not locked:
                     try:
-                        fcntl.flock(candidate, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    except OSError:
-                        candidate.close()
+                        lease.enter_context(file_lease(Path(str(db.db_path.resolve()) + '.slack-socket.lock')))
+                    except LeaseBusyError:
+                        pass
                     else:
-                        lock = candidate
-                if lock is not None:
+                        locked = True
+                if locked:
                     outdated = [key for key, (settings, task) in workers.items()
                                 if configured.get(key) != settings or task.done()]
                     for key in outdated:
@@ -142,6 +144,7 @@ async def run(stop):
         tasks = [task for _, task in workers.values()]
         for task in tasks:
             task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
-        if lock:
-            lock.close()
+        try:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        finally:
+            lease.close()

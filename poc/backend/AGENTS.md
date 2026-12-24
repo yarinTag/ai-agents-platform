@@ -1,5 +1,11 @@
 # AGENTS.md - Backend Architecture & Service Guide
 
+Slack Socket Mode and Telegram polling use the shared cross-platform
+`runtime.file_lock.file_lease` on their existing database-local lock paths.
+Slack retains its nonblocking lease until worker shutdown; Telegram retains
+its lease for one poll. A busy lease skips competing dispatch on Linux and
+Windows.
+
 Runtime wiring captures session IDs through the shared storage helper using
 the run's task, agent and project binding. An active tab for a different task
 does not receive the session ID. Chat dispatch leaves captured IDs to the runtime.

@@ -1,5 +1,8 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Outbound Slack and Telegram workers use the shared portable file lease for
+same-host ownership on Windows and Linux.
+
 Terminal workflow resource recovery requires a persisted clean outer boundary,
 settled steps/workspaces and current task-attempt cleanup evidence. Reviewers
 complete within the owning step's remaining deadline and use its budget scope.

@@ -1,5 +1,9 @@
 # CLAUDE.md - Backend Guidelines (FastAPI & Services)
 
+Use the shared `runtime.file_lock.file_lease` for database-local outbound
+channel worker ownership on Linux and Windows. Keep locks held through
+dispatch and release them during worker cleanup.
+
 Keep saved tool output behind the workflow step authorization route. Check the finished event and task creation identity on every page request.
 
 Keep runtime session capture bound to the task and agent with a compatible

@@ -1,5 +1,8 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+Slack Socket Mode and Telegram polling share the portable nonblocking
+database-local file lease. See [backend contracts](poc/backend/AGENTS.md).
+
 Workflow task completion waits for actual worker exit and finalization. Resource
 owners retain confirmed outer cleanup and exact task cleanup observations so a
 terminal owner can be retired after a restart once every owned task settles.

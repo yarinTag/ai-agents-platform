@@ -1,12 +1,13 @@
 """Opt-in Telegram ingress for local SQLite deployments."""
 import asyncio
-import fcntl
 import hashlib
 import json
 import logging
+from pathlib import Path
 
 from integrations.identity_proofs import InvalidProof
 from integrations.provider_http import request_json
+from runtime.file_lock import LeaseBusyError, file_lease
 from storage.external_identities import connector_settings
 
 from .api.channel_ingress import MAX_BODY, _receive
@@ -72,16 +73,15 @@ def poll(db):
                   THEN json_extract(configuration,'$.ingress_mode')='polling' ELSE 0 END""").fetchall()
     if not rows:
         return
-    with open(str(db.db_path.resolve()) + ".telegram-poll.lock", "a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return
-        for row in rows:
-            try:
-                poll_connector(db, row["id"])
-            except Exception as exc:
-                logger.warning("Telegram polling unavailable connector=%s error=%s", row["id"], type(exc).__name__)
+    try:
+        with file_lease(Path(str(db.db_path.resolve()) + ".telegram-poll.lock")):
+            for row in rows:
+                try:
+                    poll_connector(db, row["id"])
+                except Exception as exc:
+                    logger.warning("Telegram polling unavailable connector=%s error=%s", row["id"], type(exc).__name__)
+    except LeaseBusyError:
+        return
 
 
 async def run(stop):
