@@ -1,5 +1,9 @@
 # AGENTS.md - UI Component Library & Design System
 
+`workflows/ResourceLocksPanel.tsx` displays active/stuck workflow resource locks,
+ownership state, queued webhook counts, missing evidence tags, clean-terminal
+retirement, and the two-step nonce-challenge / signed-receipt reconciliation modal.
+
 `WorkflowStepsPanel` uses the localized workflow skills and workspace section
 heading in both supported languages.
 

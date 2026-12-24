@@ -13,8 +13,10 @@ import { CreateWorkflowModal } from '../components/workflows/CreateWorkflowModal
 import { WorkflowCanvasGraph } from '../components/workflows/WorkflowCanvasGraph';
 import { WorkflowImpact } from '../components/workflows/WorkflowImpact';
 import { WorkflowEvaluations } from '../components/workflows/WorkflowEvaluations';
+import { ResourceLocksPanel } from '../components/workflows/ResourceLocksPanel';
 import { useWorkflowImpactText } from '../i18n/workflowImpact';
 import { useWorkflowEvaluationText } from '../i18n/workflowEvaluation';
+import { useResourceLocksText } from '../i18n/resourceLocks';
 import { DagApprovalsInbox } from '../components/workflows/DagApprovalsInbox';
 import { useDagApprovalsText } from '../i18n/dagApprovals';
 const { TextArea } = Input;
@@ -37,7 +39,7 @@ export const WorkflowsPage: React.FC = () => {
   const { canRead, canManage, canOperate } = usePermissions();
   const [search, setSearch] = useSearchParams();
   const requestedTab = search.get('tab');
-  const activeTab = requestedTab === 'executions' || (canRead && (requestedTab === 'impact' || requestedTab === 'evaluations'))
+  const activeTab = requestedTab === 'executions' || (canRead && (requestedTab === 'impact' || requestedTab === 'evaluations' || requestedTab === 'locks'))
     ? requestedTab : 'workflows';
   const selectTab = (tab: string) => setSearch(previous => {
     const next = new URLSearchParams(previous);
@@ -50,6 +52,7 @@ export const WorkflowsPage: React.FC = () => {
   const text = useWorkflowHubText();
   const impactText = useWorkflowImpactText();
   const evaluationText = useWorkflowEvaluationText();
+  const locksText = useResourceLocksText();
   const { locale, dir } = useTranslation();
   const navigate = useNavigate();
   const [approvalsOpen, setApprovalsOpen] = useState(false);
@@ -316,7 +319,9 @@ export const WorkflowsPage: React.FC = () => {
             ...(canRead ? [{ key: 'impact', label: impactText.impact,
               children: <WorkflowImpact key={metricsScope} /> },
             { key: 'evaluations', label: evaluationText.title,
-              children: <WorkflowEvaluations key={metricsScope} workflows={workflows} canManage={canManage} /> }] : []),
+              children: <WorkflowEvaluations key={metricsScope} workflows={workflows} canManage={canManage} /> },
+            { key: 'locks', label: locksText.tab,
+              children: <ResourceLocksPanel key={metricsScope} departmentId={activeDepartmentId} canManage={canManage} /> }] : []),
           ]}
         />
       </Card>

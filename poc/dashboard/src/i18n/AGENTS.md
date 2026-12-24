@@ -1,5 +1,9 @@
 # AGENTS.md - Internationalization (i18n) Engine
 
+`resourceLocks.ts` provides paired English and Hebrew labels for resource-lock
+diagnostics, ownership states, clean retirement, and signed interruption
+reconciliation modals.
+
 `workflowRun.ts` provides English and Hebrew labels for saved tool output paging, retry, and storage truncation.
 It localizes observed reasoning block time and reasoning delta delivery span.
 `workflowChat.ts` localizes deterministic script retry and optional-failure

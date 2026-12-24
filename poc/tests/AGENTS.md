@@ -1,5 +1,14 @@
 # Test source organization
 
+`test_workflow_resource_operator_api.py` verifies scoped resource-lock listing,
+blocker diagnostics, clean-terminal retirement with audit logging, and
+host-trusted Ed25519 interruption reconciliation with preserved `UNKNOWN` billing
+holds. `test_backend_selection.py` verifies fail-closed startup backend config
+validation. `test_postgres_live_ports.py` runs in PostgreSQL CI to verify v5 RLS
+live ports, concurrent lock/budget fencing, and `STAGED` authority verification.
+`test_runner_admission_policy.py` verifies fail-closed `sandbox_runner` profile
+resolution and workflow preflight.
+
 Repository script authorization tests compare independent current SQLite reads
 with one read-only transaction (three alternating five-check samples). They
 exercise stable within-check scope, fresh grant/membership/budget/policy and

@@ -1,5 +1,9 @@
 # AGENTS.md - Frontend Architecture & UI Agents Guide
 
+The Workflows hub includes a scoped `Resource locks` tab (`ResourceLocksPanel`)
+displaying held resource locks, queued webhooks, cleanup blockers, and manager
+actions for clean retirement and signed Ed25519 interruption reconciliation.
+
 Workflow Logs loads bounded saved Direct tool output on demand in recent and historical step timelines. Pages are scoped to the displayed execution, step and call.
 
 Mini-Chat displays its verified conversation's task trace using the shared

@@ -1,5 +1,11 @@
 # AGENTS.md - Workflows Engine & Playbooks Service
 
+`runner_admission.py` resolves workflow `machine_size` (`small`/`medium`/`large`
+or `Standard`/`Large`/`X-Large`) to operator-pinned `RunnerMachineProfiles` from
+`PLATFORM_RUNNER_PROFILES_CONFIG` and is invoked by `backend_policy.preflight_backends`
+for `sandbox_runner` steps, failing closed when unconfigured or combined with
+legacy `shared_workspace`.
+
 `script_runner` establishes exact current task/execution/revision and operation
 metadata at admission. Each periodic script, cache-restore/export or subsequent
 result check uses its own read-only SQLite authorization transaction, with the

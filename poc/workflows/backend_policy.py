@@ -92,6 +92,9 @@ def preflight_backends(definition, *, playground=False, db=None, workflow=None, 
         try:
             require_backend(selected, playground=playground,
                             governed_connectors=bool(step.mcp_servers))
+            if selected.value == 'sandbox_runner':
+                from .runner_admission import preflight_runner_step
+                preflight_runner_step(definition, step, settings)
             if selected.value == 'claude_code':
                 from runtime.claude_hosted.policy import connector_only_step, require_read_workspace
                 if not connector_only_step(step, settings):

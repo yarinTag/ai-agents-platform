@@ -1,5 +1,11 @@
 # AGENTS.md - Runtime & Execution Service
 
+`execution_backends.py` registers opt-in `ExecutionBackend.SANDBOX_RUNNER`
+(`sandbox_runner`). It reports `configured: false` and fails closed with
+`BackendUnavailable` unless `PLATFORM_RUNNER_PROFILES_CONFIG` supplies valid
+operator-pinned `Standard`, `Large`, and `X-Large` VM profiles; Playground is
+always rejected and no host fallback is permitted.
+
 `finalize_run` waits for the actual Direct worker exit before saving terminal
 task status or invoking completion callbacks. An unsuccessful exit after a
 result fails the task. Unconfirmed termination retains process ownership.

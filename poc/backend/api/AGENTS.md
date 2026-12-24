@@ -1,5 +1,13 @@
 # AGENTS.md - REST API Routers Architecture & Contracts
 
+`workflows_resource_locks.py` exposes scoped operator diagnostics and recovery
+endpoints under `/api/v1/workflows/resource-locks` and
+`/api/v1/workflows/executions/{execution_id}/resource-lock` (plus `retire-clean`,
+`recovery-proposal`, and `reconcile`, requiring manage-level route permissions).
+`reconcile` verifies signed `workflow-interruption-v2` receipts strictly against
+a host-configured Ed25519 public key (`PLATFORM_WORKFLOW_INTERRUPTION_PUBLIC_KEY_FILE`
+or `PLATFORM_WORKFLOW_INTERRUPTION_MONITOR_CONFIG`) and never accepts caller keys.
+
 Completed repository-workspace publication audits can provide a bounded
 provider-confirmed PR creation pin via `step_runs[].pr_evidence[].pull_request`.
 The existing `/api/v1/workflows/executions/{execution_id}/pr-diff?audit_id=...`

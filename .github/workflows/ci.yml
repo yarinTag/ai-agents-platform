@@ -337,6 +337,7 @@ jobs:
           poc/tests/test_sqlite_cutover_fence.py
           poc/tests/test_postgres_cutover_decisions.py
           poc/tests/test_postgres_backup_recovery.py
+          poc/tests/test_postgres_live_ports.py
           --junitxml=reports/postgres.xml
       - name: Reject skipped PostgreSQL evidence
         if: always()

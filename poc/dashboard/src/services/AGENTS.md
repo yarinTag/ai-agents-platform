@@ -1,5 +1,9 @@
 # AGENTS.md - Networking & Real-Time Event Services
 
+`workflowsApi.ts` adds `getWorkflowResourceLocks`, `retireCleanWorkflowResourceLock`,
+`prepareWorkflowInterruptionProposal`, and `reconcileWorkflowInterruption` for
+operator resource-lock diagnostics and signed interruption settlement.
+
 `getWorkflowToolOutput` reads a single zero-based saved output page by execution, step and call ID. It accepts an AbortSignal and returns page text, the next page position and a storage truncation indicator.
 
 `sseFrames` parses bounded UTF-8 frames for workflow activity and task traces.

@@ -115,6 +115,65 @@ export const recoverSharedWorkspace = (executionId: string) =>
     `/api/v1/workflows/executions/${encodeURIComponent(executionId)}/shared-workspace/recover`
   );
 
+export interface WorkflowResourceLockDiagnostic {
+  execution_id: string;
+  organization_id: string;
+  department_id: string;
+  resource_key: string;
+  workflow_id: string | null;
+  workflow_name: string | null;
+  workflow_revision: number | null;
+  execution_status: string;
+  trigger_type: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  paused_clean: boolean;
+  pre_dispatch_until: number | null;
+  ownership_state: string;
+  queued_webhook_count: number;
+  missing_evidence: string[];
+  can_retire_clean_terminal: boolean;
+  can_prepare_recovery: boolean;
+}
+
+export interface InterruptionProposalResponse {
+  execution_id: string;
+  installation: string;
+  protocol: string;
+  issued: number;
+  challenge_nonce: string;
+  snapshot_sha256: string;
+  tasks: string[];
+  proposal_json: string;
+}
+
+export const getWorkflowResourceLocks = (departmentId?: string | null, signal?: AbortSignal) =>
+  api.get<{ locks: WorkflowResourceLockDiagnostic[] }>('/api/v1/workflows/resource-locks', {
+    params: departmentId ? { department_id: departmentId } : {},
+    signal,
+  });
+
+export const retireCleanWorkflowResourceLock = (executionId: string) =>
+  api.post<{ retired: boolean; execution_id: string }>(
+    `/api/v1/workflows/executions/${encodeURIComponent(executionId)}/resource-lock/retire-clean`
+  );
+
+export const prepareWorkflowInterruptionProposal = (executionId: string, installation: string) =>
+  api.post<InterruptionProposalResponse>(
+    `/api/v1/workflows/executions/${encodeURIComponent(executionId)}/resource-lock/recovery-proposal`,
+    { installation }
+  );
+
+export const reconcileWorkflowInterruption = (
+  executionId: string,
+  proposalJson: string,
+  receipt: Record<string, unknown>,
+) =>
+  api.post<{ reconciled: boolean; execution_id: string; status: string }>(
+    `/api/v1/workflows/executions/${encodeURIComponent(executionId)}/resource-lock/reconcile`,
+    { proposal_json: proposalJson, receipt }
+  );
+
 export const createWorkflow = (data: {
   name: string;
   description?: string;

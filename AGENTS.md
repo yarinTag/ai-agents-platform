@@ -1,5 +1,14 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+Operators can inspect held workflow resource locks, queued webhooks, cleanup
+blockers and unknown billing holds through scoped REST and Dashboard views,
+retire settled terminal locks atomically, and reconcile stuck interrupted owners
+with host-trusted Ed25519 monitor receipts. External startup backend selection
+(`storage.backend_selection`), opt-in live PostgreSQL v5 domain ports
+(`storage.postgres_live_ports`), and opt-in `sandbox_runner` profile admission
+(`workflows.runner_admission`) enforce fail-closed authority and pinned machine
+profiles without host fallback.
+
 Deterministic repository scripts use a fresh read-only SQLite authorization
 transaction for each periodic scope check, including the exact active task and
 workflow revision. See [storage](poc/storage/AGENTS.md).

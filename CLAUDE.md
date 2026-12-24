@@ -1,5 +1,12 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Operator resource-lock diagnostics and signed interruption reconciliation are
+exposed under `/api/v1/workflows/resource-locks` and the Workflows hub Resource
+locks tab using host-configured Ed25519 public keys only. Opt-in PostgreSQL
+startup backend selection (`PLATFORM_STORAGE_BACKEND_CONFIG`), v5 live ports,
+and `sandbox_runner` profile admission (`PLATFORM_RUNNER_PROFILES_CONFIG`) fail
+closed without silent fallback.
+
 Repository script rechecks share one current read-only SQLite transaction for
 task lineage, policy, initiator, grants and budget. Each later check opens a
 fresh transaction. See [workflow contracts](poc/workflows/AGENTS.md).

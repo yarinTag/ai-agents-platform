@@ -1,5 +1,9 @@
 # CLAUDE.md - Frontend Guidelines (Dashboard)
 
+`ResourceLocksPanel` aborts pending `/api/v1/workflows/resource-locks` fetches
+when department or scope changes and uses paired English/Hebrew labels from
+`i18n/resourceLocks.ts`.
+
 Saved tool output is loaded on demand with the execution, step and call IDs. Abort pending page requests when those identities change.
 
 Abort branch reads when department, connector or repository changes. Abort

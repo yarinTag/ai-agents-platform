@@ -1,5 +1,15 @@
 # SQLite storage components
 
+`workflow_resource_diagnostics` inspects scoped `workflow_resource_locks` in one
+read transaction, surfacing queued webhooks, unconfirmed task cleanup, unreleased
+workspaces, active steps/tool calls, open approvals/sessions, and preserved
+`UNKNOWN` billing reservations, plus atomic `retire_clean_terminal_owner` with
+audit logging. `backend_selection` parses `PLATFORM_STORAGE_BACKEND_CONFIG` and
+verifies active PostgreSQL `STAGED` cutover authority before writes.
+`postgres_live_ports.PostgresLivePorts` provides opt-in RLS-enforced v5 live
+domain ports for departments, users, agents, workflows, executions, resource
+locks (`FOR UPDATE`), concurrent monthly budget reservation/settlement, and audit.
+
 `repository_authorization.repository_authorization(db)` opens a source-authorized
 SQLite connection with query_only and BEGIN for a single current script scope
 check. It reuses reviewed repository getters and same-connection department,

@@ -1,5 +1,8 @@
 # AGENTS.md - Pages & Application Routes
 
+`Workflows.tsx` adds a `locks` tab (`ResourceLocksPanel`) for read-authorized
+users, keyed by `metricsScope` and passing `activeDepartmentId` and `canManage`.
+
 Workflow Logs passes execution and step IDs to the recent and historical event timelines so finished calls with saved output can load scoped pages on demand.
 
 Workflow Logs labels later attempts using the persisted ordinal. Each
