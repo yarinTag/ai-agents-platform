@@ -51,6 +51,7 @@ def initialize(conn):
     department_columns = {row[1] for row in conn.execute("PRAGMA table_info(departments)")}
     for name, definition in (
         ("parent_department_id", "TEXT REFERENCES departments(id) ON DELETE SET NULL"),
+        ("unit_type", "TEXT DEFAULT 'DEPARTMENT'"),
         ("plugins_source_mode", "TEXT"),
         ("plugins_git_repo", "TEXT"),
     ):

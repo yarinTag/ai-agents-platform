@@ -29,6 +29,10 @@ export interface Department {
   budget_action: 'HARD_STOP' | 'ALERT_ONLY' | 'NOTIFY_ADMIN' | string;
   alert_threshold_pct: number;
   organization_id?: string | null;
+  parent_department_id?: string | null;
+  unit_type?: 'DEPARTMENT' | 'GROUP' | 'TEAM' | string;
+  allocated_children_budget_usd?: number;
+  remaining_unallocated_budget_usd?: number;
   created_at?: string;
   updated_at?: string;
   department_role?: string;
@@ -114,6 +118,8 @@ export interface CreateDepartmentDto {
   budget_action?: string;
   alert_threshold_pct?: number;
   organization_id?: string;
+  parent_department_id?: string | null;
+  unit_type?: 'DEPARTMENT' | 'GROUP' | 'TEAM';
 }
 
 export interface BulkInviteDto {

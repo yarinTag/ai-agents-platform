@@ -151,7 +151,7 @@ class OrgInvitation(Record):
 
 @dataclass
 class Department(Record):
-    """Organizational department with budget controls."""
+    """Organizational unit (DEPARTMENT -> GROUP -> TEAM) with hierarchical budget controls."""
     id: str
     name: str
     description: Optional[str] = None
@@ -161,6 +161,9 @@ class Department(Record):
     alert_threshold_pct: float = 80.0
     organization_id: Optional[str] = None
     parent_department_id: Optional[str] = None
+    unit_type: str = "DEPARTMENT"  # DEPARTMENT, GROUP, TEAM
+    allocated_children_budget_usd: float = 0.0
+    remaining_unallocated_budget_usd: float = 0.0
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
 

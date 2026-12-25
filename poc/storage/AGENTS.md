@@ -1,5 +1,13 @@
 # SQLite storage components
 
+`organization_schema.py`, `departments.py`, `records.py`, and `hosted_budget.py` support
+3-tier organizational budget hierarchy (`DEPARTMENT` → `GROUP` → `TEAM`) using
+`departments.unit_type` and `parent_department_id`. Child budgets (teams under a group,
+groups under a department) are atomically bounded by their parent's `monthly_budget_usd`
+on create and update, shrinking a parent below allocated children is refused, and
+`hosted_budget.reserve_on_connection` / `budget_on_connection` roll up spend and
+reservations across the entire ancestor chain (`TEAM → GROUP → DEPARTMENT`).
+
 AI Regression Platform storage spans `regression_port.py` (dual-backend `RegressionStoragePort`),
 `regression_schema.py` (15 SQLite tables with append-only immutability triggers),
 `regression_registry.py` (CAS revisions for `suite`/`environment`/`dataset`/`impact_mapping` and

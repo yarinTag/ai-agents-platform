@@ -1,6 +1,6 @@
 """Organizations: models ownership."""
 
-from typing import List, Optional, Dict, Any, Union
+from typing import List, Optional, Dict, Any, Union, Literal
 from pydantic import BaseModel, Field
 
 
@@ -41,6 +41,7 @@ class DepartmentCreateRequest(BaseModel):
     alert_threshold_pct: float = 80.0
     organization_id: Optional[str] = None
     parent_department_id: Optional[str] = None
+    unit_type: Literal["DEPARTMENT", "GROUP", "TEAM"] = "DEPARTMENT"
 
 
 
@@ -64,6 +65,9 @@ class DepartmentResponse(BaseModel):
     alert_threshold_pct: float
     organization_id: Optional[str] = None
     parent_department_id: Optional[str] = None
+    unit_type: str = "DEPARTMENT"
+    allocated_children_budget_usd: float = 0.0
+    remaining_unallocated_budget_usd: float = 0.0
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
 

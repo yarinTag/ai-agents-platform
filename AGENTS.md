@@ -1,5 +1,11 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+Organizations support 3-tier hierarchical budgets (`DEPARTMENT` → `GROUP` → `TEAM`)
+via `departments.unit_type` and `parent_department_id`, enforcing `SUM(child_budgets) <= parent_budget`
+atomically and rolling up spend and reservations across the ancestor chain in
+`poc/storage/departments.py` and `poc/storage/hosted_budget.py`, surfaced in the
+expandable tree view in `poc/dashboard/src/components/org/DepartmentsBudgetTab.tsx`.
+
 The **AI Regression Platform** (`poc/regression/`, `poc/storage/regression_*.py`,
 `poc/backend/api/regression*.py`, `poc/backend/scheduler/regression_dispatch.py`,
 `poc/dashboard/src/pages/RegressionHub.tsx`) provides versioned suites, environments,

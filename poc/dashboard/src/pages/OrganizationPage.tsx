@@ -156,9 +156,11 @@ export const OrganizationPage: React.FC = () => {
       await createDepartment({
         name: values.name.trim(),
         description: values.description ? values.description.trim() : undefined,
-        monthly_budget_usd: values.monthly_budget_usd || 100,
+        monthly_budget_usd: values.monthly_budget_usd ?? 100,
         budget_action: values.budget_action || 'HARD_STOP',
         organization_id: organization.id,
+        unit_type: values.unit_type || 'DEPARTMENT',
+        parent_department_id: values.parent_department_id || undefined,
       });
       message.success(t('departments.createdSuccess'));
       await loadDepartments();
