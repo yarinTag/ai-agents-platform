@@ -28,18 +28,12 @@ The AI Agents Platform aims to provide a modular, extensible framework for build
 
 1. **Config Manager** (`config.py`) - Handles agent, project, and skill configuration
 2. **Persistence Layer** (`persistence.py`) - SQLite database for storing configuration and execution history
-3. **Runtime Adapter** (`runtime_adapter.py`) - Manages Free Claude Code subprocesses and stream-json event parsing
-4. **Demo PoC** (`demo_poc.py`) - Proof of concept demonstration
+3. **Runtime Adapter** (`runtime_adapter.py`) - Manages runtime execution and streaming event parsing
+4. **API Entrypoint** (`start_api.py`) - Launches the FastAPI platform server
 
 ## Usage
 
-See `demo_poc.py` for a complete demonstration of:
-- Registering agents, projects, and skills
-- Submitting read-only tasks
-- Executing tasks through Free Claude Code
-- Capturing streaming events
-- Tracking execution state
-- Persisting results
+See the root `README.md` and `poc/tests/` for running the API server, dashboard, and automated test suites.
 
 ## Implementation Details
 
