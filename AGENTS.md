@@ -1,5 +1,20 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+The **AI Regression Platform** (`poc/regression/`, `poc/storage/regression_*.py`,
+`poc/backend/api/regression*.py`, `poc/backend/scheduler/regression_dispatch.py`,
+`poc/dashboard/src/pages/RegressionHub.tsx`) provides versioned suites, environments,
+golden AI datasets and impact mappings with CAS and immutability triggers, idempotent
+run admission and strict lifecycle state machines (`QUEUED` → `COMPLETED` / `RECOVERY_REQUIRED`),
+bounded fail-closed adapters (`json`, `junit`, `api`, `playwright`, `visual`, `database`,
+`performance`, `security`, `ai_benchmark`), redacted/quarantinable artifacts, baseline
+comparisons, deterministic quality gates with non-destructive waivers, impact-based
+selection with full-suite fallback, `pass@k` AI benchmarking, bounded 6-role agentic
+triage (Draft PR only; independent manager approval for test/gate edits), CI webhook
+deduplication, and PostgreSQL v5 RLS port parity. See
+[Regression domain](poc/regression/AGENTS.md),
+[Regression ADR](docs/architecture/adr-regression-platform.md), and
+[Regression runbook](docs/regression-operations-runbook.md).
+
 Operators can inspect held workflow resource locks, queued webhooks, cleanup
 blockers and unknown billing holds through scoped REST and Dashboard views,
 retire settled terminal locks atomically, and reconcile stuck interrupted owners

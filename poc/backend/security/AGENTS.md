@@ -1,5 +1,12 @@
 # AGENTS.md - Security & Production Hardening Service
 
+`route_permissions.py` registers all `/api/v1/regression` read, operate, and manage
+routes (`suites`, `environments`, `runs`, `cases`, `stream`, `artifacts`, `baselines`,
+`comparisons`, `quality-gate`, `waivers`, `triage`, `datasets`, `impact-mappings`)
+under the `regression` domain policy. `request_policy.py` skips the generic `tasks`
+table lookup for `run_id` under `domain == "regression"` because `RunsRepository`
+enforces exact `(organization_id, department_id)` scoping on `regression_runs`.
+
 Saved workflow tool output is a reviewed read route. The handler requires current access to both the execution and the task linked to its exact step.
 
 Workflow schedule read/write uses the current workflow resource scope, with manager

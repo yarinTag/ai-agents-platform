@@ -1,5 +1,14 @@
 # AGENTS.md - REST API Routers Architecture & Contracts
 
+`regression.py` aggregates `regression_common.py`, `regression_runs_api.py`, and
+`regression_gates_api.py` under `/api/v1/regression` (registered in `router_registry.py`).
+Routes enforce current personal department RBAC (`MEMBER=1`, `OPERATOR=2`, `MANAGER=3`),
+pre-cutover schema checks (`503`), CAS (`409`), and idempotency keys for plan freeze,
+run admission (`POST /suites/{id}/runs`), and rerun (`POST /runs/{id}/rerun`), plus
+`GET /runs/{id}/stream` (scoped SSE with `Last-Event-ID` and `access_revoked`),
+redacted `GET /runs/{id}/artifacts/{artifact_id}` (`Cache-Control: no-store`),
+baselines, comparisons, quality gates, waivers, triage, datasets, and impact mappings.
+
 `workflows_resource_locks.py` exposes scoped operator diagnostics and recovery
 endpoints under `/api/v1/workflows/resource-locks` and
 `/api/v1/workflows/executions/{execution_id}/resource-lock` (plus `retire-clean`,

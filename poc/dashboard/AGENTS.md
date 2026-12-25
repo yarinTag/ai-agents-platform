@@ -1,5 +1,13 @@
 # AGENTS.md - Frontend Architecture & UI Agents Guide
 
+The **AI Regression Platform Hub** (`/regression`, `src/pages/RegressionHub.tsx`,
+`src/pages/regression/RegressionOverviewTab.tsx`, `RegressionSuitesTab.tsx`,
+`RegressionRunDetailDrawer.tsx`, `RegressionGovernanceTabs.tsx`, and `src/services/regressionApi.ts`)
+is mounted under `OPERATIONS` in `AppSidebar.tsx` with full `en.ts`/`he.ts` i18n and RTL support.
+It displays department-scoped runs, suites, case/attempt matrices, quality gate verdicts,
+golden AI datasets, environments, impact mappings, and operator cancel/rerun/triage controls,
+clearing stale detail state whenever `activeDepartmentId` or `user.id` changes.
+
 The Workflows hub includes a scoped `Resource locks` tab (`ResourceLocksPanel`)
 displaying held resource locks, queued webhooks, cleanup blockers, and manager
 actions for clean retirement and signed Ed25519 interruption reconciliation.

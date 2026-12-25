@@ -13,6 +13,11 @@ def rules(read='', operate='', manage='', admin=''):
 
 
 ROUTE_PERMISSIONS = {
+    'regression': rules(
+        read='list_suites list_environments suite_history environment_history list_runs get_run list_run_cases list_artifacts get_artifact stream_run list_baselines list_comparisons get_quality_gate list_waivers list_triage list_datasets dataset_history list_impact_mappings',
+        operate='preview_suite freeze_plan get_plan admit_run cancel_run rerun create_triage',
+        manage='create_suite create_environment revise_suite revise_environment create_baseline create_waiver create_dataset revise_dataset create_impact_mapping',
+    ),
     'governance': rules(read='list_capability_descriptors get_effective_capability_catalog explain_capability_decision list_channel_bindings get_channel_binding_catalog list_external_identities issue_identity_challenge read_identity_challenge confirm_identity_challenge unlink_external_identity list_identity_connectors',
         manage='get_department_capability_policy put_department_capability_policy list_department_capability_revisions list_managed_identities revoke_managed_identity',
         admin='get_organization_capability_policy put_organization_capability_policy create_channel_binding replace_channel_binding_uses delete_channel_binding rotate_identity_secret get_channel_ingress_diagnostics test_channel_ingress_configuration'),
