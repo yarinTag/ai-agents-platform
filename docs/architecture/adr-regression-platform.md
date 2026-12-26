@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-25
-- **Scope:** `poc/regression/`, `poc/storage/regression_*.py`, `poc/backend/api/regression*.py`, `poc/backend/scheduler/regression_dispatch.py`, `poc/dashboard/src/pages/regression/`
+- **Scope:** `regression/`, `storage/regression_*.py`, `backend/api/regression*.py`, `backend/scheduler/regression_dispatch.py`, `dashboard/src/pages/regression/`
 
 ## 1. Context & Design Goal
 
@@ -23,7 +23,7 @@ Rather than introducing a parallel workflow engine, the Regression Platform is a
 | --- | --- | --- |
 | **Authoring & Versioning** | Immutable `Suite`, `Environment`, `Gate`, `Dataset`, `ImpactMapping` revisions with CAS and SHA-256 digests | `Workflow` definitions, revisions, YAML/JSON parsing, and step policy validation |
 | **Execution & Isolation** | Frozen `Plan` admission, `Run`/`CaseRun`/`Attempt` state machine, idempotency, retry policy binding | `WorkflowEngine` DAG scheduling, Docker `script.run` / opt-in AI-56 Runner, sandbox cleanup receipts |
-| **Evidence & Verdicts** | Bounded adapter parsing (`poc/regression/adapters/`), fail-closed normalization, baseline comparisons, quality gate verdicts, waivers | Task/Workflow SSE streams, retained trace, `task_tool_outputs` redaction, encrypted artifact storage |
+| **Evidence & Verdicts** | Bounded adapter parsing (`regression/adapters/`), fail-closed normalization, baseline comparisons, quality gate verdicts, waivers | Task/Workflow SSE streams, retained trace, `task_tool_outputs` redaction, encrypted artifact storage |
 | **AI Quality & Budget** | Golden dataset revisions, repeated sampling cohorts (`pass@k`, variance), cohort-matched drift checks | `Online Evaluation` tool-free judge dispatch, `hosted_model_requests` micro-USD ledger and department budget caps |
 | **Remediation & CI** | Failure fingerprinting, bounded 6-role triage proposals, trigger deduplication, check-status projection | GitHub App / GitLab channel ingress HMAC verification, Draft PR publication, human approval gates |
 
@@ -74,4 +74,4 @@ Lifecycle state (`RunStatus`) and quality outcome (`RunVerdict` / `CaseVerdict`)
 ## 7. Dual-Backend Strategy
 
 - **SQLite (MVP R0–R2):** Explicit `install(db)` on pre-cutover SQLite (`require_pre_cutover`). Zero impact on existing `workflow_history_spec` v5 frozen cutover state.
-- **PostgreSQL v5/v6 Port:** `poc/storage/regression_postgres_schema.sql` + `poc/storage/regression_postgres_ports.py` implementing `RegressionStoragePort` with full RLS and `operational_recovery_holds` refusal.
+- **PostgreSQL v5/v6 Port:** `storage/regression_postgres_schema.sql` + `storage/regression_postgres_ports.py` implementing `RegressionStoragePort` with full RLS and `operational_recovery_holds` refusal.

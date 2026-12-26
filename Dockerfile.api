@@ -22,7 +22,7 @@ RUN uv pip install --system --no-cache -r pyproject.toml psycopg2-binary
 # Copy application source code
 COPY . /app/
 
-ENV PYTHONPATH=/app/poc:/app
+ENV PYTHONPATH=/app
 EXPOSE 8000
 
-CMD ["python", "poc/start_api.py"]
+CMD ["python", "start_api.py"]

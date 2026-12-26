@@ -87,7 +87,7 @@ Additional corrections:
 
 ## Host and legacy operations that fail closed
 
-Tenant storage defaults to `poc/workspaces/tenants/<organization>/` (override the common base
+Tenant storage defaults to `workspaces/tenants/<organization>/` (override the common base
 with server-owned PLATFORM_TENANT_STORAGE_ROOT). Departments use `departments/<id>/`; explicitly
 shared projects/plugin files use `shared/`. Absolute paths, `..` and symlinks cannot select another
 tenant/department root. Native work defaults to a tenant/department workspace, not the shared
@@ -147,7 +147,7 @@ by this SQLite-focused task.
 
 ## Explicit manual test lab
 
-`poc/create_access_lab.py --database <existing-db> --credentials <private-file> --apply` delegates
+`create_access_lab.py --database <existing-db> --credentials <private-file> --apply` delegates
 registration through `demo_data.setup_access_lab` to `storage/access_lab.py`. It never imports or
 starts the application/services, and is never called on startup. One BEGIN IMMEDIATE transaction
 adds two unique organizations, six departments and 26 unique-password accounts: one admin,
@@ -163,7 +163,7 @@ The test data setup itself is explicitly requested data maintenance, not runtime
 
 
 ## Completed requested lab registration (2026-11-05)
-The explicit setup was applied to the existing local poc/data/agents_platform.db with marker
+The explicit setup was applied to the existing local data/agents_platform.db with marker
 10da4d25. Organizations: org_accesslab_atlas_10da4d25 (Access Lab Atlas) and
 org_accesslab_boreal_10da4d25 (Access Lab Boreal), each with Engineering, Finance and Operations.
 Read-only SQL confirmation found13 accounts per organization (1 ORG_ADMIN,4 MANAGER,3 OPERATOR,

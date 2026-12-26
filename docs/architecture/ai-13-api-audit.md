@@ -17,7 +17,7 @@ mixed global-manager/department-member HTTP cases. Only the final result is acce
 Command:
 
 ```sh
-rtk proxy python3 poc/tests/run_api_audit.py \
+rtk proxy python3 tests/run_api_audit.py \
   --report-dir /private/tmp/ai13-api-audit-2026-11-06-final
 ```
 
@@ -66,8 +66,8 @@ actual DB decision transitions without PR subjects, so no merge/provider call is
 | Human gate APIs | Selected existing HTTP tests cover ownership/current manager, actual actor stamping, duplicate decision409 and expiry. |
 | Callback boundary | Unauthenticated legacy Telegram/Slack callbacks remain denied and create no task. |
 
-Source inventory: `poc/tests/run_api_audit.py:API_CONTRACTS`; new coverage:
-`poc/tests/test_generic_governance_api.py`. CI adds backend matrix suite `api` and uploads
+Source inventory: `tests/run_api_audit.py:API_CONTRACTS`; new coverage:
+`tests/test_generic_governance_api.py`. CI adds backend matrix suite `api` and uploads
 JUnit/summary artifacts; its required gate includes this matrix result.
 
 ## Material findings and acceptance limits

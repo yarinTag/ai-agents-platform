@@ -72,21 +72,21 @@ flowchart TD
 
 | תיקייה | אחריות |
 | --- | --- |
-| `poc/regression/definitions.py` | הגדרות Suites, Cases, Environments ו־Validation |
-| `poc/regression/admission.py` | הקפאת תוכנית, החלטה, idempotency ו־scope |
-| `poc/regression/planner.py` | DAG, selection, תלויות ומשאבים |
-| `poc/regression/adapters/` | adapters ל־JUnit, Playwright, API, JSON ו־metrics |
-| `poc/regression/results.py` | normalization, attempts, assertions, evidence |
-| `poc/regression/comparison.py` | השוואת baseline, thresholds ו־flakiness |
-| `poc/regression/quality_gates.py` | שערים דטרמיניסטיים והערכת release |
-| `poc/regression/impact.py` | ניתוח diff, dependency graph ו־test mapping |
-| `poc/regression/ai_benchmark.py` | datasets, model targets, scoring והערכות |
-| `poc/regression/agentic_triage.py` | failure analysis ו־proposals |
-| `poc/storage/regression_*.py` | repositories, atomic claims, receipts ו־read projections |
-| `poc/backend/api/regression_*.py` | REST, permissions ו־SSE |
-| `poc/backend/scheduler/regression_dispatch.py` | Cron ושיגור מתוזמן דרך התור הקיים |
-| `poc/dashboard/src/pages/Regression*` | מרכז Regression, תוצאות והשוואות |
-| `poc/tests/test_regression_*.py` | חוזים ובדיקות מערכת אמיתיות |
+| `regression/definitions.py` | הגדרות Suites, Cases, Environments ו־Validation |
+| `regression/admission.py` | הקפאת תוכנית, החלטה, idempotency ו־scope |
+| `regression/planner.py` | DAG, selection, תלויות ומשאבים |
+| `regression/adapters/` | adapters ל־JUnit, Playwright, API, JSON ו־metrics |
+| `regression/results.py` | normalization, attempts, assertions, evidence |
+| `regression/comparison.py` | השוואת baseline, thresholds ו־flakiness |
+| `regression/quality_gates.py` | שערים דטרמיניסטיים והערכת release |
+| `regression/impact.py` | ניתוח diff, dependency graph ו־test mapping |
+| `regression/ai_benchmark.py` | datasets, model targets, scoring והערכות |
+| `regression/agentic_triage.py` | failure analysis ו־proposals |
+| `storage/regression_*.py` | repositories, atomic claims, receipts ו־read projections |
+| `backend/api/regression_*.py` | REST, permissions ו־SSE |
+| `backend/scheduler/regression_dispatch.py` | Cron ושיגור מתוזמן דרך התור הקיים |
+| `dashboard/src/pages/Regression*` | מרכז Regression, תוצאות והשוואות |
+| `tests/test_regression_*.py` | חוזים ובדיקות מערכת אמיתיות |
 
 כל מודול חדש יירשם ב־AGENTS.md המקומי והראשי. כל שינוי יעודכן באותו commit בתיעוד הרלוונטי וב־CLAUDE.md כאשר חל. המימוש ישמור על מגבלת 500 שורות פיזיות ועל הפרדת תחומי אחריות.
 
@@ -383,9 +383,9 @@ gate:
 - [Workflow Online Evaluation](workflow-online-evaluation.md)
 - [Workflow PR Impact](workflow-impact.md)
 - [Repository workspaces](repo-workspaces.md)
-- [Workflow engine](../poc/workflows/AGENTS.md)
-- [Storage](../poc/storage/AGENTS.md)
-- [API contracts](../poc/backend/api/AGENTS.md)
+- [Workflow engine](../workflows/AGENTS.md)
+- [Storage](../storage/AGENTS.md)
+- [API contracts](../backend/api/AGENTS.md)
 - [Runner lifecycle](architecture/ai-56-runner-lifecycle.md)
 - [Pilot delivery status](architecture/ai-50-delivery-status.md)
 - [Operations](operations-runbook.md)

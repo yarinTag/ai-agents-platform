@@ -23,6 +23,6 @@ RUN uv pip install --system --no-cache -r pyproject.toml psycopg2-binary
 # Copy application source code
 COPY . /app/
 
-ENV PYTHONPATH=/app/poc:/app
+ENV PYTHONPATH=/app
 
-CMD ["python", "poc/backend/queue/run_worker.py"]
+CMD ["python", "backend/queue/run_worker.py"]

@@ -140,7 +140,7 @@ stateDiagram-v2
 
 ```text
 ai-agents-platform/
-├── poc/
+├── 
 │   ├── backend/                # FastAPI application, lifespan, middleware & domain modules
 │   │   ├── api/                # REST routers (workflows, organizations, mcp, agents, tasks, etc.)
 │   │   ├── approvals/          # Human-in-the-loop (HITL) approvals & Slack/Telegram callbacks
@@ -225,14 +225,14 @@ RABBITMQ_URL=amqp://guest:guest@127.0.0.1:5672/
 Launch the FastAPI server (automatically loads `.env` from the repository root):
 
 ```bash
-uv run python poc/start_api.py
+uv run python start_api.py
 ```
 The API will be available at `http://localhost:8000` (health check at `GET /health` and readiness at `GET /health/ready`).
 
 ### 2. Frontend Setup
 
 ```bash
-cd poc/dashboard
+cd dashboard
 npm install
 npm run dev
 ```
@@ -268,7 +268,7 @@ Detailed technical contracts and module guides are maintained across the reposit
   * [Workflow Settings & Secrets](docs/workflow-settings.md)
   * [AI Workflow Creation Chat](docs/workflow-chat.md)
 * **Module Contracts**:
-  * [Backend Core](poc/backend/AGENTS.md) & [REST API Routers](poc/backend/api/AGENTS.md)
-  * [Workflows Engine](poc/workflows/AGENTS.md) & [Runtime Abstraction](poc/runtime/AGENTS.md)
-  * [Orchestration & Hierarchy](poc/orchestration/AGENTS.md) & [SQLite Storage](poc/storage/AGENTS.md)
-  * [Frontend Dashboard](poc/dashboard/AGENTS.md) & [UI Component Library](poc/dashboard/src/components/AGENTS.md)
+  * [Backend Core](backend/AGENTS.md) & [REST API Routers](backend/api/AGENTS.md)
+  * [Workflows Engine](workflows/AGENTS.md) & [Runtime Abstraction](runtime/AGENTS.md)
+  * [Orchestration & Hierarchy](orchestration/AGENTS.md) & [SQLite Storage](storage/AGENTS.md)
+  * [Frontend Dashboard](dashboard/AGENTS.md) & [UI Component Library](dashboard/src/components/AGENTS.md)

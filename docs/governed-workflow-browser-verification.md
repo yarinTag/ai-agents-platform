@@ -69,13 +69,13 @@ The browser check shows an unavailable total and a known subtotal for an
 interrupted run in English and Hebrew. It also checks the step subtotal in the
 desktop execution inspector.
 
-Run the [browser check](../poc/dashboard/tests/workflowMetrics.browser.cjs)
+Run the [browser check](../dashboard/tests/workflowMetrics.browser.cjs)
 against the dashboard build. It intercepts API calls with disposable data.
 From the repository root, build and start the preview in one terminal.
 
 ```powershell
-npm --prefix poc/dashboard run build
-npm --prefix poc/dashboard exec -- vite preview --host 127.0.0.1 --port 4178 --strictPort
+npm --prefix dashboard run build
+npm --prefix dashboard exec -- vite preview --host 127.0.0.1 --port 4178 --strictPort
 ```
 
 In a second terminal, install the browser harness under the ignored test cache
@@ -85,7 +85,7 @@ and run both scenarios.
 npm install --prefix .pytest_cache/metrics-browser --no-save --no-package-lock playwright@1.59.1
 npm --prefix .pytest_cache/metrics-browser exec -- playwright install chromium
 $env:WORKFLOW_PLAYWRIGHT_MODULE = (Resolve-Path .pytest_cache/metrics-browser/node_modules/playwright).Path
-node poc/dashboard/tests/workflowMetrics.browser.cjs
+node dashboard/tests/workflowMetrics.browser.cjs
 ```
 
 ## Workflow trace replay
@@ -93,7 +93,7 @@ node poc/dashboard/tests/workflowMetrics.browser.cjs
 Required Dashboard checks run this case against the production build.
 
 Use the preview and installed Chromium above with
-[the trace acceptance test](../poc/tests/test_workflow_trace_browser.py). It uses
+[the trace acceptance test](../tests/test_workflow_trace_browser.py). It uses
 the built Workflow Logs route, a temporary FastAPI/SQLite instance and a real
 Direct worker. Only the model responses come from a loopback fixture. A response
 remains open until Chromium sees the live preview. The browser reloads between
@@ -125,13 +125,13 @@ $env:WORKFLOW_TRACE_PLAYWRIGHT_MODULE = (Resolve-Path .pytest_cache/metrics-brow
 $env:PLATFORM_DEV_MODE = '1'
 $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('wf-' + [guid]::NewGuid().ToString('N').Substring(0,8))
 $env:PLATFORM_WORKSPACE_ROOTS = $tempRoot
-python -m pytest --noconftest --basetemp $tempRoot -p no:cacheprovider -q poc/tests/test_workflow_trace_browser.py
+python -m pytest --noconftest --basetemp $tempRoot -p no:cacheprovider -q tests/test_workflow_trace_browser.py
 ```
 
 ## Online evaluation
 
 With the same preview and Playwright installation, run
-`poc/tests/test_workflow_evaluation_browser.py` using the command above. A manager
+`tests/test_workflow_evaluation_browser.py` using the command above. A manager
 saves a rubric, dispatches two revisions through the isolated API and requests
 both scores from the Evaluation tab. A member can read both cohorts. The Python
 fixture checks the scores and the two settled judge requests in temporary SQLite.

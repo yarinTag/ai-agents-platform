@@ -211,7 +211,7 @@ The editor shares one department-authorized catalog fetch across all step contro
 ## Shared repository object cache
 Repository workspaces automatically reuse a persistent backend-only Git object cache. The first run initializes an entry; later workflows in the same organization using the same connector/repository reuse downloaded objects. Every run resolves and fetches the current requested remote branch/tag using current credentials. A cache hit never bypasses permissions or allows an unavailable/deleted ref to run from stale content.
 
-The default location is `repo_cache` beside the SQLite database (normally `poc/data/repo_cache`). Optional backend environment settings:
+The default location is `repo_cache` beside the SQLite database (normally `data/repo_cache`). Optional backend environment settings:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |

@@ -73,7 +73,7 @@ source remounts graph state. Search also clears focus.
 
 Source-reviewed the projection, scanner/content ownership, edge aggregation, condition
 preservation and filter transitions. Added unexecuted backend contracts in
-`poc/tests/test_skill_connections.py`, updated frontend projection cases, and added
+`tests/test_skill_connections.py`, updated frontend projection cases, and added
 `pluginGraphModel.test.mjs` for strict filters, optional references, direction and aggregation.
 `git diff --check` is the permitted whitespace check. No tests, lint, typecheck, build,
 application startup, model calls, skill scripts or notifications were executed.

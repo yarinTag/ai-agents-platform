@@ -158,17 +158,17 @@ to evade a deny; a new execution still requires current authorized intent and ad
 | AI-17 CI on4aa4728 (CI run 42288511153) | API/core/security/runtime groups, Dashboard lint/type/logic/build, three image builds and CI required passed | Not a deployment, browser test or live action |
 | AI-18 source/document review | Algebra, API field/route inventory, role matrix and guide match the reviewed implementation | Documentation adds no new executable enforcement |
 
-The [isolated audit runner](../poc/tests/run_api_audit.py) copies tracked source to a
+The [isolated audit runner](../tests/run_api_audit.py) copies tracked source to a
 disposable directory, uses real FastAPI/SQLite without app lifespan, strips credentials
-and disables runtime capabilities. Its [interpreter guard](../poc/tests/api_audit_guard.py)
+and disables runtime capabilities. Its [interpreter guard](../tests/api_audit_guard.py)
 rejects network/DNS and child processes inside pytest; it supplies no provider/service
 doubles. Persisted agent/execution rows used as policy subjects do not imply actual runs.
 The outer runner launches the isolated pytest subprocess; the guard applies within it.
 
-Source contracts: [policy API tests](../poc/tests/test_capability_policy_api.py),
-[generic HTTP baseline](../poc/tests/test_generic_governance_api.py),
-[current access policy tests](../poc/tests/test_access_policy.py) and
-[approval contracts](../poc/tests/test_workflow_pr_approvals.py).
+Source contracts: [policy API tests](../tests/test_capability_policy_api.py),
+[generic HTTP baseline](../tests/test_generic_governance_api.py),
+[current access policy tests](../tests/test_access_policy.py) and
+[approval contracts](../tests/test_workflow_pr_approvals.py).
 No new tests are needed solely to mirror documentation; CI continues to verify the
 unchanged implementation. New code/behavior changes require appropriate API regression
 coverage. No local app startup, browser, model, Docker, live workflow connector/provider

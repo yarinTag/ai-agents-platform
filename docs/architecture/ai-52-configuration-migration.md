@@ -101,7 +101,7 @@ captured snapshot, not the current state of a still-changing source database.
 The default command only reads the source and prints the safe preview report:
 
 ```sh
-uv run python poc/migrate_configuration.py \
+uv run python migrate_configuration.py \
   --source /explicit/offline-snapshot.sqlite --organization org-id
 ```
 

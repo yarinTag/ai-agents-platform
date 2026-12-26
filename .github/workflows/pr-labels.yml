@@ -61,8 +61,8 @@ jobs:
               const paths = files.flatMap(f => [f.filename, f.previous_filename].filter(Boolean));
               const rules = [
                 ['area: backend', '1d76db', 'Backend, runtime, storage or orchestration changes',
-                  paths.some(p => p.startsWith('poc/') && !p.startsWith('poc/dashboard/') && !p.startsWith('poc/tests/'))],
-                ['area: frontend', '5319e7', 'Dashboard changes', paths.some(p => p.startsWith('poc/dashboard/'))],
+                  paths.some(p => p.startsWith('') && !p.startsWith('dashboard/') && !p.startsWith('tests/'))],
+                ['area: frontend', '5319e7', 'Dashboard changes', paths.some(p => p.startsWith('dashboard/'))],
                 ['area: tests', '0e8a16', 'Test changes', paths.some(p => /(^|\/)(tests\/|test_[^/]+\.py$)/.test(p))],
                 ['area: docs', '0075ca', 'Documentation changes', paths.some(p => /\.(md|rst)$/i.test(p) || p.startsWith('docs/'))],
                 ['area: ci', '006b75', 'GitHub automation changes', paths.some(p => p.startsWith('.github/'))],

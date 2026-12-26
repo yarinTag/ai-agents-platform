@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "ai-agents-platform"
 version = "0.1.0"
 description = "Generic, multi-runtime AI Agents Office platform with live visualization"
-readme = "poc/README.md"
+readme = "README.md"
 requires-python = ">=3.11"
 authors = [
     { name = "AI Agents Platform Team" }
@@ -41,10 +41,10 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["poc/tests"]
+testpaths = ["tests"]
 python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 asyncio_mode = "auto"
-pythonpath = [".", "poc"]
-addopts = "-p poc.tests.platform_test_env"
+pythonpath = ["."]
+addopts = "-p tests.platform_test_env"

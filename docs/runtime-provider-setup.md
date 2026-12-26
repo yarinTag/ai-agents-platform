@@ -68,7 +68,7 @@ enabled. It is not an OS sandbox.
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `PLATFORM_DANGEROUSLY_SKIP_PERMISSIONS` | `false` | `true` restores unattended approval of every tool for all CLI runs. Prefer per-agent `allowed_tools` or the per-agent flag. |
-| `PLATFORM_WORKSPACE_ROOTS` | unset | Approved parent folders for project/agent working directories, separated by `:`. Paths outside them fail the run. `poc/workspaces` is always allowed and hosts the default workspace. `/` and your home folder itself are rejected as roots. |
+| `PLATFORM_WORKSPACE_ROOTS` | unset | Approved parent folders for project/agent working directories, separated by `:`. Paths outside them fail the run. `workspaces` is always allowed and hosts the default workspace. `/` and your home folder itself are rejected as roots. |
 | `PLATFORM_AGENT_ENV_PASSTHROUGH` | unset | Comma-separated variable names that may reach agent processes despite looking like credentials. |
 
 Authentication and callback secrets (`JWT_SECRET_KEY`, `SLACK_SIGNING_SECRET`,
@@ -94,7 +94,7 @@ provider and model. Authoring/playground do not create these transcripts.
 Source and whitespace were reviewed. Tests, type checking, build, application
 startup and live provider calls were not run because repository instructions
 prohibit runtime verification for this task. The new source cases are in
-`poc/tests/test_direct_runtime.py`; when authorized, run them with `--noconftest`.
+`tests/test_direct_runtime.py`; when authorized, run them with `--noconftest`.
 
 ## Session pricing and free endpoints
 Each model response records input/output tokens, cost provenance and a running session total in Usage & cost events. Workflow list, Logs and inspection distinguish free, estimated, provider-reported and unavailable costs. Resume preserves spend history; fork copies context with a new spend ledger. Old unpriced sessions cannot be retroactively priced reliably.

@@ -28,7 +28,7 @@ Leave the pilot off until the live checks are authorized and their results are r
 
 ## Offline preparation before a host exists
 
-`poc/prepare_shared_workspace_pilot.py` prepares an operator packet without
+`prepare_shared_workspace_pilot.py` prepares an operator packet without
 network, Docker, database access, schema installation, model calls or GitHub
 mutations. Preparation is allowed independently of live acceptance. Do not run
 the live deployment/execution steps until a native Linux/local Docker host,
@@ -41,7 +41,7 @@ this file. The generator rejects unknown fields and malformed targets; it does
 not establish that a resource exists or that a user has authority to use it.
 
 ```sh
-python3 poc/prepare_shared_workspace_pilot.py /explicit/pilot-config.json --output /explicit/new-pilot-packet
+python3 prepare_shared_workspace_pilot.py /explicit/pilot-config.json --output /explicit/new-pilot-packet
 ```
 
 The output directory must not exist and its parent must already be canonical.
@@ -83,7 +83,7 @@ or raw database exports into the worksheet. A generated packet or passing offlin
 CI fixture is never live acceptance. Fault scenarios and the existing legacy
 workflow regression still require the separately executed release matrix below.
 
-Module contracts: [pilot preparation](../../poc/pilot_preparation/AGENTS.md).
+Module contracts: [pilot preparation](../../pilot_preparation/AGENTS.md).
 
 ## Authorized deployment procedure (after preparation)
 
@@ -99,8 +99,8 @@ root against the intended existing SQLite file. No application imports or
 startup are needed by the installer.
 
 ```sh
-python3 poc/install_shared_workspace.py /absolute/path/to/platform.db --apply
-python3 poc/install_shared_workspace.py /absolute/path/to/platform.db
+python3 install_shared_workspace.py /absolute/path/to/platform.db --apply
+python3 install_shared_workspace.py /absolute/path/to/platform.db
 ```
 
 The first command applies the opt-in tables. The second uses SQLite read-only

@@ -24,14 +24,14 @@ Clean up technical debt, establish proper Python packaging, resolve dual-storage
 - Configure SQLite WAL mode for better concurrent access
 
 ### Files/Modules to Change
-- `poc/` → restructure as Python package
-- [`runtime_adapter.py`](../../poc/runtime_adapter.py) — remove mock fallback
-- [`persistence.py`](../../poc/persistence.py) — add WAL mode
-- [`backend/dependencies.py`](../../poc/backend/dependencies.py) — remove sys.path hacks
+- `` → restructure as Python package
+- [`runtime_adapter.py`](../../runtime_adapter.py) — remove mock fallback
+- [`persistence.py`](../../persistence.py) — add WAL mode
+- [`backend/dependencies.py`](../../backend/dependencies.py) — remove sys.path hacks
 - All `backend/api/*.py` files — fix imports
-- [`backend/api/skills.py`](../../poc/backend/api/skills.py) — remove hardcoded paths
-- [`backend/api/tasks.py`](../../poc/backend/api/tasks.py) — fix SSE content type
-- [`backend/api/agents.py`](../../poc/backend/api/agents.py) — fix timestamps
+- [`backend/api/skills.py`](../../backend/api/skills.py) — remove hardcoded paths
+- [`backend/api/tasks.py`](../../backend/api/tasks.py) — fix SSE content type
+- [`backend/api/agents.py`](../../backend/api/agents.py) — fix timestamps
 
 ### Dependencies
 - None (first phase)
@@ -77,14 +77,14 @@ Extract the `RuntimeAdapter` protocol, add the in-process event bus, create the 
 - Create a `MockAdapter` (explicitly labeled, for testing only)
 
 ### Files/Modules to Change
-- **NEW**: `poc/runtime/protocol.py` — RuntimeAdapter protocol
-- **NEW**: `poc/runtime/claude_adapter.py` — wraps existing adapter
-- **NEW**: `poc/events/bus.py` — EventBus
-- **NEW**: `poc/events/models.py` — event types and structures
-- [`persistence.py`](../../poc/persistence.py) — add `event_log` table
-- [`backend/api/tasks.py`](../../poc/backend/api/tasks.py) — refactor SSE
-- [`backend/api/events.py`](../../poc/backend/api/events.py) — add global SSE stream
-- [`backend/dependencies.py`](../../poc/backend/dependencies.py) — register EventBus
+- **NEW**: `runtime/protocol.py` — RuntimeAdapter protocol
+- **NEW**: `runtime/claude_adapter.py` — wraps existing adapter
+- **NEW**: `events/bus.py` — EventBus
+- **NEW**: `events/models.py` — event types and structures
+- [`persistence.py`](../../persistence.py) — add `event_log` table
+- [`backend/api/tasks.py`](../../backend/api/tasks.py) — refactor SSE
+- [`backend/api/events.py`](../../backend/api/events.py) — add global SSE stream
+- [`backend/dependencies.py`](../../backend/dependencies.py) — register EventBus
 
 ### Dependencies
 - Phase 0 (clean imports, proper packaging)
@@ -129,13 +129,13 @@ Add parent-child relationships to the agent data model, extend the database sche
 - Update agent creation form to include parent selection and role type
 
 ### Files/Modules to Change
-- [`config.py`](../../poc/config.py) — extend `AgentConfig`
-- [`persistence.py`](../../poc/persistence.py) — ALTER TABLE, new templates table
-- [`backend/api/agents.py`](../../poc/backend/api/agents.py) — hierarchy endpoints
+- [`config.py`](../../config.py) — extend `AgentConfig`
+- [`persistence.py`](../../persistence.py) — ALTER TABLE, new templates table
+- [`backend/api/agents.py`](../../backend/api/agents.py) — hierarchy endpoints
 - **NEW**: `backend/api/templates.py` — agent template CRUD
-- [`dashboard/src/types/agent.ts`](../../poc/dashboard/src/types/agent.ts) — add hierarchy types
-- [`dashboard/src/pages/Agents.tsx`](../../poc/dashboard/src/pages/Agents.tsx) — add hierarchy UI
-- [`dashboard/src/services/api.ts`](../../poc/dashboard/src/services/api.ts) — add hierarchy API calls
+- [`dashboard/src/types/agent.ts`](../../dashboard/src/types/agent.ts) — add hierarchy types
+- [`dashboard/src/pages/Agents.tsx`](../../dashboard/src/pages/Agents.tsx) — add hierarchy UI
+- [`dashboard/src/services/api.ts`](../../dashboard/src/services/api.ts) — add hierarchy API calls
 
 ### Dependencies
 - Phase 0 (schema migration patterns)
@@ -181,13 +181,13 @@ Build the orchestration layer that enables a manager agent to delegate tasks to 
 - Connect orchestration events to EventBus
 
 ### Files/Modules to Change
-- **NEW**: `poc/orchestration/engine.py` — main orchestration logic
-- **NEW**: `poc/orchestration/delegator.py` — task delegation
-- **NEW**: `poc/orchestration/collector.py` — result collection
-- **NEW**: `poc/orchestration/policies.py` — retry, timeout, concurrency policies
-- **NEW**: `poc/backend/api/orchestration.py` — orchestration API
-- [`persistence.py`](../../poc/persistence.py) — add `approvals` table
-- [`backend/main.py`](../../poc/backend/main.py) — register orchestration router
+- **NEW**: `orchestration/engine.py` — main orchestration logic
+- **NEW**: `orchestration/delegator.py` — task delegation
+- **NEW**: `orchestration/collector.py` — result collection
+- **NEW**: `orchestration/policies.py` — retry, timeout, concurrency policies
+- **NEW**: `backend/api/orchestration.py` — orchestration API
+- [`persistence.py`](../../persistence.py) — add `approvals` table
+- [`backend/main.py`](../../backend/main.py) — register orchestration router
 
 ### Dependencies
 - Phase 1 (RuntimeAdapter protocol, EventBus)
@@ -244,8 +244,8 @@ Replace the current CSS pseudo-3D office with a real pixel art Canvas-based visu
 - **NEW**: `dashboard/src/engine/AgentStateMachine.ts` — visual state machine
 - **NEW**: `dashboard/src/services/eventStream.ts` — SSE client
 - **NEW**: `dashboard/src/assets/sprites/` — pixel art assets
-- [`dashboard/src/pages/OfficeView.tsx`](../../poc/dashboard/src/pages/OfficeView.tsx) — integrate new canvas
-- [`dashboard/src/constants/models.ts`](../../poc/dashboard/src/constants/models.ts) — dynamic model list from API
+- [`dashboard/src/pages/OfficeView.tsx`](../../dashboard/src/pages/OfficeView.tsx) — integrate new canvas
+- [`dashboard/src/constants/models.ts`](../../dashboard/src/constants/models.ts) — dynamic model list from API
 
 ### Dependencies
 - Phase 1 (EventBus, global SSE)

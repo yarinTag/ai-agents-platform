@@ -46,7 +46,7 @@ Existing /workflows/:workflowId/logs?execution=<executionId> polls every five se
 
 ## Deferred verification
 
-poc/tests/test_organization_provider_credentials.py contains real SQLite/FastAPI source contracts for organization separation, encryption/AAD tampering, global fallback refusal, stale roles, disabled users, input redaction, atomic validation/encryption failure, worker rotation/revoke and command/tool environment hygiene. They were not executed. Existing tests that assumed global credentials/provider selection require migration to organization-scoped setup before becoming the regression acceptance gate.
+tests/test_organization_provider_credentials.py contains real SQLite/FastAPI source contracts for organization separation, encryption/AAD tampering, global fallback refusal, stale roles, disabled users, input redaction, atomic validation/encryption failure, worker rotation/revoke and command/tool environment hygiene. They were not executed. Existing tests that assumed global credentials/provider selection require migration to organization-scoped setup before becoming the regression acceptance gate.
 
 ## Explicit local migration (2026-11-03)
 At the user request, the sole local organization received its existing NVIDIA key encrypted under a newly generated ignored root .env PLATFORM_SECRETS_KEY. Existing tenant entries were preserved; legacy globals were retained. Enabled providers without stored credentials were disabled in imported configuration. No API calls, application startup or tests were performed. Restart the server to load the encryption key. This was an explicit local migration, not an automatic cross-tenant fallback.

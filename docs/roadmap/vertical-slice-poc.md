@@ -417,16 +417,16 @@ test('Agent state machine transitions correctly')
 
 | File | Purpose |
 |------|---------|
-| `poc/runtime/protocol.py` | RuntimeAdapter protocol |
-| `poc/runtime/claude_adapter.py` | Wrapped existing adapter |
-| `poc/runtime/mock_adapter.py` | Explicitly labeled mock |
-| `poc/events/bus.py` | In-process event bus |
-| `poc/events/models.py` | Event types and structures |
-| `poc/orchestration/engine.py` | Minimal orchestrator |
-| `poc/backend/api/orchestration.py` | Orchestration API endpoint |
-| `poc/tests/test_orchestrator.py` | Orchestrator unit tests |
-| `poc/tests/test_event_bus.py` | EventBus unit tests |
-| `poc/tests/test_poc_integration.py` | Integration tests |
+| `runtime/protocol.py` | RuntimeAdapter protocol |
+| `runtime/claude_adapter.py` | Wrapped existing adapter |
+| `runtime/mock_adapter.py` | Explicitly labeled mock |
+| `events/bus.py` | In-process event bus |
+| `events/models.py` | Event types and structures |
+| `orchestration/engine.py` | Minimal orchestrator |
+| `backend/api/orchestration.py` | Orchestration API endpoint |
+| `tests/test_orchestrator.py` | Orchestrator unit tests |
+| `tests/test_event_bus.py` | EventBus unit tests |
+| `tests/test_poc_integration.py` | Integration tests |
 | `dashboard/src/services/eventStream.ts` | SSE client |
 | `dashboard/src/engine/AgentStateMachine.ts` | Visual state machine |
 

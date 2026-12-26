@@ -1,0 +1,398 @@
+"""Disposable Kubernetes cases for installed guard observations and admission."""
+from contextlib import ExitStack
+from copy import deepcopy
+from pathlib import Path
+import time
+from uuid import uuid4
+
+import pytest
+
+from governance.sandbox_manifests import build_sandbox_bundle
+from tests.runner_kubernetes_support import (
+    cluster, create, delete, install_admission_policy, verify_pod_deadline_admission, verify_profile_admission,
+    verify_runtimeclass_protection,
+)
+from tests.test_runner_journal import make_plan
+from runner.kubernetes_inspect import Inspection, inspect_job
+from runner.kubernetes_prerequisites import RuntimeClassExpectation, inspect_prerequisites, scheduling_sha256
+from runner.kubernetes_protocol import ClusterConnection, ClusterTransportError, bind_manifest
+from runner.kubernetes_transport import KubernetesTransport
+from runner.kubernetes_workload import matches_workload_spec
+from runner.models import OwnedResource, RunnerMachineProfiles, RunnerPlan
+
+
+def _reader_token(admin, namespace, runtime_class, cleanup):
+    account = 'prerequisite-reader'
+    ns_path = f'/api/v1/namespaces/{namespace}'
+    create(admin, f'{ns_path}/serviceaccounts', {
+        'apiVersion': 'v1', 'kind': 'ServiceAccount', 'metadata': {'name': account},
+        'automountServiceAccountToken': False,
+    })
+    rbac_version = 'rbac.authorization.k8s.io/v1'
+    subject = {'kind': 'ServiceAccount', 'name': account, 'namespace': namespace}
+    for prefix, kind, name, rules in (
+        (f'/apis/{rbac_version}', 'ClusterRole', runtime_class, [
+            {'apiGroups': [''], 'resources': ['namespaces'], 'resourceNames': [namespace], 'verbs': ['get']},
+            {'apiGroups': ['node.k8s.io'], 'resources': ['runtimeclasses'],
+             'resourceNames': [runtime_class], 'verbs': ['get']},
+        ]),
+        (f'/apis/{rbac_version}/namespaces/{namespace}', 'Role', account, [
+            {'apiGroups': [''], 'resources': ['serviceaccounts'], 'resourceNames': ['sandbox'], 'verbs': ['get']},
+            {'apiGroups': [''], 'resources': ['resourcequotas'], 'resourceNames': ['attempt'], 'verbs': ['get']},
+            {'apiGroups': ['networking.k8s.io'], 'resources': ['networkpolicies'], 'verbs': ['get', 'list']},
+            {'apiGroups': ['batch'], 'resources': ['jobs'], 'resourceNames': ['agent'], 'verbs': ['get']},
+            {'apiGroups': [''], 'resources': ['pods'], 'verbs': ['list']},
+        ]),
+    ):
+        for resource in (
+            {'kind': kind, 'rules': rules},
+            {'kind': f'{kind}Binding', 'subjects': [subject],
+             'roleRef': {'apiGroup': 'rbac.authorization.k8s.io', 'kind': kind, 'name': name}},
+        ):
+            collection = f"{prefix}/{resource['kind'].lower()}s"
+            result = create(admin, collection, {**resource, 'apiVersion': rbac_version, 'metadata': {'name': name}})
+            if kind == 'ClusterRole':
+                cleanup.callback(delete, admin, f'{collection}/{name}', result['metadata']['uid'])
+    credential = create(admin, f'{ns_path}/serviceaccounts/{account}/token', {
+        'apiVersion': 'authentication.k8s.io/v1', 'kind': 'TokenRequest', 'spec': {'expirationSeconds': 600},
+    })
+    return credential['status']['token']
+
+
+def _verify_admitted_workload(admin, ns_path, job):
+    template = job['spec']['template']
+    expected = template['spec']
+    jobs_path = f"/apis/batch/v1/namespaces/{job['metadata']['namespace']}/jobs?dryRun=All"
+    admitted_job = create(admin, jobs_path, job)
+    assert matches_workload_spec(admitted_job['spec']['template']['spec'], expected)
+    pod = {'apiVersion': 'v1', 'kind': 'Pod',
+           'metadata': {**template['metadata'], 'name': 'admission-check'}, 'spec': deepcopy(expected)}
+    pods_path = f'{ns_path}/pods?dryRun=All'
+    admitted_pod = create(admin, pods_path, pod)
+    assert matches_workload_spec(admitted_pod['spec'], expected)
+    pod['spec']['containers'][0]['env'].append({'name': 'RUNNER_CONTRACT_FIXTURE', 'value': 'unapproved'})
+    changed = create(admin, pods_path, pod)
+    assert not matches_workload_spec(changed['spec'], expected)
+
+
+@pytest.mark.parametrize('machine_size', ['Standard', 'Large', 'X-Large'])
+def test_disposable_cluster_prerequisites_and_policy_drift(cluster, machine_size):
+    baseline = make_plan().model_dump()
+    attempt_id = uuid4().hex
+    runtime_name = f'prerequisites-{attempt_id}'
+    sizes = RunnerMachineProfiles.model_validate({
+        label: {**baseline['profile'], 'profile_id': profile_id, 'runtime_class': runtime_name,
+                'cpu_millis': cpu, 'memory_mib': memory}
+        for label, profile_id, cpu, memory in (
+            ('Standard', 'test-standard', 500, 512), ('Large', 'test-large', 1000, 1024),
+            ('X-Large', 'test-x-large', 2000, 2048),
+        )
+    })
+    profile = sizes.for_size(machine_size)
+    plan = RunnerPlan.model_validate({**baseline, 'profile': profile.model_dump(), 'attempt': {
+        **baseline['attempt'], 'attempt_id': attempt_id, 'profile_sha256': profile.fingerprint(),
+    }})
+    scheduling = {'nodeSelector': {'test.platform.ai/runner': 'prerequisite-fixture'}}
+    admin = cluster.admin
+    runtime_classes = '/apis/node.k8s.io/v1/runtimeclasses'
+    with ExitStack() as cleanup:
+        runtime = create(admin, runtime_classes, {
+            'apiVersion': 'node.k8s.io/v1', 'kind': 'RuntimeClass', 'metadata': {'name': runtime_name},
+            'handler': 'runc', 'scheduling': scheduling, 'overhead': {'podFixed': {
+                'cpu': f'{profile.runtime_cpu_overhead_millis}m', 'memory': f'{profile.runtime_memory_overhead_mib}Mi',
+            }},
+        })
+        approved = RuntimeClassExpectation(uid=runtime['metadata']['uid'], handler='runc',
+                                           scheduling_sha256=scheduling_sha256(scheduling))
+        cleanup.callback(delete, admin, f'{runtime_classes}/{runtime_name}', approved.uid)
+        namespace, account, policy, quota, job = build_sandbox_bundle(profile, plan.attempt)
+        namespace_name = namespace['metadata']['name']
+        ns_path = f'/api/v1/namespaces/{namespace_name}'
+        policies = f'/apis/networking.k8s.io/v1/namespaces/{namespace_name}/networkpolicies'
+        created = create(admin, '/api/v1/namespaces', bind_manifest(namespace, plan, None))
+        namespace_uid = created['metadata']['uid']
+        cleanup.callback(delete, admin, ns_path, namespace_uid)
+        guards = [created]
+        for path, manifest in ((f'{ns_path}/serviceaccounts', account), (policies, policy),
+                               (f'{ns_path}/resourcequotas', quota)):
+            guards.append(create(admin, path, bind_manifest(manifest, plan, namespace_uid)))
+        receipts = tuple(OwnedResource(kind=guard['kind'], name=guard['metadata']['name'],
+                                       uid=guard['metadata']['uid']) for guard in guards)
+        token = _reader_token(admin, namespace_name, runtime_name, cleanup)
+        bind_manifest(job, plan, namespace_uid)
+        connection = ClusterConnection(server=cluster.server, ca_pem=Path(cluster.ca_file).read_text())
+        with KubernetesTransport(plan, connection, lambda: token, lambda *args, **kwargs: False) as reader:
+            deadline = time.monotonic() + 20
+            while True:
+                try:
+                    inspect_prerequisites(reader, plan, receipts, approved)
+                    break
+                except ClusterTransportError as error:
+                    pending = {'QUOTA_NOT_OBSERVED', 'PREREQUISITE_READ_FAILED', 'CLUSTER_READ_REJECTED',
+                               'RUNTIME_CLASS_READ_REJECTED', 'NETWORK_POLICY_LIST_REJECTED'}
+                    if error.code not in pending or time.monotonic() >= deadline:
+                        raise
+                    time.sleep(0.2)
+            verify_profile_admission(admin, cleanup, sizes, plan, job)
+            _verify_admitted_workload(admin, ns_path, job)
+            extra = deepcopy(policy)
+            extra['metadata']['name'] = 'unexpected-policy'
+            create(admin, policies, extra)
+            with pytest.raises(ClusterTransportError, match='NETWORK_POLICY_INVENTORY_MISMATCH') as error:
+                inspect_prerequisites(reader, plan, receipts, approved)
+            assert error.value.outcome == 'READ_FAILED'
+        if machine_size == 'Standard':
+            verify_runtimeclass_protection(admin, sizes, runtime)
+            admitted = verify_pod_deadline_admission(admin, cleanup, plan, job)
+            job_receipt = OwnedResource(kind='Job', name='agent', uid=admitted['metadata']['uid'])
+            with KubernetesTransport(plan, connection, lambda: token, lambda *_: False) as reader:
+                deadline = time.monotonic() + 15
+                while True:
+                    observed = inspect_job(reader, plan, (*receipts, job_receipt))
+                    if observed == Inspection('PENDING', 'POD_UNSCHEDULABLE'):
+                        break
+                    assert observed.reason in ('OWNED_POD_NOT_OBSERVED', 'JOB_PRESENT_NOT_AGENT_READINESS',
+                                               'JOB_CHANGED_DURING_INSPECTION'), observed
+                    assert time.monotonic() < deadline, observed
+                    time.sleep(0.2)
+                wrong = job_receipt.model_copy(update={'uid': 'foreign-uid'})
+                assert inspect_job(reader, plan, (*receipts, wrong)) == Inspection('UNKNOWN', 'JOB_IDENTITY_MISMATCH')
+                with pytest.raises(ClusterTransportError, match='PATH_OUTSIDE_PLAN'):
+                    reader.job_pods('uid,unrelated=true')
+
+
+def test_disposable_cluster_enforces_runner_network_policy_at_admission(cluster):
+    plan = make_plan()
+    namespace, _, policy, _, _ = build_sandbox_bundle(plan.profile, plan.attempt)
+    namespace_name = namespace['metadata']['name']
+    ordinary_namespace = f'ordinary-network-{uuid4().hex}'
+    policies = f'/apis/networking.k8s.io/v1/namespaces/{namespace_name}/networkpolicies'
+    admin = cluster.admin
+    with ExitStack() as cleanup:
+        for name in (namespace_name, ordinary_namespace):
+            # Scope comes from the reserved namespace name, even without its labels.
+            result = create(admin, '/api/v1/namespaces', {
+                'apiVersion': 'v1', 'kind': 'Namespace', 'metadata': {'name': name},
+            })
+            cleanup.callback(delete, admin, f'/api/v1/namespaces/{name}', result['metadata']['uid'])
+        install_admission_policy(admin, cleanup, 'sandbox-network-admission.yaml')
+        install_admission_policy(admin, cleanup, 'sandbox-namespace-admission.yaml')
+
+        extra = deepcopy(policy)
+        extra['metadata']['name'] = 'extra'
+        deadline = time.monotonic() + 20
+        while True:
+            response = admin.post(f'{policies}?dryRun=All', json=extra)
+            if response.status_code != 201:
+                break
+            if time.monotonic() >= deadline:
+                pytest.fail('Runner network admission did not become effective.')
+            time.sleep(0.2)
+        _assert_network_admission_denied(response)
+
+        created = create(admin, policies, policy)
+        policy_path = f'{policies}/deny-all'
+        for change in ({'egress': [{}]}, {'ingress': [{}]}, {'policyTypes': ['Ingress']},
+                       {'podSelector': {'matchLabels': {'app': 'one'}}}):
+            response = admin.patch(f'{policy_path}?dryRun=All', json={'spec': change},
+                                   headers={'Content-Type': 'application/merge-patch+json'})
+            _assert_network_admission_denied(response)
+        assert admin.get(policy_path).json()['metadata']['uid'] == created['metadata']['uid']
+        _verify_retirement_permissions(admin, cleanup, namespace_name, policy_path)
+
+        extra['metadata']['namespace'] = ordinary_namespace
+        ordinary = f'/apis/networking.k8s.io/v1/namespaces/{ordinary_namespace}/networkpolicies'
+        assert create(admin, f'{ordinary}?dryRun=All', extra)['metadata']['name'] == 'extra'
+
+        delete(admin, policy_path, created['metadata']['uid'])
+
+
+def _verify_retirement_permissions(admin, cleanup, namespace, policy_path):
+    """A real RBAC delete grant cannot bypass the named retirement gate."""
+    subject = 'retirement-' + uuid4().hex
+    rbac = '/apis/rbac.authorization.k8s.io/v1'
+    roles = f'{rbac}/namespaces/{namespace}/roles'
+    role = create(admin, roles, {
+        'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'Role',
+        'metadata': {'name': subject},
+        'rules': [{'apiGroups': ['networking.k8s.io'], 'resources': ['networkpolicies'],
+                   'resourceNames': ['deny-all'], 'verbs': ['delete']}],
+    })
+    binding = create(admin, f'{rbac}/namespaces/{namespace}/rolebindings', {
+        'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'RoleBinding',
+        'metadata': {'name': subject},
+        'roleRef': {'apiGroup': 'rbac.authorization.k8s.io', 'kind': 'Role', 'name': subject},
+        'subjects': [{'kind': 'User', 'name': subject}],
+    })
+    assert binding['metadata']['name'] == subject
+    cluster_role = create(admin, f'{rbac}/clusterroles', {
+        'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'ClusterRole',
+        'metadata': {'name': subject},
+        'rules': [{'apiGroups': [''], 'resources': ['namespaces'],
+                   'resourceNames': [namespace], 'verbs': ['delete']}],
+    })
+    cleanup.callback(delete, admin, f'{rbac}/clusterroles/{subject}', cluster_role['metadata']['uid'])
+    cluster_binding = create(admin, f'{rbac}/clusterrolebindings', {
+        'apiVersion': 'rbac.authorization.k8s.io/v1', 'kind': 'ClusterRoleBinding',
+        'metadata': {'name': subject},
+        'roleRef': {'apiGroup': 'rbac.authorization.k8s.io', 'kind': 'ClusterRole', 'name': subject},
+        'subjects': [{'kind': 'User', 'name': subject}],
+    })
+    cleanup.callback(delete, admin, f'{rbac}/clusterrolebindings/{subject}', cluster_binding['metadata']['uid'])
+    headers = {'Impersonate-User': subject}
+    for path, message in ((policy_path, 'Runner network protection removal requires dedicated retirement authority'),
+                          (f'/api/v1/namespaces/{namespace}', 'Runner Namespace removal requires dedicated retirement authority')):
+        deadline = time.monotonic() + 20
+        while True:
+            response = admin.delete(f'{path}?dryRun=All', headers=headers)
+            if response.status_code == 403 and message in response.json()['message']:
+                break
+            if time.monotonic() >= deadline or response.status_code != 403:
+                pytest.fail(f'Unexpected retirement admission status {response.status_code}: {response.text}')
+            time.sleep(0.2)
+    # The extra grant is resource-name scoped and exercised on the same actor.
+    role['rules'][0]['verbs'].append('retire')
+    admin.put(f'{roles}/{subject}', json=role).raise_for_status()
+    deadline = time.monotonic() + 20
+    while True:
+        response = admin.delete(f'{policy_path}?dryRun=All', headers=headers)
+        if response.status_code in (200, 202):
+            break
+        if time.monotonic() >= deadline or response.status_code != 403:
+            pytest.fail(f'Explicit retirement permission failed: {response.text}')
+        time.sleep(0.2)
+    assert admin.get(policy_path).status_code == 200
+
+
+def _assert_network_admission_denied(response):
+    assert response.status_code == 403, response.text
+    assert 'Runner namespaces require the single deny-all' in response.json()['message']
+
+
+def test_disposable_cluster_fences_job_to_current_namespace_identity(cluster):
+    plan = make_plan()
+    plan = plan.model_copy(update={'deadline_at': plan.requested_at + 300})
+    namespace, *_, job = build_sandbox_bundle(plan.profile, plan.attempt)
+    job['spec']['activeDeadlineSeconds'] = 60
+    bind_manifest(namespace, plan)
+    name = namespace['metadata']['name']
+    namespaces = '/api/v1/namespaces'
+    namespace_path = f'{namespaces}/{name}'
+    jobs = f'/apis/batch/v1/namespaces/{name}/jobs'
+    admin = cluster.admin
+    with ExitStack() as cleanup:
+        install_admission_policy(admin, cleanup, 'sandbox-job-admission.yaml')
+        install_admission_policy(admin, cleanup, 'sandbox-namespace-admission.yaml')
+        with ExitStack() as original_namespace:
+            original = create(admin, namespaces, namespace)
+            original_uid = original['metadata']['uid']
+            original_namespace.callback(delete, admin, namespace_path, original_uid)
+            deadline = time.monotonic() + 20
+            while True:
+                response = admin.post(f'{jobs}?dryRun=All', json=job)
+                if response.status_code != 201:
+                    break
+                if time.monotonic() >= deadline:
+                    pytest.fail('Runner Job admission did not become effective.')
+                time.sleep(0.2)
+            _assert_job_binding_denied(response)
+            bind_manifest(job, plan, original_uid)
+            assert create(admin, f'{jobs}?dryRun=All', job)['metadata']['name'] == 'agent'
+            drift = deepcopy(job)
+            del drift['spec']['template']['metadata']['annotations']['platform.ai/namespace-uid']
+            _assert_job_binding_denied(admin.post(f'{jobs}?dryRun=All', json=drift))
+            overlong = deepcopy(job)
+            overlong['spec']['activeDeadlineSeconds'] = plan.profile.deadline_seconds
+            _assert_job_deadline_denied(admin.post(f'{jobs}?dryRun=All', json=overlong))
+            _verify_namespace_binding_is_immutable(admin, namespace_path)
+
+        stale_job = deepcopy(job)
+        replacement = create(admin, namespaces, namespace)
+        replacement_uid = replacement['metadata']['uid']
+        cleanup.callback(delete, admin, namespace_path, replacement_uid)
+        assert replacement_uid != original_uid
+        bind_manifest(job, plan, replacement_uid)
+        job['spec']['suspend'] = True
+        deadline = time.monotonic() + 20
+        while True:
+            response = admin.post(f'{jobs}?dryRun=All', json=job)
+            if response.status_code == 201:
+                break
+            _assert_job_binding_denied(response)
+            if time.monotonic() >= deadline:
+                pytest.fail('Runner Job admission did not observe the replacement namespace.')
+            time.sleep(0.2)
+        _assert_job_binding_denied(admin.post(f'{jobs}?dryRun=All', json=stale_job))
+        create(admin, jobs, job)
+        headers = {'Content-Type': 'application/merge-patch+json'}
+        response = admin.patch(f'{jobs}/agent?dryRun=All',
+                               json={'metadata': {'annotations': {'test.platform.ai/fixture': 'allowed'}}},
+                               headers=headers)
+        assert response.status_code == 200, response.text
+        for field, value in (('namespace-uid', original_uid),
+                             ('plan-sha256', '1' * 64), ('profile-sha256', '2' * 64), ('deadline-at', '1')):
+            patch = {'metadata': {'annotations': {f'platform.ai/{field}': value}}}
+            response = admin.patch(f'{jobs}/agent?dryRun=All', json=patch, headers=headers)
+            _assert_job_binding_denied(response)
+
+        for spec in ({'activeDeadlineSeconds': 61}, {'activeDeadlineSeconds': None}, {'suspend': False}):
+            response = admin.patch(f'{jobs}/agent?dryRun=All', json={'spec': spec}, headers=headers)
+            _assert_job_deadline_denied(response)
+        response = admin.patch(f'{jobs}/agent?dryRun=All', json={'spec': {'activeDeadlineSeconds': 30}},
+                               headers=headers)
+        assert response.status_code == 200, response.text
+        _verify_expired_job_cannot_backdate_creation(admin, cleanup)
+
+
+def _assert_job_binding_denied(response):
+    assert response.status_code == 403, response.text
+    assert 'Runner Job does not match the current namespace and its bound plan' in response.json()['message']
+
+
+def _assert_job_deadline_denied(response):
+    assert response.status_code == 403, response.text
+    assert 'Runner Job duration must fit the server-observed attempt deadline' in response.json()['message']
+
+
+def _verify_expired_job_cannot_backdate_creation(admin, cleanup):
+    now = int(time.time())
+    plan = make_plan('expired-runner-fixture').model_copy(update={
+        'requested_at': now - 120, 'deadline_at': now - 60,
+    })
+    namespace, *_, job = build_sandbox_bundle(plan.profile, plan.attempt)
+    created = create(admin, '/api/v1/namespaces', bind_manifest(namespace, plan))
+    name, uid = created['metadata']['name'], created['metadata']['uid']
+    cleanup.callback(delete, admin, f'/api/v1/namespaces/{name}', uid)
+    job['spec']['activeDeadlineSeconds'] = 1
+    bind_manifest(job, plan, uid)
+    jobs = f'/apis/batch/v1/namespaces/{name}/jobs?dryRun=All'
+    _assert_job_deadline_denied(admin.post(jobs, json=job))
+    job['metadata']['creationTimestamp'] = '1970-01-02T00:00:00Z'
+    _assert_job_deadline_denied(admin.post(jobs, json=job))
+
+
+def _verify_namespace_binding_is_immutable(admin, path):
+    headers = {'Content-Type': 'application/merge-patch+json'}
+    changes = (
+        {'annotations': {'platform.ai/plan-sha256': '1' * 64}},
+        {'annotations': {'platform.ai/profile-sha256': None}},
+        {'annotations': {'platform.ai/deadline-at': '1'}},
+        {'labels': {'platform.ai/tenant': 'changed'}},
+        {'labels': {'pod-security.kubernetes.io/enforce': 'baseline'}},
+        {'labels': {'pod-security.kubernetes.io/enforce-version': None}},
+    )
+    deadline = time.monotonic() + 20
+    while True:
+        probe = admin.patch(f'{path}?dryRun=All', json={'metadata': changes[0]}, headers=headers)
+        if probe.status_code != 200:
+            break
+        if time.monotonic() >= deadline:
+            pytest.fail('Runner Namespace admission did not become effective.')
+        time.sleep(0.2)
+    for change in changes:
+        response = admin.patch(path, json={'metadata': change}, headers=headers)
+        assert response.status_code == 403, response.text
+        assert 'Runner Namespace plan annotations, identity labels' in response.json()['message']
+    response = admin.patch(path, json={'metadata': {'annotations': {'test.platform.ai/fixture': 'allowed'}}},
+                           headers=headers)
+    assert response.status_code == 200, response.text

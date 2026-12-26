@@ -51,7 +51,7 @@ Confirm one authoritative receiver and database. With operational authorization,
 
 ## Manual Direct provider acceptance
 
-Run `poc/tests/test_direct_provider_live.py` only with an isolated Anthropic or
+Run `tests/test_direct_provider_live.py` only with an isolated Anthropic or
 OpenAI project and explicit budget approval. The test uses a temporary SQLite
 database, generated tenant workspace and synthetic document. It launches the
 normal Direct worker through a workflow, checks persisted Read/Edit trace and
@@ -75,7 +75,7 @@ credential through the named file, which must contain a single key.
 With the development environment installed, run:
 
 ```shell
-uv run --no-sync python -m pytest --noconftest -q poc/tests/test_direct_provider_live.py
+uv run --no-sync python -m pytest --noconftest -q tests/test_direct_provider_live.py
 ```
 
 The worker receives one third of the configured budget for each phase
@@ -90,7 +90,7 @@ provider fixtures and does not invoke this manual acceptance.
 
 ### Manual paid evaluation acceptance
 
-`poc/tests/test_workflow_evaluation_live.py` uses the same explicit model,
+`tests/test_workflow_evaluation_live.py` uses the same explicit model,
 credential file, token prices and total budget as the Direct provider test.
 Enable it separately through `PLATFORM_LIVE_EVALUATION_ACCEPTANCE=isolated-provider-project`.
 The budget is for two bounded generation workflows and two durable judge
@@ -100,7 +100,7 @@ while the rubric remains identical. The judge must produce scores 0 and 100,
 with one settled charge for each revision and no new charge when sampling repeats.
 
 ```shell
-uv run --no-sync python -m pytest --noconftest -q --junitxml=evaluation-acceptance.xml poc/tests/test_workflow_evaluation_live.py
+uv run --no-sync python -m pytest --noconftest -q --junitxml=evaluation-acceptance.xml tests/test_workflow_evaluation_live.py
 ```
 
 Use the designated provider project spending limit in addition to the local
@@ -109,7 +109,7 @@ cost. The ordinary CI evaluation uses scripted local providers.
 
 ## Manual GitHub App read acceptance
 
-The Linux-only `poc/tests/test_github_app_live.py` verifies authorized branch
+The Linux-only `tests/test_github_app_live.py` verifies authorized branch
 discovery and a real parallel Git checkout through repository-scoped short-lived
 installation tokens. Use two small dedicated repositories from the same
 installation. Supply their expected branch commits and selected file paths in
@@ -130,15 +130,15 @@ selects at least one ordinary file or directory. A branch update during
 acceptance requires a fresh operator-approved expected commit.
 
 ```shell
-uv run --no-sync python -m pytest --noconftest -q poc/tests/test_github_app_live.py
+uv run --no-sync python -m pytest --noconftest -q tests/test_github_app_live.py
 ```
 
-For a separate GitLab test project, `poc/tests/test_gitlab_read_live.py` is the
+For a separate GitLab test project, `tests/test_gitlab_read_live.py` is the
 existing opt-in metadata, ref and bounded pinned snapshot check.
 
 ## Manual GitHub App draft and impact acceptance
 
-The separate `poc/tests/test_github_app_draft_live.py` performs one actual
+The separate `tests/test_github_app_draft_live.py` performs one actual
 publication to a dedicated test repository. The Linux Docker workflow uses a
 local scripted model endpoint, the normal isolated Edit tool, host Git
 publication and the real GitHub App API. The test also requests the newly
@@ -160,7 +160,7 @@ changes that line to `platform-acceptance-after`. Run with a private JUnit
 report to retain the draft number, URL, workflow ID and commit.
 
 ```shell
-uv run --no-sync python -m pytest --noconftest -q --junitxml=draft-acceptance.xml poc/tests/test_github_app_draft_live.py
+uv run --no-sync python -m pytest --noconftest -q --junitxml=draft-acceptance.xml tests/test_github_app_draft_live.py
 ```
 
 The test leaves the created draft and branch available for subsequent
