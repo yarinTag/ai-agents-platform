@@ -38,6 +38,30 @@ class Actor:
         return next((department for department, rank in self.departments.items() if rank >= level), None)
 
 
+def _expand_manager_descendants(db, org_id, departments):
+    """Downward RBAC inheritance: a MANAGER (rank >= 3) of a Department/Group inherits management of its child Groups/Teams."""
+    manager_roots = [(dept_id, rank) for dept_id, rank in departments.items() if rank >= 3]
+    if not manager_roots:
+        return departments
+    children_by_parent = {}
+    for dept in db.list_departments(organization_id=org_id):
+        if dept and dept.parent_department_id:
+            children_by_parent.setdefault(dept.parent_department_id, []).append(dept.id)
+    expanded = dict(departments)
+    for root_id, rank in manager_roots:
+        stack = list(children_by_parent.get(root_id, ()))
+        visited = {root_id}
+        while stack:
+            child_id = stack.pop()
+            if child_id in visited:
+                continue
+            visited.add(child_id)
+            if expanded.get(child_id, 0) < rank:
+                expanded[child_id] = rank
+            stack.extend(children_by_parent.get(child_id, ()))
+    return expanded
+
+
 def load_actor(request, db):
     claims = getattr(request.state, "user", None) or {}
     org_id = claims.get("org_id")
@@ -66,6 +90,7 @@ def load_actor(request, db):
                        for m in db.get_user_departments(user_id)
                        if m.get("organization_id") == org_id and m.get("department_id")}
         departments = {key: value for key, value in departments.items() if value > 0}
+        departments = _expand_manager_descendants(db, org_id, departments)
     if not service:
         role_names = {rank: name for name, rank in LEVELS.items()}
         request.state.user = {**request.state.user, "departments": [

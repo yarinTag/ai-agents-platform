@@ -11,7 +11,7 @@ import { useRuntimeSetupText } from '../i18n/runtimeSetup';
 import { useOrgWorkflowsCanvasText } from '../i18n/orgWorkflowsCanvas';
 import { RuntimeSettingsPanel } from '../components/common/RuntimeSettingsPanel';
 import {
-  getDepartments, createDepartment, getDepartmentMembers,
+  getDepartments, createDepartment, updateDepartment, getDepartmentMembers,
   bulkInviteDepartmentMembers, removeDepartmentMember, getOrganizationUsers, getWorkflows,
 } from '../services/api';
 import { Department, DepartmentMember, OrganizationUser, InvitationRecord } from '../types/auth';
@@ -145,6 +145,23 @@ export const OrganizationPage: React.FC = () => {
     await Promise.all([loadDepartments(), loadOrgUsers(), loadWorkflows()]);
     if (selectedDeptId) {
       await loadDepartmentMembers(selectedDeptId);
+    }
+  };
+
+  // Handle department update (name / budget / action)
+  const handleUpdateDepartment = async (deptId: string, values: any) => {
+    try {
+      await updateDepartment(deptId, {
+        name: values.name?.trim(),
+        monthly_budget_usd: values.monthly_budget_usd,
+        budget_action: values.budget_action,
+      });
+      message.success(t('departments.updatedSuccess'));
+      await loadDepartments();
+      await refreshUserProfile();
+    } catch (err: any) {
+      message.error(err.response?.data?.detail || t('departments.updateFailed'));
+      throw err;
     }
   };
 
@@ -409,6 +426,7 @@ export const OrganizationPage: React.FC = () => {
                   departments={departmentsList}
                   loading={loadingDepts}
                   onCreateDepartment={handleCreateDepartment}
+                  onUpdateDepartment={handleUpdateDepartment}
                   creating={creatingDept}
                   onManageTeam={handleManageTeam}
                 />

@@ -160,6 +160,12 @@ export const en = {
     allocatedToChildren: 'Allocated to children',
     unallocatedBudget: 'Unallocated',
     availableSuffix: 'available',
+    editBudget: 'Edit Budget',
+    editBudgetTitle: 'Edit Unit Budget',
+    updatedSuccess: 'Budget updated successfully!',
+    updateFailed: 'Failed to update budget',
+    minBudgetHint: 'Min allowed (allocated to children)',
+    maxBudgetHint: 'Max allowed (from parent pool)',
   },
   agents: {
     agentsTitle: 'AI Agents Fleet',

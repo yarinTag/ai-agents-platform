@@ -2,7 +2,8 @@
 
 `DepartmentsBudgetTab.tsx` renders an expandable `DEPARTMENT → GROUP → TEAM` hierarchy
 tree with unit-type badges, rolled-up spend progress, child budget allocation/remaining
-summaries, and parent selectors displaying remaining available budget (EN/HE RTL).
+summaries, inline budget editing via `PUT /api/v1/departments/{id}` (`organizationApi.updateDepartment`)
+with live parent/children min/max bounds, and parent selectors displaying remaining available budget (EN/HE RTL).
 
 The **AI Regression Platform Hub** (`/regression`, `src/pages/RegressionHub.tsx`,
 `src/pages/regression/RegressionOverviewTab.tsx`, `RegressionSuitesTab.tsx`,

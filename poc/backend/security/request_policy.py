@@ -95,10 +95,26 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
         parent = actor.db.get_task_run(parameters.get('run_id'))
         require_task_principal(actor.db, request, parameters.get('run_id'),
             project_id=body.get('project_id') if body.get('project_id') is not None else getattr(parent, 'project_id', None))
-    # Membership/invitation removal is always admin-only, including foreign IDs.
-    if domain in ("organizations", "departments") and request.method not in ("GET", "HEAD"):
+    # Membership/invitation removal and root department mutations are admin-only,
+    # while a MANAGER of a parent Department/Group may create/update child Groups/Teams.
+    if domain == "organizations" and request.method not in ("GET", "HEAD"):
         actor.require(level=4)
-    if level in (2, 3) and not any(rank >= level for rank in actor.departments.values()):
+    if domain == "departments" and request.method not in ("GET", "HEAD"):
+        if request.method == "POST" and path.rstrip("/") == "/api/v1/departments":
+            parent_id = body.get("parent_department_id")
+            if parent_id and actor.allows(parent_id, 3, selected=False):
+                pass
+            else:
+                actor.require(level=4)
+        elif request.method == "PUT" and request.path_params.get("dept_id"):
+            target_id = request.path_params["dept_id"]
+            if actor.allows(target_id, 3, selected=False):
+                pass
+            else:
+                actor.require(level=4)
+        else:
+            actor.require(level=4)
+    if level in (2, 3) and not actor.admin and not any(rank >= level for rank in actor.departments.values()):
         raise HTTPException(403, "This operation requires an authorized department role.")
     if domain in ("agents", "workflows") and request.method == "POST" and not request.path_params and path in ("/api/v1/agents", "/api/v1/workflows"):
         actor.require(body.get("department_id") or actor.default_department(), level)

@@ -45,7 +45,8 @@ ROUTE_PERMISSIONS = {
         admin='install_connector update_connector uninstall_connector test_connector test_channel_message discover_resources grant_permission revoke_permission'),
     'organizations': rules(read='list_organizations get_organization', admin='create_organization update_organization list_organization_users'),
     'departments': rules(read='list_departments get_department check_department_budget list_department_mcp_access get_department_mcp_access check_department_mcp_permission list_department_members',
-        admin='create_department update_department grant_department_mcp_access revoke_department_mcp_access bulk_invite_department_members remove_department_member'),
+        manage='create_department update_department',
+        admin='grant_department_mcp_access revoke_department_mcp_access bulk_invite_department_members remove_department_member'),
 }
 
 

@@ -122,6 +122,14 @@ export interface CreateDepartmentDto {
   unit_type?: 'DEPARTMENT' | 'GROUP' | 'TEAM';
 }
 
+export interface UpdateDepartmentDto {
+  name?: string;
+  description?: string;
+  monthly_budget_usd?: number;
+  budget_action?: string;
+  alert_threshold_pct?: number;
+}
+
 export interface BulkInviteDto {
   emails: string[];
   role: string;

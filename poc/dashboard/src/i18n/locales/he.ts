@@ -162,6 +162,12 @@ export const he: TranslationDictionary = {
     allocatedToChildren: 'מוקצה לתתי-יחידות',
     unallocatedBudget: 'פנוי להקצאה',
     availableSuffix: 'פנוי',
+    editBudget: 'ערוך תקציב',
+    editBudgetTitle: 'עריכת תקציב יחידה',
+    updatedSuccess: 'התקציב עודכן בהצלחה!',
+    updateFailed: 'עדכון התקציב נכשל',
+    minBudgetHint: 'מינימום מותר (מוקצה לתתי-יחידות)',
+    maxBudgetHint: 'מקסימום מותר (מתוך תקציב ההורה)',
   },
   agents: {
     agentsTitle: 'צי סוכני ה-AI',

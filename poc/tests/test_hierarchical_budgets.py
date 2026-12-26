@@ -135,3 +135,99 @@ def test_organizations_api_hierarchical_units(tmp_path, monkeypatch):
         assert grp_view['unit_type'] == 'GROUP'
         assert grp_view['allocated_children_budget_usd'] == 150.0
         assert grp_view['remaining_unallocated_budget_usd'] == 50.0
+
+        # Valid inline PUT budget update within Group ceiling succeeds; exceeding ceiling fails 422.
+        team_id = t_ok.json()['id']
+        up_ok = client.put(f'/api/v1/departments/{team_id}', json={'monthly_budget_usd': 175.0})
+        assert up_ok.status_code == 200 and up_ok.json()['monthly_budget_usd'] == 175.0
+        up_over = client.put(f'/api/v1/departments/{team_id}', json={'monthly_budget_usd': 210.0})
+        assert up_over.status_code == 422
+        shrink_grp = client.put(f'/api/v1/departments/{grp_id}', json={'monthly_budget_usd': 100.0})
+        assert shrink_grp.status_code == 422
+
+
+def test_group_manager_inherits_child_team_management_only(tmp_path, monkeypatch):
+    monkeypatch.setenv('PLATFORM_DEV_MODE', '1')
+    db = _setup_db(tmp_path)
+    dept = db.create_department(id='d_root', name='Eng', monthly_budget_usd=500.0, organization_id='org1', unit_type='DEPARTMENT')
+    grp1 = db.create_department(id='g_one', name='Group 1', monthly_budget_usd=250.0, organization_id='org1', parent_department_id=dept.id, unit_type='GROUP')
+    grp2 = db.create_department(id='g_two', name='Group 2', monthly_budget_usd=250.0, organization_id='org1', parent_department_id=dept.id, unit_type='GROUP')
+    t1 = db.create_department(id='t_one', name='Team 1', monthly_budget_usd=100.0, organization_id='org1', parent_department_id=grp1.id, unit_type='TEAM')
+    t2 = db.create_department(id='t_two', name='Team 2', monthly_budget_usd=100.0, organization_id='org1', parent_department_id=grp2.id, unit_type='TEAM')
+
+    mgr = db.create_user(id='mgr1', organization_id='org1', email='mgr@example.test', full_name='Group Mgr', role='MANAGER')
+    db.add_user_to_department(grp1.id, mgr.id, role='MANAGER')
+
+    op = db.create_user(id='op1', organization_id='org1', email='op@example.test', full_name='Team Op', role='OPERATOR')
+    db.add_user_to_department(t1.id, op.id, role='OPERATOR')
+
+    app = FastAPI()
+    register_routers(app)
+    app.dependency_overrides[get_db_manager] = lambda: db
+
+    mgr_token = create_access_token({'sub': mgr.id, 'org_id': 'org1', 'role': 'MANAGER'})
+    with TestClient(app, headers={'Authorization': f'Bearer {mgr_token}'}) as client:
+        # Group Manager inherits access to child Team 1 and can adjust its budget within Group 1.
+        assert client.put(f'/api/v1/departments/{t1.id}', json={'monthly_budget_usd': 120.0}).status_code == 200
+        # Group Manager can create a new Team inside Group 1 within remaining $130.
+        new_team = client.post('/api/v1/departments', json={
+            'name': 'Team 1B', 'monthly_budget_usd': 80.0, 'unit_type': 'TEAM', 'parent_department_id': grp1.id,
+        })
+        assert new_team.status_code == 201, new_team.text
+        # Group Manager CANNOT create a root Department (admin-only).
+        assert client.post('/api/v1/departments', json={'name': 'Rogue Dept', 'monthly_budget_usd': 50.0}).status_code == 403
+        # Group Manager CANNOT modify Team 2 in sibling Group 2.
+        assert client.put(f'/api/v1/departments/{t2.id}', json={'monthly_budget_usd': 50.0}).status_code in (403, 404)
+
+    op_token = create_access_token({'sub': op.id, 'org_id': 'org1', 'role': 'OPERATOR'})
+    with TestClient(app, headers={'Authorization': f'Bearer {op_token}'}) as client:
+        # Operator cannot update Team 1 budget (masked as 403 or 404 by resource policy).
+        assert client.put(f'/api/v1/departments/{t1.id}', json={'monthly_budget_usd': 90.0}).status_code in (403, 404)
+
+
+def test_postgres_budget_hierarchy_helpers_sorted_locks_and_rollup():
+    from storage.postgres_budget_hierarchy import pg_check_ancestor_budgets
+    from storage.postgres_live_ports import BudgetExceededError
+
+    depts = {
+        'd1': {'id': 'd1', 'name': 'Dept', 'organization_id': 'org1', 'parent_department_id': None, 'monthly_budget_usd': 100.0, 'budget_action': 'HARD_STOP'},
+        'g1': {'id': 'g1', 'name': 'Group', 'organization_id': 'org1', 'parent_department_id': 'd1', 'monthly_budget_usd': 50.0, 'budget_action': 'HARD_STOP'},
+        't1': {'id': 't1', 'name': 'Team', 'organization_id': 'org1', 'parent_department_id': 'g1', 'monthly_budget_usd': 40.0, 'budget_action': 'HARD_STOP'},
+    }
+    spend_by_unit = {'d1': 0.0, 'g1': 0.0, 't1': 35.0}
+    locks_acquired = []
+
+    class FakeCursor:
+        def __init__(self):
+            self._one = None
+            self._all = []
+
+        def execute(self, query, params=()):
+            q = ' '.join(query.split())
+            if 'pg_advisory_xact_lock' in q:
+                locks_acquired.append(params[1])
+            elif 'FROM departments WHERE organization_id = %s AND id = %s' in q:
+                self._one = depts.get(params[1])
+            elif 'FROM departments WHERE organization_id = %s AND parent_department_id = %s' in q:
+                self._all = [{'id': k} for k, v in depts.items() if v['parent_department_id'] == params[1]]
+            elif 'FROM workflow_executions' in q:
+                self._one = {'total': spend_by_unit.get(params[1], 0.0)}
+            elif 'FROM workflow_builder_jobs' in q:
+                self._one = {'total': 0.0}
+            elif 'GROUP BY r.execution_id' in q:
+                self._all = []
+            elif 'SUM(reserved_micros)' in q:
+                self._one = {'held': 0}
+
+        def fetchone(self):
+            return self._one
+
+        def fetchall(self):
+            return self._all
+
+    cur = FakeCursor()
+    # $10 request on Team (spend $35 + $10 = $45 >= Team limit $40) must fail closed and acquire sorted locks.
+    with pytest.raises(BudgetExceededError, match="Unit 'Team'"):
+        pg_check_ancestor_budgets(cur, 'org1', 't1', 10_000_000, '2026-12%', BudgetExceededError)
+    assert locks_acquired == ['d1', 'g1', 't1']
+

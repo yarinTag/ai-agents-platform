@@ -1,5 +1,12 @@
 # AGENTS.md - Security & Production Hardening Service
 
+`identity.py` expands downward `MANAGER` inheritance (`_expand_manager_descendants`) across
+the `DEPARTMENT → GROUP → TEAM` tree within the same organization without elevating
+`OPERATOR` or `MEMBER` roles. `request_policy.py` and `route_permissions.py` allow a
+parent `MANAGER` to create child `GROUP`/`TEAM` units under their managed parent and update
+budgets for their managed units, while keeping root `DEPARTMENT` creation and org-wide
+mutations `ORG_ADMIN`-only.
+
 `route_permissions.py` registers all `/api/v1/regression` read, operate, and manage
 routes (`suites`, `environments`, `runs`, `cases`, `stream`, `artifacts`, `baselines`,
 `comparisons`, `quality-gate`, `waivers`, `triage`, `datasets`, `impact-mappings`)

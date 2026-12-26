@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Table, Button, Form, Input, InputNumber, Select, Tag, Progress, Typography, Card, Space } from 'antd';
-import { PlusOutlined, CloseOutlined } from '@ant-design/icons';
+import { Table, Button, Form, Input, InputNumber, Select, Tag, Progress, Typography, Card, Space, Modal } from 'antd';
+import { PlusOutlined, CloseOutlined, EditOutlined } from '@ant-design/icons';
 import { Department } from '../../types/auth';
 import { useTranslation } from '../../i18n';
 
@@ -14,6 +14,7 @@ export interface DepartmentsBudgetTabProps {
   departments: Department[];
   loading: boolean;
   onCreateDepartment: (values: any) => Promise<void>;
+  onUpdateDepartment?: (deptId: string, values: any) => Promise<void>;
   creating: boolean;
   onManageTeam: (departmentId: string) => void;
 }
@@ -43,15 +44,20 @@ export const DepartmentsBudgetTab: React.FC<DepartmentsBudgetTabProps> = ({
   departments,
   loading,
   onCreateDepartment,
+  onUpdateDepartment,
   creating,
   onManageTeam,
 }) => {
   const { t } = useTranslation();
   const [showCreateDept, setShowCreateDept] = useState<boolean>(false);
   const [selectedUnitType, setSelectedUnitType] = useState<'DEPARTMENT' | 'GROUP' | 'TEAM'>('DEPARTMENT');
+  const [editingUnit, setEditingUnit] = useState<Department | null>(null);
+  const [savingEdit, setSavingEdit] = useState<boolean>(false);
   const [createDeptForm] = Form.useForm();
+  const [editBudgetForm] = Form.useForm();
 
   const treeData = useMemo(() => buildHierarchyTree(departments), [departments]);
+  const byId = useMemo(() => new Map(departments.map((d) => [d.id, d])), [departments]);
 
   const parentOptions = useMemo(() => {
     const requiredParentType = selectedUnitType === 'GROUP' ? 'DEPARTMENT' : selectedUnitType === 'TEAM' ? 'GROUP' : null;
@@ -67,6 +73,17 @@ export const DepartmentsBudgetTab: React.FC<DepartmentsBudgetTabProps> = ({
       });
   }, [departments, selectedUnitType, t]);
 
+  const editBounds = useMemo(() => {
+    if (!editingUnit) return { min: 0, max: undefined as number | undefined };
+    const min = editingUnit.allocated_children_budget_usd ?? 0;
+    const parent = editingUnit.parent_department_id ? byId.get(editingUnit.parent_department_id) : undefined;
+    const parentRemaining = parent
+      ? parent.remaining_unallocated_budget_usd ?? Math.max(0, parent.monthly_budget_usd - (parent.allocated_children_budget_usd || 0))
+      : undefined;
+    const max = parentRemaining !== undefined ? Number((editingUnit.monthly_budget_usd + parentRemaining).toFixed(2)) : undefined;
+    return { min, max };
+  }, [editingUnit, byId]);
+
   const handleUnitTypeChange = (value: 'DEPARTMENT' | 'GROUP' | 'TEAM') => {
     setSelectedUnitType(value);
     createDeptForm.setFieldValue('parent_department_id', undefined);
@@ -77,6 +94,29 @@ export const DepartmentsBudgetTab: React.FC<DepartmentsBudgetTabProps> = ({
     createDeptForm.resetFields();
     setSelectedUnitType('DEPARTMENT');
     setShowCreateDept(false);
+  };
+
+  const openEditModal = (record: Department) => {
+    setEditingUnit(record);
+    editBudgetForm.setFieldsValue({
+      name: record.name,
+      monthly_budget_usd: record.monthly_budget_usd,
+      budget_action: record.budget_action || 'HARD_STOP',
+    });
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingUnit || !onUpdateDepartment) return;
+    try {
+      const values = await editBudgetForm.validateFields();
+      setSavingEdit(true);
+      await onUpdateDepartment(editingUnit.id, values);
+      setEditingUnit(null);
+    } catch {
+      // Validation or API error already surfaced by form/parent handler.
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
   return (
@@ -268,20 +308,87 @@ export const DepartmentsBudgetTab: React.FC<DepartmentsBudgetTabProps> = ({
           {
             title: t('departments.tableColActions'),
             key: 'actions',
-            width: 130,
+            width: 210,
             render: (_: any, record: DepartmentTreeNode) => (
-              <Button
-                size="small"
-                type="link"
-                onClick={() => onManageTeam(record.id)}
-                style={{ padding: 0, color: '#58a6ff' }}
-              >
-                {t('departments.manageTeam')}
-              </Button>
+              <Space size={10}>
+                {onUpdateDepartment && (
+                  <Button
+                    size="small"
+                    type="link"
+                    icon={<EditOutlined />}
+                    onClick={() => openEditModal(record)}
+                    style={{ padding: 0, color: '#10b981' }}
+                  >
+                    {t('departments.editBudget')}
+                  </Button>
+                )}
+                <Button
+                  size="small"
+                  type="link"
+                  onClick={() => onManageTeam(record.id)}
+                  style={{ padding: 0, color: '#58a6ff' }}
+                >
+                  {t('departments.manageTeam')}
+                </Button>
+              </Space>
             ),
           },
         ]}
       />
+
+      <Modal
+        open={Boolean(editingUnit)}
+        title={
+          editingUnit ? (
+            <Space>
+              <Tag color={UNIT_COLORS[(editingUnit.unit_type || 'DEPARTMENT').toUpperCase()] || 'default'}>
+                {(editingUnit.unit_type || 'DEPARTMENT').toUpperCase()}
+              </Tag>
+              <span>{t('departments.editBudgetTitle')} — {editingUnit.name}</span>
+            </Space>
+          ) : null
+        }
+        onOk={handleSaveEdit}
+        onCancel={() => setEditingUnit(null)}
+        confirmLoading={savingEdit}
+        okText={t('departments.saveButton')}
+        cancelText={t('common.cancel')}
+      >
+        <Form form={editBudgetForm} layout="vertical">
+          <Form.Item
+            name="name"
+            label={t('departments.nameLabel')}
+            rules={[{ required: true, message: t('departments.nameRequired') }]}
+          >
+            <Input />
+          </Form.Item>
+          <Form.Item
+            name="monthly_budget_usd"
+            label={t('departments.budgetLabel')}
+            rules={[{ required: true, message: t('departments.budgetRequired') }]}
+            extra={
+              <Space direction="vertical" size={0} style={{ fontSize: 11 }}>
+                {editBounds.min > 0 && (
+                  <span>{t('departments.minBudgetHint')}: ${editBounds.min.toFixed(2)}</span>
+                )}
+                {editBounds.max !== undefined && (
+                  <span>{t('departments.maxBudgetHint')}: ${editBounds.max.toFixed(2)}</span>
+                )}
+              </Space>
+            }
+          >
+            <InputNumber min={editBounds.min} max={editBounds.max} style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item name="budget_action" label={t('departments.actionLabel')}>
+            <Select
+              options={[
+                { label: t('departments.hardStop'), value: 'HARD_STOP' },
+                { label: t('departments.alertOnly'), value: 'ALERT_ONLY' },
+              ]}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   );
 };
