@@ -1,5 +1,19 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+The repository root now directly hosts all platform packages (`backend/`, `storage/`,
+`workflows/`, `regression/`, `integrations/`, `runtime/`, `dashboard/`, `tests/`, etc.)
+with the legacy `poc/` wrapper directory removed.
+
+Enterprise governance extensions include:
+- **Remote MCP SSRF & Schema Drift (`AI-76`)**: `integrations/mcp_ssrf_guard.py`,
+  `storage/mcp_tool_approvals.py`, `backend/api/mcp_tool_approvals_api.py`, and
+  `dashboard/src/pages/McpToolApprovalsDrawer.tsx`.
+- **Persistent Agent Domains & Environments UX (`AI-57`, `AI-68`)**: `storage/agent_domains.py`
+  (single-writer fencing + atomic CAS `promote()`), `backend/api/agent_environments.py`,
+  and `dashboard/src/pages/AgentEnvironmentsPage.tsx` (`/environments`).
+- **Attempt Capability Tokens (`AI-59`)**: `backend/security/attempt_capabilities.py`
+  (short-lived HMAC-signed attempt-scoped tokens with immediate revocation).
+
 Organizations support 3-tier hierarchical budgets (`DEPARTMENT` → `GROUP` → `TEAM`)
 via `departments.unit_type` and `parent_department_id`, enforcing `SUM(child_budgets) <= parent_budget`
 atomically and rolling up spend and reservations across the ancestor chain in

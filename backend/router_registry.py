@@ -36,6 +36,7 @@ ROUTERS = (
     ("filesystem", ".api.filesystem", "/api/v1/fs", False),
     ("workflows", ".api.workflows", "/api/v1/workflows", False),
     ("regression", ".api.regression", "/api/v1/regression", False),
+    ("agent-environments", ".api.agent_environments", "/api/v1/agent-environments", False),
     ("queue-api", ".queue.router", "/api/v1/queue", False),
     ("mcp", ".api.mcp", "/api/v1/mcp", False),
     ("governance", ".api.governance", "/api/v1/governance", True),

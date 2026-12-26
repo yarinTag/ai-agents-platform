@@ -1,5 +1,10 @@
 # AGENTS.md - REST API Routers Architecture & Contracts
 
+`mcp_tool_approvals_api.py` (mounted under `/api/v1/mcp`) exposes tool schema recording,
+CAS approval, drift visibility, and revocation. `agent_environments.py` (mounted under
+`/api/v1/agent-environments`) exposes Runner machine profile summaries, persistent
+`AgentDomain` management, immutable version history, freeze, and version quarantine.
+
 `organizations_models.py` and `organizations_crud.py` expose `unit_type`
 (`DEPARTMENT` | `GROUP` | `TEAM`), `parent_department_id`, `allocated_children_budget_usd`,
 and `remaining_unallocated_budget_usd` on `/api/v1/departments`, returning HTTP 422 when

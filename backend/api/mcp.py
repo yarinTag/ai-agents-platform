@@ -23,3 +23,5 @@ from .mcp_channels import router as channels_router
 router.include_router(channels_router)
 from .mcp_repository_branches import router as repository_branches_router
 router.include_router(repository_branches_router)
+from .mcp_tool_approvals_api import router as tool_approvals_router
+router.include_router(tool_approvals_router)

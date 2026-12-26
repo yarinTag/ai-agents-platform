@@ -1,5 +1,10 @@
 # AGENTS.md - Frontend Architecture & UI Agents Guide
 
+`AgentEnvironmentsPage.tsx` (`/environments`, `agentEnvironmentsApi.ts`) displays Runner
+machine profiles, persistent single-writer Agent Domains, version history, freeze/unfreeze,
+and version quarantine. `McpToolApprovalsDrawer.tsx` provides remote MCP tool schema
+approval, drift blocking visibility, and revocation controls.
+
 `DepartmentsBudgetTab.tsx` renders an expandable `DEPARTMENT → GROUP → TEAM` hierarchy
 tree with unit-type badges, rolled-up spend progress, child budget allocation/remaining
 summaries, inline budget editing via `PUT /api/v1/departments/{id}` (`organizationApi.updateDepartment`)

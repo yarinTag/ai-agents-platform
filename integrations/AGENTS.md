@@ -1,5 +1,9 @@
 # Optional external adapters
 
+`mcp_ssrf_guard.py` enforces remote MCP SSRF and redirect protection (blocking cloud
+metadata endpoints, non-HTTPS schemes, embedded URL credentials, unapproved private/loopback
+IPs, and cross-origin redirects).
+
 Repository-workspace draft publication keeps a bounded `pull_request` pin in
 its audit receipt only when the provider confirms the canonical number/URL,
 draft status, exact head repository/ref/commit and exact base repository/ref/SHA.

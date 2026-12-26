@@ -1,5 +1,10 @@
 # SQLite storage components
 
+`mcp_tool_approvals.py` persists tenant-scoped MCP tool schema snapshots (`PENDING_APPROVAL`,
+`APPROVED`, `DRIFT_BLOCKED`, `REVOKED`) with CAS approval and fail-closed `assert_tool_approved`.
+`agent_domains.py` persists single-writer fenced `agent_domains`, immutable `agent_domain_versions`
+(`promote()` with CAS on `head_version` + `attempt_epoch`), domain freeze, and `agent_domain_quarantine`.
+
 `organization_schema.py`, `departments.py`, `records.py`, `hosted_budget.py`,
 `postgres_budget_hierarchy.py`, and `postgres_live_ports.py` support 3-tier
 organizational budget hierarchy (`DEPARTMENT` → `GROUP` → `TEAM`) using
