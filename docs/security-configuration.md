@@ -16,7 +16,7 @@ integration, rather than falling back to an insecure default.
 | `PLATFORM_SANDBOX_PROXY_IMAGE` (digest-pinned, has python3) | A workflow sets a network allowlist | Sandbox steps fail (no unproxied fallback). |
 | `TELEGRAM_WEBHOOK_SECRET` | Telegram approval buttons | `/api/v1/approvals/telegram-callback` returns 503. Register it with `setWebhook(secret_token=...)`. |
 | `SLACK_SIGNING_SECRET` | Slack approval buttons | `/api/v1/approvals/slack-callback` returns 503. Use the Slack app's signing secret. |
-| `PLATFORM_WORKSPACE_ROOTS` | Any project/agent working directory outside `poc/workspaces` | The run fails with a workspace-policy error. Separate roots with `:`; `/` and the home folder itself are rejected. |
+| `PLATFORM_WORKSPACE_ROOTS` | Any project/agent working directory outside `workspaces` | The run fails with a workspace-policy error. Separate roots with `:`; `/` and the home folder itself are rejected. |
 | `PLATFORM_DANGEROUSLY_SKIP_PERMISSIONS=true` | Only to restore unattended approval of every tool (not recommended) | Default `false`: CLI runs auto-approve only each agent's `allowed_tools`. |
 
 Execution defaults are described in [runtime provider setup](runtime-provider-setup.md#execution-safety-settings).
@@ -40,7 +40,7 @@ Execution defaults are described in [runtime provider setup](runtime-provider-se
 - Chat members who can see an approval message can press its buttons. Responders are not yet mapped to platform approvers.
 - The rate limiter is per process and keyed by client IP.
 
-Tests: `poc/tests/platform_test_env.py` is loaded through pytest `addopts`. It sets `PLATFORM_DEV_MODE=1` for test runs only and works with `python -m pytest`. No tests, builds or startup were run for this change.
+Tests: `tests/platform_test_env.py` is loaded through pytest `addopts`. It sets `PLATFORM_DEV_MODE=1` for test runs only and works with `python -m pytest`. No tests, builds or startup were run for this change.
 
 ## Local launcher setup
-`uv run python poc/start_api.py` loads `.env` from the repository root when present, before importing the application. Store a persistent random JWT_SECRET_KEY of at least32 characters there; .env is Git-ignored and should have owner-only permissions. Direct Uvicorn commands need explicit `--env-file .env` (path relative to your working directory) or an exported key. Existing process environment takes precedence, so unset a stale/short exported JWT_SECRET_KEY before launching. After changing the signing key, sign in again. No server was started to verify this setup.
+`uv run python start_api.py` loads `.env` from the repository root when present, before importing the application. Store a persistent random JWT_SECRET_KEY of at least32 characters there; .env is Git-ignored and should have owner-only permissions. Direct Uvicorn commands need explicit `--env-file .env` (path relative to your working directory) or an exported key. Existing process environment takes precedence, so unset a stale/short exported JWT_SECRET_KEY before launching. After changing the signing key, sign in again. No server was started to verify this setup.

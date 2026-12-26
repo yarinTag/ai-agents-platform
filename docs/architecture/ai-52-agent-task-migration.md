@@ -26,7 +26,7 @@ CONFIGURATION_MIGRATION_DSN. No default/active database is selected.
 
 All columns below retain source values, including JSON/timestamps as strings.
 TEXT is used except listed BIGINT/DOUBLE PRECISION fields. Full authoritative
-types/keys/queries are in poc/storage/agent_migration_spec.py.
+types/keys/queries are in storage/agent_migration_spec.py.
 
 | Table | Source columns |
 | --- | --- |
@@ -128,7 +128,7 @@ execution/approval archive views and mutation/current-policy denial. New methods
 - claim_task and save_agent reject. No API, dispatch/resume or runtime consumer
   is registered. Historical approver/assignment fields do not authorize reads.
 
-CLI: poc/migrate_configuration.py --profile agent-history. Default is preview;
+CLI: migrate_configuration.py --profile agent-history. Default is preview;
 --apply additionally requires --schema and --expected-sha256. None was executed.
 
 ## Verification and remaining cutover work

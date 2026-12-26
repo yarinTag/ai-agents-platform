@@ -3,14 +3,14 @@ on:
   pull_request:
     paths:
       - '.github/workflows/runner-kata-host.yml'
-      - 'poc/tests/runner_kvm_probe.c'
-      - 'poc/tests/runner_kata_acceptance.py'
-      - 'poc/tests/runner_cilium_acceptance.py'
-      - 'poc/tests/test_runner_kata_journal.py'
-      - 'poc/tests/kata_lifecycle_checks.py'
-      - 'poc/tests/kata_workload_client.py'
-      - 'poc/tests/kata_private_services.py'
-      - 'poc/governance/sandbox_manifests.py'
+      - 'tests/runner_kvm_probe.c'
+      - 'tests/runner_kata_acceptance.py'
+      - 'tests/runner_cilium_acceptance.py'
+      - 'tests/test_runner_kata_journal.py'
+      - 'tests/kata_lifecycle_checks.py'
+      - 'tests/kata_workload_client.py'
+      - 'tests/kata_private_services.py'
+      - 'governance/sandbox_manifests.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -57,7 +57,7 @@ jobs:
           test -c /dev/kvm || { echo "::error::The disposable runner has no KVM character device"; exit 1; }
       - name: Run an isolated one-instruction guest
         run: |
-          cc -std=c11 -Wall -Wextra -Werror poc/tests/runner_kvm_probe.c -o "$RUNNER_TEMP/runner-kvm-probe"
+          cc -std=c11 -Wall -Wextra -Werror tests/runner_kvm_probe.c -o "$RUNNER_TEMP/runner-kvm-probe"
           sudo -n timeout 15s "$RUNNER_TEMP/runner-kvm-probe"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -129,7 +129,7 @@ jobs:
       - name: Observe the Kata guest and its retirement
         run: |
           uv sync --frozen --extra dev --extra postgres --no-install-project
-          PYTHONPATH=poc uv run --no-sync python -m poc.tests.runner_kata_acceptance | tee "$RUNNER_TEMP/kata-probe.log"
+          PYTHONPATH=. uv run --no-sync python -m tests.runner_kata_acceptance | tee "$RUNNER_TEMP/kata-probe.log"
           echo "RUNNER_KATA_GUEST_EVIDENCE=$RUNNER_TEMP/kata-probe.log" >> "$GITHUB_ENV"
       - name: Build the pinned private bootstrap fixture image
         run: |
@@ -142,8 +142,8 @@ jobs:
           TOML
           fixture="$RUNNER_TEMP/kata-workload-image"
           mkdir "$fixture"
-          cp -r poc/runner poc/governance "$fixture/"
-          cp poc/tests/kata_workload_client.py "$fixture/"
+          cp -r runner governance "$fixture/"
+          cp tests/kata_workload_client.py "$fixture/"
           python - "$fixture/requirements.txt" <<'PY'
           import sys, tomllib
           from pathlib import Path
@@ -190,7 +190,7 @@ jobs:
                   cursor.execute('GRANT CONNECT, CREATE ON DATABASE runner_acceptance TO runner_ci')
           PY
           report="$RUNNER_TEMP/kata-journal.xml"
-          uv run --no-sync python -m pytest --noconftest -q -s --junitxml "$report" poc/tests/test_runner_kata_journal.py
+          uv run --no-sync python -m pytest --noconftest -q -s --junitxml "$report" tests/test_runner_kata_journal.py
           uv run --no-sync python - "$report" <<'PY'
           import sys
           from xml.etree import ElementTree

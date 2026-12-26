@@ -13,7 +13,7 @@
 | **Timestamps** | API responses must return real DB timestamps | `agents.py` returns `""` for `created_at` and `updated_at` | Populate `created_at`/`updated_at` from SQLite row data in `persistence.py` & `agents.py` |
 | **SQLite Concurrency** | SQLite WAL mode enabled, busy timeout set | Standard DELETE mode, no timeout | WAL mode added; add `busy_timeout` (5000ms) to connection helper |
 | **Logging** | Proper Python logging, no bare prints | Scattered `print()` statements | Standardize on `logging.getLogger(__name__)` across backend |
-| **Testing** | Automated tests using pytest | Manual one-off scripts, no pytest test suite | Create `poc/tests/` with unit tests for config, persistence, API, and mock-free runtime |
+| **Testing** | Automated tests using pytest | Manual one-off scripts, no pytest test suite | Create `tests/` with unit tests for config, persistence, API, and mock-free runtime |
 
 ---
 
@@ -24,7 +24,7 @@
 - Verify `.gitignore` covers build artifacts, virtual environments, sqlite databases, cache, and logs.
 
 ### Step 2: Clean Imports & Remove Hardcoded Paths in `skills.py`
-- In `poc/backend/api/skills.py`:
+- In `backend/api/skills.py`:
   - Remove `sys.path.append(...)`.
   - Import from `..dependencies import get_config_manager, get_db_manager, Skill`.
   - In `/plugins/scan`, remove hardcoded `<user-home>\...` paths. Use `os.environ.get("SKILLS_SCAN_PATHS")` and relative project directory paths.
@@ -33,24 +33,24 @@
 - In `persistence.py`:
   - Add `busy_timeout = 5000` to `_get_connection()`.
   - Ensure `AgentConfig` in `config.py` and `persistence.py` preserves `created_at` and `updated_at`.
-- In `poc/backend/api/agents.py`:
+- In `backend/api/agents.py`:
   - Read from `db_manager` directly as primary source of truth.
   - On create/update/delete, write to `db_manager` (and optionally notify config_manager in-memory cache without requiring JSON disk mutation).
   - Return actual `created_at` and `updated_at` in responses.
-- In `poc/backend/api/projects.py`:
+- In `backend/api/projects.py`:
   - Ensure `db_manager` is primary source of truth.
 
 ### Step 4: Fix SSE Content-Type & Framing
-- In `poc/backend/api/tasks.py`:
+- In `backend/api/tasks.py`:
   - Ensure `event_generator()` yields strings: `f"event: {event_type}\ndata: {json_str}\n\n"`.
   - Set `media_type="text/event-stream"`.
 
 ### Step 5: Automated Test Suite (Pytest)
-- Create `poc/tests/`:
-  - `poc/tests/test_phase0_hygiene.py`: Test imports, database WAL mode, SQLite source of truth, real timestamps, and mock removal.
-  - `poc/tests/test_api_endpoints.py`: Test all CRUD operations and SSE format.
-- Run `python -m pytest poc/tests` to verify 100% pass rate.
+- Create `tests/`:
+  - `tests/test_phase0_hygiene.py`: Test imports, database WAL mode, SQLite source of truth, real timestamps, and mock removal.
+  - `tests/test_api_endpoints.py`: Test all CRUD operations and SSE format.
+- Run `python -m pytest tests` to verify 100% pass rate.
 
 ### Step 6: Full Verification
-- Run `npm run build` in `poc/dashboard` to verify frontend build integrity.
-- Run `python poc/start_api.py --help` / startup check.
+- Run `npm run build` in `dashboard` to verify frontend build integrity.
+- Run `python start_api.py --help` / startup check.

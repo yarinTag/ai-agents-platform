@@ -54,14 +54,14 @@ for this profile; an existing v4 target is not automatically upgraded.
 ## Preview and import
 
 ```bash
-python poc/migrate_configuration.py --profile workflow-history --source <sqlite-path> --organization <org-id>
+python migrate_configuration.py --profile workflow-history --source <sqlite-path> --organization <org-id>
 ```
 
 After inspecting the report and configuring `CONFIGURATION_MIGRATION_DSN`
 for the dedicated target database, use the approved digest:
 
 ```bash
-python poc/migrate_configuration.py --profile workflow-history --source <sqlite-path> --organization <org-id> --apply --schema <fresh-schema> --expected-sha256 <preview-digest>
+python migrate_configuration.py --profile workflow-history --source <sqlite-path> --organization <org-id> --apply --schema <fresh-schema> --expected-sha256 <preview-digest>
 ```
 
 `WorkflowHistoryMigration` returns format version 5 and a scope of

@@ -6,7 +6,7 @@ This does not complete platform PostgreSQL migration, HA, or AI-52/55 acceptance
 
 ## Source inventory and reuse
 
-DatabaseManager in poc/persistence.py composes repositories through the SQLite
+DatabaseManager in persistence.py composes repositories through the SQLite
 ConnectionStore. Its PRAGMA configuration and sqlite3.Row are not PostgreSQL
 compatible. Workflow revision writes in storage/workflows.py, governance/store.py
 and storage/dag_approvals.py use BEGIN IMMEDIATE. Organization and approval schema
@@ -15,7 +15,7 @@ is separate and does not switch these repositories when DATABASE_URL is set.
 The backend/db guide's earlier dual-engine activation claim is corrected below.
 
 The inactive AI-56 branch supplies the immutable RunnerPlan/OwnedResource models.
-They are reused verbatim here as poc/runner/models.py. Its SQLite RunnerJournal
+They are reused verbatim here as runner/models.py. Its SQLite RunnerJournal
 is not copied or activated. PostgreSQL uses the same sandbox_runner_attempts
 identity and lifecycle vocabulary, extending it with ownership and logical effects.
 This is an alternative persistence backend, never a second source of truth running

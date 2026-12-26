@@ -79,7 +79,7 @@ Disabling a capability is not deleting its data. Physical package removal is a s
 
 ## Oversized file migration map
 
-Paths are relative to `poc/`. Targets below are responsibility names, not approved new exports. All extracted files must remain under 500 lines; split repositories further by cohesive operations where needed.
+Paths are relative to ``. Targets below are responsibility names, not approved new exports. All extracted files must remain under 500 lines; split repositories further by cohesive operations where needed.
 
 | Source | Lines | Extraction responsibilities | Slice |
 |---|---:|---|---|

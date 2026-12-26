@@ -28,7 +28,7 @@ or consent evidence. Remote MCP access never proves that returned data stays loc
 
 ## Implemented offline contract
 
-`poc/governance/deployment_profile.py` defines strict frozen operator declarations:
+`governance/deployment_profile.py` defines strict frozen operator declarations:
 
 - DeploymentProfile v1: installation_id, organization_id, revision, mode
   customer_hosted|vendor_hosted_dedicated, connectivity connected|air_gapped,

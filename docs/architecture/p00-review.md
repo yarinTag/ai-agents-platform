@@ -24,7 +24,7 @@ On 2026-11-06 the existing isolated API audit passed **39 tests, 0 failures, 6 e
 library deprecation warnings, 14.42 seconds** after the P00 document/guide work. Command:
 
 ```sh
-rtk proxy python3 poc/tests/run_api_audit.py \
+rtk proxy python3 tests/run_api_audit.py \
   --report-dir /private/tmp/ai14-ai15-api-regression-2026-11-06
 ```
 

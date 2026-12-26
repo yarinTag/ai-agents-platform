@@ -16,8 +16,8 @@ installation acceptance have their own evidence requirements.
 | Reconnect and scope | Task-bound cursor replay, global metadata stream, workflow activity snapshots, current-scope checks | Access, task replay, global activity and Chromium refresh/disconnect cases | Installed multi-instance event delivery |
 | Workflow Logs and Mini-Chat | Shared Markdown, explicitly labeled syntax colors, tool cards, graph, scoped chat/task readers | Dashboard unit tests, built Chromium Workflow Logs and Mini-Chat scope-switch acceptance | Customer deployment usability |
 
-See [runtime contracts](../poc/runtime/AGENTS.md) and
-[REST API contracts](../poc/backend/api/AGENTS.md).
+See [runtime contracts](../runtime/AGENTS.md) and
+[REST API contracts](../backend/api/AGENTS.md).
 
 ## P1 Runtime controls
 
@@ -30,8 +30,8 @@ See [runtime contracts](../poc/runtime/AGENTS.md) and
 | Direct API department budget | Per-HTTP-attempt reservation on the shared durable ledger, current task/workflow lineage and conservative usage settlement | Real SQLite and loopback HTTP cases for concurrency, insufficient funds, unknown usage, overrun, retry, cancellation and v5 preview; required CI pending | Dedicated paid model and verified server rates |
 | Windows resume | Cross-platform file lease and immutable task/conversation continuation | Windows Direct resume job and local Windows session tests | Dedicated provider chat |
 
-See [workflow contracts](../poc/workflows/AGENTS.md) and
-[scheduler contracts](../poc/backend/scheduler/AGENTS.md).
+See [workflow contracts](../workflows/AGENTS.md) and
+[scheduler contracts](../backend/scheduler/AGENTS.md).
 
 ## P2 Orchestration, Git and isolation
 

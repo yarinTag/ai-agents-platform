@@ -51,13 +51,13 @@ Verify that failures have stable reason codes, that replay and rate limits can b
 
 ## Provider extension
 
-Register new provider IDs in [the trusted adapter catalog](../poc/integrations/channel_providers.py). Add the provider's canonical ID validator and configured-channel projection, and declare supported runtime uses only when the corresponding governed implementation exists. Keep binding scope, revision checks, audit format, catalog response and dashboard controls shared. The dashboard can render a provider label from the catalog without a provider-specific form.
+Register new provider IDs in [the trusted adapter catalog](../integrations/channel_providers.py). Add the provider's canonical ID validator and configured-channel projection, and declare supported runtime uses only when the corresponding governed implementation exists. Keep binding scope, revision checks, audit format, catalog response and dashboard controls shared. The dashboard can render a provider label from the catalog without a provider-specific form.
 
 - **Telegram** registry entries use numeric chat IDs. Usernames and group titles are presentation metadata. Future ingress must account for Telegram's bot webhook boundary and distinguish a personal sender from a channel or anonymous sender.
 - **Slack** registry entries use exact channel IDs under a connector. Future ingress must verify the Slack request and bind the event and sender to the intended installation and workspace. A channel display name is insufficient for matching.
 - **Additional providers** can implement one use first. Keep verification and delivery in the adapter and apply tenant, binding, sender and action policy at the shared server boundary.
 
-Source verification for AI-24 covers the current [registry API](../poc/backend/api/channel_bindings.py), [SQLite implementation](../poc/storage/channel_bindings.py) and [dashboard](../poc/dashboard/src/components/org/ChannelBindingsPanel.tsx). Sender modes, verified ingress and channel-native approvals describe future implementation. Documentation review does not verify live provider behavior.
+Source verification for AI-24 covers the current [registry API](../backend/api/channel_bindings.py), [SQLite implementation](../storage/channel_bindings.py) and [dashboard](../dashboard/src/components/org/ChannelBindingsPanel.tsx). Sender modes, verified ingress and channel-native approvals describe future implementation. Documentation review does not verify live provider behavior.
 
 The implemented identity linking contract is documented in [AI-25 external identities](external-identities.md).
 See [AI-27 identity proof and recovery](identity-proof-runbook.md) for the protocol sequence and incident runbook.

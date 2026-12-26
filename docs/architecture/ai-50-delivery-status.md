@@ -245,14 +245,14 @@ still remain. No source database was opened and no migration/CLI executed.
 
 Extended the existing uncommitted artifact foundation rather than replacing it:
 
-- `poc/storage/artifact_access.py`: trusted immutable input receipt, explicit
+- `storage/artifact_access.py`: trusted immutable input receipt, explicit
   audience intersection, transitive source inheritance/current checks and sticky
   quarantine. Parent presence/integrity/retention remains a live dependency.
 - `artifact_postgres.py`: commit/promote/read integration, creator-private legacy
   defaults, validator-omission denial and rechecks after I/O/head-lock waits.
 - `artifact_postgres_schema.sql`: explicit additive FORCE-RLS input/quarantine
   tables; no startup migration.
-- `poc/tests/test_artifact_access.py`: real PostgreSQL/file test source, not run.
+- `tests/test_artifact_access.py`: real PostgreSQL/file test source, not run.
   Required CI selection was extended but not executed/published here.
 
 Exact contracts/limitations: [AI-58/65](ai-58-artifact-access.md).

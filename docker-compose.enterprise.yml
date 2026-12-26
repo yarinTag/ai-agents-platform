@@ -36,7 +36,7 @@ services:
       POSTGRES_PASSWORD: platform_secure_pass
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./poc/backend/db/init_postgres_rls.sql:/docker-entrypoint-initdb.d/01_init_rls.sql:ro
+      - ./backend/db/init_postgres_rls.sql:/docker-entrypoint-initdb.d/01_init_rls.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U platform_admin -d agents_platform"]
       interval: 10s
@@ -66,7 +66,7 @@ services:
       postgres:
         condition: service_healthy
     volumes:
-      - ./poc/data:/app/poc/data
+      - ./data:/app/data
     restart: unless-stopped
 
   # --------------------------------------------------------------------------
@@ -90,7 +90,7 @@ services:
         condition: service_healthy
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ./poc/data:/app/poc/data
+      - ./data:/app/data
     restart: unless-stopped
 
   # --------------------------------------------------------------------------
@@ -98,7 +98,7 @@ services:
   # --------------------------------------------------------------------------
   dashboard:
     build:
-      context: poc/dashboard
+      context: dashboard
       dockerfile: Dockerfile
     container_name: agents_dashboard
     ports:

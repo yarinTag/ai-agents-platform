@@ -32,7 +32,7 @@ runs:
         export WORKFLOW_TRACE_PLAYWRIGHT_MODULE="$RUNNER_TEMP/workflow-trace-browser/node_modules/playwright"
         export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/workflow-trace-chromium"
         (
-          cd poc/dashboard
+          cd dashboard
           exec ./node_modules/.bin/vite preview --host 127.0.0.1 --port 4183 --strictPort
         ) > "$RUNNER_TEMP/workflow-trace-preview.log" 2>&1 &
         preview_pid=$!
@@ -50,8 +50,8 @@ runs:
         report="$RUNNER_TEMP/workflow-trace.xml"
         uv run --no-sync python -m pytest --noconftest -q -p no:cacheprovider \
           --basetemp "$PLATFORM_WORKSPACE_ROOTS" --junitxml "$report" \
-          poc/tests/test_workflow_trace_browser.py poc/tests/test_workflow_evaluation_browser.py \
-          poc/tests/test_workflow_repository_browser.py poc/tests/test_mini_chat_trace_browser.py
+          tests/test_workflow_trace_browser.py tests/test_workflow_evaluation_browser.py \
+          tests/test_workflow_repository_browser.py tests/test_mini_chat_trace_browser.py
         uv run --no-sync python - "$report" <<'PY'
         import sys
         from xml.etree import ElementTree

@@ -3,8 +3,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/runner-cilium.yml'
-      - 'poc/governance/sandbox*'
-      - 'poc/tests/runner_cilium_acceptance.py'
+      - 'governance/sandbox*'
+      - 'tests/runner_cilium_acceptance.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -72,8 +72,8 @@ jobs:
             -p '{"spec":{"ipFamilyPolicy":"RequireDualStack"}}'
       - name: Verify Runner ingress, egress and DNS
         env:
-          PYTHONPATH: poc
-        run: uv run --no-sync python poc/tests/runner_cilium_acceptance.py
+          PYTHONPATH: .
+        run: uv run --no-sync python tests/runner_cilium_acceptance.py
       - name: Show bounded Kubernetes diagnostics on failure
         if: failure()
         run: |

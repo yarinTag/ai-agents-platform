@@ -59,7 +59,7 @@ In MCP Hub, run **Check configuration** for local URL, secret, connector and SQL
 3. Review links and staged events from the exposure window before allowing a downstream consumer to use them. Do not infer authenticity from an old accepted receipt after a secret compromise. For identity revocation and relinking, follow the [identity recovery runbook](identity-proof-runbook.md).
 4. Restore delivery, verify a new staged receipt, and check that unexpected proof failures and event rates have subsided. Avoid deleting receipts as a way to recover delivery.
 
-Implementation references are the [HTTP receiver](../poc/backend/api/channel_ingress.py), [provider verification](../poc/integrations/identity_proofs.py), [event projection](../poc/integrations/channel_ingress.py), [TLS probe](../poc/integrations/ingress_tls.py), and [SQLite inbox and outbox](../poc/storage/channel_ingress.py). This documentation was checked against source. Production proxy configuration, external TLS, and live provider delivery require verification in the deployment environment.
+Implementation references are the [HTTP receiver](../backend/api/channel_ingress.py), [provider verification](../integrations/identity_proofs.py), [event projection](../integrations/channel_ingress.py), [TLS probe](../integrations/ingress_tls.py), and [SQLite inbox and outbox](../storage/channel_ingress.py). This documentation was checked against source. Production proxy configuration, external TLS, and live provider delivery require verification in the deployment environment.
 
 ### Slack Socket Mode
 

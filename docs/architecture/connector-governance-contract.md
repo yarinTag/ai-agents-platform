@@ -24,7 +24,7 @@ at the audit. Implementation in those branches is not a master/deployment guaran
 
 | Concern | Status / source evidence | Existing contract and gap | Follow-up |
 |---|---|---|---|
-| Current human identity | Implemented: `poc/backend/security/identity.py:load_actor`, `auth.py:authenticate_request` | ACTIVE DB user/org, current role, capped membership; JWT identifies rather than grants. No external provider identity linkage. HTTP-verified. | P01/P04 |
+| Current human identity | Implemented: `backend/security/identity.py:load_actor`, `auth.py:authenticate_request` | ACTIVE DB user/org, current role, capped membership; JWT identifies rather than grants. No external provider identity linkage. HTTP-verified. | P01/P04 |
 | Route/resource authorization | Partial generic foundation: `security/{route_permissions,request_policy,resource_access,response_policy}.py` | Explicit endpoint role inventory, inherited ownership, collection projection and selected dept; no standalone versioned action/resource policy algebra. HTTP-verified boundaries. | P01 |
 | Connector/tool records | Partial: `backend/api/mcp_{catalog,connectors,permissions}.py`, `storage/department_permissions.py` | Metadata is not implementation. Tool names and free-form capabilities are not sufficient executable authority. Existing string/list grants lack a typed policy/version model. | P01/P03 |
 | Connectivity/readiness truth | Partial: `mcp_connectors.py:install_connector,test_connector` | Install/test can set CONNECTED without provider I/O; current test endpoint does not prove provider connectivity. `execution_supported` in authoring is configuration-only. Do not label either as live verified. | P00 acceptance finding; P02/P03/P05 |
@@ -220,7 +220,7 @@ implicit activation, provider credential copy or conversion of unknown writes to
 Run the API-only audit from the checkout:
 
 ```sh
-rtk proxy python3 poc/tests/run_api_audit.py --report-dir /private/tmp/ai13-api-audit
+rtk proxy python3 tests/run_api_audit.py --report-dir /private/tmp/ai13-api-audit
 ```
 
 The runner copies tracked source plus explicitly named audit files to a disposable directory,

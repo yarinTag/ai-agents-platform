@@ -182,14 +182,14 @@ The actual checks are implemented in code; this documentation cannot enforce pro
 
 ## Source and evidence
 
-Algebra: [policy.py](../../poc/governance/policy.py), [models.py](../../poc/governance/models.py),
-[registry.py](../../poc/governance/registry.py), [store.py](../../poc/governance/store.py).
-Identity/edit authority: [identity.py](../../poc/backend/security/identity.py),
-[validation.py](../../poc/governance/validation.py).
-Execution: [enforcement.py](../../poc/governance/enforcement.py),
-[tool_scopes.py](../../poc/integrations/tool_scopes.py),
-[tool_executor.py](../../poc/integrations/tool_executor.py),
-[pr_approval_policy.py](../../poc/integrations/pr_approval_policy.py).
-Read projection and proposal narrowing: [catalog.py](../../poc/governance/catalog.py)
-and [governance.py](../../poc/backend/api/governance.py).
+Algebra: [policy.py](../../governance/policy.py), [models.py](../../governance/models.py),
+[registry.py](../../governance/registry.py), [store.py](../../governance/store.py).
+Identity/edit authority: [identity.py](../../backend/security/identity.py),
+[validation.py](../../governance/validation.py).
+Execution: [enforcement.py](../../governance/enforcement.py),
+[tool_scopes.py](../../integrations/tool_scopes.py),
+[tool_executor.py](../../integrations/tool_executor.py),
+[pr_approval_policy.py](../../integrations/pr_approval_policy.py).
+Read projection and proposal narrowing: [catalog.py](../../governance/catalog.py)
+and [governance.py](../../backend/api/governance.py).
 Verification and unverified boundaries are recorded in the configuration guide.

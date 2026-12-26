@@ -2,9 +2,9 @@
 
 This records existing source contracts, not deployment or live-provider verification.
 [Policy algebra/roles](p01-policy-algebra.md) · [configuration guide](../governance-policy-guide.md).
-Implementation owners: [router](../../poc/backend/api/governance.py),
-[models](../../poc/governance/models.py), [validation](../../poc/governance/validation.py),
-[store](../../poc/governance/store.py), [schema](../../poc/storage/governance_schema.py).
+Implementation owners: [router](../../backend/api/governance.py),
+[models](../../governance/models.py), [validation](../../governance/validation.py),
+[store](../../governance/store.py), [schema](../../storage/governance_schema.py).
 
 ## Authentication, scope and routes
 

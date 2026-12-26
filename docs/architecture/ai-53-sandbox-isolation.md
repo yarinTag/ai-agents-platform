@@ -26,12 +26,12 @@ this profile makes no claim to solve them.
 
 ## Current source evidence
 
-- `poc/workflows/repo_sandbox.py`: Docker repository container, non-root,
+- `workflows/repo_sandbox.py`: Docker repository container, non-root,
   read-only root, dropped capabilities, limits, isolated network/optional proxy;
   checkout is host-cloned, separate from host Git metadata. No Kubernetes adapter.
-- `poc/runtime/claude_hosted/containers.py`: separate worker/relay, read-only
+- `runtime/claude_hosted/containers.py`: separate worker/relay, read-only
   checkout, private network and broker capability; Docker lifecycle only.
-- `poc/governance/policy.py` and `enforcement.py`: current/frozen capability
+- `governance/policy.py` and `enforcement.py`: current/frozen capability
   intersection remains authoritative. Sandbox construction grants no tool access.
 
 Existing Docker execution is unchanged. It is not silently promoted to this
@@ -113,7 +113,7 @@ No code imports it from an active execution path. No apply helper is supplied.
 
 ## Runner NetworkPolicy admission
 
-The installation-owned [policy and binding](../../poc/governance/sandbox-network-admission.yaml)
+The installation-owned [policy and binding](../../governance/sandbox-network-admission.yaml)
 use Kubernetes `ValidatingAdmissionPolicy` with `failurePolicy: Fail` and
 `Deny`. CREATE and UPDATE of a `networking.k8s.io/v1` NetworkPolicy in
 a reserved `sbx-<24 hex>-<32 hex>` namespace must produce the single
@@ -150,7 +150,7 @@ production VM network enforcement require separate checks.
 
 ## Runner Job namespace admission
 
-The optional [Job policy and binding](../../poc/governance/sandbox-job-admission.yaml)
+The optional [Job policy and binding](../../governance/sandbox-job-admission.yaml)
 match CREATE and UPDATE of `batch/v1` Jobs in the same reserved namespaces.
 The name must be `agent`. The request must carry the UID and exact plan,
 profile and deadline annotations of the namespace observed by the admission
@@ -163,14 +163,14 @@ effective suspension state. The policy and binding use `Fail` and `Deny`.
 
 The transport copies the same UID and plan annotations into the Job's Pod
 template. Job admission requires the template bindings to match. With the
-companion [Pod policy and binding](../../poc/governance/sandbox-pod-admission.yaml)
+companion [Pod policy and binding](../../governance/sandbox-pod-admission.yaml)
 installed, Pod CREATE requires the same observed Namespace identity and an
 API-assigned creation timestamp strictly before the attempt deadline. This
 also applies when the Job controller creates a Pod after a reconciliation delay.
 Protect Job and Pod creation with RBAC and keep the workload identity and
 profile checks in place.
 
-The separate [Pod isolation policy](../../poc/governance/sandbox-pod-isolation-admission.yaml)
+The separate [Pod isolation policy](../../governance/sandbox-pod-isolation-admission.yaml)
 checks Pod CREATE and UPDATE. It requires Linux, a named RuntimeClass,
 the token-free service account and a single digest-pinned container with
 restricted security settings. It denies entrypoint overrides, additional
@@ -200,7 +200,7 @@ explicit `nodeName`. Installation RBAC must restrict the binding subresource
 and protect the approved node labels.
 [Kubernetes scheduling rules](https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/)
 
-Install the companion [Namespace policy and binding](../../poc/governance/sandbox-namespace-admission.yaml)
+Install the companion [Namespace policy and binding](../../governance/sandbox-namespace-admission.yaml)
 to keep the plan, profile and deadline annotations, Runner identity labels
 and all six Pod Security mode/version labels immutable. Missing keys cannot be
 added later. The rule applies to UPDATE on the Namespace, status and finalize

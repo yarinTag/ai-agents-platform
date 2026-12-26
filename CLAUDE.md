@@ -9,7 +9,7 @@ closed without silent fallback.
 
 Repository script rechecks share one current read-only SQLite transaction for
 task lineage, policy, initiator, grants and budget. Each later check opens a
-fresh transaction. See [workflow contracts](poc/workflows/AGENTS.md).
+fresh transaction. See [workflow contracts](workflows/AGENTS.md).
 
 Outbound Slack and Telegram workers use the shared portable file lease for
 same-host ownership on Windows and Linux.
@@ -17,13 +17,13 @@ same-host ownership on Windows and Linux.
 Terminal workflow resource recovery requires a persisted clean outer boundary,
 settled steps/workspaces and current task-attempt cleanup evidence. Reviewers
 complete within the owning step's remaining deadline and use its budget scope.
-See [workflow contracts](poc/workflows/AGENTS.md).
+See [workflow contracts](workflows/AGENTS.md).
 
 Set explicit server-side model input/output prices for paid departmental
 Direct API tasks. Each dispatch uses the shared durable department budget;
-unconfirmed usage retains the reservation. See [runtime contracts](poc/runtime/AGENTS.md).
+unconfirmed usage retains the reservation. See [runtime contracts](runtime/AGENTS.md).
 
-Use `poc/migrate_configuration.py --profile workflow-history` to preview or
+Use `migrate_configuration.py --profile workflow-history` to preview or
 explicitly import P0–P3 workflow evidence into a fresh v5 PostgreSQL schema.
 The version-2 source freeze and `profile: workflow-history` external source
 authority bind that exact schema and receipt. All imports remain held for
@@ -33,7 +33,7 @@ archive inspection and reviewed recovery. See
 Resource-enabled workflow admission atomically claims the lock and execution.
 Consume the exact pre-dispatch authority before allocating a sandbox. Never
 expire activated or legacy ownership by time alone; release after confirmed
-cleanup. See [workflow contracts](poc/workflows/AGENTS.md).
+cleanup. See [workflow contracts](workflows/AGENTS.md).
 
 SQLite `ConnectionStore` rejects frozen cutover sources before connection
 use and rechecks under a writer transaction before schema initialization.
@@ -50,12 +50,12 @@ execution, linked task and observed call.
 
 Workflow step retries use the saved opt-in policy and fresh task identities.
 Only a clean worker exit after a first-request HTTP 429 qualifies for replay.
-See the [workflow engine guide](poc/workflows/AGENTS.md).
+See the [workflow engine guide](workflows/AGENTS.md).
 
 Task SSE resumes checkpointed event delivery with `Last-Event-ID` or
 `after_seq`. The API rechecks current task scope while delivering events.
 The isolated replay suite uses temporary SQLite and signed HTTP requests.
-[Task stream contract](poc/backend/api/AGENTS.md)
+[Task stream contract](backend/api/AGENTS.md)
 
 The isolated Direct trace acceptance suite exercises the real worker through
 Chat and Workflow routes using a scripted loopback inference endpoint.
@@ -69,7 +69,7 @@ worker EOF cannot change an accepted stop into a failed task during finalization
 The global dashboard stream uses SQLite event order for replay and live
 catch-up. Runtime activity frames carry scoped metadata, while the task
 trace owns the detailed execution content.
-[Global event stream contract](poc/backend/events/AGENTS.md)
+[Global event stream contract](backend/events/AGENTS.md)
 
 Online workflow evaluations use a saved rubric, immutable run revision and
 the department's metered tool-free Direct API model. Human feedback remains
@@ -128,7 +128,7 @@ Chat binds fresh task identity before dispatch and checks immutable current prin
 scope before reuse/resume/link/activation. A model session belongs to its task, not an
 arbitrary conversation reference. Missing legacy identity requires a fresh session.
 Actual runtime admission precedes success writes/events; unrelated pending questions
-are never selected. See poc/backend/chat/AGENTS.md. No local runtime verification.
+are never selected. See backend/chat/AGENTS.md. No local runtime verification.
 
 Standalone task dispatch captures authenticated identity in task_read_contexts before
 queue/runtime calls. Model input and queue payloads cannot assign a personal principal.
@@ -159,7 +159,7 @@ jobs exercise metadata generation without registry credentials. Existing trusted
 master publishing is the evidence for registry login/publication compatibility.
 See .github/AGENTS.md. No local runtime verification is introduced.
 
-AI-86/89 preparation is an offline explicit file generator in poc/pilot_preparation/.
+AI-86/89 preparation is an offline explicit file generator in pilot_preparation/.
 It emits an inactive normal-API workflow, a fixed disposable-repository fixture,
 tamper-checking verifier argv and NOT_RUN evidence worksheet. It does not install
 schema, activate execution, change grants or call a provider/GitHub. See the module
@@ -168,11 +168,11 @@ remain restricted; CI verifies preparation contracts only.
 
 Operational memory migration validates both source_task_id and source_run_id ownership
 and exact project binding. Missing historical IDs remain archive-only evidence with
-no replay/cutover authority. See poc/storage/AGENTS.md; required PostgreSQL CI covers
+no replay/cutover authority. See storage/AGENTS.md; required PostgreSQL CI covers
 the boundaries. No local runtime verification or active migration is authorized.
 
 Repository examples use generic identities and relative documentation links.
-poc/config/projects.json contains relative demo/skills examples to configure before
+config/projects.json contains relative demo/skills examples to configure before
 use. Local Git discovery requires
 PLATFORM_LOCAL_GIT_ROOT; repository-report templates require explicit target_repo.
 Persisted databases/history are separate operator data, not rewritten by source
@@ -180,7 +180,7 @@ cleanup. No local runtime verification is performed under current restrictions.
 
 Hosted usage evidence requires ordered start/delta/stop accounting and nondecreasing
 nonnegative integer counts. Invalid evidence remains UNKNOWN with its budget hold.
-See poc/runtime/claude_hosted/AGENTS.md. Local runtime verification remains restricted.
+See runtime/claude_hosted/AGENTS.md. Local runtime verification remains restricted.
 The combined operational migration inventory retains AI-65 memory quarantine and
 revision, with source/target validation. Existing old-signature v4 staging schemas
 remain blocked pending an explicit upgrade/fresh target; nothing is auto-migrated.
@@ -236,18 +236,18 @@ Inactive storage.runner_cluster_dispatch binds create permission to current owne
 operation token, mandatory policy reader and durable IN_FLIGHT effects. No active
 controller, automatic result handling or cluster acceptance. Source cases only, not run.
 
-Source-only single-organization SQLite freeze and PostgreSQL STAGED/ABORTED cutover decisions are documented in docs/architecture/ai-52-source-freeze-cutover.md and poc/storage/AGENTS.md. They provide no live activation/backend selection, hold release or self-healing fallback after cutover. No database was opened/frozen, initialization/test/build/import/runtime performed; current implementation/source-review-only authorization remains.
+Source-only single-organization SQLite freeze and PostgreSQL STAGED/ABORTED cutover decisions are documented in docs/architecture/ai-52-source-freeze-cutover.md and storage/AGENTS.md. They provide no live activation/backend selection, hold release or self-healing fallback after cutover. No database was opened/frozen, initialization/test/build/import/runtime performed; current implementation/source-review-only authorization remains.
 
-Current PostgreSQL personal/configuration/archive-metadata authority adapters are opt-in source only. Exact signatures, organization-first locks and production cutover/effect limitations: docs/architecture/ai-52-current-postgres-authority.md and poc/storage/AGENTS.md. Existing governance validation is reused; no active backend, role/grant changes or runtime execution. Tests/imports/build/typecheck remain prohibited for this work.
+Current PostgreSQL personal/configuration/archive-metadata authority adapters are opt-in source only. Exact signatures, organization-first locks and production cutover/effect limitations: docs/architecture/ai-52-current-postgres-authority.md and storage/AGENTS.md. Existing governance validation is reused; no active backend, role/grant changes or runtime execution. Tests/imports/build/typecheck remain prohibited for this work.
 
-AI-52/55 adds separate CLI --profile operational-history (v4, 62 source tables), scoped operational state and immutable replay holds without activating live consumers. Exact contracts: docs/architecture/ai-52-operational-migration.md and poc/storage/AGENTS.md. No tests/imports/build/typecheck/CLI/database operations performed; current source-review-only authorization remains. Prior v1/v2/v3 profiles do not auto-upgrade.
+AI-52/55 adds separate CLI --profile operational-history (v4, 62 source tables), scoped operational state and immutable replay holds without activating live consumers. Exact contracts: docs/architecture/ai-52-operational-migration.md and storage/AGENTS.md. No tests/imports/build/typecheck/CLI/database operations performed; current source-review-only authorization remains. Prior v1/v2/v3 profiles do not auto-upgrade.
 
-AI-52/55 adds opt-in CLI --profile agent-history (v3, 37 source tables), strict tenant/agent/task closure, immutable import evidence and mandatory replay holds. Source contract: docs/architecture/ai-52-agent-task-migration.md and poc/storage/AGENTS.md. Preview/import/tests were not run; this does not switch the active SQLite backend or authorize runtime verification. Existing v1/v2 profile hashes/signatures remain unchanged.
+AI-52/55 adds opt-in CLI --profile agent-history (v3, 37 source tables), strict tenant/agent/task closure, immutable import evidence and mandatory replay holds. Source contract: docs/architecture/ai-52-agent-task-migration.md and storage/AGENTS.md. Preview/import/tests were not run; this does not switch the active SQLite backend or authorize runtime verification. Existing v1/v2 profile hashes/signatures remain unchanged.
 
-AI-58/65 artifact lineage/quarantine is an inactive storage source slice; exact contracts and remaining gates: docs/architecture/ai-58-artifact-access.md and poc/storage/AGENTS.md. No enterprise Runner activation or PostgreSQL cutover. The user explicitly selected implementation/source review only on 2026-11-27: no tests/build/typecheck/runtime verification. Prior artifact evidence does not cover this change.
+AI-58/65 artifact lineage/quarantine is an inactive storage source slice; exact contracts and remaining gates: docs/architecture/ai-58-artifact-access.md and storage/AGENTS.md. No enterprise Runner activation or PostgreSQL cutover. The user explicitly selected implementation/source review only on 2026-11-27: no tests/build/typecheck/runtime verification. Prior artifact evidence does not cover this change.
 
-AI-56 source-only Runner contracts are in `poc/runner/` and the opt-in
-`storage/sandbox_runner.py` journal. See [module guide](poc/runner/AGENTS.md) and
+AI-56 source-only Runner contracts are in `runner/` and the opt-in
+`storage/sandbox_runner.py` journal. See [module guide](runner/AGENTS.md) and
 [lifecycle plan](docs/architecture/ai-56-runner-lifecycle.md). No execution backend,
 schema startup hook or live readiness/cleanup claim is enabled. The inactive
 [concrete HTTPS transport](docs/architecture/ai-56-kubernetes-transport.md) is not
@@ -259,7 +259,7 @@ unrecognized/malformed Status reasons, including 4xx. Only reviewed status/reaso
 pairs are definite REJECTED; neither outcome grants replay. Additional real TLS
 error-only source cases remain unexecuted; transport is still inactive.
 
-AI-53 adds offline sandbox profile and manifest contracts in `poc/governance/`.
+AI-53 adds offline sandbox profile and manifest contracts in `governance/`.
 See [security design and staged acceptance](docs/architecture/ai-53-sandbox-isolation.md).
 They are not wired to execution or cluster admission. Product/runtime decisions,
 cluster enforcement and live acceptance remain pending; do not infer sandbox
@@ -330,14 +330,14 @@ Welcome to the **AI Agents Platform** monorepo. This platform is an enterprise-g
 
 ## 🧭 Monorepo Structure & Quick Navigation
 
-* **Backend Core (`poc/backend/`)**: FastAPI, SQLite3 (WAL), Cron Scheduler, SSE EventBus. See [`poc/backend/CLAUDE.md`](poc/backend/CLAUDE.md) & [`poc/backend/AGENTS.md`](poc/backend/AGENTS.md).
-* **REST API Routers (`poc/backend/api/`)**: Organizations, MCP Hub, Skills/Plugins, Workflows, Agents, Tasks, Projects, Filesystem. See [`poc/backend/api/AGENTS.md`](poc/backend/api/AGENTS.md).
-* **Security & Auth (`poc/backend/security/`)**: Pure HS256 JWT, PBKDF2 password hashing, rate limiting (2000 req/min), tenant scoping. See [`poc/backend/security/AGENTS.md`](poc/backend/security/AGENTS.md).
-* **Workflows Engine (`poc/workflows/`)**: Topological DAG execution, parallel stages, ephemeral/Docker sandboxing, budget caps. See [`poc/workflows/AGENTS.md`](poc/workflows/AGENTS.md).
-* **Runtime Abstraction (`poc/runtime/`)**: Provider-agnostic `RuntimeAdapter`, `ModelPolicyResolver`, and `MODEL_CATALOG`. See [`poc/runtime/AGENTS.md`](poc/runtime/AGENTS.md).
-* **Orchestration & Hierarchy (`poc/orchestration/`)**: Multi-agent task trees, hierarchy depth validation, `SupervisorResolver`. See [`poc/orchestration/AGENTS.md`](poc/orchestration/AGENTS.md).
-* **Frontend Dashboard (`poc/dashboard/`)**: React 19, Vite, Ant Design, TypeScript, Pixel Office Canvas. See [`poc/dashboard/CLAUDE.md`](poc/dashboard/CLAUDE.md) & [`poc/dashboard/AGENTS.md`](poc/dashboard/AGENTS.md).
-* **Data & Persistence (`poc/persistence.py`)**: SQLite schema migrations, self-healing connections, and orphaned record claiming.
+* **Backend Core (`backend/`)**: FastAPI, SQLite3 (WAL), Cron Scheduler, SSE EventBus. See [`backend/CLAUDE.md`](backend/CLAUDE.md) & [`backend/AGENTS.md`](backend/AGENTS.md).
+* **REST API Routers (`backend/api/`)**: Organizations, MCP Hub, Skills/Plugins, Workflows, Agents, Tasks, Projects, Filesystem. See [`backend/api/AGENTS.md`](backend/api/AGENTS.md).
+* **Security & Auth (`backend/security/`)**: Pure HS256 JWT, PBKDF2 password hashing, rate limiting (2000 req/min), tenant scoping. See [`backend/security/AGENTS.md`](backend/security/AGENTS.md).
+* **Workflows Engine (`workflows/`)**: Topological DAG execution, parallel stages, ephemeral/Docker sandboxing, budget caps. See [`workflows/AGENTS.md`](workflows/AGENTS.md).
+* **Runtime Abstraction (`runtime/`)**: Provider-agnostic `RuntimeAdapter`, `ModelPolicyResolver`, and `MODEL_CATALOG`. See [`runtime/AGENTS.md`](runtime/AGENTS.md).
+* **Orchestration & Hierarchy (`orchestration/`)**: Multi-agent task trees, hierarchy depth validation, `SupervisorResolver`. See [`orchestration/AGENTS.md`](orchestration/AGENTS.md).
+* **Frontend Dashboard (`dashboard/`)**: React 19, Vite, Ant Design, TypeScript, Pixel Office Canvas. See [`dashboard/CLAUDE.md`](dashboard/CLAUDE.md) & [`dashboard/AGENTS.md`](dashboard/AGENTS.md).
+* **Data & Persistence (`persistence.py`)**: SQLite schema migrations, self-healing connections, and orphaned record claiming.
 
 ---
 
@@ -347,29 +347,29 @@ Welcome to the **AI Agents Platform** monorepo. This platform is an enterprise-g
 | :--- | :--- | :--- |
 | **Root** | [`AGENTS.md`](AGENTS.md) | Platform overview, monorepo directory map, system invariants & sync rules |
 | **Root** | [`CLAUDE.md`](CLAUDE.md) | Developer guide, architecture breakdown, verification workflows |
-| **Backend Core** | [`poc/backend/AGENTS.md`](poc/backend/AGENTS.md) | Backend service architecture, startup lifespan, dependency injection |
-| **Backend Core** | [`poc/backend/CLAUDE.md`](poc/backend/CLAUDE.md) | Backend developer guidelines, testing policies, coding conventions |
-| **REST APIs** | [`poc/backend/api/AGENTS.md`](poc/backend/api/AGENTS.md) | Complete documentation of all REST routers, endpoints, and schemas |
-| **Security** | [`poc/backend/security/AGENTS.md`](poc/backend/security/AGENTS.md) | JWT tokens, RBAC dependencies, rate limiter middleware, error masks |
-| **Workflows** | [`poc/workflows/AGENTS.md`](poc/workflows/AGENTS.md) | WorkflowEngine, WorkflowParser, SandboxManager, DAG execution |
-| **Runtime** | [`poc/runtime/AGENTS.md`](poc/runtime/AGENTS.md) | RuntimeAdapter protocol, model tiers, and curated `MODEL_CATALOG` |
-| **Orchestration**| [`poc/orchestration/AGENTS.md`](poc/orchestration/AGENTS.md)| Delegation rules, supervisor hierarchy, department MCP checks |
-| **Messaging** | [`poc/backend/messages/AGENTS.md`](poc/backend/messages/AGENTS.md)| Agent-to-Agent (A2A) threaded communication and message validation |
-| **Teams** | [`poc/backend/teams/AGENTS.md`](poc/backend/teams/AGENTS.md) | Multi-agent team coordination, missions, and result synthesis |
-| **Memory** | [`poc/backend/memory/AGENTS.md`](poc/backend/memory/AGENTS.md) | Shared project memory (ADRs, conventions, insights, prompt injection) |
-| **Chat** | [`poc/backend/chat/AGENTS.md`](poc/backend/chat/AGENTS.md) | Real-time agent chat drawer, blocker resolution, and streaming |
-| **Scheduler** | [`poc/backend/scheduler/AGENTS.md`](poc/backend/scheduler/AGENTS.md)| Cron engine, background polling, and scheduled task triggers |
-| **Events** | [`poc/backend/events/AGENTS.md`](poc/backend/events/AGENTS.md) | EventBus pub/sub, SQLite event store, persistent SSE streaming |
-| **Approvals** | [`poc/backend/approvals/AGENTS.md`](poc/backend/approvals/AGENTS.md)| Human-in-the-loop permission requests and supervisor escalation |
-| **War Room** | [`poc/backend/war_room/AGENTS.md`](poc/backend/war_room/AGENTS.md)| Multi-agent deliberation councils, debate rounds, consensus synthesis|
-| **UI Dashboard** | [`poc/dashboard/AGENTS.md`](poc/dashboard/AGENTS.md) | Frontend architecture, React 19, AntD theme, state management |
-| **UI Dashboard** | [`poc/dashboard/CLAUDE.md`](poc/dashboard/CLAUDE.md) | Frontend guidelines, build rules, strict TypeScript validation |
-| **UI Components**| [`poc/dashboard/src/components/AGENTS.md`](poc/dashboard/src/components/AGENTS.md) | Reusable `Robotic` UI component library and layouts |
-| **UI Pages** | [`poc/dashboard/src/pages/AGENTS.md`](poc/dashboard/src/pages/AGENTS.md) | Route pages (Organization, Workflows, MCP, War Room, Office) |
-| **UI Context** | [`poc/dashboard/src/context/AGENTS.md`](poc/dashboard/src/context/AGENTS.md) | React context providers (AuthContext, OfficeContext, NotificationContext) |
-| **UI Hooks** | [`poc/dashboard/src/hooks/AGENTS.md`](poc/dashboard/src/hooks/AGENTS.md) | Custom React hooks (useOfficeEvents, usePermissions, useLocalStorage) |
-| **UI i18n** | [`poc/dashboard/src/i18n/AGENTS.md`](poc/dashboard/src/i18n/AGENTS.md) | English & Hebrew translations, RTL layout handling, terminology |
-| **Pixel Canvas** | [`poc/dashboard/src/engine/AGENTS.md`](poc/dashboard/src/engine/AGENTS.md) | Virtual office canvas rendering, desk coordinates, agent sprites |
+| **Backend Core** | [`backend/AGENTS.md`](backend/AGENTS.md) | Backend service architecture, startup lifespan, dependency injection |
+| **Backend Core** | [`backend/CLAUDE.md`](backend/CLAUDE.md) | Backend developer guidelines, testing policies, coding conventions |
+| **REST APIs** | [`backend/api/AGENTS.md`](backend/api/AGENTS.md) | Complete documentation of all REST routers, endpoints, and schemas |
+| **Security** | [`backend/security/AGENTS.md`](backend/security/AGENTS.md) | JWT tokens, RBAC dependencies, rate limiter middleware, error masks |
+| **Workflows** | [`workflows/AGENTS.md`](workflows/AGENTS.md) | WorkflowEngine, WorkflowParser, SandboxManager, DAG execution |
+| **Runtime** | [`runtime/AGENTS.md`](runtime/AGENTS.md) | RuntimeAdapter protocol, model tiers, and curated `MODEL_CATALOG` |
+| **Orchestration**| [`orchestration/AGENTS.md`](orchestration/AGENTS.md)| Delegation rules, supervisor hierarchy, department MCP checks |
+| **Messaging** | [`backend/messages/AGENTS.md`](backend/messages/AGENTS.md)| Agent-to-Agent (A2A) threaded communication and message validation |
+| **Teams** | [`backend/teams/AGENTS.md`](backend/teams/AGENTS.md) | Multi-agent team coordination, missions, and result synthesis |
+| **Memory** | [`backend/memory/AGENTS.md`](backend/memory/AGENTS.md) | Shared project memory (ADRs, conventions, insights, prompt injection) |
+| **Chat** | [`backend/chat/AGENTS.md`](backend/chat/AGENTS.md) | Real-time agent chat drawer, blocker resolution, and streaming |
+| **Scheduler** | [`backend/scheduler/AGENTS.md`](backend/scheduler/AGENTS.md)| Cron engine, background polling, and scheduled task triggers |
+| **Events** | [`backend/events/AGENTS.md`](backend/events/AGENTS.md) | EventBus pub/sub, SQLite event store, persistent SSE streaming |
+| **Approvals** | [`backend/approvals/AGENTS.md`](backend/approvals/AGENTS.md)| Human-in-the-loop permission requests and supervisor escalation |
+| **War Room** | [`backend/war_room/AGENTS.md`](backend/war_room/AGENTS.md)| Multi-agent deliberation councils, debate rounds, consensus synthesis|
+| **UI Dashboard** | [`dashboard/AGENTS.md`](dashboard/AGENTS.md) | Frontend architecture, React 19, AntD theme, state management |
+| **UI Dashboard** | [`dashboard/CLAUDE.md`](dashboard/CLAUDE.md) | Frontend guidelines, build rules, strict TypeScript validation |
+| **UI Components**| [`dashboard/src/components/AGENTS.md`](dashboard/src/components/AGENTS.md) | Reusable `Robotic` UI component library and layouts |
+| **UI Pages** | [`dashboard/src/pages/AGENTS.md`](dashboard/src/pages/AGENTS.md) | Route pages (Organization, Workflows, MCP, War Room, Office) |
+| **UI Context** | [`dashboard/src/context/AGENTS.md`](dashboard/src/context/AGENTS.md) | React context providers (AuthContext, OfficeContext, NotificationContext) |
+| **UI Hooks** | [`dashboard/src/hooks/AGENTS.md`](dashboard/src/hooks/AGENTS.md) | Custom React hooks (useOfficeEvents, usePermissions, useLocalStorage) |
+| **UI i18n** | [`dashboard/src/i18n/AGENTS.md`](dashboard/src/i18n/AGENTS.md) | English & Hebrew translations, RTL layout handling, terminology |
+| **Pixel Canvas** | [`dashboard/src/engine/AGENTS.md`](dashboard/src/engine/AGENTS.md) | Virtual office canvas rendering, desk coordinates, agent sprites |
 
 ---
 
@@ -377,10 +377,10 @@ Welcome to the **AI Agents Platform** monorepo. This platform is an enterprise-g
 
 ```bash
 # 1. Run all Backend tests (zero mocks, real SQLite)
-pytest poc/tests/ -v
+pytest tests/ -v
 
 # 2. Build Frontend (strict TypeScript compilation & bundle verification)
-cd poc/dashboard && npm run build
+cd dashboard && npm run build
 ```
 
 ---
@@ -406,35 +406,35 @@ cd poc/dashboard && npm run build
 > 3. **Index Maintenance**: If a new submodule or directory with an `AGENTS.md` is added, register it in the root table of contents immediately.
 
 ## Modular implementation map
-Current refactoring is documented in [the implementation ledger](docs/refactor-implementation.md). SQLite implementation belongs to poc/storage; public persistence methods remain available through DatabaseManager. Runtime, orchestration and workflow engines use composed collaborators and explicit ports. Backend router_registry/dependencies/runtime_wiring connect implementations; optional router/worker failures do not intentionally abort unrelated startup. Frontend api.ts is a public facade over one HTTP client and domain wrappers; views are lazy and errors are contained to features.
+Current refactoring is documented in [the implementation ledger](docs/refactor-implementation.md). SQLite implementation belongs to storage; public persistence methods remain available through DatabaseManager. Runtime, orchestration and workflow engines use composed collaborators and explicit ports. Backend router_registry/dependencies/runtime_wiring connect implementations; optional router/worker failures do not intentionally abort unrelated startup. Frontend api.ts is a public facade over one HTTP client and domain wrappers; views are lazy and errors are contained to features.
 
 PLATFORM_DISABLED_CAPABILITIES selects optional capabilities at startup. GET /health is liveness; GET /health/ready is required-database readiness; authenticated GET /api/v1/capabilities is a sanitized availability report. Readiness does not establish provider connectivity. The user currently prohibits tests/build/lint/type checks/startup; do not infer authorization from historical verification commands above. No automated or live runtime verification has been performed for the combined refactor.
 ### Playground verification
-Run `.venv/bin/python -m pytest --noconftest poc/tests/test_workflow_playground.py -q` for isolated SQLite/FastAPI contract checks without resetting the application's default database. These tests do not perform paid model inference. Playground is an internal tool-free workflow exercise; it uses the same DAG and configured models but cannot validate live tool effects.
+Run `.venv/bin/python -m pytest --noconftest tests/test_workflow_playground.py -q` for isolated SQLite/FastAPI contract checks without resetting the application's default database. These tests do not perform paid model inference. Playground is an internal tool-free workflow exercise; it uses the same DAG and configured models but cannot validate live tool effects.
 
 Workflow debugging: use the per-workflow Logs page for run/step errors and stdout/stderr runtime events. Isolated regression tests now exercise actual subprocess output pipes without invoking a model. A short tool-free diagnostic workflow can test the configured provider; passing contract tests alone does not establish provider connectivity.
 
 ### Office isolation and plugin cache verification
-Run `.venv/bin/python -m pytest --noconftest poc/tests/test_workflow_origin.py poc/tests/test_workflow_playground.py -q` for real SQLite/FastAPI origin and playground contracts. In `poc/dashboard`, run `node --test tests/requestCache.test.mjs` (Node with TypeScript stripping) and `npm run build`. Office scoping is presentation separation, not a new permission boundary; normal task authorization remains required.
+Run `.venv/bin/python -m pytest --noconftest tests/test_workflow_origin.py tests/test_workflow_playground.py -q` for real SQLite/FastAPI origin and playground contracts. In `dashboard`, run `node --test tests/requestCache.test.mjs` (Node with TypeScript stripping) and `npm run build`. Office scoping is presentation separation, not a new permission boundary; normal task authorization remains required.
 
 ### Workflow editing verification
-Run `.venv/bin/python -m pytest --noconftest poc/tests/test_workflow_revisions.py poc/tests/test_workflow_origin.py poc/tests/test_workflow_playground.py -q`, then `npm run build` in poc/dashboard. Revision tests use real SQLite and FastAPI, including concurrent writers, migration, pagination, actor attribution, extension-field preservation and tenant isolation.
+Run `.venv/bin/python -m pytest --noconftest tests/test_workflow_revisions.py tests/test_workflow_origin.py tests/test_workflow_playground.py -q`, then `npm run build` in dashboard. Revision tests use real SQLite and FastAPI, including concurrent writers, migration, pagination, actor attribution, extension-field preservation and tenant isolation.
 
 ### Shared assistant authoring verification
-Run `.venv/bin/python -m pytest --noconftest poc/tests/test_workflow_assistant.py -q`. The suite uses real SQLite/FastAPI and signed JWTs, plus concurrent save/update requests. It checks stale-token privilege reduction, tenant/department isolation, exact resource approval, client scopes, history, no executable workflow creation, and idempotency. The module's README documents the structured API; no provider/model calls are needed for this backend phase.
+Run `.venv/bin/python -m pytest --noconftest tests/test_workflow_assistant.py -q`. The suite uses real SQLite/FastAPI and signed JWTs, plus concurrent save/update requests. It checks stale-token privilege reduction, tenant/department isolation, exact resource approval, client scopes, history, no executable workflow creation, and idempotency. The module's README documents the structured API; no provider/model calls are needed for this backend phase.
 
 ## Workflow Assistant model generation
-Workflow Assistant model/chat verification: run .venv/bin/python -m pytest --noconftest poc/tests/test_workflow_assistant.py poc/tests/test_workflow_assistant_generation.py -q and npm run build inside poc/dashboard. Generation contracts use real DB/FastAPI and real subprocess lifecycle tests; they do not establish successful live-provider inference. Never run authoring through ordinary tool-enabled task execution.
+Workflow Assistant model/chat verification: run .venv/bin/python -m pytest --noconftest tests/test_workflow_assistant.py tests/test_workflow_assistant_generation.py -q and npm run build inside dashboard. Generation contracts use real DB/FastAPI and real subprocess lifecycle tests; they do not establish successful live-provider inference. Never run authoring through ordinary tool-enabled task execution.
 
 ## Model-only YAML authoring and internal MCP
-Model-only/YAML/MCP verification: run .venv/bin/python -m pytest --noconftest poc/tests/test_workflow_assistant.py poc/tests/test_workflow_assistant_generation.py poc/tests/test_workflow_assistant_yaml.py poc/tests/test_workflow_assistant_mcp.py poc/tests/test_workflow_revisions.py poc/tests/test_workflow_origin.py poc/tests/test_workflow_playground.py -q, then npm run build inside poc/dashboard. MCP SDK is pinned >=1.28,<2 in pyproject.toml/poc/requirements.txt; pydantic>=2.11 is required. No mock adapter or destructive shared conftest is used. Native YAML exports do not authorize execution.
+Model-only/YAML/MCP verification: run .venv/bin/python -m pytest --noconftest tests/test_workflow_assistant.py tests/test_workflow_assistant_generation.py tests/test_workflow_assistant_yaml.py tests/test_workflow_assistant_mcp.py tests/test_workflow_revisions.py tests/test_workflow_origin.py tests/test_workflow_playground.py -q, then npm run build inside dashboard. MCP SDK is pinned >=1.28,<2 in pyproject.toml/requirements.txt; pydantic>=2.11 is required. No mock adapter or destructive shared conftest is used. Native YAML exports do not authorize execution.
 
 Master 523913e was merged into codex/platform-modular-refactor by explicit user request, including queue/revisions/assistant/playground. Source-only review and Git operations were authorized; no tests/build/lint/typecheck/application startup were performed and commit hooks were disabled. See docs/refactor-implementation.md for current contracts and unverified runtime evidence.
 
 ## Direct API runtime configuration
 The platform default can use CLI backends or direct Anthropic/OpenAI/NVIDIA NIM HTTP inference. Runtime settings remain server-wide; authenticated non-admin users cannot change the default. API credentials and token prices come from the server environment; model IDs are non-secret saved settings. See [setup instructions](docs/runtime-provider-setup.md). Do not run tests, builds, lint, type checking, application startup or paid inference under the current task restriction.
 
-Direct API session resume uses private scoped transcript files and a host-local lease. The transcript store uses atomic UTF-8 writes with short temporary names on Windows and POSIX. See the [runtime contract](poc/runtime/AGENTS.md).
+Direct API session resume uses private scoped transcript files and a host-local lease. The transcript store uses atomic UTF-8 writes with short temporary names on Windows and POSIX. See the [runtime contract](runtime/AGENTS.md).
 
 ## New workflow chat
 Workflows → Create with AI opens a friendly chat/preview dialog powered by the configured runtime model. It is a new implementation, independent of the removed assistant. It uses current DB permissions and credential-free allowlists, offers no model tools, and creates inactive workflows only after an explicit click. See docs/workflow-chat.md for lifecycle and verification limits. No tests, builds, type checking, application startup or live inference were run.
@@ -451,9 +451,9 @@ The server requires JWT_SECRET_KEY (>= 32 chars) unless PLATFORM_DEV_MODE=1. API
 ## Workflow settings (model, machine size, network, secrets)
 Each workflow's definition.settings selects a model (default, tier or catalog ID; it overrides the agent model for step tasks), a sandbox machine size (small/medium/large) and an HTTPS egress allowlist enforced by a per-step proxy container. Write-only secrets are stored AES-GCM encrypted (PLATFORM_SECRETS_KEY) or as allowlisted AWS Secrets Manager ARNs, injected only into repository sandboxes as env vars and redacted from tool output. Managing them requires a DB-verified org admin or department manager. See docs/workflow-settings.md. No tests, builds, Docker or AWS calls were run.
 
-Local launch: `uv run python poc/start_api.py` loads repository-root .env through Uvicorn before application import. Configure a persistent random JWT_SECRET_KEY (>=32 chars) in ignored .env; changing it invalidates existing login tokens. Do not print or commit the key.
+Local launch: `uv run python start_api.py` loads repository-root .env through Uvicorn before application import. Configure a persistent random JWT_SECRET_KEY (>=32 chars) in ignored .env; changing it invalidates existing login tokens. Do not print or commit the key.
 
-Provider-visible reasoning summaries are recorded per completed API response and shown in Workflow Logs events; missing summaries are explicit. Encrypted continuation stays in private session transcripts. OpenAI reasoning families use Responses; known Claude families request thinking. Exact contracts: poc/runtime/AGENTS.md. No tests/build/typecheck/startup/provider calls performed.
+Provider-visible reasoning summaries are recorded per completed API response and shown in Workflow Logs events; missing summaries are explicit. Encrypted continuation stays in private session transcripts. OpenAI reasoning families use Responses; known Claude families request thinking. Exact contracts: runtime/AGENTS.md. No tests/build/typecheck/startup/provider calls performed.
 
 
 Workflow/session pricing uses explicit per-call usage events, recorded provenance, additive API cost_summary and private session ledgers. Unknown is not free; actual/reference estimates remain distinct; department accounting retains API_KEY cost_source. NVIDIA hosted prototyping free rates are sourced in runtime/direct_pricing.py. No tests/build/typecheck/startup/inference run.
@@ -481,7 +481,7 @@ Organization execution no longer consumes global provider keys/defaults or host 
 
 Execution backend foundation: definition.settings.execution_backend defaults to direct_api; step params can override. Claude Code uses Agent SDK as the planned transport. All non-direct engines remain explicitly blocked until hosted isolation/credential-proxy/policy integration exists. See docs/execution-backends.md. No SDK install/tests/build/startup/Docker/model calls performed.
 
-The local `uv run python poc/start_api.py` launcher passes the absolute repository-root `.env` path to Uvicorn and defers application import until environment loading. This includes JWT_SECRET_KEY; shell environment values retain precedence. Direct Uvicorn invocations must provide their own environment or --env-file. No startup or tests were performed.
+The local `uv run python start_api.py` launcher passes the absolute repository-root `.env` path to Uvicorn and defers application import until environment loading. This includes JWT_SECRET_KEY; shell environment values retain precedence. Direct Uvicorn invocations must provide their own environment or --env-file. No startup or tests were performed.
 
 Claude Agent SDK read-only workflow integration is implemented in source, disabled by default. Native Linux/local Docker and a digest-pinned SDK image are required; no Docker Desktop claim. Real Anthropic keys stay in a host broker accessed through a private Unix socket relay. No shell/writes/PR/resume support yet. See docs/claude-hosted.md. Do not enable on the strength of source review; no tests/build/SDK/Docker/startup/inference executed.
 
@@ -513,7 +513,7 @@ Security policy now uses current database identities and capped membership roles
 backend/security/{identity,route_permissions,request_policy,resource_access,response_policy}.py.
 Do not bypass the registry guards, restore stale JWT authorization or auto-claim orphaned
 records. See docs/access-control-audit.md for exact role boundaries and legacy restrictions.
-poc/create_access_lab.py is an explicit additive setup command requiring --database,
+create_access_lab.py is an explicit additive setup command requiring --database,
 --credentials outside the checkout, and --apply; it calls the single demo_data registration
 entry. It never runs on startup or copies credentials from an existing organization.
 Local runtime verification remains restricted; data maintenance is explicitly user-authorized.
@@ -522,13 +522,13 @@ Local runtime verification remains restricted; data maintenance is explicitly us
 Workflow PR review and merging now use explicit terminal human_approval gates and server-only merge authority. Do not add model-callable merge tools or treat a notification as approval. Read docs/workflow-pr-approvals.md before changing these contracts.
 
 
-AI-13 defines the generic connector baseline in docs/architecture/connector-governance-contract.md. Explicit user authorization now permits local API-only verification: use poc/tests/run_api_audit.py with an external --report-dir. It isolates legacy import-time singletons in a source snapshot and blocks network/child processes inside pytest. This does not authorize agents, models, provider actions or startup.
+AI-13 defines the generic connector baseline in docs/architecture/connector-governance-contract.md. Explicit user authorization now permits local API-only verification: use tests/run_api_audit.py with an external --report-dir. It isolates legacy import-time singletons in a source snapshot and blocks network/child processes inside pytest. This does not authorize agents, models, provider actions or startup.
 
 
 P00 generic connector work is governed by docs/architecture/adr-ai-15-generic-connector-governance.md and docs/design/governance-ux.md. Implement only trusted, advertised adapter capabilities within central current resource policy. Model proposals/channel membership/URLs are never grants or human decisions. Documentation of planned capabilities does not activate them; agent prompt/schema updates must accompany actual implementations. User-authorized local API-only checks remain separate from agents/models/live providers/startup.
 
 ## AI-16 policy development
-Preserve the legacy ceiling AND current/captured typed policies through governance.policy; typed allow never creates missing authority. Managers may append restrictions only; all effective edits and history are atomic/CAS. Register adapters in implementation code, never connector metadata. See docs/architecture/capability-policy-v1.md and poc/governance/AGENTS.md. Local verification for this task is the isolated real-FastAPI/SQLite API audit only; no agent/provider calls.
+Preserve the legacy ceiling AND current/captured typed policies through governance.policy; typed allow never creates missing authority. Managers may append restrictions only; all effective edits and history are atomic/CAS. Register adapters in implementation code, never connector metadata. See docs/architecture/capability-policy-v1.md and governance/AGENTS.md. Local verification for this task is the isolated real-FastAPI/SQLite API audit only; no agent/provider calls.
 
 AI-17 uses the existing /organization route and header department. Preserve read-only member journeys, manager restriction-only editing, explicit review/CAS save and scope-keyed cancellation. Policy options are secret-free configuration projections, not permissions. See docs/design/capability-policy-editor.md; no local UI/build/runtime verification is authorized.
 
@@ -567,7 +567,7 @@ execution has a CHECK-enforced replay_allowed=false hold. Full source contracts 
 remaining migration gates: docs/architecture/ai-52-execution-history-migration.md.
 No tests/imports/CLI/database/provider or startup operations were performed.
 
-AI-52 configuration migration CLI is poc/migrate_configuration.py: explicit source
+AI-52 configuration migration CLI is migrate_configuration.py: explicit source
 and organization, preview by default; --apply requires a dedicated schema, preview
 hash and CONFIGURATION_MIGRATION_DSN. No production fallback or application import.
 storage/postgres_configuration_store.py provides inactive scoped workflow and policy

@@ -66,10 +66,10 @@ needed to read an existing reply.
 
 ## Source and verification
 
-- API and policy: `poc/backend/api/workflow_chat*.py`.
-- Tool-free runtime bridge: `poc/runtime/workflow_chat.py`.
+- API and policy: `backend/api/workflow_chat*.py`.
+- Tool-free runtime bridge: `runtime/workflow_chat.py`.
 - UI: `WorkflowChatPage.tsx` and `useWorkflowChat.ts`.
-- Real SQLite/FastAPI policy/creation cases: `poc/tests/test_workflow_chat.py`.
+- Real SQLite/FastAPI policy/creation cases: `tests/test_workflow_chat.py`.
 
 Source/whitespace review was performed. Tests, builds, type checking, application
 startup and live inference were not run by the agent under the repository's

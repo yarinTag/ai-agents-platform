@@ -109,8 +109,8 @@ Each customer upgrade still requires its own isolated backup/restore rehearsal.
 ### Authentic older baseline snapshots
 
 A subsequent Git-history search found two authentic SQLite snapshots in initial
-commit `3394c7f` (2026-09-20): `poc/data/agents_platform.db` (one agent and one
-project) and `poc/backend/data/agents_platform.db` (seven agents). They predate
+commit `3394c7f` (2026-09-20): `data/agents_platform.db` (one agent and one
+project) and `backend/data/agents_platform.db` (seven agents). They predate
 organization, channel and approval tables entirely. Extracted the original Git
 blobs into private files and initialized disposable copies with the current real
 DatabaseManager three times. Every original row/column value was preserved; all

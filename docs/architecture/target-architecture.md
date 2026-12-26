@@ -71,14 +71,14 @@ flowchart TD
 
 | Module | Responsibility | Location |
 |--------|---------------|----------|
-| `orchestration/engine.py` | Task delegation, hierarchy traversal, result collection | `poc/orchestration/` |
-| `orchestration/state_machine.py` | Agent lifecycle state transitions | `poc/orchestration/` |
-| `orchestration/delegator.py` | Manager-to-child task assignment | `poc/orchestration/` |
-| `runtime/protocol.py` | `RuntimeAdapter` protocol definition | `poc/runtime/` |
-| `runtime/claude_adapter.py` | Existing adapter wrapped with protocol | `poc/runtime/` |
-| `events/bus.py` | In-process event bus for global event aggregation | `poc/events/` |
-| `events/models.py` | Typed event definitions | `poc/events/` |
-| `backend/api/orchestration.py` | Orchestration API endpoints | `poc/backend/api/` |
+| `orchestration/engine.py` | Task delegation, hierarchy traversal, result collection | `orchestration/` |
+| `orchestration/state_machine.py` | Agent lifecycle state transitions | `orchestration/` |
+| `orchestration/delegator.py` | Manager-to-child task assignment | `orchestration/` |
+| `runtime/protocol.py` | `RuntimeAdapter` protocol definition | `runtime/` |
+| `runtime/claude_adapter.py` | Existing adapter wrapped with protocol | `runtime/` |
+| `events/bus.py` | In-process event bus for global event aggregation | `events/` |
+| `events/models.py` | Typed event definitions | `events/` |
+| `backend/api/orchestration.py` | Orchestration API endpoints | `backend/api/` |
 
 ---
 
@@ -466,7 +466,7 @@ Modified tables:
 
 ### 7.3 Migration Strategy
 
-Use incremental `ALTER TABLE` with the existing pattern already established in [`persistence.py` L67-76](../../poc/persistence.py#L67-L76):
+Use incremental `ALTER TABLE` with the existing pattern already established in [`persistence.py` L67-76](../../persistence.py#L67-L76):
 
 ```python
 # Existing pattern — extend this approach
