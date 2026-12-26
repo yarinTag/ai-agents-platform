@@ -2,15 +2,16 @@
 from datetime import datetime, timezone
 import re
 from .github_prs import GitHubReads
+from .github_app_auth import PR_ACCESS
 from .github_pr_evidence import pinned_pull
 from .provider_http import request_json
 from .tool_definitions import ToolAccessError
 
 
-def execute_write(configuration, operation, inputs, authorize):
+def execute_write(operation, inputs, authorize):
     if operation not in ('comment_pull_request', 'review_pull_request'):
         raise ToolAccessError('Unknown GitHub PR write operation.')
-    client = GitHubReads(configuration, inputs.repository, authorize)
+    client = GitHubReads(inputs.repository, authorize, PR_ACCESS)
     _, pull = pinned_pull(client, inputs.pull_number)
     if pull['state'] != 'open' or pull['head']['sha'] != inputs.head_sha:
         raise ToolAccessError('PR is not open at the requested head. Re-read it before writing.')
@@ -20,8 +21,8 @@ def execute_write(configuration, operation, inputs, authorize):
     payload = {'body': body}
     if review:
         payload.update(commit_id=inputs.head_sha, event=inputs.event)
-    client.authorize()
-    value = request_json('api.github.com', f'/repos/{inputs.repository}/{suffix}', client.headers,
+    headers = client.write_headers({'pull_requests': 'write'})
+    value = request_json('api.github.com', f'/repos/{inputs.repository}/{suffix}', headers,
                          payload=payload, accepted=(200, 201), method='POST')
     expected_state = {'COMMENT': 'COMMENTED', 'REQUEST_CHANGES': 'CHANGES_REQUESTED'}
     if (not isinstance(value, dict) or type(value.get('id')) is not int or value['id'] <= 0

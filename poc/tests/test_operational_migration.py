@@ -205,3 +205,16 @@ def test_unknown_source_table_is_not_silently_omitted(operational_source):
         connection.execute('CREATE TABLE unreviewed_state (id TEXT PRIMARY KEY)')
     with pytest.raises(MigrationConflict, match='outside the reviewed operational inventory'):
         extract_operational_history(operational_source, 'org-a')
+
+
+def test_saved_tool_output_is_excluded_from_operational_history(operational_source):
+    before = extract_operational_history(operational_source, 'org-a')
+    with sqlite3.connect(operational_source) as connection:
+        inserted = connection.execute("""
+            INSERT INTO task_tool_outputs (task_id, call_id, task_created_at, content, truncated)
+            SELECT run_id, ?, created_at, ?, 0 FROM task_runs WHERE organization_id='org-a' LIMIT 1
+        """, ('a' * 32, b'diagnostic text'))
+        assert inserted.rowcount == 1
+    after = extract_operational_history(operational_source, 'org-a')
+    assert 'task_tool_outputs' not in after.rows
+    assert after.sha256 == before.sha256

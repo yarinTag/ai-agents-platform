@@ -17,7 +17,7 @@ export const McpRepositorySelection = (model: Pick<
   | 'setResourceDiscoveryError'
   | 'handleFetchTokenRepositories'
   | 'handleAddCustomResource'
->) => {
+> & { appAuth?: boolean }) => {
   const {
     loading,
     agents,
@@ -49,7 +49,7 @@ export const McpRepositorySelection = (model: Pick<
                   <div style={{ fontWeight: 700, color: '#38bdf8', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <BranchesOutlined /> Authorized Repositories
                   </div>
-                  <Button
+                  {!model.appAuth && <Button
                     size="small"
                     type="primary"
                     icon={<SyncOutlined spin={fetchingResources} />}
@@ -58,10 +58,10 @@ export const McpRepositorySelection = (model: Pick<
                     style={{ background: '#10b981', borderColor: '#10b981', color: '#0d1117', fontWeight: 600 }}
                   >
                     Fetch Token Repositories
-                  </Button>
+                  </Button>}
                 </div>
 
-                {resourceDiscoveryError && (
+                {!model.appAuth && resourceDiscoveryError && (
                   <Alert
                     type="error"
                     showIcon
@@ -134,11 +134,11 @@ export const McpRepositorySelection = (model: Pick<
                   )}
                 </div>
 
-                <div style={{ color: '#8b949e', fontSize: '12px', marginBottom: '8px' }}>
+                {!model.appAuth && <div style={{ color: '#8b949e', fontSize: '12px', marginBottom: '8px' }}>
                   Available Repositories (click to toggle):
-                </div>
+                </div>}
 
-                {discoveredResources.length > 0 && (
+                {!model.appAuth && discoveredResources.length > 0 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '180px', overflowY: 'auto', marginBottom: '12px', paddingRight: '4px' }}>
                     {discoveredResources.map((repo: any) => {
                       const repoName = repo.full_name || repo.name;

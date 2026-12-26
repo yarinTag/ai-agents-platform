@@ -8,6 +8,25 @@ EVIDENCE_VERSION = 2
 SHA = re.compile(r'(?:[0-9a-f]{40}|[0-9a-f]{64})\Z')
 
 
+def publication_pin(row, repository, branch, commit, base_branch):
+    """Retain the actual PR creation revisions only when they match the pushed draft."""
+    number = row.get('number') if isinstance(row, dict) else None
+    if (type(number) is not int or not 0 < number < 2**53 or row.get('draft') is not True
+            or row.get('html_url') != f'https://github.com/{repository}/pull/{number}'):
+        return None
+    head, base = row.get('head'), row.get('base')
+    for target, ref in ((head, branch), (base, base_branch)):
+        if (not isinstance(target, dict) or target.get('ref') != ref
+                or not isinstance(target.get('sha'), str) or not SHA.fullmatch(target['sha'])
+                or not isinstance(target.get('repo'), dict) or target['repo'].get('full_name') != repository):
+            return None
+    if head['sha'] != commit:
+        return None
+    return {'number': number, 'draft': True,
+            'head': {'sha': head['sha'], 'ref': head['ref']},
+            'base': {'sha': base['sha'], 'ref': base['ref']}}
+
+
 def review_requirement(row, reviews, policy):
     """Exempt only GitHub's Dependabot identity from the platform review count."""
     user = row.get('user') if isinstance(row.get('user'), dict) else {}

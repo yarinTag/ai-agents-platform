@@ -9,6 +9,11 @@ const en = {
   availableChats: 'Available chat IDs — choose the intended chat:',
   availableSlack: 'Configured Slack channel IDs:',
   invalidTarget: 'Use a real numeric Telegram chat ID or @channel username, or a Slack channel ID. Display names cannot be used for delivery.',
+  githubAuth: 'GitHub authentication',
+  githubPat: 'Personal access token (PAT)',
+  githubApp: 'GitHub App',
+  githubAppHint: 'The GitHub App profile comes from the deployment. Add approved repositories by their exact owner/name.',
+  githubAppRepositories: 'Add at least one repository in owner/name format.',
 };
 const he: typeof en = {
   findChats: 'איתור שיחות',
@@ -20,6 +25,11 @@ const he: typeof en = {
   availableChats: 'מזהי שיחות זמינים — בחרו את השיחה הרצויה:',
   availableSlack: 'מזהי ערוצי Slack מוגדרים:',
   invalidTarget: 'השתמשו במזהה שיחה מספרי של Telegram, בשם ערוץ עם @ או במזהה ערוץ Slack. שם תצוגה אינו יעד לשליחה.',
+  githubAuth: 'אימות מול GitHub',
+  githubPat: 'אסימון גישה אישי (PAT)',
+  githubApp: 'GitHub App',
+  githubAppHint: 'פרופיל ה־GitHub App מוגדר בפריסה. יש להוסיף מאגרים מאושרים בשם המדויק, בתבנית בעלים/מאגר.',
+  githubAppRepositories: 'יש להוסיף לפחות מאגר אחד בתבנית בעלים/מאגר.',
 };
 export function useConnectorResourceText() {
   const { locale } = useTranslation();

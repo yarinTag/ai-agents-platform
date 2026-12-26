@@ -107,4 +107,14 @@ For multiple models, set PLATFORM_MODEL_PRICING_JSON to a JSON object of provide
 {"direct_nvidia":{"<exact-model-id>":{"input":0,"output":0,"reference_input":<verified-input-rate>,"reference_output":<verified-output-rate>}}}
 ```
 
+Paid departmental Direct API tasks require configured input/output rates before
+dispatch. Set rates for every selectable model, or an applicable provider-wide
+pair. Each request reserves the conservative full-transcript byte bound and
+maximum output allowance on the shared department ledger, including concurrent
+tasks. Anthropic cache creation is estimated at twice the configured input rate.
+Unknown usage or an interrupted response keeps its reservation; a reviewed
+HTTP 429 rejection settles at zero. If confirmed usage exceeds the estimate,
+the observed charge is recorded and automatic continuation stops. The bound
+depends on verified prices and the provider respecting the requested limits.
+
 Without a published/configured reference rate we show no invented equivalent commercial price. Flat token-rate estimates may differ from invoices due to caches, service tiers and other provider billing rules. Changing environment pricing requires restarting the backend; no restart was performed during implementation.

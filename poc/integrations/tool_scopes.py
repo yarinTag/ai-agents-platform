@@ -2,7 +2,7 @@
 import hashlib
 import json
 from datetime import datetime, timedelta
-from .tool_definitions import OPERATIONS, ToolAccessError, ensure_tools, require_credentials, resource_values, valid_channel, valid_repository
+from .tool_definitions import OPERATIONS, ToolAccessError, ensure_tools, require_credentials, resource_values, target_fields, valid_channel, valid_repository
 
 
 def require_initiator(db, user_id, organization_id, department_id):
@@ -85,17 +85,24 @@ def prepare_scope(db, task_id, execution_id, step, initiator_id=None, persist=Tr
         provider = connector.provider.lower()
         if provider not in OPERATIONS:
             raise ToolAccessError(f'Connector provider {provider} has no governed runtime implementation.')
-        require_credentials(connector)
+        profile = None
+        if provider == 'mcp':
+            from .mcp_profiles import load_profile
+            profile = load_profile(connector)
+        else:
+            require_credentials(connector)
         existing = ensure_tools(db, connector)
         config = connector.configuration or {}
-        group = 'repositories' if provider == 'github' else 'channels'
-        permitted = set(resource_values(config, group))
+        group, field = target_fields(provider)
+        permitted = set(profile.resources if profile else resource_values(config, group))
         refs = [r for r in references or [] if r.get('connector_id') == identifier]
-        field = 'repository' if provider == 'github' else 'channel_id'
+        if profile and (not refs or any(set(r) != {'connector_id', 'resource_id', 'tool_name'} or
+                                       r['tool_name'] != 'read_resource' or not isinstance(r['resource_id'], str) for r in refs)):
+            raise ToolAccessError('MCP steps require explicit read_resource references for their profile bindings.')
         selected = {r[field] for r in refs if r.get(field)} if references is not None else permitted
         if not selected or not selected <= permitted:
             raise ToolAccessError(f'No explicit authorized {group} are configured for connector {identifier}.')
-        if any(not (valid_repository(value) if provider == 'github' else valid_channel(provider, value)) for value in selected):
+        if not profile and any(not (valid_repository(value) if provider == 'github' else valid_channel(provider, value)) for value in selected):
             raise ToolAccessError('Use exact owner/repo names and real channel IDs; display-name aliases are not executable targets.')
         requested = {r['tool_name'] for r in refs if r.get('tool_name')}
         legacy = step.params.get('tools') or step.params.get('mcp_tools') or []
@@ -126,11 +133,14 @@ def prepare_scope(db, task_id, execution_id, step, initiator_id=None, persist=Tr
             except ToolAccessError:
                 continue
             suffix = hashlib.sha256(f'{identifier}:{operation}'.encode()).hexdigest()[:24]
-            available.append({'name': operation + '_' + suffix, 'operation': operation, 'tool_id': tool.id,
+            entry = {'name': operation + '_' + suffix, 'operation': operation, 'tool_id': tool.id,
                 'connector_id': identifier, 'provider': provider,
                 'required_operation': bool(requested),
                 'repositories': sorted(operation_selected) if provider == 'github' else [],
-                'channels': sorted(operation_selected) if provider != 'github' else []})
+                'channels': sorted(operation_selected) if group == 'channels' else []}
+            if profile:
+                entry.update(resources=sorted(operation_selected), profile_fingerprint=profile.fingerprint())
+            available.append(entry)
         if not available or requested - {e['operation'] for e in available}:
             raise ToolAccessError('Required connector tools are not granted to this department. Update the tool whitelist before execution.')
         entries.extend(available)
@@ -188,8 +198,16 @@ def execution_context(db, execution_id):
 
 
 def prepare_execution_context(db, execution, workflow, definition, user_context=None):
+    from workflows.git_clone_config import clone_configuration
+    from workflows.script_config import checkout_input
+    raw_rubric = (definition.settings or {}).get('online_evaluation')
+    if raw_rubric is not None and execution.trigger_type != 'PLAYGROUND':
+        from storage.workflow_online_evaluations import bind_run_revision
+        from workflows.evaluation_rubric import EvaluationRubric
+        bind_run_revision(db, execution, workflow, EvaluationRubric.model_validate(raw_rubric),
+                          initiator_id=(user_context or {}).get('sub'))
     binding = definition.metadata.get('channel_binding') if definition.metadata else None
-    workspaces = any((s.params or {}).get('workspace') is not None for s in definition.steps)
+    workspaces = any((s.params or {}).get('workspace') is not None or clone_configuration(s) for s in definition.steps)
     shared = definition.shared_workspace is not None
     interactive = any(((s.params or {}).get('dag_approval') or {}).get('channel_binding_id') for s in definition.steps)
     live = bool(binding or workspaces or shared or interactive or definition.mcp_servers or any(s.mcp_servers for s in definition.steps))
@@ -237,19 +255,37 @@ def prepare_execution_context(db, execution, workflow, definition, user_context=
     from .repo_workspace import authorize_workspace, workspace_configuration
     from workflows.channel_action import action_configuration
     from workflows.approval_config import approval_configuration
+    from .git_clone_step import authorize_sources
     steps = {step.key: step for step in definition.steps}
     for step in definition.steps:
-        action_configuration(step)  # Reject malformed later delivery steps before any side effects.
+        if checkout := clone_configuration(step):
+            authorize_sources(db, execution.id, step, checkout)
+            continue
+        if step.type == 'script.run' and (source := checkout_input(step)):
+            authorize_sources(db, execution.id, step, clone_configuration(steps[source.step]))
+            continue
+        channel_action = action_configuration(step)  # Validate later deliveries before any side effects.
         if step.params.get('shared_workspace'):
             continue  # The run controller independently authorizes each exact role and bound revision.
         gate = approval_configuration(step)
         if gate and gate.kind == 'pull_requests' and steps[gate.source_step].params.get('open_pr_source'):
             continue
-        prepare_scope(db, None, execution.id, step, persist=False)
+        scope = prepare_scope(db, None, execution.id, step, persist=False)
+        if scope and step.mcp_servers and not channel_action and not step.params.get('pr_write_approval'):
+            from workflows.backend_policy import step_backend
+            from workflows.settings import settings_for_workflow
+            if step_backend(settings_for_workflow(workflow), step).value == 'claude_code':
+                from .tool_definitions import operation_effect
+                if not scope['entries'] or any(operation_effect(entry['provider'], entry['operation']) != 'read'
+                                               for entry in scope['entries']):
+                    raise ToolAccessError('Hosted connector tasks require a non-empty read-only inventory.')
         workspace = workspace_configuration(step)
         if workspace is not None:
             authorize_workspace(db, execution.id, step, workspace)  # Fail before any step runs.
             from workflows.repo_sandbox import sandbox_image
+            if getattr(step, 'type', None) == 'script.run':
+                sandbox_image()
+                continue
             from workflows.backend_policy import step_backend
             from workflows.settings import settings_for_workflow
             if step_backend(settings_for_workflow(workflow), step).value == 'claude_code':

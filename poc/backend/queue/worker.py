@@ -53,6 +53,9 @@ class QueueWorkerDaemon:
         self._is_running = True
         consume = self._consume_fallback_queue if self.broker.is_fallback else self._setup_rabbitmq_consumer
         self._consumer_tasks = [asyncio.create_task(consume(name)) for name in QUEUES]
+        if not self.broker.is_fallback and self.db_manager is not None and self.workflow_engine is not None:
+            from .workflow_webhooks import publish_pending_webhooks
+            self._consumer_tasks.append(asyncio.create_task(publish_pending_webhooks(self)))
         logger.info("Queue worker %s started", self.worker_id)
 
     async def stop(self):
@@ -94,7 +97,7 @@ class QueueWorkerDaemon:
                 execution = self.db_manager.get_workflow_execution(payload.get("execution_id"))
                 if execution and status_value(execution) == "QUEUED":
                     self.db_manager.update_workflow_execution(
-                        execution.id, status="FAILED", error_message=reason,
+                        execution.id, expected_statuses=("QUEUED",), status="FAILED", error_message=reason,
                         completed_at=datetime.utcnow().isoformat(),
                     )
             else:

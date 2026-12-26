@@ -1,0 +1,70 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: ai-runner-job-namespace-binding
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [batch]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [jobs]
+        scope: Namespaced
+  matchConditions:
+    - name: runner-attempt-namespace
+      expression: "request.namespace.matches('^sbx-[0-9a-f]{24}-[0-9a-f]{32}$')"
+  variables:
+    - name: bindings
+      expression: "['platform.ai/plan-sha256', 'platform.ai/profile-sha256', 'platform.ai/deadline-at']"
+  validations:
+    # The Kubernetes 1.35 CEL declaration spells this field UID, but the
+    # unstructured namespace object uses the JSON field uid.
+    - expression: >-
+        object.metadata.name == 'agent' &&
+        namespaceObject != null &&
+        has(namespaceObject.metadata.annotations) && has(object.metadata.annotations) &&
+        'platform.ai/namespace-uid' in object.metadata.annotations &&
+        object.metadata.annotations['platform.ai/namespace-uid'] == dyn(namespaceObject.metadata).uid &&
+        variables.bindings.all(key, key in namespaceObject.metadata.annotations &&
+          key in object.metadata.annotations &&
+          object.metadata.annotations[key] == namespaceObject.metadata.annotations[key]) &&
+        has(object.spec.template.metadata.annotations) &&
+        'platform.ai/namespace-uid' in object.spec.template.metadata.annotations &&
+        object.spec.template.metadata.annotations['platform.ai/namespace-uid'] ==
+          object.metadata.annotations['platform.ai/namespace-uid'] &&
+        variables.bindings.all(key, key in object.spec.template.metadata.annotations &&
+          object.spec.template.metadata.annotations[key] == object.metadata.annotations[key]) &&
+        object.metadata.annotations['platform.ai/plan-sha256'].matches('^[0-9a-f]{64}$') &&
+        object.metadata.annotations['platform.ai/profile-sha256'].matches('^[0-9a-f]{64}$') &&
+        object.metadata.annotations['platform.ai/deadline-at'].matches('^[1-9][0-9]{0,18}$')
+      message: Runner Job does not match the current namespace and its bound plan.
+      reason: Forbidden
+    # The API server sets creationTimestamp before validating a CREATE.
+    - expression: >-
+        has(object.spec.activeDeadlineSeconds) &&
+        object.spec.activeDeadlineSeconds > 0 &&
+        object.spec.activeDeadlineSeconds <= 3600 &&
+        has(object.spec.template.spec.activeDeadlineSeconds) &&
+        object.spec.template.spec.activeDeadlineSeconds >= object.spec.activeDeadlineSeconds &&
+        object.spec.template.spec.activeDeadlineSeconds <= 3600 &&
+        (request.operation == 'CREATE' ?
+          has(object.metadata.creationTimestamp) &&
+          has(object.metadata.annotations) &&
+          'platform.ai/deadline-at' in object.metadata.annotations &&
+          int(timestamp(object.metadata.creationTimestamp)) <=
+            int(object.metadata.annotations['platform.ai/deadline-at']) - object.spec.activeDeadlineSeconds :
+          has(oldObject.spec.activeDeadlineSeconds) &&
+          object.spec.activeDeadlineSeconds <= oldObject.spec.activeDeadlineSeconds &&
+          (has(object.spec.suspend) && object.spec.suspend) ==
+            (has(oldObject.spec.suspend) && oldObject.spec.suspend))
+      message: Runner Job duration must fit the server-observed attempt deadline and cannot be extended or restarted.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: ai-runner-job-namespace-binding
+spec:
+  policyName: ai-runner-job-namespace-binding
+  validationActions: [Deny]

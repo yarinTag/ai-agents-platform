@@ -37,16 +37,28 @@ def _identity(document, resource, manifest):
         raise KubernetesApiError('RESOURCE_IDENTITY_MISMATCH')
 
 
-def dispatch_cleanup(cleanup, api, org, attempt, revision, operation, resource, *, authorize):
+def dispatch_expired_job(cleanup, api, org, attempt, *, authorize):
+    """Stop the acknowledged Job of an expired attempt through the normal UID fence."""
+    row = cleanup.journal.get(org, attempt)
+    jobs = [OwnedResource.model_validate(item) for item in json.loads(row['resources_json'])
+            if item.get('kind') == 'Job']
+    if len(jobs) != 1:
+        raise RunnerConflict('Deadline Stop requires one acknowledged Job UID.')
+    return dispatch_cleanup(cleanup, api, org, attempt, row['revision'], 'Stop', jobs[0],
+                            authorize=authorize, expired_only=True)
+
+
+def dispatch_cleanup(cleanup, api, org, attempt, revision, operation, resource, *, authorize,
+                     expired_only=False):
     """The trusted caller supplies current cleanup policy, separate from run grants.
 
     Stop and Delete both request foreground deletion for an exact Job UID. Guard
-    resources can be retired only before any Start dispatch/Job receipt. Once work
-    may have started, independent termination evidence is required for their future
-    removal. API acceptance never establishes process termination or Released.
+    resources require an undispatched Start or independent termination evidence
+    and observed Job removal. API acceptance does not settle termination or release.
     """
     if (not isinstance(resource, OwnedResource) or operation not in {'Stop', 'Delete'}
-            or (operation == 'Stop' and resource.kind != 'Job') or type(revision) is not int):
+            or (operation == 'Stop' and resource.kind != 'Job') or type(revision) is not int
+            or type(expired_only) is not bool or (expired_only and operation != 'Stop')):
         raise RunnerConflict('Exact cleanup resource, operation and revision required.')
     resource = OwnedResource.model_validate(resource.model_dump())
     row = cleanup.journal.get(org, attempt)
@@ -61,12 +73,17 @@ def dispatch_cleanup(cleanup, api, org, attempt, revision, operation, resource, 
     if (api.installation_id != row['installation_id'] or len(parents) != 1
             or (resource.kind, resource.name) not in expected):
         raise RunnerConflict('Cleanup cluster, parent UID or immutable target does not match.')
-    if resource.kind != 'Job' and (any(item.kind == 'Job' for item in owned)
-            or row['operation'] not in {None, 'Provision'}
-            or row['state'] not in {'Requested', 'Preparing', 'Stopping', 'CleanupFailed'}):
-        raise RunnerConflict('Guard resource cleanup requires independent termination evidence.')
-    authorize(plan, operation, resource)
-    claim = cleanup.begin(org, attempt, revision, operation, resource)
+    if cleanup.trust is not None and api.connection_sha256 != cleanup.trust.cluster_connection_sha256:
+        raise RunnerConflict('Cleanup connection differs from the approved cluster.')
+    if resource.kind != 'Job':
+        cleanup.check_guard(org, attempt, revision)
+    def require_authorization():
+        decision = authorize(plan, operation, resource)
+        if decision is not True:
+            raise RunnerConflict('Current cleanup policy denied.')
+
+    require_authorization()
+    claim = cleanup.begin(org, attempt, revision, operation, resource, expired_only=expired_only)
     args = (org, attempt, claim['cleanup_id'], claim['operation_token'])
     dispatched = False
     try:
@@ -75,13 +92,18 @@ def dispatch_cleanup(cleanup, api, org, attempt, revision, operation, resource, 
             cleanup.finish(*args, outcome='NOT_DISPATCHED')
             return CleanupResult('NOT_DISPATCHED', 'NAMESPACE_ABSENT_NOT_TERMINATION_PROOF')
         _identity(parent, parents[0], expected[('Namespace', namespace)])
+        if resource.kind != 'Job':
+            job = next((item for item in owned if item.kind == 'Job'), None)
+            if job is not None and api.get(resource_path(namespace, job)) is not None:
+                cleanup.finish(*args, outcome='NOT_DISPATCHED')
+                return CleanupResult('NOT_DISPATCHED', 'OWNED_JOB_STILL_PRESENT')
         target = parent if resource.kind == 'Namespace' else api.get(resource_path(namespace, resource))
         if target is None:
             cleanup.finish(*args, outcome='NOT_DISPATCHED')
             return CleanupResult('NOT_DISPATCHED', 'RESOURCE_ABSENT_NOT_TERMINATION_PROOF')
         if resource.kind != 'Namespace':
             _identity(target, resource, expected[(resource.kind, resource.name)])
-        authorize(plan, operation, resource)
+        require_authorization()
         cleanup.require_dispatch(*args)
         dispatched = True
         uid = api.delete(resource_path(namespace, resource), resource)

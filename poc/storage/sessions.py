@@ -4,6 +4,27 @@ from typing import Any, Dict, List, Optional
 import uuid
 
 
+def capture_task_session(db, run, session_id):
+    """Publish the checkpoint only to conversations already linked to this task."""
+    with db._get_connection() as conn:
+        conn.execute("""
+            UPDATE agent_conversations
+            SET claude_session_id = ?, runtime_session_id = ?, updated_at = ?
+            WHERE agent_id = ? AND task_id = ? AND (project_id IS NULL OR project_id = ?)
+        """, (session_id, session_id, datetime.now().isoformat(), run.agent_id, run.run_id, run.project_id))
+        conn.commit()
+
+
+def task_conversation_ids(db, run):
+    with db._get_connection() as conn:
+        rows = conn.execute("""
+            SELECT id FROM agent_conversations
+            WHERE agent_id = ? AND task_id = ? AND (project_id IS NULL OR project_id = ?)
+            LIMIT 2
+        """, (run.agent_id, run.run_id, run.project_id)).fetchall()
+    return [row['id'] for row in rows]
+
+
 class SessionsRepository:
     def __init__(self, connection_factory, get_agent):
         self._get_connection = connection_factory
@@ -15,7 +36,8 @@ class SessionsRepository:
         project_id: Optional[str] = None,
         title: Optional[str] = None,
         close_existing: bool = True,
-        task_id: Optional[str] = None
+        task_id: Optional[str] = None,
+        *, close_scope=None,
     ) -> Dict[str, Any]:
         """
         Create a new session for an agent.
@@ -25,10 +47,7 @@ class SessionsRepository:
         with self._get_connection() as conn:
             now = datetime.now().isoformat()
             if close_existing:
-                conn.execute(
-                    "UPDATE agent_conversations SET status = 'CLOSED', updated_at = ? WHERE agent_id = ? AND status = 'ACTIVE'",
-                    (now, agent_id)
-                )
+                self._close_active(conn, agent_id, now, close_scope)
 
             # Determine supervisor session from agent hierarchy
             supervisor_session_id = None
@@ -152,14 +171,24 @@ class SessionsRepository:
                 pass
             return res
 
-    def activate_agent_session(self, agent_id: str, conversation_id: str) -> Optional[Dict[str, Any]]:
+    @staticmethod
+    def _close_active(conn, agent_id, now, scope):
+        if scope is None:
+            conn.execute("""UPDATE agent_conversations SET status='CLOSED',updated_at=?
+                WHERE agent_id=? AND status='ACTIVE'""", (now, agent_id))
+        else:
+            conn.executemany("""UPDATE agent_conversations SET status='CLOSED',updated_at=?
+                WHERE agent_id=? AND id=? AND project_id IS ? AND task_id IS ? AND status='ACTIVE'""",
+                [(now, agent_id, row['id'], row.get('project_id'), row.get('task_id')) for row in scope])
+
+    def activate_agent_session(self, agent_id: str, conversation_id: str, *, close_scope=None) -> Optional[Dict[str, Any]]:
         """Set a specific session as ACTIVE, closing any other active sessions."""
         now = datetime.now().isoformat()
         with self._get_connection() as conn:
-            conn.execute(
-                "UPDATE agent_conversations SET status = 'CLOSED', updated_at = ? WHERE agent_id = ?",
-                (now, agent_id)
-            )
+            if not conn.execute("SELECT 1 FROM agent_conversations WHERE agent_id=? AND id=?",
+                                (agent_id, conversation_id)).fetchone():
+                return None
+            self._close_active(conn, agent_id, now, close_scope)
             conn.execute(
                 "UPDATE agent_conversations SET status = 'ACTIVE', updated_at = ? WHERE id = ? AND agent_id = ?",
                 (now, conversation_id, agent_id)

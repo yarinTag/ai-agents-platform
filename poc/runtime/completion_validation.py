@@ -25,15 +25,26 @@ REPAIR_PROMPT = ('The previous final response did not match the server completio
 def tool_input(name, arguments):
     # Preserve completion JSON verbatim for duplicate-key/schema validation.
     # Other tools retain their existing parsed-input contract.
-    return arguments if name == FINISH_NAME else json.loads(arguments)
+    if name == FINISH_NAME:
+        return arguments
+    try:
+        value = json.loads(arguments)
+    except (ValueError, TypeError, RecursionError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def diagnostic_secret_values():
+    return [value for key, value in os.environ.items() if len(value) >= 4 and
+            re.search(r'(SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY|CREDENTIAL|SIGNING|_DSN$)', key, re.I)]
 
 
 def redact_candidate(text):
     """Best-effort diagnostic redaction, not a claim to detect every possible secret."""
-    values = [value for key, value in os.environ.items() if len(value) >= 4 and
-              re.search(r'(SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY|CREDENTIAL|SIGNING|_DSN$)', key, re.I)]
-    for value in sorted(values, key=len, reverse=True):
+    for value in sorted(diagnostic_secret_values(), key=len, reverse=True):
         text = text.replace(value, '[REDACTED]')
+    text = re.sub(r'-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)',
+                  '[REDACTED PRIVATE KEY]', text, flags=re.S)
     text = re.sub(r'(?i)\bBearer\s+[^\s"\x27,;]+', 'Bearer [REDACTED]', text)
     text = re.sub(r'(?i)(["\x27]?(?:api[_-]?key|access[_-]?token|token|password|secret|authorization|encrypted_content|signature)["\x27]?\s*[:=]\s*)'
                   r'(?:"[^"\n]*"|\x27[^\x27\n]*\x27|[^\s,;}]+)', r'\1[REDACTED]', text)

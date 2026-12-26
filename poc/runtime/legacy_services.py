@@ -29,13 +29,8 @@ def skills_prompt(skills):
 
 
 def capture_session(run, session_id):
-    with get_database()._get_connection() as conn:
-        conn.execute("""
-            UPDATE agent_conversations
-            SET claude_session_id = ?, runtime_session_id = ?, updated_at = ?
-            WHERE agent_id = ? AND (task_id = ? OR status = 'ACTIVE')
-        """, (session_id, session_id, datetime.now().isoformat(), run.agent_id, run.run_id))
-        conn.commit()
+    from storage.sessions import capture_task_session
+    capture_task_session(get_database(), run, session_id)
 
 
 def emit(**kwargs):

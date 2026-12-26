@@ -56,3 +56,82 @@ matrix, remaining localization/keyboard coverage or provider-trigger journeys.
 
 ## Chrome acceptance update — 2026-11-23
 Additional Chrome trigger, proposal/revocation, identity and sequential/PR-round observations: [2026-11-23 record](governed-workflow-chrome-acceptance-2026-11-23.md). Remaining Hebrew labels and live combined acceptance are still open.
+
+## Workflow metrics
+
+The isolated browser check passed in Chromium 147 at 1440 pixels in English
+with an organization administrator and at 390 pixels in Hebrew with a member.
+It checks the 30-day Impact selection, the displayed merge duration, and that
+switching from Engineering to Finance keeps the Impact tab open and fetches
+Finance rows. It also checks submitting two Evaluation revisions, displaying
+both scores, and keeping the member's view read-only.
+The browser check shows an unavailable total and a known subtotal for an
+interrupted run in English and Hebrew. It also checks the step subtotal in the
+desktop execution inspector.
+
+Run the [browser check](../poc/dashboard/tests/workflowMetrics.browser.cjs)
+against the dashboard build. It intercepts API calls with disposable data.
+From the repository root, build and start the preview in one terminal.
+
+```powershell
+npm --prefix poc/dashboard run build
+npm --prefix poc/dashboard exec -- vite preview --host 127.0.0.1 --port 4178 --strictPort
+```
+
+In a second terminal, install the browser harness under the ignored test cache
+and run both scenarios.
+
+```powershell
+npm install --prefix .pytest_cache/metrics-browser --no-save --no-package-lock playwright@1.59.1
+npm --prefix .pytest_cache/metrics-browser exec -- playwright install chromium
+$env:WORKFLOW_PLAYWRIGHT_MODULE = (Resolve-Path .pytest_cache/metrics-browser/node_modules/playwright).Path
+node poc/dashboard/tests/workflowMetrics.browser.cjs
+```
+
+## Workflow trace replay
+
+Required Dashboard checks run this case against the production build.
+
+Use the preview and installed Chromium above with
+[the trace acceptance test](../poc/tests/test_workflow_trace_browser.py). It uses
+the built Workflow Logs route, a temporary FastAPI/SQLite instance and a real
+Direct worker. Only the model responses come from a loopback fixture. A response
+remains open until Chromium sees the live preview. The browser reloads between
+the `Read` and `Edit` calls, sees one recovered `Read` event, opens the colored
+diff before completion and observes the DAG transition to `COMPLETED`.
+It verifies provider-observed reasoning duration after settlement, its stable
+value following reload, and the Read and Edit tool icons.
+At completion it checks different computed syntax colors in a labeled Python
+code fence. The rendered code remains visible after page reload.
+The terminal fixture then extends the saved history beyond 500 events. After
+reloading, the browser checks the recent window boundary and navigates older and
+newer pages to recover the original tool calls and diff.
+The fixture then replaces an event within the opened history. Chromium must
+show the stale-history message and refresh execution detail before the
+replacement is visible through a newly opened page.
+The browser also stops a separate active Direct workflow from its history row
+while the fixture's SSE response is held open. Both the running node and its
+unadmitted successor show `CANCELLED` after the worker and sandbox are gone.
+An administrator then edits retry settings on a Direct API step, checks the
+generated YAML, saves the next revision and reloads it in the visual builder.
+The same journey edits a `script.run` step that consumes an exact checkout,
+checks its confirmed-exit help and verifies the saved script and source reference.
+
+Run from the repository root in the isolated Python test environment.
+
+```powershell
+$env:WORKFLOW_TRACE_DASHBOARD_ORIGIN = 'http://127.0.0.1:4178'
+$env:WORKFLOW_TRACE_PLAYWRIGHT_MODULE = (Resolve-Path .pytest_cache/metrics-browser/node_modules/playwright).Path
+$env:PLATFORM_DEV_MODE = '1'
+$tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('wf-' + [guid]::NewGuid().ToString('N').Substring(0,8))
+$env:PLATFORM_WORKSPACE_ROOTS = $tempRoot
+python -m pytest --noconftest --basetemp $tempRoot -p no:cacheprovider -q poc/tests/test_workflow_trace_browser.py
+```
+
+## Online evaluation
+
+With the same preview and Playwright installation, run
+`poc/tests/test_workflow_evaluation_browser.py` using the command above. A manager
+saves a rubric, dispatches two revisions through the isolated API and requests
+both scores from the Evaluation tab. A member can read both cohorts. The Python
+fixture checks the scores and the two settled judge requests in temporary SQLite.

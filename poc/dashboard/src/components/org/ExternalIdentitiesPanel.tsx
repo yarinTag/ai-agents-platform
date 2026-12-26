@@ -224,7 +224,12 @@ function ChallengeCard({ challenge, busy, cancel, confirm }: {
         <Alert type="info" showIcon message={t.ready} description={<bdi dir="ltr">{challenge.subject}</bdi>} />
         <Button type="primary" loading={busy} onClick={confirm}>{t.confirm}</Button>
       </> : <>
-        <Typography.Text>{challenge.provider === 'telegram' ? t.telegram : t.slack}</Typography.Text>
+        <Typography.Text>{challenge.provider === 'telegram' ? t.telegram
+          : challenge.provider === 'github' ? t.github : t.slack}</Typography.Text>
+        {challenge.provider === 'github' && challenge.proof_url?.startsWith('https://github.com/') &&
+          <Typography.Link href={challenge.proof_url} target="_blank" rel="noopener noreferrer">
+            {t.githubOpen}
+          </Typography.Link>}
         <Space wrap>
           <Typography.Text code><bdi dir="ltr">{command}</bdi></Typography.Text>
           <Button onClick={() => {

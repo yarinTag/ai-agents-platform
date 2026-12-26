@@ -1,10 +1,11 @@
-"""Actual local TLS error/redirect endpoint, never a fake successful Kubernetes API."""
+"""Disposable loopback TLS certificates and Kubernetes error responses."""
 import ipaddress
 import json
 import ssl
 import threading
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import urlsplit
 
 import pytest
 from cryptography import x509
@@ -25,8 +26,7 @@ def authority_certificate():
     return key, certificate
 
 
-@pytest.fixture
-def tls_error_server(tmp_path):
+def loopback_tls(tmp_path):
     ca_key, ca = authority_certificate()
     leaf_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     now = datetime.now(timezone.utc)
@@ -42,14 +42,26 @@ def tls_error_server(tmp_path):
     key_path.write_bytes(leaf_key.private_bytes(serialization.Encoding.PEM,
         serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
     key_path.chmod(0o600)
+    return ca.public_bytes(serialization.Encoding.PEM).decode(), certificate_path, key_path
+
+
+@pytest.fixture
+def tls_error_server(tmp_path):
+    ca_pem, certificate_path, key_path = loopback_tls(tmp_path)
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             self.server.observed.append((self.path, self.headers.get('Authorization')))
-            body = json.dumps(dict(apiVersion='v1', kind='Status', status='Failure',
+            document = dict(apiVersion='v1', kind='Status', status='Failure',
                 code=self.server.response_status, reason=self.server.response_reason,
-                message='private-provider-body')).encode()
-            self.send_response(self.server.response_status)
+                message='private-provider-body')
+            status = self.server.response_status
+            if self.command == 'GET':
+                recorded = self.server.read_documents.get(urlsplit(self.path).path, self.server.read_document)
+                if recorded is not None:
+                    status, document = 200, recorded
+            body = json.dumps(document).encode()
+            self.send_response(status)
             self.send_header('Content-Type', 'application/json')
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Location', self.server.endpoint + '/redirected')
@@ -58,7 +70,7 @@ def tls_error_server(tmp_path):
 
         def do_POST(self):
             self.server.mutations.append(self.command)
-            self.rfile.read(int(self.headers.get('Content-Length', '0')))
+            self.server.mutation_bodies.append(self.rfile.read(int(self.headers.get('Content-Length', '0'))))
             self.do_GET()
 
         def do_DELETE(self):
@@ -71,13 +83,15 @@ def tls_error_server(tmp_path):
     server.endpoint = f'https://127.0.0.1:{server.server_port}'
     server.observed, server.response_status = [], 503
     server.mutations, server.response_reason = [], 'TransportProbe'
+    server.mutation_bodies, server.read_document = [], None
+    server.read_documents = {}
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(certificate_path, key_path)
     server.socket = context.wrap_socket(server.socket, server_side=True)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield server, ca.public_bytes(serialization.Encoding.PEM).decode()
+        yield server, ca_pem
     finally:
         server.shutdown()
         server.server_close()

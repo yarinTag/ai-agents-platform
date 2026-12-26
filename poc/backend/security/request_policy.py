@@ -36,7 +36,7 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
         raise HTTPException(403, "This host-global operation is unavailable to tenant accounts.")
     if domain not in {"agents", "projects", "skills", "tasks", "events", "templates", "models", "runtimes",
                       "audit", "auth", "schedules", "approvals", "chat", "war-room", "messages", "teams",
-                      "workflows", "mcp", "organizations", "departments", "governance"}:
+                      "workflows", "mcp", "organizations", "departments", "governance", "regression"}:
         raise HTTPException(403, "No tenant policy is registered for this operation.")
     level = required_level(request, domain)
     if level == 1 and domain != "auth":
@@ -54,7 +54,7 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         try:
             raw = await request.body()
-            if domain == "governance" and len(raw) > 262144:
+            if domain in ("governance", "regression") and len(raw) > 262144:
                 raise HTTPException(413, "Capability policy requests are limited to 256 KiB.")
             body = json.loads(raw) if raw else {}
         except (ValueError, UnicodeError):
@@ -86,6 +86,8 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
     if domain == "messages":
         extra["message_id"] = "message"
     for key, kind in {**REFERENCES, **extra}.items():
+        if domain == "regression" and key == "run_id":
+            continue
         if kind and parameters.get(key):
             resources.require(kind, parameters[key], 1 if level == 4 or kind == "template" else level)
     if domain == 'tasks' and request.method == 'POST' and path.endswith('/delegate'):
@@ -201,17 +203,21 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
 
     if execution_input and request.path_params.get("workflow_id"):
         workflow = resources.require("workflow", request.path_params["workflow_id"], 2)
-        from workflows.parser import WorkflowParser
-        try:
-            definition = WorkflowParser.from_json(workflow.definition_json)
-        except Exception:
-            definition = WorkflowParser.from_yaml(workflow.definition_json)
-        for step in definition.steps:
-            agent = resources.require("agent", step.agent_id, 2)
-            if getattr(agent, "department_id", None) not in (None, workflow.department_id):
-                raise HTTPException(403, "Step agents must belong to the workflow department.")
-            reviewer = (getattr(step, "params", None) or {}).get("reviewerAgentId")
-            if reviewer:
-                reviewer_agent = resources.require("agent", reviewer, 2)
-                if getattr(reviewer_agent, "department_id", None) not in (None, workflow.department_id):
-                    raise HTTPException(403, "Reviewer must belong to the workflow department.")
+        require_execution_agents(resources, workflow)
+
+
+def require_execution_agents(resources, workflow):
+    from workflows.parser import WorkflowParser
+    try:
+        definition = WorkflowParser.from_json(workflow.definition_json)
+    except Exception:
+        definition = WorkflowParser.from_yaml(workflow.definition_json)
+    for step in definition.steps:
+        agent = resources.require("agent", step.agent_id, 2)
+        if getattr(agent, "department_id", None) not in (None, workflow.department_id):
+            raise HTTPException(403, "Step agents must belong to the workflow department.")
+        reviewer = (getattr(step, "params", None) or {}).get("reviewerAgentId")
+        if reviewer:
+            reviewer_agent = resources.require("agent", reviewer, 2)
+            if getattr(reviewer_agent, "department_id", None) not in (None, workflow.department_id):
+                raise HTTPException(403, "Reviewer must belong to the workflow department.")

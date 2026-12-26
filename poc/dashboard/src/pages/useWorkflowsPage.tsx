@@ -9,7 +9,7 @@ import { getWorkflows, updateWorkflow, deleteWorkflow, executeWorkflow, executeW
 import { PlatformWorkflow, WorkflowExecution, MCPConnector } from '../types/mcp';
 import { WorkflowCanvasStep } from '../components/workflows/WorkflowCanvasGraph';
 
-export const useWorkflowsPage = () => {
+export const useWorkflowsPage = (selectTab: (tab: 'executions') => void) => {
   const { activeDepartmentId, organization, user } = useAuth();
   const scopeKey = JSON.stringify([organization?.id, user?.id, activeDepartmentId]);
   const currentScope = useRef(scopeKey);
@@ -22,7 +22,6 @@ export const useWorkflowsPage = () => {
   const [executionRows, setExecutions] = useState<WorkflowExecution[]>([]);
   const [connectors, setConnectors] = useState<MCPConnector[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<string>('workflows');
 
   // Modals & Drawers state
   const [editingWorkflow, setEditingWorkflow] = useState<PlatformWorkflow | null>(null);
@@ -204,7 +203,7 @@ export const useWorkflowsPage = () => {
       if (playgroundMode) {
         setSelectedExecution(execData);
         setDetailDrawerOpen(true);
-        setActiveTab('executions');
+        selectTab('executions');
       }
       loadData();
     } catch (err: any) {
@@ -290,8 +289,6 @@ export const useWorkflowsPage = () => {
     setConnectors,
     loading,
     setLoading,
-    activeTab,
-    setActiveTab,
     editingWorkflow,
     setEditingWorkflow,
     historyWorkflow,

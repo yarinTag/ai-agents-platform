@@ -38,11 +38,17 @@ Create re-renders the closed governance bundle and adds top-level annotations
 objects `platform.ai/namespace-uid`. Pod template permissions are not expanded.
 
 Every mutation requires `authorize(plan_sha256, action, kind,
-request_body_sha256, namespace_uid)` to return exactly True. Failure denies the
-individual request before dispatch. Child creates require a live Namespace read
+request_body_sha256, namespace_uid)` to return exactly True. Job creation also
+supplies the actual transport's `cluster_connection_sha256` keyword. PostgreSQL
+Job authority matches that digest to the signed Ready installation evidence.
+Failure denies the individual request before dispatch. Child creates require a live Namespace read
 matching its acknowledged UID and plan annotation. Create requires a valid plan
-lifetime; Job activeDeadlineSeconds is reduced to remaining lifetime and checked
-again before sending. A stale value rejects without hidden retry.
+lifetime. Job `activeDeadlineSeconds` uses the whole remaining seconds with one
+second of headroom when the remaining duration is at least two seconds. The
+transport checks absolute lifetime and the encoded Job duration both before
+and immediately after authorization. If the authorized bytes no longer fit
+the time budget, the host sends no request and does not recompute its digest or
+retry. A post-commit abort goes through the existing UNKNOWN settlement.
 
 Only HTTP201 with exact API/kind/name/namespace, expected metadata and a valid
 cluster-returned UID yields OwnedResource. A valid UID with changed metadata is

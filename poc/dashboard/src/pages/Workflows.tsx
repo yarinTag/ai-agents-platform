@@ -11,6 +11,12 @@ import { WorkflowHistoryDrawer } from '../components/workflows/WorkflowHistoryDr
 import { WorkflowSettingsDrawer } from '../components/workflows/WorkflowSettingsDrawer';
 import { CreateWorkflowModal } from '../components/workflows/CreateWorkflowModal';
 import { WorkflowCanvasGraph } from '../components/workflows/WorkflowCanvasGraph';
+import { WorkflowImpact } from '../components/workflows/WorkflowImpact';
+import { WorkflowEvaluations } from '../components/workflows/WorkflowEvaluations';
+import { ResourceLocksPanel } from '../components/workflows/ResourceLocksPanel';
+import { useWorkflowImpactText } from '../i18n/workflowImpact';
+import { useWorkflowEvaluationText } from '../i18n/workflowEvaluation';
+import { useResourceLocksText } from '../i18n/resourceLocks';
 import { DagApprovalsInbox } from '../components/workflows/DagApprovalsInbox';
 import { useDagApprovalsText } from '../i18n/dagApprovals';
 const { TextArea } = Input;
@@ -20,13 +26,34 @@ import { createWorkflowColumns } from './workflowColumns';
 import { createWorkflowExecutionColumns } from './workflowExecutionColumns';
 import { WorkflowExecutionDrawer } from './WorkflowExecutionDrawer';
 
+function formatWorkflowDefinition(value: string): string {
+  try {
+    return JSON.stringify(JSON.parse(value), null, 2);
+  } catch {
+    return value;
+  }
+}
+
 export const WorkflowsPage: React.FC = () => {
-  const { user, departments } = useAuth();
+  const { user, departments, organization, activeDepartmentId } = useAuth();
   const { canRead, canManage, canOperate } = usePermissions();
-  const model = useWorkflowsPage();
-  const text = useWorkflowHubText();
-  const { locale, dir } = useTranslation();
   const [search, setSearch] = useSearchParams();
+  const requestedTab = search.get('tab');
+  const activeTab = requestedTab === 'executions' || (canRead && (requestedTab === 'impact' || requestedTab === 'evaluations' || requestedTab === 'locks'))
+    ? requestedTab : 'workflows';
+  const selectTab = (tab: string) => setSearch(previous => {
+    const next = new URLSearchParams(previous);
+    if (tab === 'workflows') next.delete('tab');
+    else next.set('tab', tab);
+    return next;
+  });
+  const metricsScope = JSON.stringify([organization?.id, user?.id, activeDepartmentId]);
+  const model = useWorkflowsPage(selectTab);
+  const text = useWorkflowHubText();
+  const impactText = useWorkflowImpactText();
+  const evaluationText = useWorkflowEvaluationText();
+  const locksText = useResourceLocksText();
+  const { locale, dir } = useTranslation();
   const navigate = useNavigate();
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const approvalText = useDagApprovalsText();
@@ -35,8 +62,6 @@ export const WorkflowsPage: React.FC = () => {
     workflows,
     executions,
     loading,
-    activeTab,
-    setActiveTab,
     editingWorkflow,
     setEditingWorkflow,
     historyWorkflow,
@@ -104,7 +129,9 @@ export const WorkflowsPage: React.FC = () => {
   const workflowColumns = createWorkflowColumns(model, {
     canManage, canOperate, isOrgAdmin: user?.role === 'ORG_ADMIN',
   }, departments, text);
-  const executionColumns = createWorkflowExecutionColumns(model, text, locale);
+  const executionColumns = createWorkflowExecutionColumns(model, text, locale, (workflowId, executionId) => {
+    navigate(`/workflows/${encodeURIComponent(workflowId)}/logs?${new URLSearchParams({ execution: executionId })}`);
+  });
   return (
     <div dir={dir} style={{ padding: '24px', minHeight: '100vh', background: '#0a0d12' }}>
       {/* Header */}
@@ -251,7 +278,7 @@ export const WorkflowsPage: React.FC = () => {
       >
         <Tabs
           activeKey={activeTab}
-          onChange={setActiveTab}
+          onChange={selectTab}
           items={[
             {
               key: 'workflows',
@@ -289,6 +316,12 @@ export const WorkflowsPage: React.FC = () => {
                 />
               ),
             },
+            ...(canRead ? [{ key: 'impact', label: impactText.impact,
+              children: <WorkflowImpact key={metricsScope} /> },
+            { key: 'evaluations', label: evaluationText.title,
+              children: <WorkflowEvaluations key={metricsScope} workflows={workflows} canManage={canManage} /> },
+            { key: 'locks', label: locksText.tab,
+              children: <ResourceLocksPanel key={metricsScope} departmentId={activeDepartmentId} canManage={canManage} /> }] : []),
           ]}
         />
       </Card>
@@ -424,7 +457,7 @@ export const WorkflowsPage: React.FC = () => {
         >
           {selectedWorkflow?.definition_yaml ||
             (selectedWorkflow?.definition_json
-              ? JSON.stringify(JSON.parse(selectedWorkflow.definition_json), null, 2)
+              ? formatWorkflowDefinition(selectedWorkflow.definition_json)
               : '')}
         </pre>
       </Modal>

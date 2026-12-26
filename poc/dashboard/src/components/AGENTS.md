@@ -1,5 +1,97 @@
 # AGENTS.md - UI Component Library & Design System
 
+`workflows/ResourceLocksPanel.tsx` displays active/stuck workflow resource locks,
+ownership state, queued webhook counts, missing evidence tags, clean-terminal
+retirement, and the two-step nonce-challenge / signed-receipt reconciliation modal.
+
+`WorkflowStepsPanel` uses the localized workflow skills and workspace section
+heading in both supported languages.
+
+`ToolOutputPages` opens on demand from a finished call in Workflow Logs. It binds each request to the execution, step and call, cancels it on scope change, and displays one saved page at a time. Mini-Chat uses the shared compact timeline without an output page scope.
+
+Workflow step definitions preserve `max_retries`, `retry_backoff_seconds`
+and `allow_failure` on the YAML and JSON authoring paths.
+`WorkflowStepAttemptFields` accepts ordinary Direct steps and valid read-only
+`script.run` steps, with a distinct explanation of exact-source retries and
+confirmed optional failure. The shared timeline renders `script_exit` using
+its recorded code and status.
+
+Mini-Chat only mounts `ChatTaskTrace` for the task confirmed by the current
+conversation response. The reader resumes with its last cursor after a
+transport failure, clears replaced or revoked activity, and shows up to
+160 recent display events using `StepEventTimeline`. The compact chat
+timeline keeps expandable details and diffs and hides raw JSON.
+Session changes, successful sends and new attempt start times reset the view.
+Task banners and approval prompts use the same selected task identity.
+
+`RuntimeMarkdown` shares the locked `react-markdown` and `remark-gfm`
+renderer across assistant messages, previews and workflow output. It renders
+headings, lists, tables and code fences, scopes footnotes per instance,
+and constrains links to absolute HTTP(S) URLs without credentials and
+its own footnote anchors. External links open with `noopener noreferrer`.
+`rehype-highlight` colors explicitly labeled supported fences using text AST
+nodes. Highlighting is bounded to 8,192 code units per fence and 24,576 per
+message; oversized, unlabeled and unknown fences preserve their text. Language
+autodetection is disabled. Highlighted markup remains escaped.
+Raw HTML is skipped. Images render alt text without requesting the source.
+Available reasoning summaries appear when their timeline row is expanded.
+Completed reasoning rows show recorded `duration_ms` only with a recognized
+`duration_source`. Observed block time and visible delta delivery span have
+distinct localized labels. Provisional and historical rows without timing
+evidence omit elapsed time.
+
+`StepEventTimeline` groups tool observations and connector details by the
+exact observation ID. Legacy SDK records use their explicit provider call
+ID. Ambiguous records stay separate. A card can expose parameters, output,
+elapsed time, outcome, PR evidence and the unified diff. It only shows a
+running state when a start is visible and the enclosing execution is live.
+Read, Write, Edit, Bash, Glob, Grep and MCP tools use distinct decorative
+icons; unknown tool names fall back to a generic icon. A known live tool
+displays a running spinner.
+History pages can display an incomplete call without inventing its outcome.
+
+Workflow builder types preserve `git.clone` source arrays and
+`script.run` references to their producing step and repository alias.
+GitLab sources accept `provider: gitlab` and a numeric `project_id`.
+`submodule_paths` maps a parent path to a declared child alias.
+The script configuration type includes dependency cache kind and lockfile.
+
+The builder round-trips `agent.session` with Slack binding and root thread or
+GitHub connector and numeric repository and PR IDs. Both support timeout and
+turn limit. Run controls enable Stop for a cancellable `WAITING_INPUT` run.
+Linked Accounts shows the GitHub verification PR and the existing confirmation.
+
+`workflowBuilderTypes.ts` models `script.run` and the script interpreter, path,
+arguments and accepted exit codes for YAML round trips.
+
+`WorkflowExecutionGraph` shows captured required and optional conditional
+dependency labels, plus the persisted status and reason when a step is skipped.
+
+`WorkflowSchedulePanel` renders the Workflow Settings schedule status and uses a
+revision-bound write to enable or disable the saved UTC cron expression. It ignores
+superseded requests and exposes a reload after a revision conflict.
+
+`StepEventTimeline` renders Direct API tool starts and finishes with translated
+outcome labels and duration in milliseconds. Historic tool event shapes and
+connector result evidence still render through their original cases.
+`StepEventHistory` renders one scoped replay page at a time. Opening captures the
+current exclusive `before` position. Older pages advance from the response and
+Newer returns to the previous position. Closing cancels the request and clears
+the page. Reopening starts at the current boundary. Pages in one open history
+share an anchor. A stale anchor clears the page and requires fresh execution
+detail before reopening.
+`model_progress` rows display the stream phase without provider content.
+`assistant_note` displays bounded repository sandbox text as plain text.
+`assistant_preview` keeps the latest update for each preview ID and visibly
+renders its text. `UnifiedDiffView` renders recent file change diagnostics
+with line numbers, add/remove highlighting and an explicit truncation label.
+`WorkflowExecutionGraph` groups captured nodes by dependency stage, then
+overlays persisted step states. Only an observed node opens step logs.
+`WorkflowRunControls` uses confirmed operator actions for queued cancellation and
+active stop requests and rerun. The rerun button uses server-local background execution and confirms the
+saved revision before submitting. History rows use the compact button variant
+and share the API flags instead of deriving permissions from row status.
+
 AgentDeskDrawer/useAgentDesk hydrate absent repo_path as ''. Quick paths contain
 only agent.repo_path when present and '.', without an implicit developer workspace.
 Workflow generation/skill attachment examples use example-org/example-repo and
@@ -152,6 +244,12 @@ The `src/components/` directory provides modular, reusable, and typed React comp
 Large components are composed from domain state hooks and presentation panels. Public component names and existing props remain compatible; shared prop contracts live in sibling `*Types.ts` modules. Views import hook symbols as types when they only need `ReturnType<typeof hook>`, avoiding a runtime dependency back into their state owner.
 
 * Workflow builder: `CreateWorkflowModal` composes `useWorkflowBuilder` with `WorkflowGeneratorPanel`, `WorkflowDiagramPanel`, `WorkflowStepsPanel` and `WorkflowYamlPanel`. The hook owns loading, all draft state, YAML conversion, skill creation and save actions. `workflowBuilderTypes.ts` owns `WorkflowStep`, `AttachedSkill` and modal props; the legacy modal continues to re-export its two public types. Agent choices now load from the authorized agents API; the former workflowBuilderDefaults.ts static choices were removed. The initial extraction preserves endpoint contracts; the incoming native edit/revision contract is integrated below.
+* `WorkflowStepAttemptFields` edits `max_retries` (0–3), `retry_backoff_seconds`
+  (0–60 when retries are enabled) and `allow_failure` under Step settings for
+  ordinary Direct API steps. Connector, shared workspace and special action
+  scopes use the server's eligibility rules. If a scope change conflicts with
+  configured values, the editor offers an explicit reset. YAML conversion and
+  save retain server validation.
 * Workflow graph: `WorkflowCanvasGraph` retains zoom, DAG depth calculation and selected-node state. `WorkflowStepInspector` displays selected-step details and calls the parent's visibility setter. Graph props/step/skill types live in `workflowGraphTypes.ts`; legacy graph exports of step/skill types remain available.
 * Agent mini-chat: `useAgentChat` owns session/history loading, polling cleanup, message/task state and approval/send/session actions. `AgentChatContent` renders conversation/task content, while `AgentMiniChatDrawer` renders navigation, session selection and composer. The null-agent guard remains in the public drawer; derived supervisor state tolerates a null agent inside the hook. Prompt presets remain owned by the drawer. Props live in `agentChatTypes.ts`.
 * Desk/sidebar: `useAgentDesk` owns forms, resource loading and dispatch/configuration actions; it always returns a model, derives no agent tasks when selection is null, and guards dispatch/save actions without an agent. `AgentDeskDrawer` owns tab presentation and the null-agent rendering guard. `useOfficeSidebar` owns department choices, task filtering and dispatch/deletion actions; `OfficeRightSidebar` renders their controls. Contracts live in `agentDeskTypes.ts` and `officeSidebarTypes.ts` respectively.
@@ -227,10 +325,15 @@ agent fallback. Changing department/workflow reloads the source. No live checks.
 Renders persisted runtime events (`Array<Record<string, unknown>>`) as compact rows: local time, kind tag and a one-line summary from `describeEvent`. Kinds are the exported string enum `EventKind`, and `describeEvent` switches over it exhaustively (a `never` check), so a new kind fails type checking until it has a branch. Unrecognized runtime types map to `EventKind.Unknown` but keep their original label. That function covers stderr/raw content, error.message, result text plus reported cost, direct tool_use/tool_result, CLI assistant/user message parts (text, tool_use, tool_result), system session IDs and end_of_output. Unknown shapes fall back to clipped JSON. Each row toggles full text (More) or the raw event (JSON). Event content is rendered as React text, never HTML. Used by `pages/WorkflowLogs.tsx`.
 
 ## Reasoning runtime events (2026-11-01)
-StepEventTimeline recognizes reasoning_summary with a separate geekblue Reasoning summary label, preview, full text expansion and JSON control. status=not_returned explains missing provider-visible reasoning. Existing authorized Workflow Logs data and export apply; no component API/route changed. Events arrive per completed response, not token-by-token. No build/typecheck/runtime checks executed.
+StepEventTimeline recognizes reasoning_summary with a separate geekblue Reasoning summary label, preview, full text expansion and JSON control. status=not_returned explains missing provider-visible reasoning. Existing authorized Workflow Logs data and export apply.
+Direct `reasoning_summary` events with `status: streaming` render in the same
+expandable row as their final summary. Snapshots sharing `preview_id` replace
+the visible row while keeping the persisted replay intact.
 
 
 StepEventTimeline recognizes usage events as Usage & cost: per-call tokens, price/source, run total and cumulative session total with full-text expansion. Result rows use cost_summary when present. Unknown price remains explicit, and known zero remains visible. Existing reasoning/tool chronological ordering is retained. No runtime checks performed.
+Usage and result rows pass the selected locale to the shared cost formatter,
+including the known subtotal for incomplete usage.
 
 ## OfficeTopBar route indicator & runtime/org header items removal (2026-11-01)
 `layout/OfficeTopBar.tsx` removes the `routeTitles` dictionary and center "Current View Indicator" badge (`LIVE FLOW`, `AGENTS ROSTER`, etc.), as well as the header `Runtime settings` button and the organization badge right after it. Left section retains the menu collapse toggle, brand link, and `ACTIVE PLATFORM` badge; right section retains the department selector, user chip, logout button, and digital clock.
@@ -352,7 +455,9 @@ WorkflowCanvasStep preserves optional WorkflowStep.params for the same requireme
 
 Approval presentation permits one submitted decision per mounted scope and suppresses overlapping polls while the decision request is active. A pending/uncertain response stays disabled with reconciliation guidance; invalid expiration dates are nonactionable. Backend CAS remains authoritative.
 
-When a receipt lacks both immutable revisions (including draft publication), PrEvidence offers Current PR diff at the canonical PR /files URL, clearly distinct from a pinned SHA comparison.
+When a receipt lacks immutable revisions, PrEvidence offers Current PR diff
+at the canonical PR /files URL. A repository-workspace publication with the
+provider-confirmed creation pin can open the authorized in-app diff.
 
 Checks-only diagnostics preserve files_included=false and explicitly remain incomplete approval proof even when their CI facts pass; the UI never displays a full-review readiness badge for that result. API contracts assert this field survives the safe projection.
 
@@ -475,3 +580,26 @@ backend, defaults an absent AI backend to claude_code, and removes the backend f
 server-owned publish. Removing a role or disabling shared mode removes only
 params.shared_workspace and preserves explicit execution_backend configuration.
 Backend validation still decides whether the resulting definition can be saved.
+
+RepositoryBranchSelect loads GitHub branch suggestions when focused and supports
+manual branch/tag entry or an empty ref. A failed read exposes a retry button.
+Changing department, connector or repository resets suggestions and aborts the
+previous read. Repository or connector changes clear the old ref. PrEvidence
+offers an on-demand PrDiffViewer using UnifiedDiffView for recorded audit or
+approval subjects. Changing the evidence target resets the dialog and aborts
+its read, as do close and unmount.
+
+`workflows/WorkflowImpact.tsx` renders the scoped PR impact table, aborts
+obsolete requests and switches publication window without reloading the page.
+
+`PrImpactReconcile` refreshes a recorded publication and can search the
+target branch or validate a full revert SHA. Confirmed per-step and shared
+publications expose the action.
+
+`WorkflowRubricFields` edits selected outputs and weighted criteria.
+It edits the automatic sampling percentage on the same settings revision.
+`WorkflowEvaluations` shows model/rubric cohorts and requests a bounded sample
+for up to two revisions.
+
+
+Mini Chat invalidates selection polling during creation, resets scope-dependent sending/errors, and clears only the selected session. Evaluation sampling aborts its request on unmount; late results cannot update another selection.

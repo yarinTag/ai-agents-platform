@@ -7,6 +7,7 @@ from config import AgentConfig
 from runtime.models import AgentRun, TaskStatus
 from events.service import EventService
 from events.bus import EventBus
+from poc.tests.test_access_policy import access_lab
 
 
 @pytest.fixture
@@ -114,8 +115,44 @@ def test_history_stream_enriches_legacy_events_and_activity_filters_office(db):
     with TestClient(app) as client:
         response = client.get('/events/stream?after_sequence=0&live=false')
         assert response.status_code == 200
+        # A historical task's agent/account ownership cannot establish the
+        # workflow's own missing tenant binding.
+        assert '"workflow_execution_id": "execution"' not in response.text
+        with db._get_connection() as conn:
+            conn.execute("UPDATE workflows SET organization_id=? WHERE id=?", ('origin-org', 'wf'))
+        response = client.get('/events/stream?after_sequence=0&live=false')
+        assert response.status_code == 200
         assert '"workflow_execution_id": "execution"' in response.text
         response = client.get('/events/system/recent-activity?execution_scope=office&limit=1')
         assert response.status_code == 200
         assert [row['entity_id'] for row in response.json()['activity']] == ['office']
         assert client.get('/events/system/recent-activity?execution_scope=bad').status_code == 422
+
+def test_activity_refreshes_authority_once_per_event_and_rejects_revoked_scope(access_lab):
+    from backend.events.scope import EventScope
+    from events import PlatformEvent
+
+    db, _, actors = access_lab
+    task = AgentRun("scope-per-event", "atlas_engineering_agent", None, "fixture",
+                    TaskStatus.RUNNING, datetime.now(), organization_id="atlas")
+    db.save_task_run(task)
+    member = actors["atlas", "MEMBER"]
+
+    class ObservedScope(EventScope):
+        projections = 0
+
+        def _resources(self):
+            self.projections += 1
+            return super()._resources()
+
+    scope = ObservedScope(db, dict(org_id="atlas", user_id=member.id,
+                                   selected_department_id="atlas_engineering"))
+    event = PlatformEvent(event_id="fixture", event_type="execution.tool.end", task_id=task.run_id,
+                          agent_id=task.agent_id, payload={})
+    assert scope.allows(event)
+    assert scope.projections == 1
+    assert scope.allows(event)
+    assert scope.projections == 2
+    db.remove_user_from_department("atlas_engineering", member.id)
+    assert not scope.allows(event)
+    assert scope.projections == 3

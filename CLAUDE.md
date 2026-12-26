@@ -1,5 +1,129 @@
 # CLAUDE.md - AI Agents Platform Root Repository Guide
 
+Operator resource-lock diagnostics and signed interruption reconciliation are
+exposed under `/api/v1/workflows/resource-locks` and the Workflows hub Resource
+locks tab using host-configured Ed25519 public keys only. Opt-in PostgreSQL
+startup backend selection (`PLATFORM_STORAGE_BACKEND_CONFIG`), v5 live ports,
+and `sandbox_runner` profile admission (`PLATFORM_RUNNER_PROFILES_CONFIG`) fail
+closed without silent fallback.
+
+Repository script rechecks share one current read-only SQLite transaction for
+task lineage, policy, initiator, grants and budget. Each later check opens a
+fresh transaction. See [workflow contracts](poc/workflows/AGENTS.md).
+
+Outbound Slack and Telegram workers use the shared portable file lease for
+same-host ownership on Windows and Linux.
+
+Terminal workflow resource recovery requires a persisted clean outer boundary,
+settled steps/workspaces and current task-attempt cleanup evidence. Reviewers
+complete within the owning step's remaining deadline and use its budget scope.
+See [workflow contracts](poc/workflows/AGENTS.md).
+
+Set explicit server-side model input/output prices for paid departmental
+Direct API tasks. Each dispatch uses the shared durable department budget;
+unconfirmed usage retains the reservation. See [runtime contracts](poc/runtime/AGENTS.md).
+
+Use `poc/migrate_configuration.py --profile workflow-history` to preview or
+explicitly import P0–P3 workflow evidence into a fresh v5 PostgreSQL schema.
+The version-2 source freeze and `profile: workflow-history` external source
+authority bind that exact schema and receipt. All imports remain held for
+archive inspection and reviewed recovery. See
+[migration contracts](docs/architecture/ai-52-workflow-history-migration.md).
+
+Resource-enabled workflow admission atomically claims the lock and execution.
+Consume the exact pre-dispatch authority before allocating a sandbox. Never
+expire activated or legacy ownership by time alone; release after confirmed
+cleanup. See [workflow contracts](poc/workflows/AGENTS.md).
+
+SQLite `ConnectionStore` rejects frozen cutover sources before connection
+use and rechecks under a writer transaction before schema initialization.
+Previously observed cutover sources cannot self-heal into an empty database
+within the same process. Local thaw opens only a matching physical source
+receipt. `PLATFORM_SQLITE_SOURCE_AUTHORITY_FILE` explicitly enables the
+external PostgreSQL source gate. Keep its configuration and DSN outside tool
+workspaces and preserve it across restarts. An installation-wide recovery
+epoch and point-of-effect fencing remain production requirements.
+
+Saved workflow tool output is a separate diagnostic record. Keep its bytes out
+of runtime activity and event replay, and authorize each page using the workflow
+execution, linked task and observed call.
+
+Workflow step retries use the saved opt-in policy and fresh task identities.
+Only a clean worker exit after a first-request HTTP 429 qualifies for replay.
+See the [workflow engine guide](poc/workflows/AGENTS.md).
+
+Task SSE resumes checkpointed event delivery with `Last-Event-ID` or
+`after_seq`. The API rechecks current task scope while delivering events.
+The isolated replay suite uses temporary SQLite and signed HTTP requests.
+[Task stream contract](poc/backend/api/AGENTS.md)
+
+The isolated Direct trace acceptance suite exercises the real worker through
+Chat and Workflow routes using a scripted loopback inference endpoint.
+It covers UTF-8 previews, file changes and reconnects over HTTP.
+Disposable Kata/Cilium CI exercises signed Runner Ready, Running,
+termination and Released on three machine profiles. [Delivery status](docs/architecture/ai-50-delivery-status.md)
+records the isolated evidence and installation acceptance gates.
+Runtime cancellation marks the task before process termination. A concurrent
+worker EOF cannot change an accepted stop into a failed task during finalization.
+
+The global dashboard stream uses SQLite event order for replay and live
+catch-up. Runtime activity frames carry scoped metadata, while the task
+trace owns the detailed execution content.
+[Global event stream contract](poc/backend/events/AGENTS.md)
+
+Online workflow evaluations use a saved rubric, immutable run revision and
+the department's metered tool-free Direct API model. Human feedback remains
+available through its existing review route. [Evaluation](docs/workflow-online-evaluation.md)
+Automatic sampling uses the saved percentage, the original personal initiator,
+and durable evaluation claims shared with manual requests.
+
+Workflow impact metrics require an attributed publication and signed GitHub
+observations or authorized GitHub reads. Operators can search the target
+branch or verify a known candidate by exact ancestry and tree inversion.
+Scheduled reads use durable publication leases and personal execution authority.
+[Impact contract](docs/workflow-impact.md)
+
+The explicit lifecycle monitor fetches independently signed observations over
+mutual TLS. The pinned reply key binds responses to the request challenge and
+the proof still requires the existing lifecycle authority checks.
+[Monitor contract](docs/architecture/ai-56-runner-lifecycle.md#private-lifecycle-monitor)
+
+Runner cleanup treats an accepted delete, verified termination and Released as
+separate journal outcomes. The release path requires a pinned independent
+monitor, live resource absence and current cleanup policy.
+[Release contract](docs/architecture/ai-56-runner-lifecycle.md#verified-termination-and-release)
+
+The explicit Runner Start coordinator observes prerequisites, dispatches one
+Job on the pinned cluster and retains the acknowledged UID. Running requires
+independent engine-start evidence and exact live workload verification.
+[Start contract](docs/architecture/ai-56-runner-lifecycle.md#starting-the-job-and-recording-running)
+
+Runner Ready is an atomic pre-Job transition gated by independently signed
+installation acceptance, live prerequisites and a fresh input read-back.
+Start intent and Job dispatch both require the durable evidence and current
+source authority. [Ready contract](docs/architecture/ai-56-runner-lifecycle.md#verified-preparation-and-ready)
+
+Runner workload input requires a separately signed attestation, the exact
+live Kubernetes workload and current Start/source authority. [Workload input](docs/architecture/ai-57-input-assembly.md#workload-input-consumption)
+
+Private Runner input delivery requires a pinned receiver, current PostgreSQL
+dispatch authorization and a signed destination read-back. Uncertain sends
+stay fenced. [Delivery contract](docs/architecture/ai-57-input-assembly.md#private-recipient-delivery)
+
+Runner input preparation uses only the opaque plan-bound envelope and
+disposable host storage. Current source policy is rechecked on each
+read-back. [Input contract](docs/architecture/ai-57-input-assembly.md#disposable-host-preparation)
+
+Runner size labels resolve only to explicit installation-owned profiles.
+Kubernetes prerequisite observations are read-only while the attempt is
+Preparing. See [the Runner contract](docs/architecture/ai-56-runner-lifecycle.md#observing-preparation).
+
+Native personal Claude checkpoints require an authenticated task binding, an
+explicit native Claude agent, and private hosted storage. The Linux deployment
+gate and per-call tenant budget apply. See [personal task sessions](docs/claude-hosted.md#personal-task-sessions).
+Hosted workflow turns also use the persisted revision, conversation identity,
+input claim and cleanup receipt. [Workflow sessions](docs/claude-hosted.md#interactive-workflow-sessions)
+
 Chat binds fresh task identity before dispatch and checks immutable current principal/
 scope before reuse/resume/link/activation. A model session belongs to its task, not an
 arbitrary conversation reference. Missing legacy identity requires a fresh session.
@@ -49,8 +173,7 @@ the boundaries. No local runtime verification or active migration is authorized.
 
 Repository examples use generic identities and relative documentation links.
 poc/config/projects.json contains relative demo/skills examples to configure before
-use. explore_fcc.py uses optional FCC_PYTHON_PATH and FCC_HOME (otherwise the current
-Python environment and dynamically resolved home). Local Git discovery requires
+use. Local Git discovery requires
 PLATFORM_LOCAL_GIT_ROOT; repository-report templates require explicit target_repo.
 Persisted databases/history are separate operator data, not rewritten by source
 cleanup. No local runtime verification is performed under current restrictions.
@@ -311,6 +434,8 @@ Master 523913e was merged into codex/platform-modular-refactor by explicit user 
 ## Direct API runtime configuration
 The platform default can use CLI backends or direct Anthropic/OpenAI/NVIDIA NIM HTTP inference. Runtime settings remain server-wide; authenticated non-admin users cannot change the default. API credentials and token prices come from the server environment; model IDs are non-secret saved settings. See [setup instructions](docs/runtime-provider-setup.md). Do not run tests, builds, lint, type checking, application startup or paid inference under the current task restriction.
 
+Direct API session resume uses private scoped transcript files and a host-local lease. The transcript store uses atomic UTF-8 writes with short temporary names on Windows and POSIX. See the [runtime contract](poc/runtime/AGENTS.md).
+
 ## New workflow chat
 Workflows → Create with AI opens a friendly chat/preview dialog powered by the configured runtime model. It is a new implementation, independent of the removed assistant. It uses current DB permissions and credential-free allowlists, offers no model tools, and creates inactive workflows only after an explicit click. See docs/workflow-chat.md for lifecycle and verification limits. No tests, builds, type checking, application startup or live inference were run.
 
@@ -517,3 +642,19 @@ AI-86 shared dispatch locks an owning run and stores one durable host/revision a
 Skills discovery retains environment/configured organization paths and repository-local roots; it no longer scans home project folders or named sibling repositories. Generated workflows omit channel_binding without explicit channel_id. Existing operator data is not rewritten.
 ## Project-file context verification
 Project docs/index context uses bounded verified regular files and exact byte-version references, with current authorization/version checks before automatic resolution. Index payload text and symbol labels are not trusted as source content. Security CI selects test_context_file_versions.py; local runtime verification remains unauthorized. Durable provenance/replay is not delivered by this slice.
+
+Interrupted SQLite resource owners can be retired offline with independent
+signed cleanup evidence. See [operator recovery](docs/operations-runbook.md#interrupted-resource-owners).
+The command never replays work or clears uncertain billing reservations.
+
+
+Review hardening uses authorization headers for dashboard SSE, scoped conversation clear, host-only cancellation signaling, atomic approval budget checks and fail-closed Kubernetes cleanup decisions. Unknown external effects continue to hold ownership.
+
+
+Runner deny-all NetworkPolicy and Namespace DELETE admission require a resource-scoped retire permission for the trusted cleanup principal. The namespace controller can finish terminating namespaces. The dedicated Kata fixture grants the additional permissions and exercises the journal-backed cleanup path.
+
+
+Runner workload manifests now carry the profile's activeDeadlineSeconds in the Pod template. Job duration may be shortened to fit remaining absolute lifetime. The Pod admission binding requires trusted Job-controller creation authority and an immutable Job owner; workload read-back validates exact Pod cap and bounded Job duration.
+
+
+The optional workflow interruption worker uses PLATFORM_WORKFLOW_INTERRUPTION_MONITOR_CONFIG for explicit host-owned mTLS trust and pinned monitor key. A fresh v2 nonce and independently signed evidence digest bind every retirement to the current SQLite snapshot. No automatic replay or production activation.

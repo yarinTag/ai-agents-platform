@@ -29,7 +29,7 @@ def live_transport():
     token_path = Path(os.environ[required[2]])
     namespace = None
 
-    def authorize(plan_hash, action, kind, request_hash, namespace_uid):
+    def authorize(plan_hash, action, kind, request_hash, namespace_uid, *, cluster_connection_sha256=None):
         if plan_hash != definition.fingerprint() or not re.fullmatch('[0-9a-f]{64}', request_hash):
             return False
         if kind not in {'Namespace', 'ServiceAccount'} or action not in {'create', 'delete'}:

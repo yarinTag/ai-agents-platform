@@ -10,9 +10,13 @@ DIRECT_PROVIDERS = {
     'direct_openrouter': ('OpenRouter', 'OPENROUTER_API_KEY', 'https://openrouter.ai/api/v1'),
 }
 
+ANTHROPIC_SONNET = 'claude-sonnet-5-5'
+ANTHROPIC_OPUS = 'claude-opus-5-5'
+ANTHROPIC_HAIKU = 'claude-haiku-5-5'
+
 DEFAULT_PROVIDER_MODEL: Dict[str, str] = {
     'direct_nvidia': 'nvidia/nemotron-3.5-super-vl-120b-a12b',
-    'direct_anthropic': 'claude-3-7-sonnet-20250219',
+    'direct_anthropic': ANTHROPIC_SONNET,
     'direct_openai': 'gpt-4o',
     'direct_openrouter': 'qwen/qwen3.8-27b:free',
 }
@@ -70,43 +74,27 @@ PROVIDER_MODELS: Dict[str, List[Dict[str, Any]]] = {
     ],
     'direct_anthropic': [
         {
-            'id': 'claude-sonnet-4-20250514',
-            'name': 'Claude Sonnet 4',
+            'id': ANTHROPIC_SONNET,
+            'name': 'Claude Sonnet 5.5',
             'provider': 'Anthropic',
-            'description': 'Next-generation flagship Claude model for complex agentic workflows',
-            'context_window': 200000,
-            'tier': 'executive',
-        },
-        {
-            'id': 'claude-3-7-sonnet-20250219',
-            'name': 'Claude 3.7 Sonnet',
-            'provider': 'Anthropic',
-            'description': 'Hybrid reasoning model combining instant answers with step-by-step thinking',
-            'context_window': 200000,
-            'tier': 'executive',
-        },
-        {
-            'id': 'claude-3-5-sonnet-20241022',
-            'name': 'Claude 3.5 Sonnet',
-            'provider': 'Anthropic',
-            'description': 'High-intelligence flagship model optimized for software engineering and coding',
-            'context_window': 200000,
+            'description': 'General-purpose coding and tool use with adaptive thinking',
+            'context_window': 1000000,
             'tier': 'developer',
         },
         {
-            'id': 'claude-3-5-haiku-20241022',
-            'name': 'Claude 3.5 Haiku',
+            'id': ANTHROPIC_HAIKU,
+            'name': 'Claude Haiku 5.5',
             'provider': 'Anthropic',
-            'description': 'Ultra-fast, lightweight model ideal for quick subtasks and high throughput',
-            'context_window': 200000,
+            'description': 'Low-latency model for high-volume tasks',
+            'context_window': 1000000,
             'tier': 'worker',
         },
         {
-            'id': 'claude-3-opus-20240229',
-            'name': 'Claude 3 Opus',
+            'id': ANTHROPIC_OPUS,
+            'name': 'Claude Opus 5.5',
             'provider': 'Anthropic',
-            'description': 'Deep contextual synthesis and high-level architectural planning',
-            'context_window': 200000,
+            'description': 'Model for long-running coding and high-level architectural planning',
+            'context_window': 1000000,
             'tier': 'architect',
         },
     ],

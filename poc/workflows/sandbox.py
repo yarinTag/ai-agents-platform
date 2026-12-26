@@ -19,6 +19,12 @@ from typing import Optional, Dict, Any, List
 logger = logging.getLogger(__name__)
 
 
+class SandboxStartupError(RuntimeError):
+    def __init__(self, *, cleanup_confirmed):
+        super().__init__("Workflow sandbox startup failed.")
+        self.cleanup_confirmed = cleanup_confirmed
+
+
 @dataclass
 class SandboxSession:
     """Represents an active or completed sandbox environment."""
@@ -27,16 +33,21 @@ class SandboxSession:
     path: str
     container_id: Optional[str] = None
     is_active: bool = True
+    cleanup_confirmed: bool = False
 
     def cleanup(self):
         """Clean up the sandbox files and/or containers."""
         if not self.is_active:
-            return
+            return self.cleanup_confirmed
 
+        removed = True
         if self.sandbox_type == "DOCKER" and self.container_id:
             try:
-                subprocess.run(["docker", "rm", "-f", self.container_id], capture_output=True, check=False)
+                result = subprocess.run(["docker", "rm", "-f", self.container_id],
+                                        capture_output=True, check=False, timeout=15)
+                removed = result.returncode == 0
             except Exception as e:
+                removed = False
                 logger.warning(f"Failed to remove docker container {self.container_id}: {e}")
 
         # Clean up local temporary directory if created
@@ -47,6 +58,8 @@ class SandboxSession:
                 logger.warning(f"Failed to clean up sandbox dir {self.path}: {e}")
 
         self.is_active = False
+        self.cleanup_confirmed = removed and not (self.path and os.path.lexists(self.path))
+        return self.cleanup_confirmed
 
 
 class SandboxManager:
@@ -80,7 +93,18 @@ class SandboxManager:
         Otherwise falls back to an isolated ephemeral workspace directory.
         """
         sandbox_dir = self.base_dir / f"run_{execution_id}"
-        sandbox_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            sandbox_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            # mkdir is the first sandbox effect. An inaccessible or already
+            # existing target cannot establish absence.
+            try:
+                sandbox_dir.lstat()
+            except FileNotFoundError:
+                raise SandboxStartupError(cleanup_confirmed=True) from exc
+            except OSError:
+                pass
+            raise SandboxStartupError(cleanup_confirmed=False) from exc
 
         # Clone or copy source workspace files if provided
         if source_workspace and os.path.exists(source_workspace):

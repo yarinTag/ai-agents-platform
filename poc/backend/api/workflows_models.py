@@ -64,6 +64,18 @@ class WorkflowRevisionResponse(BaseModel):
     change_summary: Optional[str] = None
     created_at: str
 
+class WorkflowRunNode(BaseModel):
+    key: str
+    depends_on: List[str]
+    conditional_dependencies: Optional[List[str]] = None
+    has_condition: Optional[bool] = None
+
+
+class WorkflowRunGraph(BaseModel):
+    revision: int
+    stages: List[List[WorkflowRunNode]]
+
+
 class WorkflowExecutionResponse(BaseModel):
     id: str
     workflow_id: str
@@ -81,9 +93,12 @@ class WorkflowExecutionResponse(BaseModel):
     error_message: Optional[str] = None
     notification_error: Optional[str] = None
     run_audit: Optional[Dict[str, Any]] = None
+    run_graph: WorkflowRunGraph | None = None
     shared_workspace: SharedWorkspaceEvidence | None = None
     can_reconcile_shared_publication: bool = False
     can_recover_shared_workspace: bool = False
+    can_cancel: bool = False
+    can_rerun: bool = False
     created_at: Optional[str] = None
     payload_hash: Optional[str] = None
     is_deduplicated: Optional[bool] = False

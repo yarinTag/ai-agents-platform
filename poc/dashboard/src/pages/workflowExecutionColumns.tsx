@@ -3,6 +3,7 @@ import { Button, Tag, Space } from 'antd';
 import { EyeOutlined, CheckCircleOutlined, CloseCircleOutlined, ClockCircleOutlined, SyncOutlined } from '@ant-design/icons';
 import { WorkflowExecution } from '../types/mcp';
 import { formatCost } from '../services/workflowCosts';
+import { WorkflowRunControls } from '../components/workflows/WorkflowRunControls';
 
 import type { useWorkflowsPage } from './useWorkflowsPage';
 
@@ -11,11 +12,13 @@ export const createWorkflowExecutionColumns = (model: Pick<
   | 'workflows'
   | 'setDetailDrawerOpen'
   | 'setSelectedExecution'
->, text: WorkflowHubText, locale: string) => {
+  | 'loadData'
+>, text: WorkflowHubText, locale: string, openRunLogs: (workflowId: string, executionId: string) => void) => {
   const {
     workflows,
     setDetailDrawerOpen,
     setSelectedExecution,
+    loadData,
   } = model;
   const executionColumns = [
     {
@@ -111,16 +114,15 @@ export const createWorkflowExecutionColumns = (model: Pick<
       key: 'actions',
       width: 90,
       render: (_: any, record: WorkflowExecution) => (
-        <Button
-          size="small"
-          icon={<EyeOutlined />}
-          onClick={() => {
+        <Space wrap>
+          <Button size="small" icon={<EyeOutlined />} onClick={() => {
             setSelectedExecution(record);
             setDetailDrawerOpen(true);
-          }}
-        >
-          {text.inspect}
-        </Button>
+          }}>{text.inspect}</Button>
+          <WorkflowRunControls compact execution={record}
+            revision={workflows.find(workflow => workflow.id === record.workflow_id)?.revision}
+            refresh={() => { void loadData(); }} onRerun={id => openRunLogs(record.workflow_id, id)} />
+        </Space>
       ),
     },
   ];

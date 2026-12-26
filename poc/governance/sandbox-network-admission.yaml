@@ -1,0 +1,47 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: ai-runner-deny-all-network
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [networking.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE, DELETE]
+        resources: [networkpolicies]
+        scope: Namespaced
+  matchConditions:
+    - name: runner-attempt-namespace
+      expression: "request.namespace.matches('^sbx-[0-9a-f]{24}-[0-9a-f]{32}$')"
+  validations:
+    - expression: >-
+        request.operation == 'DELETE' || (
+        object.metadata.name == 'deny-all' &&
+        (!has(object.spec.podSelector.matchLabels) || size(object.spec.podSelector.matchLabels) == 0) &&
+        (!has(object.spec.podSelector.matchExpressions) || size(object.spec.podSelector.matchExpressions) == 0) &&
+        size(object.spec.policyTypes) == 2 &&
+        'Ingress' in object.spec.policyTypes &&
+        'Egress' in object.spec.policyTypes &&
+        (!has(object.spec.ingress) || size(object.spec.ingress) == 0) &&
+        (!has(object.spec.egress) || size(object.spec.egress) == 0))
+      message: Runner namespaces require the single deny-all ingress and egress NetworkPolicy.
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'DELETE' ||
+        (oldObject != null &&
+          (authorizer.group('networking.k8s.io').resource('networkpolicies').namespace(request.namespace).
+              name(oldObject.metadata.name).check('retire').allowed() ||
+           (namespaceObject != null && has(namespaceObject.metadata.deletionTimestamp) &&
+            request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller',
+                                          'system:kube-controller-manager'])))
+      message: Runner network protection removal requires dedicated retirement authority.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: ai-runner-deny-all-network
+spec:
+  policyName: ai-runner-deny-all-network
+  validationActions: [Deny]

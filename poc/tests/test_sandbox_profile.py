@@ -95,3 +95,20 @@ def test_vm_overhead_fits_quota_without_expanding_agent_limit():
     assert quota['requests.memory'] == quota['limits.memory'] == '576Mi'
     assert limits['cpu'] == '500m'
     assert limits['memory'] == '512Mi'
+
+
+def test_pod_deadline_is_independently_bound_to_the_profile():
+    from runner.kubernetes_workload import matches_job_deadline, matches_workload_spec
+    policy = profile(deadline_seconds=90)
+    job = build_sandbox_bundle(policy, attempt(policy))[-1]['spec']
+    pod = job['template']['spec']
+    assert pod['activeDeadlineSeconds'] == job['activeDeadlineSeconds'] == 90
+    assert matches_workload_spec(pod, pod)
+    assert matches_job_deadline(job, job)
+    assert matches_job_deadline({**job, 'activeDeadlineSeconds': 20}, job)
+    for value in (None, True, 0, 91):
+        assert not matches_job_deadline({**job, 'activeDeadlineSeconds': value}, job)
+    for changed in (None, 0, 89, 91):
+        observed = copy.deepcopy(pod)
+        observed['activeDeadlineSeconds'] = changed
+        assert not matches_workload_spec(observed, pod)

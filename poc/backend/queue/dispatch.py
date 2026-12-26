@@ -66,9 +66,10 @@ class TaskPayloadExecutor:
                 from datetime import datetime
                 record = worker.db_manager.get_workflow_execution(execution_id)
                 if record:
-                    if status_value(record) in {"QUEUED", "RUNNING"}:
+                    if status_value(record) in {"QUEUED", "PENDING"}:
                         worker.db_manager.update_workflow_execution(
-                            execution_id, status="FAILED", error_message="Workflow execution unavailable",
+                            execution_id, expected_statuses=("QUEUED", "PENDING"),
+                            status="FAILED", error_message="Workflow execution unavailable",
                             completed_at=datetime.now().isoformat(),
                         )
                     # Never replay an execution once its engine has taken ownership.

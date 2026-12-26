@@ -26,6 +26,8 @@ from runtime import playground
 from runtime.processes import terminate_process
 from runtime.services import RuntimeServices
 from runtime.subscriptions import RuntimeSubscriptions, subscribe_to_events
+from runtime.tool_activity import retain_tool_activity
+from runtime.workflow_stop import stop_owned_workflow_task, wait_owned_workflow_task
 
 RUNTIME_PROVIDER_SETTING_KEY = providers.SETTING_PROVIDER
 RUNTIME_GATEWAY_URL_SETTING_KEY = providers.SETTING_GATEWAY_URL
@@ -201,26 +203,22 @@ class ClaudeCodeRuntimeAdapter:
         prompt: Optional[str] = None,
         session_id: Optional[str] = None,
         fork_session: bool = False,
-        task_id: Optional[str] = None
+        task_id: Optional[str] = None,
+        *, _session_claim: str | None = None,
     ) -> str:
-        """
-        Start a new agent task, or launch execution of an existing task run by ID.
-
-        Args:
-            agent_id: ID of the agent to use (or run_id if prompt is omitted)
-            project_id: ID of the project context (optional)
-            prompt: The task prompt to execute (optional if existing run ID provided)
-            session_id: Optional session ID to resume
-            fork_session: Whether to fork a new session
-            task_id: Optional specific task/run ID to reuse or assign (1 Session == 1 Task)
-
-        Returns:
-            Run ID for tracking the task
-        """
+        """Start an agent task or launch execution of an existing task by ID."""
         if self._shutting_down:
             raise RuntimeError("Runtime is shutting down")
         if (task_id and task_id.startswith("pg_task_")) or agent_id.startswith("pg_task_"):
             raise ValueError("Use a fresh playground run for playground tasks")
+        from runtime.workflow_session_context import validate_interactive_launch, reserve_interactive_launch, launch_worker_thread
+        interactive = validate_interactive_launch(self, task_id or (agent_id if prompt is None else None),
+                                    session_id, _session_claim, fork=fork_session, explicit_prompt=prompt is not None)
+        from runtime.claude_hosted.personal_dispatch import launch_personal, uses_personal_hosted
+        target = task_id or (agent_id if prompt is None else None)
+        if uses_personal_hosted(self.services.database(), target, agent_id):
+            return launch_personal(self, target, agent_id if prompt is not None else None,
+                                   project_id, prompt, session_id, fork=fork_session)
         # Import here to avoid circular imports
         config_manager = self.services.configuration()
 
@@ -291,6 +289,7 @@ class ClaudeCodeRuntimeAdapter:
             if not project_config:
                 raise ValueError(f"Project not found: {project_id}")
 
+        turn = reserve_interactive_launch(self, interactive, task_id, session_id, _session_claim)
         # Terminate any hung process for this task_id if one is still running
         if task_id and task_id in self._processes:
             p = self._processes[task_id]
@@ -321,13 +320,13 @@ class ClaudeCodeRuntimeAdapter:
             existing_run.result = None
             existing_run.error = None
             existing_run.ended_at = None
-            existing_run.events = []
+            existing_run.events = retain_tool_activity(existing_run.events)
             if session_id:
                 existing_run.session_id = session_id
             self._runs[run_id] = existing_run
             try:
                 db_manager = self.services.database()
-                db_manager.save_task_run(existing_run)
+                db_manager.save_task_run(existing_run, replace_events=True)
             except Exception as db_err:
                 logger.warning(f"Failed to update task run {run_id}: {db_err}")
             run = existing_run
@@ -349,14 +348,7 @@ class ClaudeCodeRuntimeAdapter:
             except Exception as db_err:
                 logger.warning(f"Failed to persist queued task run {run_id}: {db_err}")
 
-        # Start the task in a background thread to avoid blocking
-        thread = threading.Thread(
-            target=self._execute_task,
-            args=(run_id, agent_config, project_config, prompt, session_id, fork_session)
-        )
-        thread.daemon = True
-        self._execution_threads[thread] = run_id
-        thread.start()
+        launch_worker_thread(self, run, agent_config, project_config, prompt, session_id, fork_session, turn)
 
         return run_id
 
@@ -367,6 +359,10 @@ class ClaudeCodeRuntimeAdapter:
         """
         if run_id.startswith("pg_task_"):
             raise ValueError("Playground tasks cannot be resumed; start a fresh playground run")
+        if run_id.startswith('wf_task_'):
+            from runtime.workflow_session_context import interactive_task
+            if interactive_task(self.services.database(), run_id):
+                raise ValueError('Interactive workflow input requires a verified thread claim.')
         if self._shutting_down:
             raise RuntimeError("Runtime is shutting down")
         run = self._runs.get(run_id)
@@ -445,18 +441,19 @@ class ClaudeCodeRuntimeAdapter:
         if run.status in [TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED]:
             return False  # Already finished
 
-        # Signal cancellation
-        if run_id in self._stop_events:
-            self._stop_events[run_id].set()
-
-        # Terminate process
-        if run_id in self._processes:
-            process = self._processes[run_id]
-            terminate_process(process)
-
+        # Mark the attempt before waking its reader or terminating its process.
         run.status = TaskStatus.CANCELLED
         run.ended_at = datetime.now()
         run.error = "Task cancelled"
+        stop_event = self._stop_events.get(run_id)
+        if stop_event is not None:
+            stop_event.set()
+
+        # Terminate process
+        process = self._processes.get(run_id)
+        if process is not None:
+            terminate_process(process)
+
         try:
             self.services.database().save_task_run(run)
         except Exception:
@@ -466,6 +463,11 @@ class ClaudeCodeRuntimeAdapter:
 
         return True
 
+    def stop_workflow_task(self, run_id: str) -> bool:
+        return stop_owned_workflow_task(self, run_id)
+
+    def wait_workflow_task(self, run_id: str, *, confirm_undispatched=False) -> bool:
+        return wait_owned_workflow_task(self, run_id, confirm_undispatched=confirm_undispatched)
 
     def shutdown(self):
         """Stop accepting runs and release this runtime's processes/subscribers."""

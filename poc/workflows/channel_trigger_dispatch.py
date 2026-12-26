@@ -8,7 +8,9 @@ from uuid import uuid4
 from integrations.channel_providers import CHANNEL_PROVIDERS
 from integrations.identity_proofs import InvalidProof
 from storage.external_identities import connector_settings, resolve_user
+from storage.workflow_resource_locks import BUSY_MESSAGE, ResourceBusy, settle_claimed_resource
 from .channel_trigger_rules import ChannelTriggerInput, RelevanceRule, TriggerRule, match_trigger
+from .resource_locks import policy_for
 
 
 @dataclass(frozen=True)
@@ -168,8 +170,18 @@ def reserve_dispatches(db, claim):
         return reserved
 
 
-def admit_dispatch(db, execution_id, workflow, lease_token):
-    """Load server-owned parameters and claim the execution before any sandbox side effects."""
+def prepare_channel_admission(db, execution_id, workflow, lease_token):
+    """Read scoped resource dispatch input before ordinary actor and budget checks."""
+    return _dispatch(db, execution_id, workflow, lease_token, claim=policy_for(workflow) is None)
+
+
+def admit_dispatch(db, execution_id, workflow, lease_token, *, expected=None, payload_hash=None):
+    """Claim current verified input and its optional resource in one transaction."""
+    return _dispatch(db, execution_id, workflow, lease_token, claim=True,
+                     expected=expected, payload_hash=payload_hash)
+
+
+def _dispatch(db, execution_id, workflow, lease_token, *, claim, expected=None, payload_hash=None):
     with db._get_connection() as conn:
         conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("""SELECT d.*, x.trigger_payload, e.connector_id, e.sender_id,
@@ -180,8 +192,11 @@ def admit_dispatch(db, execution_id, workflow, lease_token):
             JOIN channel_ingress_events e ON e.id=d.event_id
             LEFT JOIN channel_ingress_trigger_inputs i ON i.event_id=e.id AND i.expires_at>?
             WHERE d.execution_id=? AND d.workflow_id=? AND d.workflow_revision=?
-              AND x.trigger_type='CHANNEL' AND x.status='QUEUED'""",
-            (int(time.time()), execution_id, workflow.id, workflow.revision)).fetchone()
+              AND x.trigger_type='CHANNEL' AND x.status='QUEUED' AND EXISTS (
+                SELECT 1 FROM channel_ingress_outbox q WHERE q.event_id=d.event_id
+                AND q.status='PROCESSING' AND q.lease_token=? AND q.lease_until>?
+              )""",
+            (int(time.time()), execution_id, workflow.id, workflow.revision, lease_token, int(time.time()))).fetchone()
         if row is None:
             return None
         parameters = json.loads(row["trigger_payload"])
@@ -192,14 +207,24 @@ def admit_dispatch(db, execution_id, workflow, lease_token):
                    and plan.sender_user_id == row["sender_user_id"] and plan.parameters == parameters
                    for plan in plans):
             return None
-        result = conn.execute("""UPDATE workflow_executions SET status='RUNNING', started_at=?
+        admitted = parameters, {"sub": row["principal_id"], "org_id": row["organization_id"]}
+        if expected is not None and expected != admitted:
+            return None
+        if not claim:
+            return admitted
+        result = conn.execute("""UPDATE workflow_executions SET status='RUNNING', started_at=?,
+            payload_hash=COALESCE(?,payload_hash)
             WHERE id=? AND status='QUEUED' AND EXISTS (
                 SELECT 1 FROM workflows WHERE id=? AND revision=? AND is_active=1
             ) AND EXISTS (
                 SELECT 1 FROM channel_ingress_outbox WHERE event_id=?
                 AND status='PROCESSING' AND lease_token=? AND lease_until>?
-            )""", (datetime.now(timezone.utc).isoformat(), execution_id, workflow.id, workflow.revision,
+            )""", (datetime.now(timezone.utc).isoformat(), payload_hash, execution_id, workflow.id, workflow.revision,
                    row["event_id"], lease_token, int(time.time())))
         if not result.rowcount:
             return None
-    return parameters, {"sub": row["principal_id"], "org_id": row["organization_id"]}
+        policy = policy_for(workflow)
+        busy = bool(policy and not settle_claimed_resource(conn, workflow, execution_id, policy.resource_key(parameters)))
+    if busy:
+        raise ResourceBusy(BUSY_MESSAGE)
+    return admitted

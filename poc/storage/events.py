@@ -20,12 +20,9 @@ class EventsRepository:
     def save_event(self, event: PlatformEvent) -> PlatformEvent:
         """
         Save an event to the persistent event log.
-        If event.sequence_number <= 0, assign self.get_next_sequence_number().
+        Assign an automatic sequence in the same transaction as its insert.
         Insert row into event_log. Commit and return event.
         """
-        if event.sequence_number <= 0:
-            event.sequence_number = self.get_next_sequence_number()
-
         event_id = getattr(event, "event_id", None) or getattr(event, "id", None) or str(uuid.uuid4())
         event.event_id = event_id
 
@@ -36,6 +33,13 @@ class EventsRepository:
         timestamp_str = event.timestamp.isoformat() if isinstance(event.timestamp, datetime) else str(event.timestamp)
 
         with self._get_connection() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            next_sequence = conn.execute(
+                "SELECT COALESCE(MAX(sequence_number), 0) + 1 FROM event_log"
+            ).fetchone()[0]
+            sequence_number = event.sequence_number if event.sequence_number > 0 else next_sequence
+            if sequence_number < next_sequence:
+                raise ValueError("Event sequence must advance the persisted log.")
             conn.execute("""
                 INSERT INTO event_log (
                     id, sequence_number, event_type, agent_id, task_id, execution_id,
@@ -43,7 +47,7 @@ class EventsRepository:
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 event.event_id,
-                event.sequence_number,
+                sequence_number,
                 event_type_str,
                 event.agent_id,
                 event.task_id,
@@ -56,6 +60,7 @@ class EventsRepository:
                 timestamp_str
             ))
             conn.commit()
+            event.sequence_number = sequence_number
 
         return event
 

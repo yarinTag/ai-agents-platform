@@ -1,5 +1,189 @@
 # AGENTS.md - REST API Routers Architecture & Contracts
 
+`regression.py` aggregates `regression_common.py`, `regression_runs_api.py`, and
+`regression_gates_api.py` under `/api/v1/regression` (registered in `router_registry.py`).
+Routes enforce current personal department RBAC (`MEMBER=1`, `OPERATOR=2`, `MANAGER=3`),
+pre-cutover schema checks (`503`), CAS (`409`), and idempotency keys for plan freeze,
+run admission (`POST /suites/{id}/runs`), and rerun (`POST /runs/{id}/rerun`), plus
+`GET /runs/{id}/stream` (scoped SSE with `Last-Event-ID` and `access_revoked`),
+redacted `GET /runs/{id}/artifacts/{artifact_id}` (`Cache-Control: no-store`),
+baselines, comparisons, quality gates, waivers, triage, datasets, and impact mappings.
+
+`workflows_resource_locks.py` exposes scoped operator diagnostics and recovery
+endpoints under `/api/v1/workflows/resource-locks` and
+`/api/v1/workflows/executions/{execution_id}/resource-lock` (plus `retire-clean`,
+`recovery-proposal`, and `reconcile`, requiring manage-level route permissions).
+`reconcile` verifies signed `workflow-interruption-v2` receipts strictly against
+a host-configured Ed25519 public key (`PLATFORM_WORKFLOW_INTERRUPTION_PUBLIC_KEY_FILE`
+or `PLATFORM_WORKFLOW_INTERRUPTION_MONITOR_CONFIG`) and never accepts caller keys.
+
+Completed repository-workspace publication audits can provide a bounded
+provider-confirmed PR creation pin via `step_runs[].pr_evidence[].pull_request`.
+The existing `/api/v1/workflows/executions/{execution_id}/pr-diff?audit_id=...`
+path uses that pin under the same recorded and current read authorization and
+head/base revalidation as other PR evidence.
+
+`GET /api/v1/workflows/executions/{execution_id}/steps/{step_id}/tool-output/{call_id}?page=0` rechecks current execution and step-task access and requires a finished event with a saved output marker for the exact call. The uncached response contains `text`, `page`, `next_page` and `truncated`, with at most 8,192 Unicode code points per page. Missing output and out-of-range pages return 404. Activity replay and event history carry no saved page text.
+The route delegates marker matching and bounded re-redaction/pagination to
+`runtime.tool_activity`, also used by the separately authorized PostgreSQL v5
+archive read port.
+
+Workflow execution details include a one-based `step_runs[].attempt`
+for persisted task-backed attempts. Failed and successful attempts retain
+distinct step and task identifiers. Skipped steps without a task omit it.
+Completed script attempts expose `script_exit` with `attempt`, `exit_code`,
+`status`, `source_sha256` and `image_sha256` on their scoped task/step history.
+Invalid script output or unconfirmed cleanup supplies no exit receipt.
+
+`GET /api/v1/tasks/{run_id}/events` replays the currently retained checkpointed
+task log from `after_seq=0` by default, then reads new checkpoints about every
+half second. `after_seq` is the last consumed one-based position.
+`Last-Event-ID` overrides the query and takes the emitted
+`<position>:<prefix-sha256>` cursor bound to the task and its retained history.
+Malformed inputs return 422 and stale positions or prefixes return 409.
+The stream retains the named `result`, `error` and `end_of_output` frames.
+It emits a final `update` without embedded events followed by `close` after
+the saved task becomes terminal. Current authorization and token expiration
+are checked before each block of at most 64 events. On denial the stream sends
+`access_revoked` with the HTTP status only. A replaced prefix sends `reset`
+with an empty SSE ID and `after_seq: 0`, then closes. Replay does not require
+an available execution adapter.
+
+Final persisted `reasoning_summary` events may include a nonnegative
+`duration_ms` and `duration_source` (`observed_blocks` or `observed_deltas`).
+Scoped task replay and workflow step detail preserve this observed stream
+timing metadata. Older and partial events may omit both fields.
+
+Mini-Chat passes the optional `conversation_id` query parameter. Admission
+and each block require that the conversation still identifies the same task,
+agent and effective project. This mode binds the replay cursor to the exact
+conversation. A mismatched link returns 404 or sends `access_revoked` on an
+open stream.
+
+The verified intake routes Slack thread replies and GitHub App `issue_comment`
+or `pull_request_review_comment` deliveries for an owned PR into the session inbox. GitHub PR
+comment receipts settle in the same transaction. Identity proofs in the
+designated private PR use the existing personal challenge and confirm APIs.
+GitHub challenge issuance adds a canonical `proof_url`.
+Session-enabled GitHub connectors can only be installed or updated in the
+authenticated organization's scope. Updates cannot move them between tenants.
+The same ownership rule applies to GitHub connectors with credential mode
+`app` or `pat` set explicitly. App private keys are deployment configuration.
+Testing an App connector validates the local profile, RSA key and repository
+bindings and returns `CONFIGURED`.
+GitLab connectors are bound to their authenticated organization during
+installation and update. The checkout credential profile is deployment-owned.
+Workflow detail and activity expose `WAITING_INPUT` as active. `can_cancel`
+requires settled interactive turns and sandbox cleanup in this status.
+`POST /api/v1/workflows/executions/{execution_id}/cancel` then returns HTTP 200
+with `CANCELLED`. Unconfirmed turns or cleanup return HTTP 409.
+
+`POST /api/v1/workflows/webhook/{webhook_token}` accepts resource-scoped webhook
+input into a durable queue with HTTP 202. During debounce the response reuses the
+queued ID and sets `is_deduplicated=true`; the queued input holds the latest body.
+Invalid lock input returns 422. Synchronous manual execution returns 409 on a
+busy resource. Workflow authoring and format conversion preserve `lock_key` and
+`debounce_seconds`.
+
+Existing workflow create, edit and conversion validate and preserve `type: script.run`
+with a read-only repository workspace and explicit script parameters. A successful
+script step uses its existing `output_data` field for bounded JSON. Playground
+rejects script execution during preflight.
+
+Workflow run graph nodes include `conditional_dependencies` and `has_condition`
+projected from the captured workflow revision. Step runs expose `SKIPPED` and its
+stored reason with no task or output. Authoring/YAML conversion validates the
+condition grammar and round-trips authored expressions.
+
+`POST /api/v1/mcp/connectors` accepts provider `mcp` with only `profile_id` in
+configuration. The deployment profile binds the exact connector ID and current
+organization. Configuration replacement revalidates that binding. The existing
+connector test action returns `CONFIGURED` for a valid profile without a live probe.
+
+`GET /api/v1/workflows/{workflow_id}/schedule` requires current workflow read
+scope and returns `revision`, `cron_expression`, `eligible`, `enabled`, `next_run_at`,
+`last_status` and `last_slot`. `PUT` on that path accepts a strict
+`{enabled: bool, expected_revision: int}` from a signed-in current manager.
+Enable requires an active, department-scoped isolated workflow with a saved
+five-field UTC cron expression. Stale revisions return 409. Invalid cron returns
+422. Disable cancels only queued Cron executions. Saving a new revision requires
+an explicit enable for that revision to enter the schedule again.
+
+## Workflow execution activity
+
+`POST /api/v1/workflows/executions/{execution_id}/cancel` requires scoped
+operator access. It transitions `PENDING` or `QUEUED` to `CANCELLED` with HTTP 200,
+or eligible `RUNNING` to `CANCELLING` with HTTP 202. The transition and actor
+audit entry are atomic. Repeated requests return the current cancellation
+state. Shared-workspace runs and open approval states retain their separate
+controls and return 409 when ineligible. Execution list rows and detail share
+the same current operator-scoped `can_cancel` eligibility.
+Execution activity keeps polling and streaming while `CANCELLING`.
+After the owner confirms cleanup, unadmitted steps from the run's definition
+appear in execution details as `CANCELLED` with no linked task or start time.
+
+`POST /api/v1/workflows/executions/{execution_id}/rerun` accepts
+`{expected_revision: int, use_queue: bool}`, with `use_queue=false` by default.
+It requires scoped operator access, a terminal MANUAL source and a current
+revision matching the request. It returns a distinct 202 QUEUED run with the
+source's stored object input and the current authenticated initiator. Invalid
+stored input, an ineligible source or a changed revision returns 409. A queued
+manual run with a stored payload hash checks the revision/input binding again
+at engine admission. Execution list rows and detail share `can_rerun` eligibility.
+
+`GET /api/v1/workflows/executions/{execution_id}/stream` sends SSE `activity`
+snapshots with the same cursor and active flag. The cursor is the `id` and
+reconnects via the authenticated `Last-Event-ID` header. Changed and terminal
+snapshots are sent on observation. Idle active streams refresh every eight
+seconds and rotate after about 24 seconds. Each observation rechecks access.
+If access is revoked after headers, the stream emits `access_revoked` with
+the status code and closes. Diagnostics remain on the scoped detail API.
+
+`GET /api/v1/workflows/executions/{execution_id}/activity?after=<cursor>` returns
+`{cursor: string, active: boolean}` with `Cache-Control: no-store`. The optional
+`after` must be a 64-character lowercase hexadecimal cursor. A missing or different
+cursor returns the current value immediately. A matching active execution waits up
+to eight seconds, checking roughly every two seconds. A matching inactive execution
+returns immediately. `PENDING`, `QUEUED`, `RUNNING` and `WAITING_APPROVAL` count as active.
+The cursor reflects persisted execution, step and linked task lifecycle, event
+counts and usage metadata. Linked tasks also pass the normal task resource check.
+Reconnection reads the latest state. Intermediate states can be coalesced.
+The existing execution details endpoint returns output and the latest 500
+persisted events per step, including Direct API tool observations.
+Recent diagnostics can include bounded `assistant_preview` updates and a
+redacted `diff` on a finished file tool. Those fields use the execution detail
+scope. The separate paged tool history projection omits textual content.
+
+Execution detail can include `run_graph: {revision, stages}`. Each stage contains
+`{key, depends_on}` nodes from the immutable workflow revision bound by the
+run audit. The projection checks the revision snapshot's organization and
+department. Missing, conflicting or invalid binding returns `run_graph: null`.
+The current workflow definition is never substituted.
+
+`GET /api/v1/workflows/executions/{execution_id}/steps/{step_id}/tool-activity`
+returns a content-free `{events, before, after}` page with ascending, one-based
+`seq` positions scoped to the step's task. The default returns the latest page;
+exclusive `before` and `after` page backward and forward. `limit` is 1 through
+200, default 100. An out-of-range position returns 409 and combining directions
+returns 422. Success uses `Cache-Control: no-store`. Execution details include
+`step_runs[].has_earlier_tool_activity` when the recent window omits tool events.
+
+`GET /api/v1/workflows/executions/{execution_id}/steps/{step_id}/events`
+returns `{events, before}` in ascending persisted order. `before` is required
+and exclusive, `limit` defaults to 50 and accepts 1–100, and each event has a
+server-assigned one-based `seq`. A cursor past the current history returns 409.
+The route checks the current actor's execution and linked task access each time
+and sends `Cache-Control: no-store`. The same event projection serves the recent
+500 events and history. Direct observations expose validated metadata and their
+persisted preview and diff fields. `step_runs[].earlier_event_cursor` is null if
+the entire history fits in detail and otherwise starts the non-overlapping page.
+`step_runs[].earlier_event_anchor` binds that boundary to the execution, step,
+task identity and the SHA-256 digest of the projected events before the recent
+window. Dashboard page requests send it as `anchor` with `before`. Later appends
+preserve the opened history. A replaced or truncated prefix, a different task,
+or traversal past the original boundary returns 409. Clients may still request
+numeric-only pages from the current authorized snapshot.
+
 POST /tasks/{run_id}/delegate rejects a mismatched current initiating principal or
 project before orchestration admission. An independently requested scope requires a
 fresh task, rather than inheriting the previous initiator through parent lineage.
@@ -295,6 +479,12 @@ Composed into the workflows router. GET /{workflow_id}/settings (workflow scope)
 ## Workflow cost projections (2026-11-01)
 Authorized GET /api/v1/workflows/executions and /executions/{id} add optional cost_summary to WorkflowExecutionResponse. workflow_costs.py reads step-linked task usage events after existing execution authorization, derives aggregate known/unknown/free/estimated/reported/no_usage state and reference_cost_usd without mutating historical rows. Detail step_runs additionally include cost_summary and session_cost_summary from the latest recorded session snapshot. Legacy positive cost remains estimated; zero with token usage and no pricing evidence is unavailable. Numeric total_cost_usd/cost_usd remain compatible accounting fields; clients must use cost_summary for display. No schema changes, session-store access, global session lookup or permission expansion. Usage events remain in scoped JSON exports. No runtime verification performed.
 
+Cost projection also checks the task's latest terminal result summary. When it
+marks usage incomplete, the workflow list and detail report `complete: false`,
+`status: unavailable`, and a null total, with completed-turn charges included in
+`known_cost_usd`. This covers interrupted streams before any usage arrives as well
+as a later interrupted turn after verified usage.
+
 
 ## AI-authored repository workspaces and required PR outcomes (2026-11-01)
 ChatStep adds workspace:RepositoryWorkspace|null (connector_id,repository,ref?,mode read|write,pr_title?) and required_outcome:analysis|pull_request (default analysis). workflow_chat_workspace.py projects existing current department/agent workspace permissions into catalog connectors.workspace_operations and agents.workspace_operations[connector_id]. Only connected scoped GitHub repositories with credentials are candidates. open_pull_request requires explicit department permission; a wildcard grant is excluded exactly as in execution. Metadata registration does not grant access. Candidate validation rejects unavailable operations/repositories/agents, mixed workspace+resources/delivery, and PR outcomes without write workspaces. Native conversion writes params.workspace and params.required_outcome, keeps step mcp_servers empty, registers the workspace connector at root, and resolves planned runners as before. No permissions, external resources or saved workflows are automatically changed. Existing runtime authorization remains authoritative. No tests/provider/Docker calls executed.
@@ -487,3 +677,48 @@ AI-85 GET /workflows/executions redacts sandbox_path for scoped runs with a dura
 
 
 All legacy generated templates use only explicit channel_id and omit channel_binding when missing; no test channel is inferred.
+
+# Repository browsing for workflows
+
+- `GET /api/v1/mcp/connectors/{connector_id}/repos/{owner}/{repo}/branches`
+  returns `{branches: string[], partial: boolean}` with `Cache-Control: no-store`.
+  A current personal session, selected department and repository-level
+  `github.clone_repository` decision are checked around each GitHub page.
+  Each returned branch passes its own current decision. The result is sorted,
+  deduplicated and bounded to two 100-row pages.
+- `GET /api/v1/workflows/executions/{execution_id}/pr-diff` takes either
+  `audit_id` or `approval_id` with `subject_index` (0–9).
+  A completed PR audit bound to exactly one step or a persisted approval subject
+  supplies the connector, repository, PR number, head/base SHAs and base ref.
+  The request requires current execution and connector visibility plus both
+  current and captured policy for `github.get_pull_request_diff` and its read
+  dependency. It returns `{files: [{path, patch, added_lines, removed_lines}], partial}`
+  with `Cache-Control: no-store`. `patch` is a string or null. Results cap file
+  rows at 300 and aggregate patch text at 60,000 characters.
+- Invalid selectors return 422, inaccessible evidence returns 404, changed PR
+  observations return 409 and provider failures return a sanitized 502. The PR
+  head, base, update timestamp and file count are checked around collection.
+
+`GET /api/v1/workflows/metrics/impact?window=24h|7d|30d` returns scoped
+publication outcomes, review observations and mean merge time. The existing
+GitHub channel receiver captures signed impact metadata without changing its
+session comment path. [Impact](../../../docs/workflow-impact.md)
+
+`POST /api/v1/workflows/executions/{execution_id}/impact/reconcile` accepts
+`evidence_id` and can accept either `revert_candidate_sha` or
+`discover_revert: true`. It reports `observations_added`,
+`review_page_partial`, nullable `revert_verified` and `revert_scan_partial`.
+It reads one exact production publication through current and frozen policy.
+Manual refresh and the Cron worker share the same scoped GitHub reads and
+storage settlement. The manual route also requires a current operator session.
+
+`GET /api/v1/workflows/{workflow_id}/online-evaluations` returns available
+revisions and score cohorts. The same path with POST accepts one or two
+distinct `revisions` and `sample_size` of 1–3 new scoring attempts per revision.
+Previously recorded claims for the same rubric and judge do not consume the
+limit. They contribute to `existing` when encountered while finding candidates.
+The other result fields are `scored`, `failed` and `ineligible`. See
+[evaluation](../../../docs/workflow-online-evaluation.md).
+
+
+Rerun validates the current step and reviewer agents and resource lock input before queue/local dispatch. Reliability metrics use workflow_id for response scoping.

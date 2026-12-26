@@ -3,6 +3,7 @@ import { Alert, Button, Divider, Drawer, Empty, Flex, Segmented, Select, Spin, T
 import { CloudServerOutlined, GlobalOutlined, LockOutlined, RobotOutlined, SaveOutlined } from '@ant-design/icons';
 import { getWorkflowSettings, updateWorkflowSettings } from '../../services/api';
 import { ChannelTriggerPanel } from './ChannelTriggerPanel';
+import { WorkflowSchedulePanel } from './WorkflowSchedulePanel';
 import type { PlatformWorkflow } from '../../types/mcp';
 import {
   WORKFLOW_MACHINE_SIZES,
@@ -11,18 +12,20 @@ import {
   type WorkflowSecretSummary,
   type WorkflowSettingsResponse,
   type WorkflowSettingsValues,
+  type WorkflowEvaluationRubric,
 } from '../../types/workflowSettings';
 import { formatWorkflowSettingsText as fill, useWorkflowSettingsText } from '../../i18n/workflowSettings';
 import { useRequestGeneration } from '../../hooks/useRequestGeneration';
 import { WorkflowBackendSelect } from './WorkflowBackendSelect';
 import { WorkflowModelSelect } from './WorkflowModelSelect';
 import { WorkflowSecretsSection } from './WorkflowSecretsSection';
+import { evaluationStepKeys, validRubric, WorkflowRubricFields } from './WorkflowRubricFields';
 import {
   type ApiFailure, describeApiFailure, formatMemory, fromModelValue, isValidHost, normalizeHosts, toModelValue,
 } from './workflowSettingsRules';
 
 interface WorkflowSettingsDrawerProps {
-  workflow: Pick<PlatformWorkflow, 'id' | 'name' | 'department_id'>;
+  workflow: Pick<PlatformWorkflow, 'id' | 'name' | 'department_id' | 'definition_json'>;
   onClose: () => void;
   /** Called after settings are saved (the workflow revision changed). */
   onSaved?: () => void;
@@ -42,6 +45,7 @@ export const WorkflowSettingsDrawer: React.FC<WorkflowSettingsDrawerProps> = ({ 
   const [model, setModel] = useState<string>(toModelValue(null));
   const [machineSize, setMachineSize] = useState<WorkflowMachineSize>('medium');
   const [hosts, setHosts] = useState<string[]>([]);
+  const [rubric, setRubric] = useState<WorkflowEvaluationRubric | null>(null);
   const [secrets, setSecrets] = useState<WorkflowSecretSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailure, setLoadFailure] = useState<ApiFailure | null>(null);
@@ -57,6 +61,7 @@ export const WorkflowSettingsDrawer: React.FC<WorkflowSettingsDrawerProps> = ({ 
       model: response.settings.model ?? null,
       machine_size: response.settings.machine_size,
       network_allowlist: normalizeHosts(response.settings.network_allowlist ?? []),
+      online_evaluation: response.settings.online_evaluation ?? null,
     };
     setData(response);
     setBaseline(settings);
@@ -64,6 +69,7 @@ export const WorkflowSettingsDrawer: React.FC<WorkflowSettingsDrawerProps> = ({ 
     setModel(toModelValue(settings.model));
     setMachineSize(settings.machine_size);
     setHosts(settings.network_allowlist);
+    setRubric(settings.online_evaluation ?? null);
     setSecrets(response.secrets ?? []);
     setSaveProblem(null);
   }, []);
@@ -91,17 +97,19 @@ export const WorkflowSettingsDrawer: React.FC<WorkflowSettingsDrawerProps> = ({ 
   const maxHosts = data?.max_allowed_hosts ?? 0;
   const invalidHosts = hosts.filter(host => !isValidHost(host));
   const tooManyHosts = maxHosts > 0 && hosts.length > maxHosts;
+  const stepKeys = evaluationStepKeys(workflow.definition_json);
   // null and "default" both mean platform default, so compare normalized model values.
   const dirty = baseline !== null && (
     fromModelValue(model) !== fromModelValue(toModelValue(baseline.model))
     || backend !== (baseline.execution_backend ?? 'direct_api')
     || machineSize !== baseline.machine_size
     || !sameHosts(hosts, baseline.network_allowlist)
+    || JSON.stringify(rubric) !== JSON.stringify(baseline.online_evaluation)
   );
   // A stored invalid configuration can be repaired by saving the (default) values shown.
   // After a 409 the stale revision would conflict again, so saving waits for an explicit reload.
   const canSave = canManage && !loading && !saving && (dirty || Boolean(data?.settings_error))
-    && invalidHosts.length === 0 && !tooManyHosts && saveProblem?.kind !== 'conflict';
+    && invalidHosts.length === 0 && !tooManyHosts && validRubric(rubric, stepKeys) && saveProblem?.kind !== 'conflict';
 
   const save = async () => {
     if (!data || !canSave) return;
@@ -110,7 +118,8 @@ export const WorkflowSettingsDrawer: React.FC<WorkflowSettingsDrawerProps> = ({ 
     setSaveProblem(null);
     try {
       const response = await updateWorkflowSettings(workflow.id, {
-        settings: { execution_backend: backend, model: fromModelValue(model), machine_size: machineSize, network_allowlist: hosts },
+        settings: { execution_backend: backend, model: fromModelValue(model), machine_size: machineSize,
+          network_allowlist: hosts, online_evaluation: rubric },
         expected_revision: data.revision,
       });
       if (!current()) return;
@@ -177,6 +186,7 @@ export const WorkflowSettingsDrawer: React.FC<WorkflowSettingsDrawerProps> = ({ 
 
         <WorkflowBackendSelect value={backend} onChange={setBackend}
           backends={data.execution_backends ?? []} disabled={!canManage || saving} />
+        <WorkflowRubricFields value={rubric} stepKeys={stepKeys} onChange={setRubric} disabled={!canManage || saving} />
         <Flex vertical gap={token.marginXS}>
           {sectionTitle(<RobotOutlined />, text.modelSection)}
           {helpText(text.modelHelp)}
@@ -279,6 +289,8 @@ export const WorkflowSettingsDrawer: React.FC<WorkflowSettingsDrawerProps> = ({ 
       extra={data ? <Tag>{fill(text.revision, { revision: data.revision })}</Tag> : null}
     >
       {renderBody()}
+      {workflow.department_id && data && <WorkflowSchedulePanel key={workflow.id}
+        workflowId={workflow.id} revision={data.revision} canManage={canManage} />}
       {workflow.department_id && <div style={{ marginBlockStart: 24 }}>
         <ChannelTriggerPanel workflowId={workflow.id} onSaved={() => { void load(); }} />
       </div>}

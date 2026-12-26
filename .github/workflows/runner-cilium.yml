@@ -1,0 +1,89 @@
+name: Runner Cilium network isolation
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/runner-cilium.yml'
+      - 'poc/governance/sandbox*'
+      - 'poc/tests/runner_cilium_acceptance.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: runner-cilium-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  cilium:
+    name: Cilium dual-stack Runner traffic
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      RUNNER_CILIUM_DISPOSABLE_CLUSTER: ai56-network
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: true
+      - name: Install locked network test dependencies
+        run: uv sync --frozen --no-install-project
+      - name: Start the pinned dual-stack kind cluster
+        run: |
+          export KUBECONFIG="$RUNNER_TEMP/runner-network.kubeconfig"
+          curl --fail --location --silent --show-error \
+            https://github.com/kubernetes-sigs/kind/releases/download/v0.31.0/kind-linux-amd64 \
+            --output "$RUNNER_TEMP/kind"
+          echo 'eb244cbafcc157dff60cf68693c14c9a75c4e6e6fedaf9cd71c58117cb93e3fa  '"$RUNNER_TEMP/kind" | sha256sum --check
+          chmod 700 "$RUNNER_TEMP/kind"
+          cat > "$RUNNER_TEMP/kind-network.yaml" <<'YAML'
+          kind: Cluster
+          apiVersion: kind.x-k8s.io/v1alpha4
+          networking:
+            ipFamily: dual
+            disableDefaultCNI: true
+          nodes:
+            - role: control-plane
+            - role: worker
+            - role: worker
+          YAML
+          "$RUNNER_TEMP/kind" create cluster --name "$RUNNER_CILIUM_DISPOSABLE_CLUSTER" \
+            --config "$RUNNER_TEMP/kind-network.yaml" --kubeconfig "$KUBECONFIG" \
+            --image kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f
+          chmod 600 "$KUBECONFIG"
+          echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
+      - name: Install Cilium with both IP families
+        run: |
+          helm install cilium oci://quay.io/cilium/charts/cilium --version 1.20.5 \
+            --namespace kube-system --wait --timeout 5m --set ipam.mode=kubernetes \
+            --set ipv4.enabled=true --set ipv6.enabled=true --set operator.replicas=1 \
+            --set envoy.enabled=false \
+            --set image.useDigest=true \
+            --set image.digest=sha256:aa72499f075ad729947ea91b026218aceba24f1a8e4534bf36b8368c7c561526 \
+            --set operator.image.useDigest=true \
+            --set operator.image.genericDigest=sha256:c6e7de6665aa9701db86c4fe46828a75a0d167afe084a9ffb5bce34b2c4fa8c4
+          kubectl wait --for=condition=Ready nodes --all --timeout=120s
+          kubectl -n kube-system rollout status deployment/coredns --timeout=120s
+          kubectl -n kube-system patch service kube-dns --type merge \
+            -p '{"spec":{"ipFamilyPolicy":"RequireDualStack"}}'
+      - name: Verify Runner ingress, egress and DNS
+        env:
+          PYTHONPATH: poc
+        run: uv run --no-sync python poc/tests/runner_cilium_acceptance.py
+      - name: Show bounded Kubernetes diagnostics on failure
+        if: failure()
+        run: |
+          if [ -s "$KUBECONFIG" ]; then
+            kubectl get pods --all-namespaces -o wide || true
+            kubectl get events --all-namespaces --field-selector=type=Warning | tail -40 || true
+          fi
+      - name: Remove the disposable cluster
+        if: always()
+        run: |
+          if [ -x "$RUNNER_TEMP/kind" ]; then
+            "$RUNNER_TEMP/kind" delete cluster --name "$RUNNER_CILIUM_DISPOSABLE_CLUSTER"
+          fi

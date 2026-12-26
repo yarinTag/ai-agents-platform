@@ -1,5 +1,40 @@
 # AGENTS.md - Scheduler & Cron Engine Service
 
+`regression_dispatch.py` provides idempotent CI webhook dispatch (`dispatch_ci_trigger`
+with `regression_trigger_receipts` deduplication and fail-closed `impact.select_impacted_cases`),
+UTC Cron nightly suite dispatch (`dispatch_scheduled_regression`), and server-owned
+GitHub/GitLab check-status projection (`build_check_status_payload`) bound to exact `head_sha`.
+
+With the workflow capability enabled, the Cron lifespan starts a separate
+impact reconciler. Each minute it leases one eligible production publication
+from the last 30 days. Healthy scans wait six hours before repeating and
+authorization or provider failures wait one hour. Impact uses current personal
+execution authority and does not dispatch a Workflow or depend on RabbitMQ.
+[Impact](../../../docs/workflow-impact.md)
+
+The same workflow-enabled lifecycle starts an independent evaluation worker.
+It polls one durable automatic sample every 30 seconds, checks the original
+initiator and current rubric policy, and uses the same metered judge path as
+manual evaluation. Provider setup and predispatch budget blocks retry after
+one hour. Shutdown stops new dispatch and score settlement.
+
+The existing Cron loop also polls explicitly enabled workflow schedules while the
+workflows capability and durable RabbitMQ publisher are ready. Workflow schedules
+use UTC and the saved five-field expression. They coalesce missed intervals into
+one due occurrence, then advance to a time strictly after the poll. A nonterminal
+production execution of the same workflow causes `SKIPPED_BUSY`, including
+an interactive run in `WAITING_INPUT`. A repeated
+historical slot causes `SKIPPED_DUPLICATE`. Revoked authority yields `BLOCKED`.
+`QUEUED` records a durable local reservation. The publisher leases a bounded
+batch for 60 seconds, submits `trigger_type=CRON` and clears the lease only after
+broker confirmation. An interrupted or ambiguous publish retries the same ID.
+The isolated Cron acceptance check exercises a real UTC occurrence and a
+duplicate delivery using the actual worker and a disposable RabbitMQ service.
+For a resource-enabled Workflow, Cron verifies the delivery and current
+principal, then claims the occurrence and resource within the same SQLite
+transaction. Acquisition failure leaves the occurrence queued when the
+transaction rolls back; contention records FAILED and retains the owner.
+
 ## 1. Service Identity & Mission
 The **Scheduler & Cron Engine Service** (`poc/backend/scheduler/engine.py` & `poc/backend/scheduler/router.py`) provides headless, autonomous time-based task triggering. It enables agents to run routine maintenance, audits, security sweeps, and data syncing according to standard 5-part Cron expressions.
 
@@ -49,3 +84,6 @@ expressions.py owns calculate_next_run/get_upcoming_runs/validate_cron_expressio
 
 Worker/manual dispatch share dispatch_scheduled_job. It accepts synchronous or awaitable RuntimeAdapter returns and requires a nonempty run ID before recording dispatch. Worker busy detection uses list_runs; no unavailable get_active_runs concrete method is assumed.
 Final source review also aligned TASK_CREATED.task_id with the normalized dispatch run_id; it no longer references the removed task_run local after dispatch extraction. No scheduler or test was executed.
+
+
+interruption_worker runs only with workflows enabled and PLATFORM_WORKFLOW_INTERRUPTION_MONITOR_CONFIG. It scans up to four current consumed resource owners in execution ID order, wraps its cursor and retries on a 60-second interval. Remote or verification failure holds the owner. The scheduler shutdown event prevents new settlement.

@@ -1,7 +1,7 @@
 """Pricing/session accounting contracts without inference or mocked transports."""
 import json
 import pytest
-from runtime.direct_pricing import call_cost, pricing, totals
+from runtime.direct_pricing import call_cost, confirmed_usage, pricing, totals
 from runtime.direct_sessions import DirectSession
 from backend.api.workflow_costs import task_cost
 
@@ -69,6 +69,16 @@ def test_partial_or_invalid_rates_are_rejected(monkeypatch):
         pricing('direct_openai', 'model')
 
 
+@pytest.mark.parametrize('usage', [None, {}, {'input_tokens': 2}, {'input_tokens': True, 'output_tokens': 0},
+    {'input_tokens': 2, 'prompt_tokens': 1, 'output_tokens': 0}, {'input_tokens': 2, 'output_tokens': -1},
+    {'prompt_tokens': 2, 'completion_tokens': 1, 'total_tokens': 4}])
+def test_unconfirmed_usage_cannot_be_a_zero_charge(usage):
+    counts = confirmed_usage(usage)
+    assert not counts['usage_confirmed']
+    policy = {'rates': [2, 3], 'source': 'CONFIGURED_ESTIMATE', 'source_url': None, 'reference_rates': None}
+    assert call_cost(counts, policy)['cost_usd'] is None
+
+
 def test_session_accounting_survives_resume_but_fork_starts_new_spend(tmp_path, monkeypatch):
     monkeypatch.setenv('PLATFORM_API_SESSION_DIR', str(tmp_path))
     monkeypatch.setenv('PLATFORM_API_SESSION_SCOPE', 'tenant:agent')
@@ -94,3 +104,8 @@ def test_historical_zero_without_pricing_is_not_declared_free():
     assert task_cost([], 0, 100, 20)['status'] == 'unavailable'
     assert task_cost([], 0, 0, 0)['status'] == 'no_usage'
     assert task_cost([], 0.2, 100, 20)['cost_usd'] == 0.2
+
+
+def test_missing_first_turn_usage_is_unknown_even_with_zero_recorded_tokens():
+    summary = task_cost([{'type': 'result', 'cost_summary': {'complete': False}}], 0, 0, 0)
+    assert (summary['complete'], summary['status'], summary['cost_usd']) == (False, 'unavailable', None)

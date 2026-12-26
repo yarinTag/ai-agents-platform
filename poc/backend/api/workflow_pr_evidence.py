@@ -9,7 +9,7 @@ FIELDS = ('repository', 'pull_number', 'head_sha', 'base_sha', 'merge_commit_sha
           'required_checks_satisfied', 'files_included', 'partial', 'draft', 'pull_request_number', 'commit')
 
 
-def step_pr_evidence(db, step, organization_id):
+def step_pr_evidence(db, step, organization_id, *, audit_id=None):
     if not step.get('task_run_id') or not organization_id:
         return []
     with db._get_connection() as conn:
@@ -19,8 +19,9 @@ def step_pr_evidence(db, step, organization_id):
             WHERE c.task_id=? AND c.agent_id=? AND connector.organization_id=?
             AND c.run_id=c.task_id AND connector.provider='github'
             AND (c.id GLOB 'call_exec_*' OR c.id GLOB 'call_repo_*')
+            AND (? IS NULL OR c.id=?)
             ORDER BY c.started_at,c.id LIMIT 32""",
-            (step['task_run_id'], step['agent_id'], organization_id)).fetchall()
+            (step['task_run_id'], step['agent_id'], organization_id, audit_id, audit_id)).fetchall()
     result = []
     for row in rows:
         if row['operation'] not in OPERATIONS:
@@ -58,5 +59,7 @@ def step_pr_evidence(db, step, organization_id):
         if row['operation'] == 'open_pull_request':
             entry.update(pull_number=value.get('pull_request_number') if type(value.get('pull_request_number')) is int else None,
                          head_sha=value.get('commit') if isinstance(value.get('commit'), str) else None)
+        if audit_id is not None:
+            entry.update(connector_id=row['connector_id'], agent_id=row['agent_id'])
         result.append(entry)
     return result

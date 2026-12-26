@@ -1,5 +1,76 @@
 # AGENTS.md - Frontend Architecture & UI Agents Guide
 
+The **AI Regression Platform Hub** (`/regression`, `src/pages/RegressionHub.tsx`,
+`src/pages/regression/RegressionOverviewTab.tsx`, `RegressionSuitesTab.tsx`,
+`RegressionRunDetailDrawer.tsx`, `RegressionGovernanceTabs.tsx`, and `src/services/regressionApi.ts`)
+is mounted under `OPERATIONS` in `AppSidebar.tsx` with full `en.ts`/`he.ts` i18n and RTL support.
+It displays department-scoped runs, suites, case/attempt matrices, quality gate verdicts,
+golden AI datasets, environments, impact mappings, and operator cancel/rerun/triage controls,
+clearing stale detail state whenever `activeDepartmentId` or `user.id` changes.
+
+The Workflows hub includes a scoped `Resource locks` tab (`ResourceLocksPanel`)
+displaying held resource locks, queued webhooks, cleanup blockers, and manager
+actions for clean retirement and signed Ed25519 interruption reconciliation.
+
+Workflow Logs loads bounded saved Direct tool output on demand in recent and historical step timelines. Pages are scoped to the displayed execution, step and call.
+
+Mini-Chat displays its verified conversation's task trace using the shared
+workflow timeline. Readers close when the drawer, conversation, authenticated
+principal or selected department changes.
+
+Workflow Logs and Mini-Chat use `RuntimeMarkdown` to render model prose as
+GitHub-flavored Markdown with syntax colors for explicitly labeled code fences.
+Structured JSON output and diagnostic fields retain their literal presentation.
+The shared timeline displays observed reasoning time or delivery span on
+completed summaries and uses type-specific tool icons with live status.
+
+The workflow builder preserves `git.clone` repository options and
+`script.run` checkout-source references when editing YAML.
+GitLab clone sources also preserve their provider and numeric project ID.
+Submodule bindings round-trip as path-to-alias mappings in workflow YAML.
+`script.run` YAML preserves dependency cache kind and lockfile options.
+Its retry and optional-failure controls are available for a valid read-only
+script step, including exact checkout consumers. Confirmed exits appear in
+the shared timeline.
+
+GitHub connector settings allow PAT or a deployment-managed GitHub App.
+App mode accepts explicit repository names and has no PAT discovery controls.
+Branch suggestions support retry and follow the selected department, connector
+and repository. The in-app PR diff follows the recorded run and evidence target.
+The workspace section heading and branch fields are localized for English and
+Hebrew, including the shared repository workspace.
+
+Interactive workflow runs show `WAITING_INPUT` in Workflow Logs. The page keeps
+refreshing activity and offers Stop when the server reports `can_cancel`.
+Linked Accounts uses the GitHub challenge's `proof_url` to direct users to
+the designated private pull request.
+
+The Workflow Builder round-trips `script.run` and its typed parameters through the
+YAML editor. Run logs use the existing structured step output area.
+
+The Workflow Logs graph identifies conditional steps and dependencies from the
+captured revision and shows persisted skip decisions. YAML editing preserves
+step and flow-edge conditions.
+
+Workflow Settings exposes the UTC schedule of the saved revision, including
+enable/disable for managers and the next occurrence and last scheduling decision.
+
+Workflow Logs refreshes the selected active execution via authenticated SSE and
+retains periodic detail fallback and history refresh. See [the page contract](src/pages/AGENTS.md).
+Steps with older saved events offer an independently paged history starting
+immediately before the recent 500-event window.
+The history holds one anchor across pages. A replaced history prompts a refresh
+and separately reloads the current execution before the history can reopen.
+Execution detail may also show the dependency graph from the captured revision
+and link observed nodes to the corresponding step logs.
+Execution History rows and the selected execution expose operator actions for
+queued cancellation, active stop requests and eligible manual reruns.
+The visual workflow builder exposes retry count, retry delay and optional
+failure under Step settings for eligible Direct API steps.
+The dashboard's fallback model menu lists Anthropic Sonnet, Opus and Haiku 5.5
+alongside the configured API default. The backend catalog remains authoritative
+when the configured-provider model request succeeds.
+
 Workstation repository fields start empty when no path is saved; quick choices use
 only the selected agent path and '.'. They never inject a developer home. Workflow,
 skill and plugin examples use generic repositories and /path/to paths. Documentation
@@ -353,3 +424,23 @@ The Workflows hub opens the manual editor inline with sticky save actions. A new
 The manual editor populates the complete YAML document for existing workflows and provides a populated definition skeleton for new drafts. The YAML panel is directly editable.
 
 AI workflow creation opens at `/workflows/create-with-ai` from the top bar and Workflows hub. Legacy recovery links redirect with the job ID. The responsive conversation uses the full width until the preview opens. Runtime configuration is accessed through Settings. The Workflows table reserves 34% for the name and truncates overflowing names with an ellipsis.
+
+Workflow repository and shared workspace fields offer department-scoped GitHub
+branch suggestions with manual ref entry. Run details and approval subjects
+offer an in-app diff dialog using server-recorded PR evidence.
+
+The Workflows hub has a localized Impact tab with GitHub publication outcomes
+and observed review activity for 24-hour, 7-day and 30-day windows.
+Verified reverts appear separately. Published PR evidence offers operators
+an explicit refresh with target-branch search or revert SHA verification.
+
+The Workflow settings drawer edits the saved evaluation rubric. The Workflows
+evaluation tab requests a sample and compares scored cohorts by rubric and model.
+Repeated requests can reach additional runs within the chosen revisions.
+The selected Workflows tab is URL-backed. Impact and Evaluation load fresh
+department-scoped data when the department selector changes.
+The rubric editor also controls the percentage sampled automatically.
+[Evaluation](../../docs/workflow-online-evaluation.md)
+
+
+Long-lived task/workflow/global SSE uses abortable streams without total-request timeout; global SSE sends JWT via Authorization. Chat session clearing is scoped to its selected conversation, background polling avoids blocking loading, and evaluation sampling cancels on unmount.

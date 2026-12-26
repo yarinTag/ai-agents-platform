@@ -162,6 +162,7 @@ export const useMcpConnectorActions = (state: Pick<
 
   const handleFetchTokenRepositories = async () => {
     const provider = (selectedCatalogItem?.provider || editingConnector?.provider || 'github').toLowerCase();
+    if (provider === 'github' && form.getFieldValue('github_auth_mode') === 'app') return;
     const token = form.getFieldValue('token') || form.getFieldValue('personal_access_token') || form.getFieldValue('api_key');
     await handleFetchResources(provider, token, selectedResources, true);
   };
@@ -181,6 +182,7 @@ export const useMcpConnectorActions = (state: Pick<
     if (existingConn) {
       form.setFieldsValue({
         name: existingConn.name,
+        ...(provider === 'github' ? { github_auth_mode: 'pat' } : {}),
         ...existingConn.configuration,
       });
 
@@ -204,7 +206,7 @@ export const useMcpConnectorActions = (state: Pick<
         }
       }
     } else {
-      const defaults: Record<string, any> = { name: catItem.name };
+      const defaults: Record<string, any> = { name: catItem.name, ...(provider === 'github' ? { github_auth_mode: 'pat' } : {}) };
       Object.entries(catItem.config_schema).forEach(([key, field]) => {
         if (field.default !== undefined) {
           defaults[key] = field.default;
@@ -212,7 +214,7 @@ export const useMcpConnectorActions = (state: Pick<
       });
       form.setFieldsValue(defaults);
       if (provider === 'github' || provider === 'git' || provider === 'gitlab') {
-        initialSelected = ['ai-agents-platform'];
+        initialSelected = provider === 'github' ? [] : ['ai-agents-platform'];
       } else if (provider === 'telegram') {
         initialSelected = [];
       } else if (provider === 'slack') {
@@ -226,7 +228,7 @@ export const useMcpConnectorActions = (state: Pick<
     // Fetch available resources for selection
     if (['github', 'git', 'gitlab', 'slack', 'telegram'].includes(provider)) {
       const existingToken = existingConn?.configuration?.token || existingConn?.configuration?.personal_access_token || existingConn?.configuration?.bot_token;
-      if (existingToken) {
+      if (existingToken && !(provider === 'github' && existingConn?.configuration?.github_auth_mode === 'app')) {
         await handleFetchResources(provider, existingToken, initialSelected, false);
       }
     }
@@ -254,14 +256,20 @@ export const useMcpConnectorActions = (state: Pick<
       setSubmitting(true);
 
       const name = values.name;
-      const config: Record<string, any> = {};
+      const provider = (selectedCatalogItem?.provider || editingConnector?.provider || '').toLowerCase();
+      const config: Record<string, any> = provider === 'github' ? { ...editingConnector?.configuration } : {};
       Object.keys(values).forEach((k) => {
         if (k !== 'name') {
           config[k] = values[k];
         }
       });
 
-      const provider = (selectedCatalogItem?.provider || editingConnector?.provider || '').toLowerCase();
+      if (provider === 'github' && config.github_auth_mode === 'app' &&
+          (!selectedResources.length || selectedResources.some(repo =>
+            !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repo) || /\/\.{1,2}$/.test(repo)))) {
+        message.error(resourceText.githubAppRepositories);
+        return;
+      }
       const validTarget = (value: string) => provider === 'telegram'
         ? /^(-?[1-9][0-9]{0,19}|@[A-Za-z][A-Za-z0-9_]{4,31})$/.test(value)
         : /^[CG][A-Z0-9]{7,30}$/.test(value);

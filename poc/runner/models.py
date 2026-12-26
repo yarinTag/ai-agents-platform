@@ -11,6 +11,21 @@ Identifier = Annotated[str, Field(pattern=r'^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$'
 State = Literal['Requested', 'Preparing', 'Ready', 'Running', 'Stopping',
                 'Released', 'CleanupFailed']
 Operation = Literal['Provision', 'Start', 'Stop', 'Delete']
+MachineSize = Literal['Standard', 'Large', 'X-Large']
+
+
+class RunnerMachineProfiles(FrozenContract):
+    """Explicit installation profiles. A size label carries no cluster authority."""
+
+    standard: SandboxProfile = Field(alias='Standard')
+    large: SandboxProfile = Field(alias='Large')
+    x_large: SandboxProfile = Field(alias='X-Large')
+
+    def for_size(self, size: MachineSize) -> SandboxProfile:
+        if size not in ('Standard', 'Large', 'X-Large'):
+            raise ValueError('Unknown Runner machine size.')
+        profiles = RunnerMachineProfiles.model_validate(self.model_dump(by_alias=True))
+        return {'Standard': profiles.standard, 'Large': profiles.large, 'X-Large': profiles.x_large}[size]
 
 
 class RunnerPlan(FrozenContract):

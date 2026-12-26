@@ -101,9 +101,14 @@ class ChatRepository:
                 """, (agent_id, task_id, task_id, sender_type)).fetchone()
             return row is not None
 
-    def clear_chat_history(self, agent_id: str):
-        """Clear all messages and start fresh for an agent."""
+    def clear_chat_history(self, agent_id: str, conversation):
+        """Delete only the conversation whose authorized binding is unchanged."""
         with self._get_connection() as conn:
-            conn.execute("DELETE FROM chat_messages WHERE agent_id = ?", (agent_id,))
-            conn.execute("DELETE FROM agent_conversations WHERE agent_id = ?", (agent_id,))
-            conn.commit()
+            conn.execute("BEGIN IMMEDIATE")
+            identity = (agent_id, conversation["id"], conversation.get("project_id"), conversation.get("task_id"))
+            if not conn.execute("""SELECT 1 FROM agent_conversations WHERE agent_id=? AND id=?
+                AND project_id IS ? AND task_id IS ?""", identity).fetchone():
+                return False
+            conn.execute("DELETE FROM chat_messages WHERE agent_id=? AND conversation_id=?", identity[:2])
+            conn.execute("DELETE FROM agent_conversations WHERE agent_id=? AND id=?", identity[:2])
+            return True

@@ -12,7 +12,7 @@ def main():
     parser.add_argument('--organization', required=True)
     parser.add_argument('--max-rows', type=int, default=100000)
     parser.add_argument('--profile', choices=('configuration', 'execution-history', 'agent-history',
-                                             'operational-history'),
+                                             'operational-history', 'workflow-history'),
                         default='configuration')
     parser.add_argument('--apply', action='store_true')
     parser.add_argument('--schema')
@@ -33,6 +33,9 @@ def main():
         elif args.profile == 'operational-history':
             from storage.operational_snapshot import extract_operational_history
             extractor = extract_operational_history
+        elif args.profile == 'workflow-history':
+            from storage.workflow_history_snapshot import extract_workflow_history
+            extractor = extract_workflow_history
         snapshot = extractor(args.source, args.organization, max_rows=args.max_rows)
         if args.apply:
             from storage.configuration_postgres import ConfigurationMigration
@@ -50,6 +53,9 @@ def main():
             elif args.profile == 'operational-history':
                 from storage.operational_postgres import OperationalHistoryMigration
                 migration_class = OperationalHistoryMigration
+            elif args.profile == 'workflow-history':
+                from storage.workflow_history_postgres import WorkflowHistoryMigration
+                migration_class = WorkflowHistoryMigration
             result = migration_class(connection_factory(dsn), args.schema).apply(
                 snapshot, expected_sha256=args.expected_sha256)
         else:

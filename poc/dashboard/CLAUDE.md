@@ -1,5 +1,82 @@
 # CLAUDE.md - Frontend Guidelines (Dashboard)
 
+`ResourceLocksPanel` aborts pending `/api/v1/workflows/resource-locks` fetches
+when department or scope changes and uses paired English/Hebrew labels from
+`i18n/resourceLocks.ts`.
+
+Saved tool output is loaded on demand with the execution, step and call IDs. Abort pending page requests when those identities change.
+
+Abort branch reads when department, connector or repository changes. Abort
+the PR diff read when its execution or evidence target changes.
+Use the paired English and Hebrew workflow skills and workspace heading
+from `workflowChat.ts`.
+
+Use the conversation and linked task returned by chat history to open
+Mini-Chat activity. Reuse the workflow event timeline and the shared SSE
+frame reader. Switching conversation or request scope must abort the reader.
+
+Use the shared `RuntimeMarkdown` view for assistant prose. Preserve its
+scoped footnotes, explicit HTTP(S) links and literal JSON rendering.
+Model-supplied raw HTML is discarded and image descriptions are text only.
+Only explicitly labeled code fences receive bounded syntax highlighting;
+plain and oversized fences preserve their supplied text.
+
+Use the tool observation ID to join Direct call details in Workflow Logs and
+Mini-Chat. Hosted calls use their explicit provider IDs. Background and
+historical views must represent unknown outcomes without showing a live state.
+Display reasoning duration only from finalized recognized observed timing
+metadata, with the source-specific label and no inferred client-side timer.
+
+Keep named runtime activity subscribed through the shared `eventStream`
+client so it participates in existing reconnect sequence tracking.
+
+Keep `git.clone` repository and script checkout-source fields in workflow
+YAML conversions.
+Preserve the numeric GitLab project ID in the saved source.
+Preserve `submodules` and `submodule_paths` on clone sources.
+Preserve opt-in `dependency_cache` settings on deterministic scripts.
+Preserve script retry options and use the script-specific confirmed-exit and
+released-workspace help text. Shared-workspace and invalid-action steps are
+ineligible.
+
+Keep App keys outside connector forms. Preserve saved GitHub connector metadata
+when editing credential mode or the approved repositories.
+
+Preserve the `agent.session` YAML fields and keep workflow log refresh active in
+`WAITING_INPUT`. Use the server's `can_cancel` flag for the Stop control.
+GitHub identity linking posts the challenge to the designated private PR
+and shows the verified numeric account ID for confirmation.
+
+Preserve script parameters when converting workflow YAML to or from builder state.
+
+Use the captured run graph for conditional-edge labels. A skipped step uses its
+persisted `SKIPPED` state and reason, leaving the UI independent of current YAML.
+
+Keep schedule activation explicit in Workflow Settings. Use the schedule DTO's
+server revision on writes and reload on conflict. Display schedule timestamps in UTC.
+
+Keep Workflow Logs activity requests scoped to one selected execution and abort
+superseded requests. Refresh the existing detail view after activity responses
+and clear protected content when the server rejects access.
+Use the runtime's observed tool outcome for timeline labels. A tool returning
+output does not establish that its command achieved its intended effect.
+Page older persisted events separately from the recent 500-event diagnostics window.
+Hold one anchor per open event history and refresh execution detail on conflict.
+Use the shared workflow run controls in the history table and logs. Rerun must
+confirm the displayed revision and open the returned execution's log route.
+Preserve configured step retry and optional-failure values through the visual
+and YAML editor. Offer an explicit reset when a scope change conflicts.
+Keep fallback Anthropic model IDs aligned with the Direct API provider catalog.
+Render stream previews and unified diffs as escaped text. Superseded snapshots
+from the same preview ID should collapse to the latest visible update.
+Keep workflow activity stream requests on the authenticated HTTP client. Reuse
+the protected detail view for diagnostics and clear it when access is revoked.
+Use server-provided cancellation and rerun eligibility. The rerun confirmation
+names the saved revision and stored input and follows the returned execution ID.
+Show active stop as pending until the run's owner records confirmed cancellation.
+Use the captured run graph for historical execution navigation. Observed state
+comes from step records. Missing steps receive a no-recorded-start label.
+
 Use generic repository/path examples and relative guide links. Workstation fields
 preserve saved paths and otherwise start empty; quick paths use only saved data
 and '.'. Do not insert a developer checkout into initial values or hook hydration.
@@ -247,6 +324,8 @@ WorkflowLogs reasoning presentation follows the user preference: reasoning_summa
 
 
 Workflow costs must use formatCost(cost_summary, legacy_cost), not truthy zero hiding or a fabricated zero fallback. Preserve free/unavailable/estimated/reported distinction and separate reference price; usage timeline and inspection expose session totals. No runtime checks performed.
+For incomplete usage, the formatter pairs the unavailable total with any
+positive known subtotal from completed calls.
 
 
 AI creation must preserve workspace and required_outcome DTO fields and distinguish granted workspace operations from read-only connector tools in preview. No build/typecheck executed.
@@ -263,6 +342,8 @@ Keep the Channel Binding notification dropdown at four canonical choices; older 
 Runtime setup automatic prompts wait for authenticated organization/user context and are shown at most once per user/organization per browser tab session (sessionStorage contains only the shown marker). Explicit Configure runtime still opens the modal. Missing organization keys remain execution-blocking; dismissal grants no credentials. No runtime verification performed.
 
 Completion-validation events now render a bounded redacted candidate preview in StepEventTimeline. Existing scoped logs/export are reused; raw provider envelopes are not displayed. No build/typecheck/render verification was performed for this change.
+Treat a streamed reasoning snapshot and its final summary as one expandable
+timeline row when they share a `preview_id`.
 
 ## CI environment
 Dashboard CI and Docker builds target Node22. CI explicitly runs type checking because npm run build only invokes Vite; it also runs lint and request-cache tests. Local runtime verification remains unperformed.
@@ -435,3 +516,20 @@ finish after navigation; obsolete UI responses are ignored. Source/diff review
 only, with CI and browser validation still required.
 
 AI workflow creation opens at `/workflows/create-with-ai` from the top bar and Workflows hub. Legacy recovery links redirect with the job ID. The responsive conversation uses the full width until the preview opens. Runtime configuration is accessed through Settings. Preserve URL recovery, explicit inactive creation and full name on hover in the workflows table.
+
+Keep workflow branch discovery scoped to the builder department. Bind in-app PR
+diff requests to saved audit or approval identifiers and cancel obsolete requests.
+
+Workflow PR impact is available in the Workflows hub. Empty and unknown
+observations have distinct display states.
+The operator reconciliation action reports incomplete comment scans and
+whether the selected search or candidate was verified.
+
+Workflow Evaluation distinguishes eligible runs, scored samples, running work
+and failed requests. Rubric editing selects named steps of the saved Workflow.
+The automatic sampling field defaults to zero and is managed through the same revision.
+Keep the Workflows tab selection in the URL through capability gate reloads.
+Reset Impact and Evaluation state at organization, user and department changes.
+
+
+Task and workflow trace streams use timeout 0 with AbortSignal and cancel rejected response bodies. Global event stream uses fetch Authorization and scope headers with a bounded SSE parser. Conversation creation fences polling and clear passes the selected conversation ID.

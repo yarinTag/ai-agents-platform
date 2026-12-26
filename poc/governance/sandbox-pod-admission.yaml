@@ -1,0 +1,81 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: ai-runner-pod-deadline
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+        scope: Namespaced
+  matchConditions:
+    - name: runner-attempt-namespace
+      expression: "request.namespace.matches('^sbx-[0-9a-f]{24}-[0-9a-f]{32}$')"
+  variables:
+    - name: bindings
+      expression: "['platform.ai/plan-sha256', 'platform.ai/profile-sha256', 'platform.ai/deadline-at']"
+  validations:
+    - expression: >-
+        namespaceObject != null &&
+        has(namespaceObject.metadata.annotations) && has(object.metadata.annotations) &&
+        'platform.ai/namespace-uid' in object.metadata.annotations &&
+        object.metadata.annotations['platform.ai/namespace-uid'] == dyn(namespaceObject.metadata).uid &&
+        variables.bindings.all(key, key in namespaceObject.metadata.annotations &&
+          key in object.metadata.annotations &&
+          object.metadata.annotations[key] == namespaceObject.metadata.annotations[key]) &&
+        object.metadata.annotations['platform.ai/plan-sha256'].matches('^[0-9a-f]{64}$') &&
+        object.metadata.annotations['platform.ai/profile-sha256'].matches('^[0-9a-f]{64}$') &&
+        object.metadata.annotations['platform.ai/deadline-at'].matches('^[1-9][0-9]{0,18}$')
+      message: Runner Pod does not match the current namespace and its bound plan.
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'CREATE' ||
+        (has(object.metadata.creationTimestamp) && has(object.metadata.annotations) &&
+         'platform.ai/deadline-at' in object.metadata.annotations &&
+         int(timestamp(object.metadata.creationTimestamp)) <
+           int(object.metadata.annotations['platform.ai/deadline-at']))
+      message: Runner Pod creation requires an unexpired attempt.
+      reason: Forbidden
+    - expression: >-
+        request.operation != 'UPDATE' ||
+        (has(oldObject.metadata.annotations) &&
+         variables.bindings.all(key, key in oldObject.metadata.annotations &&
+           object.metadata.annotations[key] == oldObject.metadata.annotations[key]) &&
+         'platform.ai/namespace-uid' in oldObject.metadata.annotations &&
+         object.metadata.annotations['platform.ai/namespace-uid'] ==
+           oldObject.metadata.annotations['platform.ai/namespace-uid'])
+      message: Runner Pod plan, profile, deadline and namespace bindings are immutable.
+      reason: Forbidden
+    - expression: >-
+        has(object.spec.activeDeadlineSeconds) &&
+        object.spec.activeDeadlineSeconds > 0 && object.spec.activeDeadlineSeconds <= 3600 &&
+        (request.operation != 'UPDATE' ||
+          (has(oldObject.spec.activeDeadlineSeconds) &&
+           object.spec.activeDeadlineSeconds == oldObject.spec.activeDeadlineSeconds))
+      message: Runner Pods require their fixed bounded active deadline.
+      reason: Forbidden
+    - expression: >-
+        has(object.metadata.ownerReferences) && size(object.metadata.ownerReferences) == 1 &&
+        object.metadata.ownerReferences[0].apiVersion == 'batch/v1' &&
+        object.metadata.ownerReferences[0].kind == 'Job' &&
+        object.metadata.ownerReferences[0].name == 'agent' &&
+        dyn(object.metadata.ownerReferences[0]).uid != '' &&
+        has(object.metadata.ownerReferences[0].controller) && object.metadata.ownerReferences[0].controller &&
+        (request.operation != 'UPDATE' || object.metadata.ownerReferences == oldObject.metadata.ownerReferences) &&
+        (request.operation != 'CREATE' ||
+          request.userInfo.username in ['system:serviceaccount:kube-system:job-controller',
+                                        'system:kube-controller-manager'] ||
+          authorizer.group('').resource('pods').namespace(request.namespace).check('launch').allowed())
+      message: Runner Pods require a trusted Job controller and immutable Job owner.
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: ai-runner-pod-deadline
+spec:
+  policyName: ai-runner-pod-deadline
+  validationActions: [Deny]

@@ -141,7 +141,9 @@ def test_command_environment_uses_only_own_key_and_tools_drop_credentials(setup,
     monkeypatch.setenv('OPENAI_API_KEY', 'host-key')
     monkeypatch.setenv('ANTHROPIC_API_KEY', 'unrelated-key')
     monkeypatch.setenv('PLATFORM_RUNTIME_PROVIDER', 'direct_nvidia')
-    monkeypatch.setenv('PLATFORM_AGENT_ENV_PASSTHROUGH', 'OPENAI_API_KEY,PLATFORM_SECRETS_KEY')
+    monkeypatch.setenv('PLATFORM_SQLITE_SOURCE_AUTHORITY_FILE', 'isolated-source-authority.json')
+    monkeypatch.setenv('PLATFORM_AGENT_ENV_PASSTHROUGH',
+                       'OPENAI_API_KEY,PLATFORM_SECRETS_KEY,PLATFORM_SQLITE_SOURCE_AUTHORITY_FILE')
     builder = RuntimeCommandBuilder(SimpleNamespace(database=lambda: db))
     profile = AgentConfig(id='worker-a', name='A', description='A', system_prompt='', organization_id='a')
     env = builder._build_claude_env(agent_config=profile)
@@ -149,10 +151,12 @@ def test_command_environment_uses_only_own_key_and_tools_drop_credentials(setup,
     assert env['PLATFORM_RUNTIME_PROVIDER'] == 'direct_openai'
     assert 'ANTHROPIC_API_KEY' not in env
     assert 'PLATFORM_SECRETS_KEY' not in env
+    assert env['PLATFORM_SQLITE_SOURCE_AUTHORITY_FILE'] == 'isolated-source-authority.json'
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     shell_env = DirectTools._shell_env()
     assert 'OPENAI_API_KEY' not in shell_env
+    assert 'PLATFORM_SQLITE_SOURCE_AUTHORITY_FILE' not in shell_env
     assert not any(name.startswith('PLATFORM_PROVIDER_') for name in shell_env)
     with pytest.raises(ValueError):
         builder.resolve_runtime_provider(AgentConfig(id='worker-b', name='B', description='B', system_prompt='', organization_id='b'))

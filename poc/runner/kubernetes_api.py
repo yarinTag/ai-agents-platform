@@ -3,11 +3,14 @@ import json
 import re
 import ssl
 import time
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
 
 from .models import OwnedResource
+from .kubernetes_protocol import ClusterConnection
+from .readiness import connection_sha256
 
 _NAMESPACE = r'sbx-[a-f0-9]{24}-[a-f0-9]{32}'
 _PATH = re.compile(rf'(?:/api/v1/namespaces/{_NAMESPACE}'
@@ -37,11 +40,13 @@ class KubernetesCleanupApi:
                 raise ValueError
             context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
             context.minimum_version = ssl.TLSVersion.TLSv1_2
-            context.load_verify_locations(cafile=ca_file)
+            connection = ClusterConnection(server=server, ca_pem=Path(ca_file).read_text(encoding='ascii'))
+            context.load_verify_locations(cadata=connection.ca_pem)
         except (TypeError, ValueError, OSError, ssl.SSLError):
             raise KubernetesApiError('INVALID_EXPLICIT_CLUSTER_CONFIGURATION') from None
         self.installation_id = installation_id
-        self._server = server.rstrip('/')
+        self._server = connection.server
+        self.connection_sha256 = connection_sha256(connection)
         self._token_provider = token_provider
         self._client = httpx.Client(verify=context, trust_env=False, follow_redirects=False,
                                     timeout=httpx.Timeout(5.0), limits=httpx.Limits(max_connections=2))
@@ -76,7 +81,8 @@ class KubernetesCleanupApi:
                 if not isinstance(data, dict):
                     raise KubernetesApiError('INVALID_CLUSTER_RESPONSE')
                 if response.status_code == 404:
-                    if (method == 'GET' and data.get('kind') == 'Status'
+                    if (method == 'GET' and data.get('apiVersion') == 'v1' and data.get('kind') == 'Status'
+                            and data.get('status') == 'Failure'
                             and data.get('reason') == 'NotFound' and data.get('code') == 404):
                         return None
                     raise KubernetesApiError('DELETE_OUTCOME_UNCONFIRMED')

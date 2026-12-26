@@ -1,7 +1,8 @@
-import { Alert, Card, Form, Input, Select, Space, Switch, Typography } from 'antd';
+import { Alert, Card, Form, Select, Space, Switch, Typography } from 'antd';
 import { useSharedWorkspaceText } from '../../i18n/sharedWorkspace';
 import { removeSharedWorkspaceRole, setSharedWorkspaceRole } from './sharedWorkspaceDefinition';
 import { SharedVerifierCommand } from './SharedVerifierCommand';
+import { RepositoryBranchSelect } from './RepositoryBranchSelect';
 import type { useWorkflowBuilder } from './useWorkflowBuilder';
 import type { SharedWorkspaceRole, WorkflowStep } from './workflowBuilderTypes';
 
@@ -49,16 +50,18 @@ export function SharedWorkspaceFields({ model }: { model: ReturnType<typeof useW
             <Select aria-label={text.connector} value={sharedWorkspace.connector_id || undefined}
               loading={model.resourcesLoading}
               options={connectorOptions.map(item => ({ value: item.id, label: item.name }))}
-              onChange={connector_id => handleSharedWorkspaceChange({ ...sharedWorkspace, connector_id, repository: '' })} />
+              onChange={connector_id => handleSharedWorkspaceChange({ ...sharedWorkspace, connector_id, repository: '', ref: null })} />
           </Form.Item>
           <Form.Item label={text.repository}>
             <Select aria-label={text.repository} value={sharedWorkspace.repository || undefined}
               disabled={!selected} options={(selected?.repositories || []).map(value => ({ value, label: value }))}
-              onChange={repository => handleSharedWorkspaceChange({ ...sharedWorkspace, repository })} />
+              onChange={repository => handleSharedWorkspaceChange({ ...sharedWorkspace, repository, ref: null })} />
           </Form.Item>
           <Form.Item label={text.branch}>
-            <Input aria-label={text.branch} dir="ltr" value={sharedWorkspace.ref || ''}
-              onChange={event => handleSharedWorkspaceChange({ ...sharedWorkspace, ref: event.target.value || null })} />
+            <RepositoryBranchSelect
+              connectorId={sharedWorkspace.connector_id} repository={sharedWorkspace.repository}
+              departmentId={model.effectiveDepartmentId} label={text.branch} value={sharedWorkspace.ref}
+              onChange={ref => handleSharedWorkspaceChange({ ...sharedWorkspace, ref })} />
           </Form.Item>
           <Typography.Title level={5}>{text.roles}</Typography.Title>
           {steps.map((step, index) => {

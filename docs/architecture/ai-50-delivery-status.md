@@ -1,9 +1,96 @@
-# AI-50 delivery status — 2026-11-27
+# AI-50 delivery status
 
-The chat goal is active: complete the Enterprise Self-Hosted epic through its
-dependent tickets. This record is not acceptance or a replacement for Trello.
+This record tracks the Enterprise Self-Hosted epic and the historical
+2026-11-27 source baseline through its dependent tickets.
 
-## Inactive AI-56 HTTPS transport source
+## Isolated Runner acceptance — 2026-12-17
+
+The approved disposable CI path now exercises the actual Runner lifecycle
+from Preparing through Released on pinned Kata/QEMU/KVM, dual-stack Cilium,
+and real PostgreSQL with an RLS-constrained role. The completed cases use
+three independently fingerprinted test profiles:
+
+| Profile | Container CPU and memory | Live Pod cgroup, including overhead |
+| --- | --- | --- |
+| Standard | 500m, 512 MiB | 600m, 576 MiB |
+| Large | 1000m, 1024 MiB | 1100m, 1088 MiB |
+| X-Large | 2000m, 2048 MiB | 2100m, 2112 MiB |
+
+The named disposable cluster verifies the VM identity and private deny-all
+boundary, current quota and CRI limits, ordered resource UID receipts,
+authenticated encrypted input delivery, actual guest consumption, signed
+Running and Stop, removal of QEMU, CRI, Cilium endpoint, scratch, guards
+and capsule, workload certificate revocation, and a signed Released
+decision that survives recovery rotation. The independent monitor uses
+a distinct mutual-TLS channel and settlement key. Evidence comes from
+[Kata acceptance](https://github.com/yarinTag/ai-agents-platform/actions/runs/50184022387)
+and the same-commit
+[required CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50184022314),
+commit `7e5a354`.
+
+The installation-specific gates remain open for a deployed Runner:
+production ingress and workload attestation, admission/fencing under
+partition and recovery, independently operated monitoring, production
+credential issuance/revocation and policy integration, the unified database
+authority/cutover, backup and restore, provider/model and customer acceptance.
+The CI relay and certificate authority are disposable fixture infrastructure.
+See [the lifecycle contract](ai-56-runner-lifecycle.md) for the tested scope.
+Production activation requires separate approval and installation evidence.
+
+The local SQLite application authority check now rejects new connections and
+schema startup on a frozen cutover source. A process that has observed cutover
+authority refuses missing or replaced source files without compatible control;
+verified thaw requires the same physical source receipt. A durable external
+startup decision and complete PostgreSQL production repository ports remain
+necessary. The isolated PostgreSQL suite at `5db3370` passed a native
+encrypted staged-schema backup/restore exercise with separate credential and
+backup keys, 11 SQLite cutover cases and 7 PostgreSQL cutover cases.
+[PostgreSQL CI report](https://github.com/yarinTag/ai-agents-platform/actions/runs/50422354480)
+[Source authority contract](ai-52-source-freeze-cutover.md) and
+[recovery acceptance](../disaster-recovery.md#isolated-postgresql-backup-acceptance).
+
+The Kata lifecycle acceptance also exercises authenticated monitor transport
+interruption at the Running, termination and Released settlement gates. The
+attempt revision and owned protection resources remain fenced until a verified
+reply is received. Installation-specific network partition and multi-node
+authority recovery remain deployment acceptance requirements.
+
+All three Kata profile cases passed at `fea56a7`, including the authenticated
+monitor interruptions at each settlement gate. JUnit reports zero skipped
+or failed cases.
+[Kata lifecycle acceptance](https://github.com/yarinTag/ai-agents-platform/actions/runs/50423898156)
+and [required CI](https://github.com/yarinTag/ai-agents-platform/actions/runs/50423898087).
+
+## Historical inactive AI-56 HTTPS transport source checkpoints
+
+The explicit lifecycle monitor now obtains engine-start, termination and
+release proofs over challenge-bound mutual TLS and feeds them through the
+current settlement gates. Independent collector deployment and partition
+acceptance remain open. [Monitor contract](ai-56-runner-lifecycle.md#private-lifecycle-monitor)
+
+Guard deletion after Start now requires independent termination evidence and
+observed Job absence. The opt-in release path adds current cleanup receipts,
+signed infrastructure-removal evidence, and authenticated cluster absence
+observations. Installation evidence collection and live acceptance remain open.
+[Release contract](ai-56-runner-lifecycle.md#verified-termination-and-release)
+
+The opt-in Start coordinator dispatches one Job and preserves its validated UID
+for bootstrap. A separate path validates a signed engine-start observation and
+live container ownership before recording Running. The private engine monitor
+and real isolated-cluster acceptance remain open.
+[Start contract](ai-56-runner-lifecycle.md#starting-the-job-and-recording-running)
+
+The explicit Runner can now settle pre-Job Ready with a durable receipt after
+matching approved installation evidence, live prerequisite observations and
+authenticated recipient read-back. Start intent and Job dispatch recheck
+fresh evidence and current input authorization.
+[Ready contract](ai-56-runner-lifecycle.md#verified-preparation-and-ready)
+
+The Runner now resolves three exact operator-configured machine sizes and has
+a read-only comparison of the RuntimeClass, guard resources, network policy
+inventory and quota for Preparing attempts. Local comparison and SQLite
+Runner checks passed. Real isolated-cluster acceptance remains open.
+[Observation contract](ai-56-runner-lifecycle.md#observing-preparation)
 
 The inactive explicit PostgresClusterProvisioner now composes ordered next-resource
 selection, current/durable dispatch authority, concrete TLS and atomic result
@@ -48,7 +135,7 @@ Pure protocol and real loopback HTTPS negative cases were added to CI selection;
 manual isolated-cluster cases are separate. None were executed. No cluster
 requests, tests/imports/build/typecheck or other runtime verification occurred.
 
-## Current authority and infrastructure
+## Historical authority and infrastructure baseline — 2026-11-27
 
 The user authorized continued implementation and source review, explicitly
 declining isolated tests/build/typecheck/runtime verification on 2026-11-27.
@@ -175,6 +262,21 @@ The workspace already contained extensive unrelated/uncommitted work; it was
 preserved. No commit, PR, Trello message or card-status change was made.
 
 ## Remaining delivery order
+
+The workflow-history v5 archive and version-2 freeze expand the reviewed
+source inventory to 77 tables and preserve new Workflow capability evidence
+with sticky replay holds. The exact target profile and matching abort receipt
+are required for configured source access. See
+[workflow history migration](ai-52-workflow-history-migration.md).
+Production backend ports, shared workspace/Runner recovery, point-of-effect
+authority and live activation remain open.
+
+The optional application source authority gate queries the existing PostgreSQL
+ABORTED cutover receipt and holds a shared target advisory lock during each
+retained SQLite connection. The gate rejects fresh-process missing-source
+recreation, differing local thaw and a new STAGED decision. It requires the
+explicit deployment configuration described in [source cutover](ai-52-source-freeze-cutover.md#explicit-external-source-authority).
+Full backend selection, point-of-effect fencing and recovery epochs remain open.
 
 1. AI-52/55: complete the unified PostgreSQL authority/migration/cutover design
    and implementation, current production policy adapters, budget/effect broker

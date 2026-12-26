@@ -12,6 +12,7 @@ from workflows.engine import (
     UnauthorizedUserDepartmentError, compute_execution_hash,
 )
 from workflows.shared_run_admission import declares_shared_workspace
+from workflows.resource_locks import ResourceBusy, policy_for
 from .workflows_models import WorkflowExecutionResponse
 from .workflows_mapping import _check_workflow_scope, _execution_to_response
 from .workflows_local_dispatch import dispatch_local
@@ -25,6 +26,16 @@ def _require_new_shared_dispatch(engine, workflow):
         if controller is None or not controller.admit_new:
             raise HTTPException(409, 'This server is not admitting new shared workspace runs.')
 
+
+def require_resource_input(workflow, payload):
+    try:
+        policy = policy_for(workflow)
+        if policy:
+            if not workflow.department_id or not workflow.organization_id:
+                raise ValueError('Resource locks require a department-scoped workflow.')
+            policy.resource_key(payload)
+    except (ValueError, RecursionError) as error:
+        raise HTTPException(422, str(error)) from error
 
 async def _queue_execution(database, workflow, payload, trigger_type, payload_hash, user_context=None):
     publisher = get_task_queue_publisher()
@@ -43,7 +54,8 @@ async def _queue_execution(database, workflow, payload, trigger_type, payload_ha
         )
     except Exception as error:
         database.update_workflow_execution(
-            execution_id, status="FAILED", error_message="Queue dispatch unavailable",
+            execution_id, expected_statuses=("QUEUED", "PENDING"),
+            status="FAILED", error_message="Queue dispatch unavailable",
             completed_at=datetime.now().isoformat(),
         )
         raise HTTPException(status_code=503, detail="Queue dispatch unavailable") from error
@@ -63,10 +75,11 @@ async def execute_workflow(
     if not workflow:
         raise HTTPException(status_code=404, detail="Workflow not found")
     _check_workflow_scope(workflow, get_authorized_scope(request, engine.db))
+    require_resource_input(workflow, payload)
     payload_hash = compute_execution_hash(workflow_id, payload, revision=workflow.revision)
     if not force_rerun:
         match = engine.db.find_matching_workflow_execution(workflow_id, payload_hash)
-        if match and match.status in {"QUEUED", "RUNNING", "WAITING_APPROVAL", "COMPLETED"}:
+        if match and match.status in {"QUEUED", "RUNNING", "WAITING_APPROVAL", "COMPLETED", "CANCELLING"}:
             return _execution_to_response(match, is_deduplicated=True,
                 message="Identical saved workflow execution reused.")
     user_context = getattr(request.state, "user", None)
@@ -85,6 +98,8 @@ async def execute_workflow(
         raise HTTPException(status_code=403, detail=str(error)) from error
     except BudgetExceededError as error:
         raise HTTPException(status_code=402, detail=str(error)) from error
+    except ResourceBusy as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
 
 
 @router.post("/webhook/{webhook_token}", response_model=WorkflowExecutionResponse,
@@ -101,9 +116,26 @@ async def trigger_webhook(
         payload = await request.json()
     except Exception:
         payload = {}
+    policy = policy_for(workflow)
+    if policy:
+        from storage.workflow_resource_locks import enqueue_webhook
+        if not isinstance(payload, dict):
+            raise HTTPException(422, 'Resource-scoped webhooks require a JSON object.')
+        try:
+            key = policy.resource_key(payload)
+            json.dumps(payload, allow_nan=False)
+        except (ValueError, RecursionError) as error:
+            raise HTTPException(422, 'Webhook input is invalid for the configured resource lock.') from error
+        try:
+            record, coalesced = enqueue_webhook(db, workflow, payload,
+                compute_execution_hash(workflow.id, payload, revision=workflow.revision), key, policy.debounce_seconds)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from error
+        return _execution_to_response(record, is_deduplicated=coalesced,
+            message='Webhook payload coalesced into the queued run.' if coalesced else 'Webhook durably queued.')
     payload_hash = compute_execution_hash(workflow.id, payload, revision=workflow.revision)
     match = db.find_matching_workflow_execution(workflow.id, payload_hash)
-    if match and match.status in {"QUEUED", "RUNNING", "WAITING_APPROVAL", "COMPLETED"}:
+    if match and match.status in {"QUEUED", "RUNNING", "WAITING_APPROVAL", "COMPLETED", "CANCELLING"}:
         return _execution_to_response(match, is_deduplicated=True,
             message="Duplicate webhook trigger reused an active/completed execution.")
     _require_new_shared_dispatch(engine, workflow)

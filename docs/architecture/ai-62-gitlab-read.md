@@ -1,5 +1,9 @@
 # AI-62 fixed-origin GitLab metadata/ref source
 
+The opt-in workflow adapter shares the transport described here and uses
+execution and revision authority. This document describes the separate
+Runner plan contract. See [workflow GitLab snapshots](../repo-workspaces.md#gitlab-project-snapshots).
+
 Status: inactive source only. No service calls, tests/imports/build, credentials,
 workflow changes, Git commands or runtime verification occurred.
 

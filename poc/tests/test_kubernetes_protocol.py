@@ -25,7 +25,8 @@ def test_only_explicit_root_https_authorities_are_accepted(server):
 
 
 @pytest.mark.parametrize('body', [b'[]', b'{"uid":"a","uid":"b"}', b'{"number":NaN}',
-    b'\xff', b'{' + b' ' * MAX_RESPONSE_BYTES + b'}'])
+    b'\xff', b'{' + b' ' * MAX_RESPONSE_BYTES + b'}'],
+    ids=['non-object', 'duplicate-key', 'non-finite', 'invalid-utf8', 'oversized'])
 def test_ambiguous_or_oversized_json_is_sanitized(body):
     with pytest.raises(ClusterTransportError) as failure:
         decode_object(body)

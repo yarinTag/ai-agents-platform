@@ -188,3 +188,22 @@ def test_claimed_protected_write_rechecks_mode_before_tool_scope(gate):
         conn.execute("UPDATE workflow_executions SET status='RUNNING' WHERE id='acceptance-run'")
     with pytest.raises(ToolAccessError, match='INDEPENDENT'):
         execute_approved_write(db, step, config, None, 'acceptance-run')
+
+
+def test_approved_checkpoint_remains_unclaimed_when_budget_exhausted(gate):
+    db, _, workflow, identifier, _, _ = gate
+    with db._get_connection() as conn:
+        policy = json.loads(conn.execute("SELECT policy_json FROM workflow_dag_approvals WHERE id=?", (identifier,)).fetchone()[0])
+        policy['mode'] = 'CONTINUATION'
+        conn.execute("UPDATE workflow_dag_approvals SET policy_json=?,initiator_id='atlas_MANAGER' WHERE id=?",
+                     (json.dumps(policy), identifier))
+    assert dag_approvals.decide(db, 'atlas', workflow.department_id, identifier, 'atlas_MANAGER', True) == 'APPROVED'
+    with db._get_connection() as conn:
+        conn.execute("UPDATE departments SET monthly_budget_usd=0 WHERE id=?", (workflow.department_id,))
+    assert dag_approvals.claim_resume(db, identifier, workflow.id, workflow.revision) is None
+    with db._get_connection() as conn:
+        row = conn.execute("SELECT a.status,x.status AS run_status FROM workflow_dag_approvals a "
+                           "JOIN workflow_executions x ON x.id=a.execution_id WHERE a.id=?", (identifier,)).fetchone()
+        assert tuple(row) == ('APPROVED', 'WAITING_APPROVAL')
+        conn.execute("UPDATE departments SET monthly_budget_usd=100 WHERE id=?", (workflow.department_id,))
+    assert dag_approvals.claim_resume(db, identifier, workflow.id, workflow.revision)

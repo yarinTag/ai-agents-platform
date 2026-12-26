@@ -38,9 +38,11 @@ def environment(**values):
 def test_api_session_survives_reload_and_refuses_other_tenant(tmp_path):
     with environment(PLATFORM_API_SESSION_DIR=tmp_path, PLATFORM_API_SESSION_SCOPE='org-a:agent'):
         session = DirectSession('direct_openai', 'configured-model')
-        session.messages.append({'role': 'user', 'content': 'Remember this task.'})
+        session.messages.append({'role': 'user', 'content': 'Remember this task. זיכרון'})
         session.save()
-        assert session.path(session.id).stat().st_mode & 0o077 == 0
+        assert 'זיכרון' in session.path(session.id).read_text(encoding='utf-8')
+        if os.name != 'nt':
+            assert session.path(session.id).stat().st_mode & 0o077 == 0
         loaded = DirectSession('direct_openai', 'configured-model', session.id)
         assert loaded.messages == session.messages
         fork = DirectSession('direct_openai', 'configured-model', session.id, fork=True)

@@ -18,6 +18,7 @@ def test_reasoning_summary_does_not_leak_opaque_continuation_or_become_answer():
     assert response['text'] == 'Finished.'
     assert event['content'] == 'Checking repository evidence.'
     assert event['turn'] == 2
+    assert 'duration_ms' not in event
     assert 'private-continuation' not in json.dumps(event)
     assert response['input_tokens'] == 10
     assert response['output_tokens'] == 20
@@ -56,11 +57,17 @@ def test_no_visible_summary_is_explicit_and_incomplete_is_not_success():
     event = reasoning_event(response, 'direct_openai', 1)
     assert event['status'] == 'not_returned'
     assert event['content'] == ''
+    assert 'duration_ms' not in event
 
 
 def test_thinking_configuration_is_model_specific_and_within_token_limit():
+    assert anthropic_thinking('claude-sonnet-5-5', 8000) == {'type': 'adaptive', 'display': 'summarized'}
+    assert anthropic_thinking('claude-haiku-5-5', 8000)['type'] == 'adaptive'
     assert anthropic_thinking('claude-sonnet-4-6', 8000)['type'] == 'adaptive'
     assert anthropic_thinking('claude-sonnet-4-5', 1500)['budget_tokens'] == 1499
+    assert anthropic_thinking('claude-3-7-sonnet-20250219', 8000) == {'type': 'enabled', 'budget_tokens': 2048}
+    assert anthropic_thinking('claude-3-7-sonnet-20250219', 1024) is None
+    assert anthropic_thinking('claude-3-5-sonnet-20241022', 8000) is None
     assert anthropic_thinking('unknown-model', 8000) is None
     assert anthropic_thinking('claude-haiku-4-5', 1024) is None
     assert openai_reasoning_model('gpt-5.1')
@@ -76,3 +83,13 @@ def test_compatible_visible_reasoning_excludes_encrypted_details_and_duplicates(
     assert compatible_reasoning({'reasoning_details': details}) == ['Visible summary']
     assert compatible_reasoning({'reasoning': 'Visible summary', 'reasoning_details': details}) == ['Visible summary']
     assert compatible_reasoning({'reasoning_details': [details[1]]}) == []
+
+
+def test_malformed_tool_arguments_preserve_confirmed_response_usage():
+    for arguments in ("{", "[]", "null", "1"):
+        result = responses_result({"status": "completed", "output": [
+            {"type": "function_call", "call_id": "bad", "name": "Read", "arguments": arguments},
+        ], "usage": {"input_tokens": 12, "output_tokens": 5}}, "gpt-5")
+        assert result["calls"][0]["input"] is None
+        assert result["input_tokens"] == 12 and result["output_tokens"] == 5
+        assert result["usage_confirmed"]

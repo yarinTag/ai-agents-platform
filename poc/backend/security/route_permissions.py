@@ -13,6 +13,11 @@ def rules(read='', operate='', manage='', admin=''):
 
 
 ROUTE_PERMISSIONS = {
+    'regression': rules(
+        read='list_suites list_environments suite_history environment_history list_runs get_run list_run_cases list_artifacts get_artifact stream_run list_baselines list_comparisons get_quality_gate list_waivers list_triage list_datasets dataset_history list_impact_mappings',
+        operate='preview_suite freeze_plan get_plan admit_run cancel_run rerun create_triage',
+        manage='create_suite create_environment revise_suite revise_environment create_baseline create_waiver create_dataset revise_dataset create_impact_mapping',
+    ),
     'governance': rules(read='list_capability_descriptors get_effective_capability_catalog explain_capability_decision list_channel_bindings get_channel_binding_catalog list_external_identities issue_identity_challenge read_identity_challenge confirm_identity_challenge unlink_external_identity list_identity_connectors',
         manage='get_department_capability_policy put_department_capability_policy list_department_capability_revisions list_managed_identities revoke_managed_identity',
         admin='get_organization_capability_policy put_organization_capability_policy create_channel_binding replace_channel_binding_uses delete_channel_binding rotate_identity_secret get_channel_ingress_diagnostics test_channel_ingress_configuration'),
@@ -33,10 +38,10 @@ ROUTE_PERMISSIONS = {
     'messages': rules(read='list_agent_messages get_agent_message_detail', operate='send_agent_message reply_agent_message'),
     'teams': rules(read='list_teams get_team', operate='dispatch_team synthesize_team', manage='create_team'),
     'fs': rules(admin='browse_directory pick_folder_native'),
-    'workflows': rules(read='get_workflow_reliability list_workflows get_workflow list_workflow_revisions list_executions get_execution_status get_workflow_settings get_workflow_approval get_channel_trigger list_dag_approvals decide_dag_approval context convert_format create_workflow generate_workflow_definition chat get_chat cancel_chat create_from_chat',
-        operate='execute_workflow execute_playground trigger_webhook',
-        manage='decide_workflow_approval save_channel_trigger preview_channel_trigger update_workflow delete_workflow bind_workflow_channel unbind_workflow_channel evaluate_execution update_workflow_settings put_workflow_secret delete_workflow_secret reconcile_shared_workflow_publication recover_shared_workflow_workspace'),
-    'mcp': rules(read='get_catalog list_installed_connectors get_connector list_connector_tools list_agent_permissions',
+    'workflows': rules(read='get_workflow_reliability get_workflow_impact get_workflow_online_evaluations list_workflows get_workflow list_workflow_revisions list_executions get_execution_status wait_for_execution_activity stream_execution_activity get_workflow_tool_activity get_workflow_step_events get_workflow_tool_output get_workflow_pr_diff get_workflow_settings get_workflow_approval get_channel_trigger get_workflow_schedule list_dag_approvals decide_dag_approval context convert_format create_workflow generate_workflow_definition chat get_chat cancel_chat create_from_chat list_workflow_resource_locks get_execution_resource_lock_status',
+        operate='execute_workflow execute_playground trigger_webhook cancel_workflow_execution rerun_workflow_execution reconcile_workflow_impact',
+        manage='decide_workflow_approval save_channel_trigger preview_channel_trigger set_workflow_schedule update_workflow delete_workflow bind_workflow_channel unbind_workflow_channel evaluate_execution sample_workflow_online_evaluations update_workflow_settings put_workflow_secret delete_workflow_secret reconcile_shared_workflow_publication recover_shared_workflow_workspace retire_clean_workflow_resource_lock prepare_workflow_interruption_proposal reconcile_workflow_interruption'),
+    'mcp': rules(read='get_catalog list_installed_connectors get_connector list_connector_tools list_agent_permissions list_repository_branches',
         admin='install_connector update_connector uninstall_connector test_connector test_channel_message discover_resources grant_permission revoke_permission'),
     'organizations': rules(read='list_organizations get_organization', admin='create_organization update_organization list_organization_users'),
     'departments': rules(read='list_departments get_department check_department_budget list_department_mcp_access get_department_mcp_access check_department_mcp_permission list_department_members',

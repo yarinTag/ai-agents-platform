@@ -40,8 +40,8 @@ def connector_settings(conn, connector_id, organization_id=None):
     if row is None or not row["organization_id"] or (organization_id is not None and row["organization_id"] != organization_id):
         raise InvalidProof("CONNECTOR_UNAVAILABLE")
     provider = row["provider"].lower()
-    settings = configuration(provider, json.loads(row["configuration"] or "{}"))
-    version = digest(json.dumps((provider, settings)))
+    settings = configuration(provider, json.loads(row["configuration"] or "{}"), connector_id, row["organization_id"])
+    version = digest(json.dumps((provider, settings), sort_keys=True))
     return row["organization_id"], provider, settings, version
 
 
@@ -81,7 +81,7 @@ def issue(db, organization_id, user_id, connector_id, department_id=None):
         conn.execute("BEGIN IMMEDIATE")
         _active(conn, organization_id, user_id)
         _require_connector_access(conn, organization_id, user_id, connector_id, department_id)
-        _, provider, _, version = connector_settings(conn, connector_id, organization_id)
+        _, provider, (_, _, scope), version = connector_settings(conn, connector_id, organization_id)
         conn.execute("DELETE FROM identity_challenges WHERE expires_at <= ?", (now - 600,))
         count = conn.execute("SELECT count(*) FROM identity_challenges WHERE user_id=? AND created_at>?",
                              (user_id, now - 600)).fetchone()[0]
@@ -91,7 +91,11 @@ def issue(db, organization_id, user_id, connector_id, department_id=None):
         conn.execute("""INSERT INTO identity_challenges
             (id,digest,organization_id,connector_id,user_id,version,created_at,expires_at)
             VALUES (?,?,?,?,?,?,?,?)""", (identifier, digest(code), organization_id, connector_id, user_id, version, now, now + 300))
-    return {"id": identifier, "code": code, "provider": provider, "expires_at": now + 300}
+    result = {"id": identifier, "code": code, "provider": provider, "expires_at": now + 300}
+    if provider == "github":
+        repositories, proof_repo, proof_pr = scope
+        result["proof_url"] = f"https://github.com/{repositories[proof_repo]}/pull/{proof_pr}"
+    return result
 
 
 def _pending(row, version, now):
@@ -245,6 +249,8 @@ def rotate_secret(db, organization_id, user_id, connector_id, secret, team_id, a
             config["identity_webhook_secret"] = secret
         elif provider == "slack":
             config.update(identity_signing_secret=secret, identity_team_id=team_id, identity_app_id=app_id)
+        else:
+            raise InvalidProof("PROVIDER_UNCONFIGURED")
         configuration(provider, config)
         conn.execute("UPDATE mcp_connectors SET configuration=? WHERE id=?", (json.dumps(config), connector_id))
         conn.execute("UPDATE identity_challenges SET consumed=1 WHERE connector_id=?", (connector_id,))

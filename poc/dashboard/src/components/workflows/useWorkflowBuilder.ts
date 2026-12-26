@@ -476,6 +476,7 @@ export function useWorkflowBuilder({ open, onClose, onSuccess, defaultChannelPro
   return {
     workspaceCatalog: resources.workspaceCatalog, workspaceCatalogError: resources.workspaceCatalogError,
     sharedWorkspace, sharedValidation, handleSharedWorkspaceChange,
+    executionBackend: baseDefinition.current.settings?.execution_backend,
     workflow, formatting, definitionError, changeSummary, setChangeSummary, handleDeleteStepByKey,
     resourcesLoading, connectorError, skillsError, repositoryError, reloadResources, resourcesUnavailable,
     open, onClose, onSuccess, defaultChannelProvider, defaultChannelId,

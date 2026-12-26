@@ -185,8 +185,14 @@ ai-agents-platform/
 * **Python**: `>= 3.11` (managed via `uv` or standard `venv`)
 * **Node.js**: `>= 20.x` & `npm`
 * **Optional Services**:
-  * **Docker**: Required only for isolated repository workspace steps (`PLATFORM_SANDBOX_IMAGE`).
-  * **RabbitMQ**: Optional distributed broker (`AMQP_URL`); falls back cleanly to local background execution.
+  * **Docker on a POSIX host**: Required for isolated repository workspace steps (`PLATFORM_SANDBOX_IMAGE`).
+  * **RabbitMQ**: Required for durable queue execution and scheduled workflow delivery.
+    The default broker is `amqp://guest:guest@localhost:5672/`. On Windows, use a running
+    [RabbitMQ Windows service](https://www.rabbitmq.com/docs/install-windows).
+    On a development host with Docker, start the broker with
+    `docker compose -f docker-compose.enterprise.yml up -d rabbitmq`.
+    The explicit `PLATFORM_QUEUE_MODE=memory` development mode uses process-local
+    queues and cannot deliver durable Cron runs.
 
 ### 1. Backend Setup
 
@@ -202,6 +208,10 @@ Create a `.env` file in the repository root with a strong JWT secret (at least 3
 ```env
 # Required security secret (>= 32 characters)
 JWT_SECRET_KEY=replace-with-a-random-32-byte-minimum-secret-key
+
+# Local durable RabbitMQ broker
+PLATFORM_QUEUE_MODE=rabbitmq
+RABBITMQ_URL=amqp://guest:guest@127.0.0.1:5672/
 
 # Optional: Encryption key for workflow secrets (32-byte base64 or hex)
 # PLATFORM_SECRETS_KEY=...

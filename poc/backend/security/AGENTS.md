@@ -1,5 +1,37 @@
 # AGENTS.md - Security & Production Hardening Service
 
+`route_permissions.py` registers all `/api/v1/regression` read, operate, and manage
+routes (`suites`, `environments`, `runs`, `cases`, `stream`, `artifacts`, `baselines`,
+`comparisons`, `quality-gate`, `waivers`, `triage`, `datasets`, `impact-mappings`)
+under the `regression` domain policy. `request_policy.py` skips the generic `tasks`
+table lookup for `run_id` under `domain == "regression"` because `RunsRepository`
+enforces exact `(organization_id, department_id)` scoping on `regression_runs`.
+
+Saved workflow tool output is a reviewed read route. The handler requires current access to both the execution and the task linked to its exact step.
+
+Workflow schedule read/write uses the current workflow resource scope, with manager
+scope and an authenticated personal principal required for changes. The queued
+Cron worker derives its principal from the durable receipt and rechecks current
+tenant, department membership and saved revision at admission.
+
+`wait_for_execution_activity` is a read-level workflow route. Each observation
+checks the authenticated user's token expiry and reloads current identity,
+department selection and execution resource access before reading activity.
+Each linked task is checked through the same task resource policy used by
+execution details before contributing to the cursor.
+The successful response exposes an opaque cursor and an active flag only.
+`stream_execution_activity` uses the same checks before opening the SSE
+response and before subsequent observations. Access failures after opening
+end the stream with a status-only signal.
+`get_workflow_step_events` is a read-level route. Opening or paging a history
+requires current access to the exact execution and the step's linked task.
+The workflow cancellation and rerun routes require operator-level execution
+resource access. Rerun also checks the saved workflow and uses the current
+authenticated principal for the new execution.
+`get_workflow_tool_activity` is read-level and revalidates the execution and
+linked task on each page. It binds the requested step to the requested execution
+and projects only tool activity metadata before returning replay rows.
+
 Public POST /tasks/{run_id}/delegate also applies require_task_principal before engine
 admission: a new human subtask prompt cannot inherit another user's principal or move
 the frozen parent into a different project. Explicit approval decisions retain their
@@ -222,3 +254,21 @@ Scoped skill lookup and dashboard counts use the authenticated organization. Pro
 Shared publication reconciliation and shared workspace recovery require manager route permission and current personal identity with access to the exact execution department and resource.
 ## File-reference and self-result admission
 RuntimeProjectReads.allows_reference accepts kind=file only for the exact project and current personal project authority, then file_current validates the complete versioned reference against securely reread bytes. allows_task excludes the current reader task from its own context authority. Memory/task/project policies otherwise retain their existing contracts. This adds no durable provenance ledger or model replay authorization.
+
+`list_repository_branches` and `get_workflow_pr_diff` require route level 1.
+Their handlers recheck the personal session expiration, current tenant and
+department scope, connector access, and capability authorization around provider reads.
+
+`get_workflow_impact` is a workflow read endpoint. It checks visibility of the
+owning execution, connector and non-admin department grant before aggregation.
+
+`reconcile_workflow_impact` requires a personal operator with access to the
+owning execution under current and frozen GitHub policy. The optional commit
+verification or branch search also requires repository read authority.
+
+`get_workflow_online_evaluations` is a workflow read endpoint with per-execution
+visibility. `sample_workflow_online_evaluations` requires a current personal
+manager and visible execution before data leaves the installation.
+
+
+Resources task reads check the immutable standalone root identity, organization, project and department binding. Global stream applies the same resource checks and sanitized projection. Workflow reliability collections use workflow_id.

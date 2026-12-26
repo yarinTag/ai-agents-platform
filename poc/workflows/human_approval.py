@@ -93,6 +93,10 @@ def start_gate(db, step, task, step_record_id, execution_id, outputs):
         report = (f"Approval covers {first['repository']} #{first['pull_number']} only. "
                   f"{len(remaining)} more PR(s) will be checked separately.\n\n{report}")
     with db._get_connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        if not conn.execute("SELECT 1 FROM workflow_executions WHERE id=? AND status='RUNNING'",
+                            (execution_id,)).fetchone():
+            raise ToolAccessError('Workflow stopped before approval registration.')
         conn.execute('''INSERT INTO workflow_approvals
             (id,execution_id,step_run_id,task_id,organization_id,department_id,workflow_revision,
              status,config_json,subjects_json,report,created_at,expires_at,remaining_json)
@@ -175,6 +179,9 @@ def finish(db, approval, status, error=None, receipts=None, next_review=None, *,
                      (state.lower(), output, error, now, approval['task_id']))
         conn.execute('UPDATE workflow_executions SET status=?,error_message=?,completed_at=? WHERE id=?',
                      (state, error, now, approval['execution_id']))
+        if all(receipt.get('status') in ('COMPLETED', 'NOT_DISPATCHED') for receipt in all_receipts):
+            from storage.workflow_resource_locks import release_rejected_pause
+            release_rejected_pause(conn, approval['execution_id'])
 
 
 def resolve(db, approval, approve, approver_check):

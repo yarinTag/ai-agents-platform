@@ -1,5 +1,12 @@
 # AGENTS.md - Orchestration & Hierarchy Service
 
+Delegation uses `TaskStore.save_delegation(parent, child, max_children)` to
+serialize the active-child limit, current parent authority, child insertion
+and waiting-parent update. Workflow descendants require the exact active
+execution and step. Completion claims a waiting parent only when every current
+child is terminal; terminal workflow lineage cannot admit a new child or resume
+its waiting parent.
+
 context_reads.py owns source references, SourceAnswer string compatibility and
 fail-closed current-read ports, without backend imports. ProjectIntelligence and
 legacy memory matching use the same memory_rows policy. With no personal access,

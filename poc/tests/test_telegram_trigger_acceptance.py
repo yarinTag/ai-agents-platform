@@ -1,5 +1,6 @@
 """Actual Telegram ingress-to-engine acceptance without inference or external I/O."""
 import json
+import sqlite3
 import time
 
 import pytest
@@ -10,7 +11,8 @@ from poc.tests.test_channel_ingress_api import BASE, configure, telegram_headers
 from backend.channel_trigger_worker import consume_one
 from storage import channel_ingress
 from workflows.engine import WorkflowEngine
-from workflows.channel_trigger_dispatch import reserve_dispatches, admit_dispatch
+from workflows.channel_trigger_dispatch import reserve_dispatches, admit_dispatch, prepare_channel_admission
+from workflows.sandbox import SandboxManager
 
 
 @pytest.fixture
@@ -114,3 +116,36 @@ def test_telegram_reservation_rechecks_policy_before_start(trigger, case):
                 conn.execute('UPDATE channel_ingress_trigger_inputs SET expires_at=0')
     assert admit_dispatch(db, execution_id, db.get_workflow(workflow_id), claim['lease_token']) is None
     assert db.get_workflow_execution(execution_id).status == 'QUEUED'
+
+
+def test_telegram_resource_admission_is_atomic_and_uses_verified_input(trigger, tmp_path):
+    db, client, connector, workflow_id, _ = trigger
+    raw = json.loads(db.get_workflow(workflow_id).definition_json)
+    raw['lock_key'] = 'telegram:{{trigger.message}}'
+    workflow = db.update_workflow(workflow_id, definition_json=json.dumps(raw))
+    assert receive(client, connector).status_code == 202
+    claim = channel_ingress.claim(db)
+    execution_id, = reserve_dispatches(db, claim)
+    expected = {'message': 'ai49_acceptance'}, {'sub': 'atlas_MANAGER', 'org_id': 'atlas'}
+    assert prepare_channel_admission(db, execution_id, workflow, claim['lease_token']) == expected
+    assert db.get_workflow_execution(execution_id).status == 'QUEUED'
+    assert admit_dispatch(db, execution_id, workflow, claim['lease_token'],
+                          expected=({'message': 'untrusted'}, expected[1])) is None
+    engine = WorkflowEngine(db_manager=db, sandbox_manager=SandboxManager(str(tmp_path / 'sandbox')))
+    with db._get_connection() as con:
+        con.execute("""CREATE TRIGGER interrupt_acquisition BEFORE INSERT ON workflow_resource_locks
+            BEGIN SELECT RAISE(ABORT, 'Interrupted resource acquisition'); END""")
+    with pytest.raises(sqlite3.IntegrityError, match='Interrupted resource acquisition'):
+        engine.execute_workflow(workflow_id, execution_id=execution_id, trigger_type='CHANNEL',
+                                channel_lease=claim['lease_token'])
+    assert db.get_workflow_execution(execution_id).status == 'QUEUED'
+    assert list(engine.sandbox_manager.base_dir.iterdir()) == []
+    with db._get_connection() as con:
+        assert con.execute('SELECT count(*) FROM workflow_resource_locks').fetchone()[0] == 0
+        con.execute('DROP TRIGGER interrupt_acquisition')
+    result = engine.execute_workflow(workflow_id, execution_id=execution_id, trigger_type='CHANNEL',
+                                     channel_lease=claim['lease_token'])
+    assert result.status == 'WAITING_APPROVAL'
+    with db._get_connection() as con:
+        owner, = con.execute('SELECT execution_id FROM workflow_resource_locks').fetchall()
+        assert owner['execution_id'] == execution_id

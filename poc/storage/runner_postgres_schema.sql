@@ -85,6 +85,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS sandbox_runner_cleanup_pending
     WHERE state IN ('STARTED','UNKNOWN');
 CREATE INDEX IF NOT EXISTS sandbox_runner_effect_attempt
     ON sandbox_runner_effects (organization_id, attempt_id, state);
+CREATE INDEX IF NOT EXISTS sandbox_runner_attempt_deadline
+    ON sandbox_runner_attempts (organization_id, installation_id, deadline_at, attempt_id)
+    WHERE state <> 'Released';
 -- Explicit initialization also upgrades an existing inactive journal additively.
 ALTER TABLE sandbox_runner_attempts ADD COLUMN IF NOT EXISTS operation_token TEXT;
 
