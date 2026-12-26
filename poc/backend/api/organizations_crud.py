@@ -91,7 +91,7 @@ def create_department(
         if isinstance(user_state, dict):
             target_org_id = user_state.get("org_id")
 
-    dept_id = req.id or f"dept_{uuid.uuid4().hex[:10]}"
+    dept_id = req.id or None
     try:
         dept = db.create_department(
             id=dept_id,
@@ -102,6 +102,7 @@ def create_department(
             alert_threshold_pct=req.alert_threshold_pct,
             organization_id=target_org_id,
             parent_department_id=req.parent_department_id,
+            unit_type=req.unit_type,
         )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -115,30 +116,13 @@ def list_departments(
     organization_id: Optional[str] = Query(None, description="Filter departments by organization ID"),
     db: DatabaseManager = Depends(get_db_manager)
 ):
-    """List the caller's organization departments; another organization's ID is never honored."""
+    """List the caller's organization units (departments, groups, teams) with rolled-up spend and allocations."""
     user_state = getattr(request.state, "user", None)
     filter_org_id = user_state.get("org_id") if isinstance(user_state, dict) else None
     if not filter_org_id or (organization_id and organization_id != filter_org_id):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Departments are limited to your organization.")
 
-    with db._get_connection() as conn:
-        rows = conn.execute("SELECT * FROM departments WHERE organization_id = ? ORDER BY name ASC", (filter_org_id,)).fetchall()
-        depts = [
-            Department(
-                id=r['id'],
-                name=r['name'],
-                description=r['description'],
-                monthly_budget_usd=float(r['monthly_budget_usd']),
-                current_spend_usd=float(r['current_spend_usd']),
-                budget_action=r['budget_action'],
-                alert_threshold_pct=float(r['alert_threshold_pct']),
-                organization_id=r['organization_id'] if 'organization_id' in r.keys() else None,
-                parent_department_id=r['parent_department_id'],
-                created_at=r['created_at'],
-                updated_at=r['updated_at']
-            )
-            for r in rows
-        ]
+    depts = db.list_departments(organization_id=filter_org_id)
     return [DepartmentResponse(**d.to_dict()) for d in depts]
 
 
@@ -167,14 +151,17 @@ def update_department(
     if not dept:
         raise HTTPException(status_code=404, detail="Department not found")
 
-    updated = db.update_department(
-        id=dept_id,
-        name=req.name,
-        description=req.description,
-        monthly_budget_usd=req.monthly_budget_usd,
-        budget_action=req.budget_action,
-        alert_threshold_pct=req.alert_threshold_pct
-    )
+    try:
+        updated = db.update_department(
+            id=dept_id,
+            name=req.name,
+            description=req.description,
+            monthly_budget_usd=req.monthly_budget_usd,
+            budget_action=req.budget_action,
+            alert_threshold_pct=req.alert_threshold_pct
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     return DepartmentResponse(**updated.to_dict())
 
 

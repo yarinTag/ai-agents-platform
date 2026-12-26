@@ -2,7 +2,7 @@ import { api } from './httpClient';
 import type {
   AuthResponse, CurrentUserProfileResponse, Department, DepartmentMember,
   BulkInviteResponse, OrganizationUser, LoginDto, RegisterOrgDto,
-  AcceptInviteDto, CreateDepartmentDto, BulkInviteDto,
+  AcceptInviteDto, CreateDepartmentDto, UpdateDepartmentDto, BulkInviteDto,
 } from '../types/auth';
 
 // Enterprise Organization & Authentication
@@ -27,6 +27,11 @@ export const getDepartments = (organization_id?: string) =>
 
 export const createDepartment = (data: CreateDepartmentDto) =>
   api.post<Department>('/api/v1/departments', data);
+
+export const updateDepartment = (deptId: string, data: UpdateDepartmentDto) =>
+  api.put<Department>(`/api/v1/departments/${encodeURIComponent(deptId)}`, data, {
+    headers: { 'X-Department-ID': deptId },
+  });
 
 export const getDepartmentMembers = (deptId: string) =>
   api.get<DepartmentMember[]>(`/api/v1/departments/${encodeURIComponent(deptId)}/members`, {

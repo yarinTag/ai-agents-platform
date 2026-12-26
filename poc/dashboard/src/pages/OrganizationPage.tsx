@@ -11,7 +11,7 @@ import { useRuntimeSetupText } from '../i18n/runtimeSetup';
 import { useOrgWorkflowsCanvasText } from '../i18n/orgWorkflowsCanvas';
 import { RuntimeSettingsPanel } from '../components/common/RuntimeSettingsPanel';
 import {
-  getDepartments, createDepartment, getDepartmentMembers,
+  getDepartments, createDepartment, updateDepartment, getDepartmentMembers,
   bulkInviteDepartmentMembers, removeDepartmentMember, getOrganizationUsers, getWorkflows,
 } from '../services/api';
 import { Department, DepartmentMember, OrganizationUser, InvitationRecord } from '../types/auth';
@@ -148,6 +148,23 @@ export const OrganizationPage: React.FC = () => {
     }
   };
 
+  // Handle department update (name / budget / action)
+  const handleUpdateDepartment = async (deptId: string, values: any) => {
+    try {
+      await updateDepartment(deptId, {
+        name: values.name?.trim(),
+        monthly_budget_usd: values.monthly_budget_usd,
+        budget_action: values.budget_action,
+      });
+      message.success(t('departments.updatedSuccess'));
+      await loadDepartments();
+      await refreshUserProfile();
+    } catch (err: any) {
+      message.error(err.response?.data?.detail || t('departments.updateFailed'));
+      throw err;
+    }
+  };
+
   // Handle department creation
   const handleCreateDepartment = async (values: any) => {
     if (!organization?.id) return;
@@ -156,9 +173,11 @@ export const OrganizationPage: React.FC = () => {
       await createDepartment({
         name: values.name.trim(),
         description: values.description ? values.description.trim() : undefined,
-        monthly_budget_usd: values.monthly_budget_usd || 100,
+        monthly_budget_usd: values.monthly_budget_usd ?? 100,
         budget_action: values.budget_action || 'HARD_STOP',
         organization_id: organization.id,
+        unit_type: values.unit_type || 'DEPARTMENT',
+        parent_department_id: values.parent_department_id || undefined,
       });
       message.success(t('departments.createdSuccess'));
       await loadDepartments();
@@ -407,6 +426,7 @@ export const OrganizationPage: React.FC = () => {
                   departments={departmentsList}
                   loading={loadingDepts}
                   onCreateDepartment={handleCreateDepartment}
+                  onUpdateDepartment={handleUpdateDepartment}
                   creating={creatingDept}
                   onManageTeam={handleManageTeam}
                 />

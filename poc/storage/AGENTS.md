@@ -1,5 +1,15 @@
 # SQLite storage components
 
+`organization_schema.py`, `departments.py`, `records.py`, `hosted_budget.py`,
+`postgres_budget_hierarchy.py`, and `postgres_live_ports.py` support 3-tier
+organizational budget hierarchy (`DEPARTMENT` → `GROUP` → `TEAM`) using
+`departments.unit_type` and `parent_department_id`. Child budgets (teams under a group,
+groups under a department) are atomically bounded by their parent's `monthly_budget_usd`
+on create and update, shrinking a parent below allocated children is refused, and
+both SQLite `hosted_budget.reserve_on_connection` and PostgreSQL `PostgresLivePorts.reserve_department_budget`
+roll up spend and reservations across the entire ancestor chain (`TEAM → GROUP → DEPARTMENT`)
+using sorted `pg_advisory_xact_lock` acquisition in PostgreSQL to prevent deadlocks.
+
 AI Regression Platform storage spans `regression_port.py` (dual-backend `RegressionStoragePort`),
 `regression_schema.py` (15 SQLite tables with append-only immutability triggers),
 `regression_registry.py` (CAS revisions for `suite`/`environment`/`dataset`/`impact_mapping` and

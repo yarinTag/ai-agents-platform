@@ -9,6 +9,7 @@ import uuid
 
 from .configuration_snapshot import MigrationConflict, digest
 from .hosted_budget import micros, unbooked_micros
+from .postgres_budget_hierarchy import pg_check_ancestor_budgets
 from .postgres_identity import load_actor
 from .workflow_history_spec import schema_document as v5_schema_document
 
@@ -356,12 +357,6 @@ class PostgresLivePorts:
             actor = load_actor(cursor, org_id, user_id)
             actor.require(department_id, 2)
             cursor.execute(
-                """SELECT pg_advisory_xact_lock(
-                       hashtextextended('dept-budget:' || current_schema() || ':' || %s || ':' || %s, 0)
-                   )""",
-                (org_id, department_id),
-            )
-            cursor.execute(
                 """SELECT id, department_id FROM workflow_executions
                    WHERE organization_id = %s AND id = %s FOR SHARE""",
                 (org_id, execution_id),
@@ -369,62 +364,7 @@ class PostgresLivePorts:
             execution = cursor.fetchone()
             if execution is None or execution['department_id'] != department_id:
                 raise MigrationConflict('Execution does not belong to the requested department.')
-            cursor.execute(
-                """SELECT id, monthly_budget_usd, budget_action
-                   FROM departments WHERE organization_id = %s AND id = %s""",
-                (org_id, department_id),
-            )
-            dept = cursor.fetchone()
-            if dept is None:
-                raise MigrationConflict('Department not found.')
-            raw_limit = dept['monthly_budget_usd']
-            limit_usd = _DEFAULT_MONTHLY_BUDGET_USD if raw_limit is None else float(raw_limit)
-            if limit_usd <= 0:
-                if req_micros > 0:
-                    raise BudgetExceededError('Department monthly budget does not allow positive spend.')
-                limit_micros = 0
-            else:
-                limit_micros = micros(limit_usd)
-
-            cursor.execute(
-                """SELECT COALESCE(SUM(total_cost_usd), 0) AS total
-                   FROM workflow_executions
-                   WHERE organization_id = %s AND department_id = %s AND created_at LIKE %s""",
-                (org_id, department_id, month_prefix),
-            )
-            workflow_usd = float(cursor.fetchone()['total'])
-            cursor.execute(
-                """SELECT COALESCE(SUM(cost_usd), 0) AS total
-                   FROM workflow_builder_jobs
-                   WHERE organization_id = %s AND department_id = %s
-                     AND created_at LIKE %s AND cost_source = 'API_KEY'""",
-                (org_id, department_id, month_prefix),
-            )
-            builder_usd = float(cursor.fetchone()['total'])
-            cursor.execute(
-                """SELECT r.execution_id,
-                          SUM(COALESCE(r.charged_micros, 0)) AS ledger,
-                          COALESCE(e.total_cost_usd, 0) AS booked,
-                          e.created_at AS execution_created
-                   FROM hosted_model_requests r
-                   LEFT JOIN workflow_executions e
-                     ON e.organization_id = r.organization_id AND e.id = r.execution_id
-                   WHERE r.organization_id = %s AND r.department_id = %s AND r.created_at LIKE %s
-                   GROUP BY r.execution_id, e.total_cost_usd, e.created_at""",
-                (org_id, department_id, month_prefix),
-            )
-            outstanding = unbooked_micros(cursor.fetchall(), month_prefix)
-            booked_micros = micros(workflow_usd + builder_usd) + outstanding
-            cursor.execute(
-                """SELECT COALESCE(SUM(reserved_micros), 0) AS held
-                   FROM hosted_model_requests
-                   WHERE organization_id = %s AND department_id = %s
-                     AND created_at LIKE %s AND state IN ('RESERVED', 'UNKNOWN')""",
-                (org_id, department_id, month_prefix),
-            )
-            held_micros = int(cursor.fetchone()['held'])
-            if booked_micros + held_micros + req_micros >= limit_micros:
-                raise BudgetExceededError('Department monthly budget exceeded.')
+            pg_check_ancestor_budgets(cursor, org_id, department_id, req_micros, month_prefix, BudgetExceededError)
 
             req_id = 'pgreq_' + uuid.uuid4().hex
             cursor.execute(

@@ -62,6 +62,52 @@ def reserved_total(conn, department_id, month):
     return int(row['total'])
 
 
+def subtree_department_ids(conn, root_id):
+    """Return root_id and all descendant department/group/team IDs (cycle-safe)."""
+    seen = []
+    stack = [root_id]
+    visited = set()
+    while stack and len(seen) < 256:
+        current = stack.pop()
+        if not current or current in visited:
+            continue
+        visited.add(current)
+        seen.append(current)
+        children = conn.execute('SELECT id FROM departments WHERE parent_department_id=?', (current,)).fetchall()
+        for row in children:
+            if row['id'] not in visited:
+                stack.append(row['id'])
+    return seen
+
+
+def ancestor_chain(conn, department_id):
+    """Return [self, parent, grandparent, ...] up to root Department (cycle-safe)."""
+    chain = []
+    visited = set()
+    current = department_id
+    while current and current not in visited and len(chain) < 16:
+        visited.add(current)
+        row = conn.execute(
+            'SELECT id, name, organization_id, parent_department_id, unit_type, monthly_budget_usd, budget_action, alert_threshold_pct FROM departments WHERE id=?',
+            (current,),
+        ).fetchone()
+        if not row:
+            break
+        chain.append(dict(row))
+        current = row['parent_department_id']
+    return chain
+
+
+def subtree_monthly_spend(conn, root_id, month):
+    """Sum monthly spend across root_id and all descendant groups/teams."""
+    return sum(monthly_spend(conn, dept_id, month) for dept_id in subtree_department_ids(conn, root_id))
+
+
+def subtree_reserved_total(conn, root_id, month):
+    """Sum active/unknown micro-USD reservations across root_id and all descendants."""
+    return sum(reserved_total(conn, dept_id, month) for dept_id in subtree_department_ids(conn, root_id))
+
+
 def reserve(db, context, amount_usd, pricing):
     with db._get_connection() as conn:
         conn.execute('BEGIN IMMEDIATE')
@@ -69,19 +115,23 @@ def reserve(db, context, amount_usd, pricing):
 
 
 def reserve_on_connection(conn, context, amount_usd, pricing):
-    """Reserve on an existing immediate transaction after checking caller authority."""
+    """Reserve on an existing immediate transaction after checking caller and ancestor budgets."""
     amount = micros(amount_usd)
     now = datetime.now().isoformat()
     identity = 'hosted_call_' + uuid.uuid4().hex
-    department = conn.execute('SELECT organization_id,monthly_budget_usd FROM departments WHERE id=?',
-                              (context.department_id,)).fetchone()
-    if not department or department['organization_id'] != context.organization_id:
+    chain = ancestor_chain(conn, context.department_id)
+    if not chain or chain[0]['organization_id'] != context.organization_id:
         raise ValueError('Department budget context is invalid.')
     period = now[:7] + '%'
-    booked = micros(monthly_spend(conn, context.department_id, period))
-    held = reserved_total(conn, context.department_id, period)
-    if booked + held + amount >= micros(department['monthly_budget_usd'] if department['monthly_budget_usd'] is not None else 100):
-        raise ValueError('Department budget cannot reserve another model request.')
+    for unit in chain:
+        if unit['organization_id'] != context.organization_id:
+            raise ValueError('Department budget hierarchy crosses organization boundary.')
+        booked = micros(subtree_monthly_spend(conn, unit['id'], period))
+        held = subtree_reserved_total(conn, unit['id'], period)
+        limit = micros(unit['monthly_budget_usd'] if unit['monthly_budget_usd'] is not None else 100)
+        if booked + held + amount >= limit:
+            unit_label = (unit.get('unit_type') or 'DEPARTMENT').capitalize()
+            raise ValueError(f"{unit_label} '{unit['name']}' budget cannot reserve another model request.")
     conn.execute('''INSERT INTO hosted_model_requests
         (id,organization_id,department_id,execution_id,task_id,model,reserved_micros,state,pricing_json,created_at)
         VALUES(?,?,?,?,?,?,?,'RESERVED',?,?)''', (identity, context.organization_id, context.department_id,

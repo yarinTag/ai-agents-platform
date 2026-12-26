@@ -1,5 +1,11 @@
 # AGENTS.md - REST API Routers Architecture & Contracts
 
+`organizations_models.py` and `organizations_crud.py` expose `unit_type`
+(`DEPARTMENT` | `GROUP` | `TEAM`), `parent_department_id`, `allocated_children_budget_usd`,
+and `remaining_unallocated_budget_usd` on `/api/v1/departments`, returning HTTP 422 when
+child budgets exceed their parent unit's monthly budget or when a parent is shrunk below
+its allocated child budgets.
+
 `regression.py` aggregates `regression_common.py`, `regression_runs_api.py`, and
 `regression_gates_api.py` under `/api/v1/regression` (registered in `router_registry.py`).
 Routes enforce current personal department RBAC (`MEMBER=1`, `OPERATOR=2`, `MANAGER=3`),
