@@ -27,6 +27,7 @@ const featureRoutes = [
   { path: '/calendar', load: () => import('./pages/CalendarView') },
   { path: '/mcp', load: () => import('./pages/McpHub') },
   { path: '/projects', capability: 'projects', load: () => import('./pages/Projects') },
+  { path: '/environments', capability: 'agent-environments', load: () => import('./pages/AgentEnvironmentsPage') },
   { path: '/organization', capability: 'organizations', load: () => import('./pages/OrganizationPage') },
   { path: '/dashboard', capability: 'events', load: () => import('./pages/Dashboard') },
 ];

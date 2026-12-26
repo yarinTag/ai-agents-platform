@@ -36,7 +36,7 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
         raise HTTPException(403, "This host-global operation is unavailable to tenant accounts.")
     if domain not in {"agents", "projects", "skills", "tasks", "events", "templates", "models", "runtimes",
                       "audit", "auth", "schedules", "approvals", "chat", "war-room", "messages", "teams",
-                      "workflows", "mcp", "organizations", "departments", "governance", "regression"}:
+                      "workflows", "mcp", "organizations", "departments", "governance", "regression", "agent-environments"}:
         raise HTTPException(403, "No tenant policy is registered for this operation.")
     level = required_level(request, domain)
     if level == 1 and domain != "auth":

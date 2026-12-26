@@ -17,6 +17,7 @@ import {
   BankOutlined,
   ApartmentOutlined,
   SafetyCertificateOutlined,
+  CloudServerOutlined,
 } from '@ant-design/icons';
 
 interface AppSidebarProps {
@@ -98,6 +99,11 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ collapsed, onToggleColla
           to: '/projects',
           label: text.projects,
           icon: <FolderOpenOutlined style={{ fontSize: '15px' }} />,
+        },
+        {
+          to: '/environments',
+          label: text.environments,
+          icon: <CloudServerOutlined style={{ fontSize: '15px' }} />,
         },
         {
           to: '/calendar',

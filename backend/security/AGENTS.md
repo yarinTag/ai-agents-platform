@@ -1,5 +1,8 @@
 # AGENTS.md - Security & Production Hardening Service
 
+`attempt_capabilities.py` mints, verifies (fail-closed HMAC-SHA256, TTL, scope, capability),
+and immediately revokes short-lived attempt-scoped capability tokens (`attempt_capability_tokens`).
+
 `identity.py` expands downward `MANAGER` inheritance (`_expand_manager_descendants`) across
 the `DEPARTMENT → GROUP → TEAM` tree within the same organization without elevating
 `OPERATOR` or `MEMBER` roles. `request_policy.py` and `route_permissions.py` allow a
