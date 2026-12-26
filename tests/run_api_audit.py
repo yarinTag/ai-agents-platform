@@ -33,7 +33,7 @@ API_CONTRACTS = [
 
 
 def run_audit(report_dir):
-    repository = Path(__file__).resolve().parents[2]
+    repository = Path(__file__).resolve().parents[1]
     if not (repository / '.git').exists():
         raise ValueError('Run from a checkout so only tracked/unignored source is copied.')
     report_dir = Path(report_dir).resolve()

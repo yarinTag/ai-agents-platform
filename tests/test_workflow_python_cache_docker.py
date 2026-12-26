@@ -41,7 +41,7 @@ def _wheel(wheels, version):
 def _locked_dependency_wheels(directory):
     names = set('anyio certifi charset-normalizer h11 httpcore httpx idna markdown-it-py mdurl '
                 'pygments requests rich sniffio typing-extensions urllib3'.split())
-    lockfile = Path(__file__).resolve().parents[2] / 'uv.lock'
+    lockfile = Path(__file__).resolve().parents[1] / 'uv.lock'
     packages = tomllib.loads(lockfile.read_text(encoding='utf-8'))['package']
     requirements = {}
     with httpx.Client(timeout=15, trust_env=False, follow_redirects=False) as client:
