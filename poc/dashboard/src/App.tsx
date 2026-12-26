@@ -19,6 +19,7 @@ const featureRoutes = [
   { path: '/workflows', capability: 'workflows', load: () => import('./pages/Workflows') },
   { path: '/workflows/create-with-ai', capability: 'workflows', load: () => import('./pages/WorkflowChatPage') },
   { path: '/workflows/:workflowId/logs', capability: 'workflows', load: () => import('./pages/WorkflowLogs') },
+  { path: '/regression', capability: 'regression', load: () => import('./pages/RegressionHub') },
   { path: '/flow', load: () => import('./pages/AgentFlow') },
   { path: '/agents', load: () => import('./pages/Agents') },
   { path: '/skills', capability: 'skills', load: () => import('./pages/Skills') },

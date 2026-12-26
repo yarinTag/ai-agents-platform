@@ -1,5 +1,10 @@
 # AGENTS.md - Scheduler & Cron Engine Service
 
+`regression_dispatch.py` provides idempotent CI webhook dispatch (`dispatch_ci_trigger`
+with `regression_trigger_receipts` deduplication and fail-closed `impact.select_impacted_cases`),
+UTC Cron nightly suite dispatch (`dispatch_scheduled_regression`), and server-owned
+GitHub/GitLab check-status projection (`build_check_status_payload`) bound to exact `head_sha`.
+
 With the workflow capability enabled, the Cron lifespan starts a separate
 impact reconciler. Each minute it leases one eligible production publication
 from the last 30 days. Healthy scans wait six hours before repeating and

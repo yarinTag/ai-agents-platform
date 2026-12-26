@@ -2,6 +2,7 @@
 
 from importlib import import_module
 import logging
+import os
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.routing import APIRoute, request_response
@@ -34,6 +35,7 @@ ROUTERS = (
     ("teams", ".teams.router", "/api/v1/teams", False),
     ("filesystem", ".api.filesystem", "/api/v1/fs", False),
     ("workflows", ".api.workflows", "/api/v1/workflows", False),
+    ("regression", ".api.regression", "/api/v1/regression", False),
     ("queue-api", ".queue.router", "/api/v1/queue", False),
     ("mcp", ".api.mcp", "/api/v1/mcp", False),
     ("governance", ".api.governance", "/api/v1/governance", True),
@@ -97,6 +99,8 @@ def _protect_routes(route):
 
 def register_routers(app):
     for name, module_name, prefix, required in ROUTERS:
+        if name == "regression" and os.getenv("PLATFORM_REGRESSION_REGISTRY") != "1":
+            continue
         if required and not capabilities.enabled(name):
             raise ValueError(f"Required core capability cannot be disabled: {name}")
         if not capabilities.enabled(name) and not required:

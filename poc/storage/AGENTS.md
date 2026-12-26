@@ -1,5 +1,15 @@
 # SQLite storage components
 
+AI Regression Platform storage spans `regression_port.py` (dual-backend `RegressionStoragePort`),
+`regression_schema.py` (15 SQLite tables with append-only immutability triggers),
+`regression_registry.py` (CAS revisions for `suite`/`environment`/`dataset`/`impact_mapping` and
+idempotent plan freezing), `regression_runs_repo.py` (atomic run admission, state transitions,
+attempts, assertions, cancel/rerun, SSE events), `regression_artifacts.py` (redacted SHA-256
+artifacts with retention and sticky quarantine), `regression_baselines_repo.py` (approved baselines,
+comparisons, gate decisions, waivers), `regression_triage_repo.py` (triage proposals and CI
+trigger receipt deduplication), and `regression_postgres_schema.sql` + `regression_postgres_ports.py`
+(opt-in RLS-enforced PostgreSQL parity).
+
 `workflow_resource_diagnostics` inspects scoped `workflow_resource_locks` in one
 read transaction, surfacing queued webhooks, unconfirmed task cleanup, unreleased
 workspaces, active steps/tool calls, open approvals/sessions, and preserved

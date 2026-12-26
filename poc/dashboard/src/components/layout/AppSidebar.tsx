@@ -16,6 +16,7 @@ import {
   ThunderboltOutlined,
   BankOutlined,
   ApartmentOutlined,
+  SafetyCertificateOutlined,
 } from '@ant-design/icons';
 
 interface AppSidebarProps {
@@ -48,6 +49,13 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ collapsed, onToggleColla
           icon: <ApartmentOutlined style={{ fontSize: '15px' }} />,
           badge: 'DAG',
           badgeColor: '#8b5cf6',
+        },
+        {
+          to: '/regression',
+          label: text.regression,
+          icon: <SafetyCertificateOutlined style={{ fontSize: '15px' }} />,
+          badge: 'QA',
+          badgeColor: '#10b981',
         },
         {
           to: '/flow',
