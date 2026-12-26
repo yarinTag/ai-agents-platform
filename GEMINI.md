@@ -1,5 +1,6 @@
 # Agent Execution Guidelines
 
+- **NEVER Push to `master` Without Explicit Approval (PR-Only Workflow)**: NEVER merge into or push to `master` / `main` unless the user explicitly instructs you to do so in that turn. All work MUST be committed on a dedicated feature/refactor branch and pushed only to that branch so it goes through a Pull Request.
 - **Autonomous Execution**: Always execute necessary commands, file edits, and tools autonomously without hesitation or asking for confirmation.
 - **Direct Action**: Do not ask the user to manually run commands that can be executed directly via available tools.
 - **Non-blocking**: When proposing solutions, implement them immediately and verify results.
