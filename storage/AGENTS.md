@@ -4,6 +4,14 @@
 `APPROVED`, `DRIFT_BLOCKED`, `REVOKED`) with CAS approval and fail-closed `assert_tool_approved`.
 `agent_domains.py` persists single-writer fenced `agent_domains`, immutable `agent_domain_versions`
 (`promote()` with CAS on `head_version` + `attempt_epoch`), domain freeze, and `agent_domain_quarantine`.
+`retrospectives.py` persists immutable `retrospective_runs` and deduplicated `retrospective_proposals`
+(verifying run ownership in `(org, dept)`, strict `projects.organization_id` match failing closed,
+separation-of-duties blocking self-approval, and CAS status transition before `project_memories`
+promotion). `orchestrations.py` persists CAS-versioned `orchestration_definitions`, immutable
+`orchestration_definition_revisions`, idempotent `orchestration_runs` with strict 10-state transitions
+(non-final stage status guards, reserved server context key stripping, atomic terminal guards on
+escalate/cancel), `orchestration_stage_links`, and `(organization_id, department_id, provider,
+delivery_id)`-scoped `ticketing_webhook_receipts` delivery deduplication.
 
 `organization_schema.py`, `configuration_migration_spec.py`, `departments.py`, `records.py`, `hosted_budget.py`,
 `postgres_budget_hierarchy.py`, and `postgres_live_ports.py` support 3-tier

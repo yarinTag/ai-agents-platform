@@ -2,12 +2,15 @@
 import os
 import re
 from typing import Any, Dict, List, Optional
+from runtime.providers import BEDROCK_MODELS, AZURE_OPENAI_MODELS
 
 DIRECT_PROVIDERS = {
     'direct_nvidia': ('NVIDIA NIM', 'NVIDIA_API_KEY', 'https://integrate.api.nvidia.com/v1'),
     'direct_anthropic': ('Anthropic', 'ANTHROPIC_API_KEY', 'https://api.anthropic.com/v1'),
     'direct_openai': ('OpenAI', 'OPENAI_API_KEY', 'https://api.openai.com/v1'),
     'direct_openrouter': ('OpenRouter', 'OPENROUTER_API_KEY', 'https://openrouter.ai/api/v1'),
+    'direct_bedrock': ('AWS Bedrock', 'AWS_BEDROCK_CREDENTIALS', 'https://bedrock-runtime.us-east-1.amazonaws.com'),
+    'direct_azure_openai': ('Azure OpenAI', 'AZURE_OPENAI_API_KEY', 'https://YOUR-RESOURCE.openai.azure.com'),
 }
 
 ANTHROPIC_SONNET = 'claude-sonnet-5-5'
@@ -19,6 +22,8 @@ DEFAULT_PROVIDER_MODEL: Dict[str, str] = {
     'direct_anthropic': ANTHROPIC_SONNET,
     'direct_openai': 'gpt-4o',
     'direct_openrouter': 'qwen/qwen3.8-27b:free',
+    'direct_bedrock': 'anthropic.claude-3-7-sonnet-20250219-v1:0',
+    'direct_azure_openai': 'gpt-4o',
 }
 
 PROVIDER_MODELS: Dict[str, List[Dict[str, Any]]] = {
@@ -182,6 +187,8 @@ PROVIDER_MODELS: Dict[str, List[Dict[str, Any]]] = {
             'tier': 'architect',
         },
     ],
+    'direct_bedrock': BEDROCK_MODELS,
+    'direct_azure_openai': AZURE_OPENAI_MODELS,
 }
 
 
@@ -259,6 +266,8 @@ def resolve_model_for_provider(provider: str, raw_model: Optional[str], db: Any 
             candidate = candidate.removeprefix('nvidia_nim/')
         if candidate in _RETIRED_NVIDIA_MODELS:
             candidate = _RETIRED_NVIDIA_MODELS[candidate]
+    if candidate in {m['id'] for m in PROVIDER_MODELS.get(provider, [])}:
+        return validate_model(candidate)
     owner = provider_for_model(candidate)
     if owner is not None and owner != provider:
         return validate_model(fallback_default)

@@ -6,6 +6,14 @@ or `Standard`/`Large`/`X-Large`) to operator-pinned `RunnerMachineProfiles` from
 for `sandbox_runner` steps, failing closed when unconfigured or combined with
 legacy `shared_workspace`.
 
+`retrospective_engine.py` performs redacted, tool-free retrospective analysis (redacting all strings
+under sensitive keys plus PEM/Bearer/Basic/JWT/AWS/Linear/GitHub/Slack/URL-credential/hex secrets,
+stripping untrusted `project_id` from `proposed_diff`) with SHA-256 fingerprinting and
+`FORBIDDEN_TARGET_PATTERNS` guards, producing `PROPOSED` records only. `orchestration_coordinator.py`
+drives cross-workflow SDLC pipelines (`REPORTED` → `COMPLETED`/`ESCALATED`) with stage-0 approval
+initialization, strict transition validation, `workflow_executions` scope verification, separation-of-duties
+approval checks, artifact manifest verification, and server-receipt-backed ticket sync.
+
 `script_runner` establishes exact current task/execution/revision and operation
 metadata at admission. Each periodic script, cache-restore/export or subsequent
 result check uses its own read-only SQLite authorization transaction, with the

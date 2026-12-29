@@ -4,6 +4,10 @@
 metadata endpoints, non-HTTPS schemes, embedded URL credentials, unapproved private/loopback
 IPs, and cross-origin redirects).
 
+`ticketing_connectors.py` provides constant-time HMAC webhook verification, event parsing,
+and SSRF-guarded (`follow_redirects=False`, pinned origin, redacted errors) `JiraClient`
+and `LinearClient` adapters.
+
 Repository-workspace draft publication keeps a bounded `pull_request` pin in
 its audit receipt only when the provider confirms the canonical number/URL,
 draft status, exact head repository/ref/commit and exact base repository/ref/SHA.

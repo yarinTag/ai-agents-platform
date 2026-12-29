@@ -13,7 +13,7 @@ REFERENCES = {
     "agent_id": "agent", "agentId": "agent", "agent": "agent", "runner_agent_id": "agent", "reviewerAgentId": "agent", "from_agent_id": "agent", "to_agent_id": "agent", "target_agent_id": "agent",
     "requester_agent_id": "agent", "moderator_agent_id": "agent", "manager_agent_id": "agent",
     "project_id": "project", "task_id": "task", "parent_task_id": "task", "parent_run_id": "task", "root_task_id": "task", "run_id": "task",
-    "workflow_id": "workflow", "execution_id": "execution", "connector_id": "connector",
+    "workflow_id": "workflow", "execution_id": "execution", "workflow_execution_id": "execution", "connector_id": "connector",
     "department_id": "department", "dept_id": "department", "interaction_id": "interaction",
     "parent_message_id": "message", "memory_id": None,
 }
@@ -36,7 +36,8 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
         raise HTTPException(403, "This host-global operation is unavailable to tenant accounts.")
     if domain not in {"agents", "projects", "skills", "tasks", "events", "templates", "models", "runtimes",
                       "audit", "auth", "schedules", "approvals", "chat", "war-room", "messages", "teams",
-                      "workflows", "mcp", "organizations", "departments", "governance", "regression", "agent-environments"}:
+                      "workflows", "mcp", "organizations", "departments", "governance", "regression",
+                      "agent-environments", "retrospectives", "orchestrations", "ticketing-ingress", "oidc-sso"}:
         raise HTTPException(403, "No tenant policy is registered for this operation.")
     level = required_level(request, domain)
     if level == 1 and domain != "auth":
@@ -54,7 +55,9 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         try:
             raw = await request.body()
-            if domain in ("governance", "regression") and len(raw) > 262144:
+            if domain == "ticketing-ingress" and len(raw) > 65536:
+                raise HTTPException(413, "Ticketing webhook payloads are limited to 64 KiB.")
+            if domain in ("governance", "regression", "retrospectives", "orchestrations", "oidc-sso") and len(raw) > 262144:
                 raise HTTPException(413, "Capability policy requests are limited to 256 KiB.")
             body = json.loads(raw) if raw else {}
         except (ValueError, UnicodeError):
@@ -62,8 +65,8 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
         if not isinstance(body, dict):
             raise HTTPException(422, "A JSON object is required.")
     execution_input = domain == "workflows" and (path.endswith(("/execute", "/playground")) or "/webhook/" in path)
-    if execution_input:
-        body = {}  # This endpoint body is model input, not an authoring authority document.
+    if execution_input or domain == "ticketing-ingress":
+        body = {}  # This endpoint body is external/model input, not an authoring authority document.
     query = dict(request.query_params)
     if domain == "skills" and path.endswith("/plugins/scan") and any(k in query for k in ("source_mode", "git_repo", "local_path")):
         if not actor.admin:
@@ -133,7 +136,7 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
             if key in LIST_REFERENCES and isinstance(value, list):
                 for identifier in value:
                     resources.require(LIST_REFERENCES[key], identifier, 1 if level == 4 or LIST_REFERENCES[key] == "connector" else level)
-            if key in ("steps", "resources", "authorized_resources") and isinstance(value, list):
+            if key in ("steps", "resources", "authorized_resources", "stages") and isinstance(value, list):
                 for item in value:
                     if isinstance(item, dict):
                         validate(item, depth + 1)

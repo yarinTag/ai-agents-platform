@@ -40,6 +40,9 @@ dev = [
     "pytest-asyncio>=0.21.0"
 ]
 
+[project.scripts]
+agents-platform = "cli.main:app"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
