@@ -139,7 +139,7 @@ def _extract_summary_and_diff(
     if 'raw_excerpt' in redacted_payload:
         evidence_summary['raw_excerpt'] = str(redacted_payload['raw_excerpt'])[:1000]
     elif 'details' in redacted_payload:
-        evidence_summary['details'] = redacted_payload['details']
+        evidence_summary['evidence_details'] = redacted_payload['details']
 
     custom_diff = redacted_payload.get('proposed_diff')
     cleaned_diff = (
@@ -229,6 +229,14 @@ def run_retrospective_analysis(
     fingerprint_sha256 = compute_fingerprint(source_kind, clean_source_id, target_kind, fp_summary)
 
     store.install_retrospectives(conn)
+    existing = store.find_proposal_by_fingerprint(
+        conn, org_id=org_id, dept_id=dept_id, fingerprint_sha256=fingerprint_sha256,
+    )
+    if existing is not None:
+        return {
+            'run': store.get_retrospective_run(conn, org_id=org_id, dept_id=dept_id, run_id=existing['run_id']),
+            'proposal': {**existing, 'deduplicated': True},
+        }
     run_row = store.create_retrospective_run(
         conn,
         org_id=org_id,

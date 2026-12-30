@@ -23,12 +23,13 @@ from storage import orchestrations as store
 from workflows import orchestration_coordinator as coordinator
 
 router = APIRouter()
+receiver = router
 MAX_BODY_BYTES = 65536
-_BINDING_ID_RE = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
+_BINDING_ID_RE = re.compile(r'^[a-z0-9_]{1,64}$')
 
 
 def _env_key(binding_id: str) -> str:
-    return re.sub(r'[^A-Za-z0-9]', '_', binding_id).upper()
+    return binding_id.upper()
 
 
 def _load_db_binding(

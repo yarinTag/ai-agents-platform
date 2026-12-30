@@ -6,15 +6,14 @@ import hmac
 import json
 import sqlite3
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import httpx
 import pytest
 
-from backend.api import orchestrations_api, ticketing_ingress_api
 from backend.dependencies import get_db_manager
-from backend.security import authenticate_request, create_access_token
-from backend.security.identity import load_actor
+from backend.router_registry import register_routers
+from backend.security import create_access_token
 from integrations.mcp_ssrf_guard import SSRFViolationError
 from integrations.ticketing_connectors import (
     JiraClient,
@@ -60,25 +59,20 @@ def _seed_db(tmp_path, name: str = 'o2.db') -> DatabaseManager:
     db.create_organization(id='org2', name='Org 2', slug='org2')
     db.create_department(id='d2', name='Dept 2', organization_id='org2')
     db.create_user(id='admin2', organization_id='org2', email='a2@example.test', full_name='Admin 2', role='ORG_ADMIN')
+    with db._get_connection() as conn:
+        for wid in ('wf-triage', 'wf-rca', 'wf-fix'):
+            conn.execute(
+                "INSERT INTO workflows (id, name, department_id, organization_id, definition_json) VALUES (?, ?, 'd1', 'org1', '{}')",
+                (wid, wid),
+            )
+        conn.commit()
     return db
 
 
 def _build_app(db: DatabaseManager) -> FastAPI:
     app = FastAPI()
     app.dependency_overrides[get_db_manager] = lambda: db
-
-    def _attach_actor(request: Request, _auth=Depends(authenticate_request), _db=Depends(get_db_manager)):
-        request.state.access_actor = load_actor(request, _db)
-
-    app.include_router(
-        orchestrations_api.router,
-        prefix='/api/v1/orchestrations',
-        dependencies=[Depends(_attach_actor)],
-    )
-    app.include_router(
-        ticketing_ingress_api.router,
-        prefix='/api/v1/ticketing-ingress',
-    )
+    register_routers(app)
     return app
 
 
@@ -221,6 +215,8 @@ def test_ticketing_webhook_ingress_hmac_and_delivery_dedup(tmp_path, monkeypatch
         }).encode('utf-8')
         sig = f'sha256={_sign_hex(jira_payload, "jira-wh-secret")}'
 
+        # Hyphenated binding ID rejected (prevents env-key collision with jira_prod)
+        assert client.post('/api/v1/ticketing-ingress/jira/jira-prod', content=jira_payload, headers={'X-Hub-Signature': sig}).status_code == 400
         # Missing signature -> 401
         assert client.post('/api/v1/ticketing-ingress/jira/jira_prod', content=jira_payload).status_code == 401
         # Forged signature -> 401
@@ -267,6 +263,8 @@ def test_ticketing_webhook_ingress_hmac_and_delivery_dedup(tmp_path, monkeypatch
             'data': {'identifier': 'LIN-77', 'title': 'Queue stall'},
         }).encode('utf-8')
         lin_sig = _sign_hex(lin_payload, 'lin-wh-secret')
+        assert client.post('/api/v1/ticketing-ingress/linear/lin_1', content=lin_payload).status_code == 401
+        assert client.post('/api/v1/ticketing-ingress/linear/lin_1', content=lin_payload, headers={'Linear-Signature': 'c' * 64}).status_code == 401
         l1 = client.post('/api/v1/ticketing-ingress/linear/lin_1', content=lin_payload, headers={'Linear-Signature': lin_sig})
         l2 = client.post('/api/v1/ticketing-ingress/linear/lin_1', content=lin_payload, headers={'Linear-Signature': lin_sig})
         assert l1.status_code == 201 and l2.status_code == 200
@@ -354,12 +352,12 @@ def test_three_stage_orchestration_progression_approval_and_escalation(tmp_path,
         )
         assert s1.status_code == 200 and s1.json()['status'] == 'WAITING_APPROVAL' and s1.json()['current_stage_index'] == 2
 
-        # Operator cannot approve (level 3 required)
+        # Operator cannot approve (level 3 required; request_policy masks insufficient dept rank as 404)
         deny = client.post(
             f'/api/v1/orchestrations/runs/{run_id}/approve?department_id=d1',
             headers={'Authorization': f'Bearer {op_tok}'},
         )
-        assert deny.status_code == 403
+        assert deny.status_code == 404
 
         # Admin approves -> FIX_IN_PROGRESS
         ap = client.post(
@@ -442,7 +440,7 @@ def test_orchestration_cross_tenant_isolation_and_rbac(tmp_path, monkeypatch):
             json={'definition_id': def_id, 'idempotency_key': 'iso-1'},
         ).json()['run_id']
 
-        # org2 cannot read org1's run (even querying its own dept d2, or trying d1 which gives 403)
+        # org2 cannot read org1's run (request_policy masks foreign-tenant department d1 as 404 too)
         assert client.get(
             f'/api/v1/orchestrations/runs/{run_id}?department_id=d2',
             headers={'Authorization': f'Bearer {admin2}'},
@@ -450,7 +448,7 @@ def test_orchestration_cross_tenant_isolation_and_rbac(tmp_path, monkeypatch):
         assert client.get(
             f'/api/v1/orchestrations/runs/{run_id}?department_id=d1',
             headers={'Authorization': f'Bearer {admin2}'},
-        ).status_code == 403
+        ).status_code == 404
         assert client.post(
             f'/api/v1/orchestrations/runs/{run_id}/cancel?department_id=d2',
             headers={'Authorization': f'Bearer {admin2}'},

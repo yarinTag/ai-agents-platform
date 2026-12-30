@@ -298,3 +298,4 @@ It also owns the reconciliation action, branch search and partial outcome labels
 `workflowEvaluation.ts` owns bilingual rubric, sample and evaluation labels.
 The sample-size label describes the runs to score per revision.
 It describes the optional background sample percentage in both languages.
+`locales/en.ts` and `locales/he.ts` also keep parity for `retrospectives.*` (including `statusExpired`, `loadFailed`, `adminRequiredTooltip`, `selfApproveBlockedTooltip`) and `orchestrations.*` (including `selfApproveBlockedTooltip`).

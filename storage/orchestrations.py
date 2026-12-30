@@ -14,7 +14,17 @@ RUN_STATUSES = (
 )
 _STATUS_CHECK_SQL = ','.join(f"'{s}'" for s in RUN_STATUSES)
 _TERMINAL_STATUSES = frozenset({'COMPLETED', 'CANCELLED', 'ESCALATED'})
-_NONFINAL_DISALLOWED_STATUSES = frozenset({'COMPLETED', 'CANCELLED', 'ESCALATED', 'WAITING_APPROVAL'})
+_DISALLOWED_STAGE_STATUSES = frozenset({'COMPLETED', 'CANCELLED', 'ESCALATED', 'WAITING_APPROVAL'})
+VALID_TRANSITIONS: dict[str, frozenset[str]] = {
+    'REPORTED': frozenset({'TRIAGED', 'RCA_DONE', 'FIX_IN_PROGRESS', 'WAITING_APPROVAL', 'COMPLETED', 'ESCALATED', 'CANCELLED'}),
+    'TRIAGED': frozenset({'RCA_DONE', 'FIX_IN_PROGRESS', 'PR_OPENED', 'VERIFIED', 'WAITING_APPROVAL', 'COMPLETED', 'ESCALATED', 'CANCELLED'}),
+    'RCA_DONE': frozenset({'FIX_IN_PROGRESS', 'PR_OPENED', 'VERIFIED', 'WAITING_APPROVAL', 'COMPLETED', 'ESCALATED', 'CANCELLED'}),
+    'FIX_IN_PROGRESS': frozenset({'PR_OPENED', 'VERIFIED', 'WAITING_APPROVAL', 'COMPLETED', 'ESCALATED', 'CANCELLED'}),
+    'PR_OPENED': frozenset({'VERIFIED', 'WAITING_APPROVAL', 'COMPLETED', 'ESCALATED', 'CANCELLED'}),
+    'VERIFIED': frozenset({'WAITING_APPROVAL', 'COMPLETED', 'ESCALATED', 'CANCELLED'}),
+    'WAITING_APPROVAL': frozenset({'REPORTED', 'TRIAGED', 'RCA_DONE', 'FIX_IN_PROGRESS', 'PR_OPENED', 'VERIFIED', 'COMPLETED', 'ESCALATED', 'CANCELLED'}),
+    'COMPLETED': frozenset(), 'ESCALATED': frozenset(), 'CANCELLED': frozenset(),
+}
 _RESERVED_CONTEXT_KEYS = frozenset({
     'approved_by', 'approved_at', 'last_artifact_manifest_sha256',
     'pending_approval_stage_index', 'last_completed_by',
@@ -118,6 +128,7 @@ def validate_stages(stages: list[dict[str, Any]]) -> list[dict[str, Any]]:
         raise ValueError('Orchestration stages must be a non-empty list of up to 20 entries.')
     normalized: list[dict[str, Any]] = []
     seen_names: set[str] = set()
+    prev_status: str | None = None
     for idx, raw in enumerate(stages):
         if not isinstance(raw, dict):
             raise ValueError(f'Stage {idx} must be an object.')
@@ -131,10 +142,11 @@ def validate_stages(stages: list[dict[str, Any]]) -> list[dict[str, Any]]:
         run_status = raw.get('run_status')
         if run_status is not None:
             run_status = str(run_status).strip().upper()
-            if run_status not in RUN_STATUSES:
+            if run_status not in RUN_STATUSES or run_status in _DISALLOWED_STAGE_STATUSES:
                 raise ValueError(f'Invalid run_status for stage {name}: {run_status}.')
-            if idx < len(stages) - 1 and run_status in _NONFINAL_DISALLOWED_STATUSES:
-                raise ValueError(f'Invalid non-final run_status for stage {name}: {run_status}.')
+            if prev_status is not None and run_status not in VALID_TRANSITIONS.get(prev_status, frozenset()):
+                raise ValueError(f'Invalid stage run_status transition: {prev_status} -> {run_status}.')
+            prev_status = run_status
         wf_rev = raw.get('workflow_revision')
         if wf_rev is not None and (not isinstance(wf_rev, int) or wf_rev < 1):
             raise ValueError(f'Invalid workflow_revision for stage {name}.')

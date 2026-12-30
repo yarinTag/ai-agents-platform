@@ -11,6 +11,7 @@ from pathlib import Path, PurePosixPath
 import re
 import shutil
 import stat
+import sys
 from typing import Any
 
 from cryptography.hazmat.primitives import serialization
@@ -160,9 +161,10 @@ def build_airgap_bundle(
         for rel, full_src in _iter_safe_files(src_path):
             dest_rel = _validate_rel_path(f"{cat}/{rel.as_posix()}")
             dest_key = dest_rel.as_posix()
-            if dest_key in _RESERVED_NAMES or dest_key in seen_dest:
+            dest_fold = dest_key.lower()
+            if dest_fold in _RESERVED_NAMES or dest_fold in seen_dest:
                 raise BundleBuildError(f"Duplicate or reserved bundle path: {dest_key}.")
-            seen_dest.add(dest_key)
+            seen_dest.add(dest_fold)
             planned.append((cat, dest_rel, full_src))
 
     planned.sort(key=lambda item: item[1].as_posix())
@@ -226,11 +228,15 @@ def main(argv: list[str] | None = None) -> int:
         sources.append(("migrations", args.migrations_dir))
     if args.wheels_dir:
         sources.append(("wheels", args.wheels_dir))
-    for item in args.artifact:
-        sources.append(_parse_kv(item, "--artifact"))
-    digests = dict(_parse_kv(item, "--image-digest") for item in args.image_digest)
-    key_pem = Path(args.private_key).read_bytes()
-    result = build_airgap_bundle(args.output_dir, sources=sources, private_key_pem=key_pem, image_digests=digests)
+    try:
+        for item in args.artifact:
+            sources.append(_parse_kv(item, "--artifact"))
+        digests = dict(_parse_kv(item, "--image-digest") for item in args.image_digest)
+        key_pem = Path(args.private_key).read_bytes()
+        result = build_airgap_bundle(args.output_dir, sources=sources, private_key_pem=key_pem, image_digests=digests)
+    except BundleBuildError as exc:
+        print(f"BUILD FAILED: {exc}", file=sys.stderr)
+        return 1
     print(json.dumps(result, sort_keys=True))
     return 0
 

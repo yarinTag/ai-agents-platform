@@ -26,6 +26,7 @@ _DENIED_ENV_KEYS = frozenset({
     'PATH', 'NODE_OPTIONS', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'DYLD_INSERT_LIBRARIES', 'DYLD_LIBRARY_PATH',
     'COMSPEC', 'PATHEXT', 'HOME', 'USERPROFILE', 'SHELL', 'ENV', 'BASH_ENV', 'PROMPT_COMMAND',
 })
+_SAFE_SYSTEM_PATH = os.defpath
 _DENIED_ENV_PREFIXES: tuple[str, ...] = ('PYTHON', 'GIT_')
 _GIT_HARDENING_ARGS: tuple[str, ...] = (
     '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.pager=cat', '-c', 'diff.external=',
@@ -69,16 +70,11 @@ class HarnessExecutionResult:
     patch: PatchEvidence | None = None
 
 
-def _utc_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
-
+def _utc_iso() -> str: return datetime.now(timezone.utc).isoformat()
 def validate_timeout_seconds(timeout_seconds: int) -> int:
     if type(timeout_seconds) is not int or timeout_seconds <= 0 or timeout_seconds > MAX_TIMEOUT_SECONDS:
         raise HarnessSecurityError(f'timeout_seconds must be an integer between 1 and {MAX_TIMEOUT_SECONDS}.')
     return timeout_seconds
-
-
 def validate_model_name(model: str, *, allow_empty: bool = True) -> str:
     cleaned = (model or '').strip()
     if not cleaned:
@@ -88,8 +84,6 @@ def validate_model_name(model: str, *, allow_empty: bool = True) -> str:
     if not _MODEL_PATTERN.fullmatch(cleaned):
         raise HarnessSecurityError(f'Invalid harness model identifier: {cleaned!r}.')
     return cleaned
-
-
 def _is_denied_env_key(name: str) -> bool:
     upper = name.upper()
     return upper in _DENIED_ENV_KEYS or upper.startswith(_DENIED_ENV_PREFIXES)
@@ -200,10 +194,10 @@ def build_stripped_env(
         selected[key] = value
     env = strip_secrets(selected, keep=explicit)
     # Re-filter so PLATFORM_AGENT_ENV_PASSTHROUGH cannot widen the caller's allowlist.
-    return {
-        k: v for k, v in env.items()
-        if not _is_denied_env_key(k) and (k in _SAFE_BASE_ENV_KEYS or k in explicit)
-    }
+    result = {k: v for k, v in env.items() if not _is_denied_env_key(k) and (k in _SAFE_BASE_ENV_KEYS or k in explicit)}
+    if os.name != 'nt' and _SAFE_SYSTEM_PATH:
+        result['PATH'] = _SAFE_SYSTEM_PATH
+    return result
 
 
 def verify_harness_capability(
@@ -337,7 +331,13 @@ def build_patch_evidence(handle: SandboxHandle, *, max_patch_bytes: int = MAX_PA
 
 def _terminate_process_group(proc: subprocess.Popen[bytes]) -> None:
     if os.name == 'nt':
-        proc.kill()
+        try:
+            res = subprocess.run(['taskkill', '/T', '/F', '/PID', str(proc.pid)], stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, timeout=5, shell=False, check=False)
+            if res.returncode != 0 and proc.poll() is None:
+                proc.kill()
+        except (OSError, subprocess.SubprocessError):
+            proc.kill()
         return
     try:
         os.killpg(proc.pid, signal.SIGKILL)
@@ -355,12 +355,15 @@ def run_bounded_subprocess(
         outcome = executor(argv, cwd=cwd, env=env, timeout_seconds=timeout_seconds)
         return {
             'exit_code': int(outcome['exit_code']), 'stdout': str(outcome.get('stdout', ''))[:max_output_bytes],
-            'stderr': str(outcome.get('stderr', ''))[:max_output_bytes],
-            'timed_out': bool(outcome.get('timed_out', False)), 'pid': outcome.get('pid'),
+            'stderr': str(outcome.get('stderr', ''))[:max_output_bytes], 'timed_out': bool(outcome.get('timed_out', False)),
+            'pid': outcome.get('pid'), 'terminated': bool(outcome.get('terminated', True)),
         }
     cmd = list(argv)
-    if cmd and not os.path.isabs(cmd[0]):
-        cmd[0] = shutil.which(cmd[0]) or cmd[0]
+    if cmd:
+        if not os.path.isabs(cmd[0]):
+            cmd[0] = shutil.which(cmd[0]) or cmd[0]
+        if os.path.splitext(cmd[0])[1].lower() in ('.cmd', '.bat'):
+            raise HarnessSecurityError(f'Batch script shim rejected; direct executable required: {cmd[0]!r}.')
     popen_kwargs: dict[str, Any] = {
         'cwd': str(cwd), 'env': env, 'stdin': subprocess.DEVNULL,
         'stdout': subprocess.PIPE, 'stderr': subprocess.PIPE, 'shell': False, 'text': False,
@@ -400,12 +403,8 @@ class CodingHarnessAdapter(ABC):
     ALLOWED_EXTRA_FLAGS: Mapping[str, str] = MappingProxyType({})
 
     def __init__(self, *, conn: Any = None, secret_key: str | None = None,
-                 executor: Callable[..., dict[str, Any]] | None = None,
-                 clock: Callable[[], datetime] | None = None):
-        self._conn = conn
-        self._secret_key = secret_key
-        self._executor = executor
-        self._clock = clock
+                 executor: Callable[..., dict[str, Any]] | None = None, clock: Callable[[], datetime] | None = None):
+        self._conn, self._secret_key, self._executor, self._clock = conn, secret_key, executor, clock
 
     def _check_capability(self, request: HarnessExecutionRequest) -> dict[str, Any]:
         return verify_harness_capability(
@@ -444,10 +443,8 @@ class CodingHarnessAdapter(ABC):
         handle.last_pid, handle.last_exit_code = outcome['pid'], outcome['exit_code']
         handle.timed_out = outcome['timed_out']
         handle.terminated = bool(outcome.get('terminated', True))
-        if not handle.terminated:
-            handle.termination_detail = 'process_not_confirmed_terminated'
-        else:
-            handle.termination_detail = 'timed_out_killed' if outcome['timed_out'] else 'exited'
+        handle.termination_detail = ('process_not_confirmed_terminated' if not handle.terminated
+                                     else ('timed_out_killed' if outcome['timed_out'] else 'exited'))
         return HarnessExecutionResult(
             harness_id=self.harness_id, attempt_id=request.attempt_id, exit_code=outcome['exit_code'],
             stdout=outcome['stdout'], stderr=outcome['stderr'], timed_out=outcome['timed_out'],
@@ -457,7 +454,6 @@ class CodingHarnessAdapter(ABC):
 
     @abstractmethod
     def prepare_sandbox(self, request: HarnessExecutionRequest) -> SandboxHandle: ...
-
     @abstractmethod
     def run_edit_step(self, handle: SandboxHandle, request: HarnessExecutionRequest) -> HarnessExecutionResult: ...
 
@@ -489,8 +485,5 @@ class HarnessRegistry:
             raise KeyError(f'Unknown coding harness: {harness_id}.')
         return self._adapters[harness_id]
 
-    def has(self, harness_id: str) -> bool:
-        return harness_id in self._adapters
-
-    def list_ids(self) -> tuple[str, ...]:
-        return tuple(sorted(self._adapters))
+    def has(self, harness_id: str) -> bool: return harness_id in self._adapters
+    def list_ids(self) -> tuple[str, ...]: return tuple(sorted(self._adapters))

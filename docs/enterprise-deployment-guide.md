@@ -66,7 +66,7 @@ For private PKI or internal identity providers:
 
 1. Store **public CA certificates only** in a Kubernetes ConfigMap (default key `ca-bundle.pem`).
 2. Set `customCaBundleConfigMap` in Helm values. The API and worker Deployments mount the file read-only at `/etc/ssl/custom/ca-bundle.pem` and export `PLATFORM_CUSTOM_CA_BUNDLE`.
-3. `resolve_custom_ca_bundle()` validates that the path exists, is a regular file within 1 MiB, contains no `PRIVATE KEY` markers, parses as valid X.509 certificate PEM data, and loads cleanly into `ssl.create_default_context(cafile=...)`.
+3. `resolve_custom_ca_bundle()` validates that the path exists, is a regular file within 192 KiB (`MAX_CA_BUNDLE_BYTES = 196608`, fitting within `request_policy.py`'s 256 KiB JSON limit), contains no `PRIVATE KEY` markers, parses as valid X.509 certificate PEM data, and loads cleanly into `ssl.create_default_context(cafile=...)`.
 
 ---
 
@@ -80,10 +80,10 @@ Chart location: `deploy/helm/ai-agents-platform/`
 - `serviceAccount.automountServiceAccountToken: false` (also enforced on every Pod spec).
 - Pod `securityContext`: `runAsNonRoot: true`, UID/GID/fsGroup `10001`, `seccompProfile.type: RuntimeDefault`.
 - Container `securityContext`: `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, `runAsNonRoot: true`, `capabilities.drop: ["ALL"]`, `seccompProfile.type: RuntimeDefault`.
-- Writable `emptyDir` mounts restricted to `/tmp` (plus `/var/cache/nginx` and `/var/run` for dashboard).
+- Writable `emptyDir` mounts restricted to `/tmp` and `/var/lib/agents-platform` (`PLATFORM_TENANT_STORAGE_ROOT=/var/lib/agents-platform/tenants`) for API/worker, plus `/var/cache/nginx` and `/var/run` for dashboard. Storage backend selection uses `PLATFORM_STORAGE_BACKEND_CONFIG` mounted as a regular file via `subPath` when `storageBackendConfigMap` is set (replacing unused `DATABASE_URL`).
 - Explicit CPU/memory `requests` and `limits` on all workloads.
 - `PodDisruptionBudget` (`policy/v1`, `minAvailable: 1`) for API, worker, and dashboard.
-- `NetworkPolicy` default-deny egress and default-deny ingress (`policyTypes: [Ingress]`, `ingress: []`), plus explicit ingress rules for ingress controller -> dashboard (`8080`) and API (`8000`) and dashboard -> API (`8000`), and explicit egress rules for DNS (`kube-system`, port 53 TCP/UDP), database CIDRs (`env.postgresPort`, default `5432`), and RabbitMQ CIDRs (`env.rabbitmqPort`, default `5671`). Add IdP HTTPS (`443`) egress rules via `networkPolicy.extraEgressRules` when remote JWKS fetches are used.
+- `NetworkPolicy` default-deny egress and default-deny ingress (`policyTypes: [Ingress]`, `ingress: []`), plus explicit ingress rules for ingress controller -> dashboard (`8080`) and API (`8000`) and dashboard -> API (`8000`), dashboard egress restricted to DNS (`53`) and API (`api.port`), and backend (`api`/`worker`) egress for DNS (`kube-system`, port 53 TCP/UDP), database CIDRs (`env.postgresPort`, default `5432`), RabbitMQ CIDRs (`env.rabbitmqPort`, default `5671`), and `networkPolicy.extraEgressRules`. Add IdP HTTPS (`443`) egress rules via `networkPolicy.extraEgressRules` when remote JWKS fetches are used.
 - Dashboard runs on unprivileged port `8080`. The production dashboard container image must configure nginx to listen on `8080` as a non-root user.
 
 ### Example Render / Install Command
@@ -140,7 +140,7 @@ python deploy/airgap/verify_airgap_bundle.py \
 Verifier guarantees (zero network access):
 
 - Verifies Ed25519 signature over raw `manifest.json` bytes and confirms canonical JSON encoding.
-- Confirms `signer_public_key_sha256` matches the supplied verification key.
+- Confirms `signer_public_key_sha256` is present, non-empty, and matches the supplied verification key.
 - Fails closed on any symlink, special file, missing artifact, byte/size/SHA-256 mismatch, or unexpected extra file in the bundle directory.
 
 ---

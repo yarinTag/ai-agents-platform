@@ -1,7 +1,7 @@
 """Cross-workflow orchestration definitions and SDLC pipeline runs API (Phase O2)."""
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -12,6 +12,15 @@ from storage import orchestrations as store
 from workflows import orchestration_coordinator as coordinator
 
 router = APIRouter()
+OrchestrationStatus = Literal[
+    'REPORTED', 'TRIAGED', 'RCA_DONE', 'FIX_IN_PROGRESS', 'PR_OPENED',
+    'VERIFIED', 'WAITING_APPROVAL', 'COMPLETED', 'ESCALATED', 'CANCELLED',
+]
+StageOutcome = Literal['SUCCEEDED', 'FAILED', 'BUDGET_EXCEEDED']
+
+
+def _actor_id(actor) -> str:
+    return actor.user_id or f"service:{getattr(actor, 'service', None) or 'unknown'}"
 
 
 class StageSpec(BaseModel):
@@ -54,7 +63,7 @@ class AdvanceRunRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     stage_index: int = Field(..., ge=0)
     workflow_execution_id: str = Field(..., min_length=1, max_length=128)
-    outcome: str = Field(..., min_length=1, max_length=40)
+    outcome: StageOutcome
     artifact_manifest: Optional[list[dict[str, Any]]] = None
     output_summary: Optional[dict[str, Any]] = None
 
@@ -95,7 +104,7 @@ def create_orchestration_definition(
                 name=body.name,
                 description=body.description,
                 stages=[s.model_dump() for s in body.stages],
-                actor_id=actor.user_id or 'admin',
+                actor_id=_actor_id(actor),
             )
             conn.commit()
             return result
@@ -123,7 +132,7 @@ def revise_orchestration_definition(
                 definition_id=definition_id,
                 expected_revision=body.expected_revision,
                 stages=[s.model_dump() for s in body.stages],
-                actor_id=actor.user_id or 'admin',
+                actor_id=_actor_id(actor),
                 name=body.name,
                 description=body.description,
             )
@@ -139,7 +148,7 @@ def revise_orchestration_definition(
 def list_orchestration_runs(
     request: Request,
     department_id: str = Query(..., min_length=1),
-    status: Optional[str] = Query(default=None, max_length=40),
+    status: Optional[OrchestrationStatus] = Query(default=None),
     definition_id: Optional[str] = Query(default=None, max_length=128),
     db: DatabaseManager = Depends(get_db_manager),
 ):
@@ -173,7 +182,7 @@ def create_orchestration_run(
                 dept_id=department_id,
                 definition_id=body.definition_id,
                 idempotency_key=body.idempotency_key,
-                actor_id=actor.user_id or 'operator',
+                actor_id=_actor_id(actor),
                 source_provider=body.source_provider,
                 external_ticket_id=body.external_ticket_id,
                 ticket_title=body.ticket_title,
@@ -232,7 +241,7 @@ def advance_orchestration_run(
                 outcome=body.outcome,
                 artifact_manifest=body.artifact_manifest,
                 output_summary=body.output_summary,
-                actor_id=actor.user_id or 'operator',
+                actor_id=_actor_id(actor),
             )
             conn.commit()
             return result
@@ -259,7 +268,7 @@ def approve_orchestration_run(
                 org_id=actor.organization_id,
                 dept_id=department_id,
                 run_id=orchestration_run_id,
-                actor_id=actor.user_id or 'manager',
+                actor_id=_actor_id(actor),
             )
             conn.commit()
             return result

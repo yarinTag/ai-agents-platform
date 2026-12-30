@@ -34,9 +34,9 @@ def _setup_env(tmp_path):
     db.create_user(id='u_admin', organization_id='org1', email='admin@org1.test', full_name='Admin', role='ORG_ADMIN')
     db.create_user(id='u_org2', organization_id='org2', email='mgr@org2.test', full_name='Org2Mgr', role='ORG_ADMIN')
 
-    db.assign_user_department('u_member', 'dept1', 'MEMBER')
-    db.assign_user_department('u_operator', 'dept1', 'OPERATOR')
-    db.assign_user_department('u_manager', 'dept1', 'MANAGER')
+    db.add_user_to_department('dept1', 'u_member', 'MEMBER')
+    db.add_user_to_department('dept1', 'u_operator', 'OPERATOR')
+    db.add_user_to_department('dept1', 'u_manager', 'MANAGER')
 
     with db._get_connection() as conn:
         conn.execute(

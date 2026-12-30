@@ -4,34 +4,57 @@ from pathlib import Path
 _CONFIG_TEMPLATE = """# AI Agents Platform Developer CLI configuration.
 # Never commit or store API tokens or secrets in this file.
 # Set AGENTS_PLATFORM_TOKEN in your environment instead.
+# Substitute your org/department IDs and workflow/agent/connector IDs before `sync`.
 server_url: "http://127.0.0.1:8000"
 department_id: "dept-default"
 """
 
-_TRIAGE_WORKFLOW_TEMPLATE = """id: triage
+_TRIAGE_WORKFLOW_TEMPLATE = """# Before running `agents-platform sync`:
+# - Replace `agent_id: default-agent` with an authorized agent ID in your org/department.
+# - Replace `workspace.connector_id`, `workspace.repository`, and the pinned 40-hex
+#   commit SHA in `workspace.ref` with your governed GitHub connector and target repo.
+# - After syncing this workflow, update `regression/suite.json`'s `workflow_id`
+#   (and `workflow_revision`) to match the server-assigned workflow ID.
+id: triage
 name: Issue Triage
-description: Classify incoming issues and summarize reproduction steps.
+description: Deterministic script.run workflow compatible with regression suites.
 webhook_enabled: true
 steps:
   - key: classify
     name: Classify Issue
+    type: script.run
     agent_id: default-agent
-    prompt_template: >
-      Inspect the incoming issue payload and classify severity, component,
-      and missing reproduction details.
     timeout_seconds: 180
+    params:
+      script:
+        interpreter: python
+        path: scripts/classify.py
+      workspace:
+        connector_id: repo
+        repository: team/sample
+        ref: "0000000000000000000000000000000000000000"
+        mode: read
   - key: respond
     name: Draft Triage Summary
+    type: script.run
     agent_id: default-agent
     depends_on:
       - classify
-    prompt_template: >
-      Produce a concise triage summary and suggested next owner based on
-      the classification output.
     timeout_seconds: 180
+    params:
+      script:
+        interpreter: python
+        path: scripts/respond.py
+      workspace:
+        connector_id: repo
+        repository: team/sample
+        ref: "0000000000000000000000000000000000000000"
+        mode: read
 """
 
-_PR_REVIEW_WORKFLOW_TEMPLATE = """id: pr-review
+_PR_REVIEW_WORKFLOW_TEMPLATE = """# Before running `agents-platform sync`:
+# - Replace `agent_id: default-agent` with an authorized agent ID in your org/department.
+id: pr-review
 name: Pull Request Review
 description: Multi-stage automated code quality and security review workflow.
 webhook_enabled: true

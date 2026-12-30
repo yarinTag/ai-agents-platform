@@ -37,7 +37,7 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
     if domain not in {"agents", "projects", "skills", "tasks", "events", "templates", "models", "runtimes",
                       "audit", "auth", "schedules", "approvals", "chat", "war-room", "messages", "teams",
                       "workflows", "mcp", "organizations", "departments", "governance", "regression",
-                      "agent-environments", "retrospectives", "orchestrations", "ticketing-ingress", "oidc-sso"}:
+                      "agent-environments", "retrospectives", "orchestrations", "oidc-sso"}:
         raise HTTPException(403, "No tenant policy is registered for this operation.")
     level = required_level(request, domain)
     if level == 1 and domain != "auth":
@@ -55,8 +55,6 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         try:
             raw = await request.body()
-            if domain == "ticketing-ingress" and len(raw) > 65536:
-                raise HTTPException(413, "Ticketing webhook payloads are limited to 64 KiB.")
             if domain in ("governance", "regression", "retrospectives", "orchestrations", "oidc-sso") and len(raw) > 262144:
                 raise HTTPException(413, "Capability policy requests are limited to 256 KiB.")
             body = json.loads(raw) if raw else {}
@@ -65,7 +63,7 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
         if not isinstance(body, dict):
             raise HTTPException(422, "A JSON object is required.")
     execution_input = domain == "workflows" and (path.endswith(("/execute", "/playground")) or "/webhook/" in path)
-    if execution_input or domain == "ticketing-ingress":
+    if execution_input:
         body = {}  # This endpoint body is external/model input, not an authoring authority document.
     query = dict(request.query_params)
     if domain == "skills" and path.endswith("/plugins/scan") and any(k in query for k in ("source_mode", "git_repo", "local_path")):
@@ -132,7 +130,14 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
             if kind and value:
                 if value == "__workflow_runner__" and key == "agent_id" and domain == "workflows":
                     continue
-                resources.require(kind, value, 1 if level == 4 or kind in ("project", "connector") else level)
+                if (domain == "orchestrations" and key == "workflow_execution_id"
+                        and str(body.get("outcome") or "").upper() in ("FAILED", "BUDGET_EXCEEDED")):
+                    continue
+                req_level = 1 if (
+                    level == 4 or kind in ("project", "connector")
+                    or (domain == "orchestrations" and key == "workflow_id")
+                ) else level
+                resources.require(kind, value, req_level)
             if key in LIST_REFERENCES and isinstance(value, list):
                 for identifier in value:
                     resources.require(LIST_REFERENCES[key], identifier, 1 if level == 4 or LIST_REFERENCES[key] == "connector" else level)

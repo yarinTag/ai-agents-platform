@@ -5,7 +5,9 @@ users, keyed by `metricsScope` and passing `activeDepartmentId` and `canManage`.
 `OrchestrationsPage.tsx` (`/orchestrations`) and `RetrospectivesPage.tsx` (`/retrospectives`)
 provide EN/HE RTL consoles for cross-workflow SDLC ticket pipelines and manager-approved
 retrospective proposals, wired in `App.tsx`, `AppSidebar.tsx`, `i18n/navigation.ts`, and
-`i18n/locales/{en,he}.ts`.
+`i18n/locales/{en,he}.ts`. Both pages enforce separation-of-duties / admin approval guards with
+explanatory tooltips, stale-request sequence guards, `actingId` mutation locking, server error
+detail surfacing, and AntD v6 props (`Alert` `title`, `Space` `orientation`).
 
 Workflow Logs passes execution and step IDs to the recent and historical event timelines so finished calls with saved output can load scoped pages on demand.
 

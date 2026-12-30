@@ -15,6 +15,10 @@ from workflows.retrospective_engine import (
 router = APIRouter()
 
 
+def _actor_id(actor) -> str:
+    return actor.user_id or f"service:{getattr(actor, 'service', None) or 'unknown'}"
+
+
 class TriggerRetrospectiveRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     source_kind: Literal['PR_REVERT', 'PR_REVIEW', 'REGRESSION_FAILURE', 'WORKFLOW_FAILURE']
@@ -94,7 +98,7 @@ def trigger_retrospective(
                 conn,
                 org_id=actor.organization_id,
                 dept_id=department_id,
-                actor_id=actor.user_id or 'operator',
+                actor_id=_actor_id(actor),
                 source_kind=body.source_kind,
                 source_id=body.source_id,
                 evidence_payload=body.evidence_payload,
@@ -140,7 +144,7 @@ def approve_retrospective_proposal(
                 org_id=actor.organization_id,
                 dept_id=department_id,
                 proposal_id=proposal_id,
-                reviewer_id=actor.user_id or 'manager',
+                reviewer_id=_actor_id(actor),
                 review_note=body.review_note,
             )
             conn.commit()
@@ -171,7 +175,7 @@ def reject_retrospective_proposal(
                 org_id=actor.organization_id,
                 dept_id=department_id,
                 proposal_id=proposal_id,
-                reviewer_id=actor.user_id or 'manager',
+                reviewer_id=_actor_id(actor),
                 review_note=body.review_note,
             )
             conn.commit()

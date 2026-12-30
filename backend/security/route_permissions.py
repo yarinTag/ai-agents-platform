@@ -32,9 +32,6 @@ ROUTE_PERMISSIONS = {
         operate='create_orchestration_run advance_orchestration_run cancel_orchestration_run',
         manage='create_orchestration_definition revise_orchestration_definition approve_orchestration_run',
     ),
-    'ticketing-ingress': rules(
-        operate='ingest_jira_webhook ingest_linear_webhook',
-    ),
     'oidc-sso': rules(
         admin='get_oidc_config put_oidc_config verify_oidc_token_endpoint',
     ),

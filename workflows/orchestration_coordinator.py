@@ -13,18 +13,7 @@ _SHA256_RE = re.compile(r'^[0-9a-f]{64}$')
 _VALID_OUTCOMES = frozenset({'SUCCEEDED', 'FAILED', 'BUDGET_EXCEEDED'})
 _DEFAULT_STAGE_STATUSES = ('TRIAGED', 'RCA_DONE', 'FIX_IN_PROGRESS', 'PR_OPENED', 'VERIFIED')
 
-VALID_TRANSITIONS: dict[str, frozenset[str]] = {
-    'REPORTED': frozenset({'TRIAGED', 'RCA_DONE', 'FIX_IN_PROGRESS', 'WAITING_APPROVAL', 'COMPLETED', 'ESCALATED', 'CANCELLED'}),
-    'TRIAGED': frozenset({'RCA_DONE', 'FIX_IN_PROGRESS', 'PR_OPENED', 'VERIFIED', 'WAITING_APPROVAL', 'COMPLETED', 'ESCALATED', 'CANCELLED'}),
-    'RCA_DONE': frozenset({'FIX_IN_PROGRESS', 'PR_OPENED', 'VERIFIED', 'WAITING_APPROVAL', 'COMPLETED', 'ESCALATED', 'CANCELLED'}),
-    'FIX_IN_PROGRESS': frozenset({'PR_OPENED', 'VERIFIED', 'WAITING_APPROVAL', 'COMPLETED', 'ESCALATED', 'CANCELLED'}),
-    'PR_OPENED': frozenset({'VERIFIED', 'WAITING_APPROVAL', 'COMPLETED', 'ESCALATED', 'CANCELLED'}),
-    'VERIFIED': frozenset({'WAITING_APPROVAL', 'COMPLETED', 'ESCALATED', 'CANCELLED'}),
-    'WAITING_APPROVAL': frozenset({'TRIAGED', 'RCA_DONE', 'FIX_IN_PROGRESS', 'PR_OPENED', 'VERIFIED', 'COMPLETED', 'ESCALATED', 'CANCELLED'}),
-    'COMPLETED': frozenset(),
-    'ESCALATED': frozenset({'CANCELLED'}),
-    'CANCELLED': frozenset(),
-}
+VALID_TRANSITIONS = store.VALID_TRANSITIONS
 
 
 def _utc_now_iso() -> str:
@@ -99,7 +88,7 @@ def _verify_workflow_execution(
     ).fetchone()
     if 'organization_id' in exec_cols:
         row = conn.execute(
-            'SELECT workflow_id, organization_id, department_id FROM workflow_executions WHERE id=?',
+            'SELECT workflow_id, organization_id, department_id, status FROM workflow_executions WHERE id=?',
             (workflow_execution_id,),
         ).fetchone()
     elif has_wf:
@@ -107,7 +96,7 @@ def _verify_workflow_execution(
         if 'organization_id' not in wf_cols:
             raise LookupError('Workflow execution organization scope cannot be verified.')
         row = conn.execute(
-            """SELECT e.workflow_id, e.department_id, w.organization_id
+            """SELECT e.workflow_id, e.department_id, e.status, w.organization_id
                FROM workflow_executions e
                JOIN workflows w ON w.id = e.workflow_id
                WHERE e.id=?""",
@@ -119,6 +108,8 @@ def _verify_workflow_execution(
         raise LookupError('Workflow execution not found in this organization and department.')
     if stage_workflow_id and row['workflow_id'] != stage_workflow_id:
         raise ValueError('Workflow execution does not belong to the expected stage workflow.')
+    if str(row['status'] or '').upper() != 'COMPLETED':
+        raise ValueError(f"Workflow execution {workflow_execution_id} is not COMPLETED.")
 
 
 def start_orchestration_run(
@@ -339,7 +330,7 @@ def approve_and_resume(
         raise PermissionError('Separation of duties: run creator or last stage completer cannot self-approve.')
     idx = int(run['current_stage_index'])
     next_stage = run['definition_stages'][idx]
-    target_status = next_stage.get('run_status') or _stage_target_status(max(0, idx - 1))
+    target_status = next_stage.get('run_status') or ('REPORTED' if idx == 0 else _stage_target_status(idx - 1))
     assert_transition('WAITING_APPROVAL', target_status)
     updated = store.advance_stage(
         conn,

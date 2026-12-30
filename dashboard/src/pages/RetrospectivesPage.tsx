@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -11,6 +11,7 @@ import {
   Space,
   Table,
   Tag,
+  Tooltip,
   Typography,
   message,
 } from 'antd';
@@ -30,7 +31,7 @@ import {
   retrospectivesApi,
 } from '../services/retrospectivesApi';
 
-type StatusFilter = 'ALL' | 'PROPOSED' | 'APPROVED' | 'REJECTED';
+type StatusFilter = 'ALL' | 'PROPOSED' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
 
 const STATUS_COLORS: Record<RetrospectiveStatus, string> = {
   PROPOSED: 'processing',
@@ -44,32 +45,90 @@ const RetrospectivesPage: React.FC = () => {
   const { activeDepartmentId, user } = useAuth();
   const permissions = usePermissions();
 
+  const userId = user?.id ?? '';
+  const scopeKey = `${activeDepartmentId ?? ''}:${userId}`;
+  const requestSeqRef = useRef(0);
+
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('PROPOSED');
-  const [proposals, setProposals] = useState<RetrospectiveProposal[]>([]);
-  const [selected, setSelected] = useState<RetrospectiveProposal | null>(null);
-  const [reviewNote, setReviewNote] = useState('');
+  const [proposalsState, setProposalsState] = useState<{ scope: string; items: RetrospectiveProposal[] }>({
+    scope: scopeKey,
+    items: [],
+  });
+  const [selectedState, setSelectedState] = useState<{ scope: string; proposal: RetrospectiveProposal | null }>({
+    scope: scopeKey,
+    proposal: null,
+  });
+  const [reviewNoteState, setReviewNoteState] = useState<{ scope: string; note: string }>({
+    scope: scopeKey,
+    note: '',
+  });
   const [loading, setLoading] = useState(false);
   const [actingId, setActingId] = useState<string | null>(null);
 
+  const proposals = proposalsState.scope === scopeKey ? proposalsState.items : [];
+  const selected = selectedState.scope === scopeKey ? selectedState.proposal : null;
+  const reviewNote = reviewNoteState.scope === scopeKey ? reviewNoteState.note : '';
+
+  const setSelected = useCallback(
+    (proposal: RetrospectiveProposal | null) => {
+      setSelectedState({ scope: scopeKey, proposal });
+    },
+    [scopeKey]
+  );
+
+  const setReviewNote = useCallback(
+    (note: string) => {
+      setReviewNoteState({ scope: scopeKey, note });
+    },
+    [scopeKey]
+  );
+
   const loadProposals = useCallback(async () => {
     if (!activeDepartmentId) return;
+    const seq = ++requestSeqRef.current;
+    const currentScope = `${activeDepartmentId}:${userId}`;
     setLoading(true);
     try {
       const statusParam = statusFilter === 'ALL' ? undefined : statusFilter;
       const list = await retrospectivesApi.listProposals(activeDepartmentId, statusParam);
-      setProposals(list);
+      if (seq !== requestSeqRef.current) return;
+      setProposalsState({ scope: currentScope, items: list });
     } catch {
-      setProposals([]);
+      if (seq !== requestSeqRef.current) return;
+      message.error(t('retrospectives.loadFailed', undefined, 'Failed to load retrospective proposals'));
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [activeDepartmentId, statusFilter]);
+  }, [activeDepartmentId, userId, statusFilter, t]);
 
   useEffect(() => {
-    setSelected(null);
-    setReviewNote('');
-    void loadProposals();
-  }, [activeDepartmentId, user?.id, loadProposals]);
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) void loadProposals();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadProposals]);
+
+  const getApproveGuard = (p: RetrospectiveProposal) => {
+    const requiresAdmin = p.target_kind === 'MEMORY' && Boolean(p.target_ref);
+    const isAuthor = Boolean(userId && p.created_by === userId);
+    const blocked = (requiresAdmin && !permissions.isAdmin) || isAuthor;
+    let tooltip = '';
+    if (isAuthor) {
+      tooltip = t('retrospectives.selfApproveBlockedTooltip', undefined, 'Authors cannot approve their own proposals');
+    } else if (requiresAdmin && !permissions.isAdmin) {
+      tooltip = t(
+        'retrospectives.adminRequiredTooltip',
+        undefined,
+        'Organization Admin role required to approve memory proposals'
+      );
+    }
+    return { blocked, tooltip };
+  };
 
   const handleApprove = async (proposal: RetrospectiveProposal, note?: string) => {
     if (!activeDepartmentId) return;
@@ -81,11 +140,20 @@ const RetrospectivesPage: React.FC = () => {
         note?.trim() || undefined
       );
       message.success(t('retrospectives.approvedSuccess', undefined, 'Proposal approved'));
-      setSelected((prev) => (prev?.proposal_id === proposal.proposal_id ? updated : prev));
+      setSelectedState((prev) =>
+        prev.scope === scopeKey && prev.proposal?.proposal_id === proposal.proposal_id
+          ? { scope: scopeKey, proposal: updated }
+          : prev
+      );
       setReviewNote('');
       void loadProposals();
-    } catch {
-      message.error(t('retrospectives.actionFailed', undefined, 'Proposal action failed'));
+    } catch (err) {
+      const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      message.error(
+        typeof detail === 'string' && detail
+          ? detail
+          : t('retrospectives.actionFailed', undefined, 'Proposal action failed')
+      );
     } finally {
       setActingId(null);
     }
@@ -101,14 +169,56 @@ const RetrospectivesPage: React.FC = () => {
         note?.trim() || undefined
       );
       message.success(t('retrospectives.rejectedSuccess', undefined, 'Proposal rejected'));
-      setSelected((prev) => (prev?.proposal_id === proposal.proposal_id ? updated : prev));
+      setSelectedState((prev) =>
+        prev.scope === scopeKey && prev.proposal?.proposal_id === proposal.proposal_id
+          ? { scope: scopeKey, proposal: updated }
+          : prev
+      );
       setReviewNote('');
       void loadProposals();
-    } catch {
-      message.error(t('retrospectives.actionFailed', undefined, 'Proposal action failed'));
+    } catch (err) {
+      const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      message.error(
+        typeof detail === 'string' && detail
+          ? detail
+          : t('retrospectives.actionFailed', undefined, 'Proposal action failed')
+      );
     } finally {
       setActingId(null);
     }
+  };
+
+  const renderDecisionButtons = (proposal: RetrospectiveProposal, note?: string, size?: 'small') => {
+    const approveGuard = getApproveGuard(proposal);
+    const isActing = actingId === proposal.proposal_id;
+    return (
+      <>
+        <Tooltip title={approveGuard.blocked ? approveGuard.tooltip : undefined}>
+          <span style={{ display: 'inline-block' }}>
+            <Button
+              size={size}
+              type="primary"
+              icon={<CheckOutlined />}
+              loading={isActing}
+              disabled={approveGuard.blocked || isActing}
+              onClick={() => void handleApprove(proposal, note)}
+            >
+              {t('retrospectives.approve', undefined, 'Approve')}
+            </Button>
+          </span>
+        </Tooltip>
+        <Button
+          size={size}
+          danger
+          icon={<CloseOutlined />}
+          loading={isActing}
+          disabled={isActing}
+          onClick={() => void handleReject(proposal, note)}
+        >
+          {t('retrospectives.reject', undefined, 'Reject')}
+        </Button>
+      </>
+    );
   };
 
   if (!activeDepartmentId) {
@@ -116,7 +226,7 @@ const RetrospectivesPage: React.FC = () => {
       <Alert
         type="info"
         showIcon
-        message={t(
+        title={t(
           'retrospectives.selectDepartment',
           undefined,
           'Select a department to view retrospective proposals.'
@@ -126,7 +236,7 @@ const RetrospectivesPage: React.FC = () => {
   }
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+    <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
       <div
         style={{
           display: 'flex',
@@ -160,6 +270,7 @@ const RetrospectivesPage: React.FC = () => {
               { label: t('retrospectives.statusProposed', undefined, 'Proposed'), value: 'PROPOSED' },
               { label: t('retrospectives.statusApproved', undefined, 'Approved'), value: 'APPROVED' },
               { label: t('retrospectives.statusRejected', undefined, 'Rejected'), value: 'REJECTED' },
+              { label: t('retrospectives.statusExpired', undefined, 'Expired'), value: 'EXPIRED' },
             ]}
           />
           <Button icon={<ReloadOutlined />} onClick={() => void loadProposals()} loading={loading}>
@@ -235,28 +346,7 @@ const RetrospectivesPage: React.FC = () => {
                     >
                       {t('retrospectives.inspect', undefined, 'Inspect')}
                     </Button>
-                    {permissions.canManage && p.status === 'PROPOSED' && (
-                      <>
-                        <Button
-                          size="small"
-                          type="primary"
-                          icon={<CheckOutlined />}
-                          loading={actingId === p.proposal_id}
-                          onClick={() => void handleApprove(p)}
-                        >
-                          {t('retrospectives.approve', undefined, 'Approve')}
-                        </Button>
-                        <Button
-                          size="small"
-                          danger
-                          icon={<CloseOutlined />}
-                          loading={actingId === p.proposal_id}
-                          onClick={() => void handleReject(p)}
-                        >
-                          {t('retrospectives.reject', undefined, 'Reject')}
-                        </Button>
-                      </>
-                    )}
+                    {permissions.canManage && p.status === 'PROPOSED' && renderDecisionButtons(p, undefined, 'small')}
                   </Space>
                 ),
               },
@@ -276,13 +366,15 @@ const RetrospectivesPage: React.FC = () => {
         }
       >
         {selected && (
-          <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
             <Descriptions size="small" column={2} bordered>
               <Descriptions.Item label={t('retrospectives.colStatus', undefined, 'Status')}>
                 <Tag color={STATUS_COLORS[selected.status] || 'default'}>{selected.status}</Tag>
               </Descriptions.Item>
               <Descriptions.Item label={t('retrospectives.colTarget', undefined, 'Target')}>
-                <Tag color="purple">{selected.target_kind}</Tag>{' '}
+                <Tag color={selected.target_kind === 'MEMORY' ? 'purple' : 'geekblue'}>
+                  {selected.target_kind}
+                </Tag>{' '}
                 {selected.target_ref && <code>{selected.target_ref}</code>}
               </Descriptions.Item>
               <Descriptions.Item label={t('retrospectives.colSource', undefined, 'Source')}>
@@ -345,14 +437,14 @@ const RetrospectivesPage: React.FC = () => {
               <Alert
                 type="info"
                 showIcon
-                message={t('retrospectives.reviewNoteLabel', undefined, 'Review Note')}
+                title={t('retrospectives.reviewNoteLabel', undefined, 'Review Note')}
                 description={selected.review_note}
               />
             )}
 
             {permissions.canManage && selected.status === 'PROPOSED' && (
               <Card size="small">
-                <Space direction="vertical" size="small" style={{ width: '100%' }}>
+                <Space orientation="vertical" size="small" style={{ width: '100%' }}>
                   <Input.TextArea
                     rows={2}
                     maxLength={500}
@@ -360,24 +452,7 @@ const RetrospectivesPage: React.FC = () => {
                     onChange={(e) => setReviewNote(e.target.value)}
                     placeholder={t('retrospectives.reviewNotePlaceholder', undefined, 'Optional review note...')}
                   />
-                  <Space>
-                    <Button
-                      type="primary"
-                      icon={<CheckOutlined />}
-                      loading={actingId === selected.proposal_id}
-                      onClick={() => void handleApprove(selected, reviewNote)}
-                    >
-                      {t('retrospectives.approve', undefined, 'Approve')}
-                    </Button>
-                    <Button
-                      danger
-                      icon={<CloseOutlined />}
-                      loading={actingId === selected.proposal_id}
-                      onClick={() => void handleReject(selected, reviewNote)}
-                    >
-                      {t('retrospectives.reject', undefined, 'Reject')}
-                    </Button>
-                  </Space>
+                  <Space>{renderDecisionButtons(selected, reviewNote)}</Space>
                 </Space>
               </Card>
             )}

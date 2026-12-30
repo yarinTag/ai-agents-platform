@@ -39,14 +39,11 @@ BEDROCK_PRICING: dict[str, dict[str, float]] = {
     'meta.llama3-3-70b-instruct-v1:0': {'input': 0.72, 'output': 0.72},
 }
 
-_TRUNCATION_STOP_REASONS = frozenset({
-    'max_tokens', 'length', 'model_context_window_exceeded', 'content_filtered',
-})
-_MAX_TOKENS_CAP = 2**53
-_REQUEST_FRAMING_BYTES = 4096
+_TRUNCATION_STOP_REASONS = frozenset({'max_tokens', 'length', 'model_context_window_exceeded', 'content_filtered'})
+_MAX_TOKENS_CAP, _REQUEST_FRAMING_BYTES = 2**53, 4096
+_CACHE_CREATE_MULT, _CACHE_READ_MULT = Decimal('1.25'), Decimal('0.10')
 _RESERVED_EXTRA_BODY_KEYS: frozenset[str] = frozenset({
-    'max_tokens', 'max_new_tokens', 'max_gen_len', 'system',
-    'messages', 'prompt', 'anthropic_version', 'inferenceconfig',
+    'max_tokens', 'max_new_tokens', 'max_gen_len', 'system', 'messages', 'prompt', 'anthropic_version', 'inferenceconfig',
 })
 
 
@@ -85,14 +82,20 @@ def _is_valid_token_count(value: Any) -> bool:
     return type(value) is int and 0 <= value <= _MAX_TOKENS_CAP
 
 
-def estimate_cost_usd(model_id: str, input_tokens: int, output_tokens: int) -> float:
-    """Compute exact USD cost from the explicit Bedrock per-1M-token pricing table."""
+def estimate_cost_usd(
+    model_id: str, input_tokens: int, output_tokens: int,
+    *, cache_creation_input_tokens: int = 0, cache_read_input_tokens: int = 0,
+) -> float:
+    """Compute exact USD cost from the Bedrock per-1M-token pricing table (with prompt caching rates)."""
     resolved = validate_bedrock_model(model_id)
-    if not _is_valid_token_count(input_tokens) or not _is_valid_token_count(output_tokens):
+    if not all(_is_valid_token_count(v) for v in (input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens)):
         raise BedrockAdapterError('Token counts must be non-negative integers.')
     rates = BEDROCK_PRICING[resolved]
+    in_rate = Decimal(str(rates['input']))
     cost = (
-        Decimal(input_tokens) * Decimal(str(rates['input']))
+        Decimal(input_tokens) * in_rate
+        + Decimal(cache_creation_input_tokens) * in_rate * _CACHE_CREATE_MULT
+        + Decimal(cache_read_input_tokens) * in_rate * _CACHE_READ_MULT
         + Decimal(output_tokens) * Decimal(str(rates['output']))
     ) / Decimal('1000000')
     return float(cost)
@@ -124,7 +127,7 @@ def _extract_strict_usage(api: str, data: dict[str, Any]) -> dict[str, Any] | No
                 return None
             if 'total_tokens' in usage:
                 tot = usage['total_tokens']
-                if not _is_valid_token_count(tot) or tot != inp + out:
+                if not _is_valid_token_count(tot) or tot not in (inp + out, inp + cache_create + cache_read + out):
                     return None
             return {
                 'input_tokens': inp,
@@ -219,8 +222,11 @@ class BedrockAdapter:
         self._boto_client = None
 
     @staticmethod
-    def estimate_cost_usd(model_id: str, input_tokens: int, output_tokens: int) -> float:
-        return estimate_cost_usd(model_id, input_tokens, output_tokens)
+    def estimate_cost_usd(
+        model_id: str, input_tokens: int, output_tokens: int,
+        *, cache_creation_input_tokens: int = 0, cache_read_input_tokens: int = 0,
+    ) -> float:
+        return estimate_cost_usd(model_id, input_tokens, output_tokens, cache_creation_input_tokens=cache_creation_input_tokens, cache_read_input_tokens=cache_read_input_tokens)
 
     def _get_boto_client(self):
         if self._boto_client is not None:
@@ -427,15 +433,17 @@ class BedrockAdapter:
             self._get_boto_client()  # Fail before creating a reservation if boto3 is absent.
 
         effective_max = _effective_max_tokens(api, payload)
-        input_upper = len(json.dumps(payload, ensure_ascii=False).encode('utf-8')) + _REQUEST_FRAMING_BYTES
-        reserved_usd = estimate_cost_usd(resolved, input_upper, effective_max)
+        raw_payload = json.dumps(payload, ensure_ascii=False)
+        input_upper = len(raw_payload.encode('utf-8')) + _REQUEST_FRAMING_BYTES
+        has_cacheable = bool(system) or 'cache_control' in raw_payload or 'cachePoint' in raw_payload
+        reserved_usd = estimate_cost_usd(
+            resolved, 0 if has_cacheable else input_upper, effective_max,
+            cache_creation_input_tokens=input_upper if has_cacheable else 0,
+        )
         pricing_meta = {
-            'provider': self.provider_id,
-            'model': resolved,
-            'region': self.region,
-            'api': api,
-            'rates_per_million': BEDROCK_PRICING[resolved],
-            'source': 'BEDROCK_CATALOG',
+            'provider': self.provider_id, 'model': resolved, 'region': self.region, 'api': api,
+            'rates_per_million': BEDROCK_PRICING[resolved], 'source': 'BEDROCK_CATALOG',
+            'cache_multipliers': {'creation': 1.25, 'read': 0.10},
         }
         reservation_id = reserve(db, context, reserved_usd, pricing_meta)
 
@@ -476,19 +484,16 @@ class BedrockAdapter:
                 reason='invalid_or_missing_usage',
             )
 
-        billable_input = (
-            usage['input_tokens']
-            + usage.get('cache_creation_input_tokens', 0)
-            + usage.get('cache_read_input_tokens', 0)
+        cache_create = usage.get('cache_creation_input_tokens', 0)
+        cache_read = usage.get('cache_read_input_tokens', 0)
+        billable_input = usage['input_tokens'] + cache_create + cache_read
+        actual_usd = estimate_cost_usd(
+            resolved, usage['input_tokens'], usage['output_tokens'],
+            cache_creation_input_tokens=cache_create, cache_read_input_tokens=cache_read,
         )
-        actual_usd = estimate_cost_usd(resolved, billable_input, usage['output_tokens'])
         settle(db, reservation_id, actual_usd=actual_usd, usage=usage)
         result.update({
-            'reservation_id': reservation_id,
-            'reservation_state': 'SETTLED',
-            'reserved_usd': reserved_usd,
-            'cost_usd': actual_usd,
-            'input_tokens': billable_input,
-            'output_tokens': usage['output_tokens'],
+            'reservation_id': reservation_id, 'reservation_state': 'SETTLED', 'reserved_usd': reserved_usd,
+            'cost_usd': actual_usd, 'input_tokens': billable_input, 'output_tokens': usage['output_tokens'],
         })
         return result

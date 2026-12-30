@@ -139,8 +139,8 @@ def verify_airgap_bundle(
 
     signer_fp = manifest.get("signer_public_key_sha256")
     expected_fp = hashlib.sha256(raw_pub).hexdigest()
-    if signer_fp is not None and (not isinstance(signer_fp, str) or not hmac.compare_digest(signer_fp, expected_fp)):
-        raise BundleVerificationError("Manifest signer_public_key_sha256 does not match verification key.")
+    if not isinstance(signer_fp, str) or not signer_fp or not hmac.compare_digest(signer_fp, expected_fp):
+        raise BundleVerificationError("Manifest signer_public_key_sha256 is missing or does not match verification key.")
 
     image_digests = manifest.get("image_digests", {})
     if not isinstance(image_digests, dict):

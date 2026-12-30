@@ -11,21 +11,29 @@ always rejected and no host fallback is permitted.
 validation, pre-dispatch `hosted_budget.reserve()`, and fail-closed `UNKNOWN` reservation
 retention on ambiguous/malformed usage. Bedrock rejects reserved keys (`max_tokens`,
 `max_new_tokens`, `max_gen_len`, `system`, `messages`, `prompt`, `anthropic_version`,
-`inferenceConfig`) in `extra_body` and computes `reserved_usd` from the finalized
-payload's effective output token limit. Azure OpenAI disables ambient env proxy trust
+`inferenceConfig`) in `extra_body`, computes `reserved_usd` from the finalized
+payload's effective output token limit (applying a `1.25x` input-rate margin when
+`system` or cacheable blocks are present), accepts InvokeModel `total_tokens`
+matching either `inp + out` or `inp + cache_create + cache_read + out`, and
+prices `cache_creation_input_tokens` at `1.25x` and `cache_read_input_tokens` at
+`0.10x` input rate. Azure OpenAI disables ambient env proxy trust
 (`trust_env=False`) and caps streamed non-SSE response bodies at 4 MiB before JSON
 parsing. `resolve_model_for_provider` checks the active provider's catalog before
 calling `provider_for_model` so shared IDs (e.g. `direct_azure_openai` `gpt-4o-mini`)
 are not rewritten. `runtime/coding_harnesses/` (`contract.py`, `codex_harness.py`,
 `cursor_harness.py`) enforces `attempt_capabilities` verification, workspace
-containment, strict per-harness `ALLOWED_EXTRA_FLAGS` allowlists (rejecting `--`,
-short flags, and unallowlisted flags), dangerous loader/execution env key blocking in
-`env_allowlist`/`env_overrides` with `strip_secrets()` executed after merging overrides,
-hardened stripped-env `_git()` invocations (`core.fsmonitor=false`,
-`core.hooksPath=/dev/null`, `core.pager=cat`, `diff.external=`, `--no-textconv`),
-process-group isolation and kill-on-timeout (`start_new_session`/`os.killpg` on POSIX,
-`CREATE_NEW_PROCESS_GROUP`/`proc.kill()` on Windows), and SHA-256 patch evidence
-extraction.
+containment, `approval_mode` validation in `('suggest', 'auto-edit')` for both
+Codex and Cursor adapters, strict per-harness `ALLOWED_EXTRA_FLAGS` allowlists
+(rejecting `--`, short flags, and unallowlisted flags), dangerous loader/execution
+env key blocking in `env_allowlist`/`env_overrides` (keeping `PATH` forbidden while
+injecting read-only `_SAFE_SYSTEM_PATH` = `os.defpath` on POSIX) with
+`strip_secrets()` executed after merging overrides, `.cmd`/`.bat` shim rejection in
+`run_bounded_subprocess`, hardened stripped-env `_git()` invocations
+(`core.fsmonitor=false`, `core.hooksPath=/dev/null`, `core.pager=cat`,
+`diff.external=`, `--no-textconv`), process-group isolation and tree-kill on timeout
+(`start_new_session`/`os.killpg` on POSIX, `CREATE_NEW_PROCESS_GROUP` +
+`taskkill /T /F /PID` with `proc.kill()` fallback on Windows), preserved
+`terminated` flags from custom executors, and SHA-256 patch evidence extraction.
 
 `finalize_run` waits for the actual Direct worker exit before saving terminal
 task status or invoking completion callbacks. An unsuccessful exit after a

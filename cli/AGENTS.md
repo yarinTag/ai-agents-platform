@@ -7,8 +7,10 @@ regression suites from local Git-tracked `.agents-platform/` directories.
 
 - `cli/__init__.py` — Package version (`__version__`).
 - `cli/commands_init.py` — `init_workspace(target_dir, *, force=False)` scaffolds
-  `.agents-platform/config.yaml`, `workflows/triage.yaml`, `workflows/pr-review.yaml`,
-  and `regression/suite.json` with path-containment checks and no-overwrite protection.
+  `.agents-platform/config.yaml`, `workflows/triage.yaml` (deterministic `script.run` +
+  read-only `workspace` matching `regression/planner.py`, with substitution comments),
+  `workflows/pr-review.yaml` (with agent substitution comments), and
+  `regression/suite.json` with path-containment checks and no-overwrite protection.
 - `cli/commands_sync.py` —
   - `validate_workspace(target_dir)` validates `.agents-platform/workflows/*.yaml`
     using `workflows.parser.WorkflowParser.from_yaml` and

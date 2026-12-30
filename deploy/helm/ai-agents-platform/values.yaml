@@ -79,8 +79,14 @@ dashboard:
 customCaBundleConfigMap: ""
 customCaBundleKey: ca-bundle.pem
 
+# Optional ConfigMap containing key "storage-backend.json" mounted as a regular file
+# (via subPath) for PLATFORM_STORAGE_BACKEND_CONFIG.
+storageBackendConfigMap: ""
+storageBackendConfigKey: storage-backend.json
+tenantStorageRoot: /var/lib/agents-platform/tenants
+
 env:
-  # Secret containing JWT_SECRET_KEY, DATABASE_URL, and RABBITMQ_URL.
+  # Secret containing JWT_SECRET_KEY and RABBITMQ_URL.
   existingSecret: ""
   corsOrigins: ""
   postgresPort: 5432

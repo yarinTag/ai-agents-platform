@@ -19,7 +19,7 @@ ROLE_RANKS: dict[str, int] = {"MEMBER": 1, "OPERATOR": 2, "MANAGER": 3, "ORG_ADM
 DEFAULT_CLOCK_SKEW_SECONDS = 60
 MAX_CLOCK_SKEW_SECONDS = 300
 MAX_TOKEN_LENGTH = 16384
-MAX_CA_BUNDLE_BYTES = 1024 * 1024
+MAX_CA_BUNDLE_BYTES = 196608
 MAX_JWKS_BYTES = 256 * 1024
 MIN_RSA_KEY_BITS = 2048
 _DOMAIN_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
@@ -79,7 +79,7 @@ def _validate_ca_bundle_pem(ca_bundle_pem: str | None) -> str | None:
         return None
     raw = cleaned.encode("utf-8")
     if len(raw) > MAX_CA_BUNDLE_BYTES:
-        raise ValueError("CA bundle PEM exceeds maximum allowed size (1 MiB).")
+        raise ValueError("CA bundle PEM exceeds maximum allowed size (192 KiB).")
     if _PRIVATE_KEY_MARKER in cleaned.upper():
         raise ValueError("CA bundle PEM must contain public certificates only, never private keys.")
     try:
@@ -154,7 +154,7 @@ def resolve_custom_ca_bundle(env_var: str = "PLATFORM_CUSTOM_CA_BUNDLE") -> str 
         raise ValueError(f"{env_var} must reference an existing regular file.")
     size = path.stat().st_size
     if size <= 0 or size > MAX_CA_BUNDLE_BYTES:
-        raise ValueError(f"{env_var} file size must be between 1 byte and 1 MiB.")
+        raise ValueError(f"{env_var} file size must be between 1 byte and 192 KiB.")
     _validate_ca_bundle_pem(path.read_bytes().decode("utf-8", errors="strict"))
     ssl.create_default_context(cafile=str(path))
     return str(path)

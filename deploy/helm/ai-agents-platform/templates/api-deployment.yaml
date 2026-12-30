@@ -47,17 +47,18 @@ spec:
           env:
             - name: PLATFORM_CORS_ORIGINS
               value: {{ .Values.env.corsOrigins | quote }}
+            - name: PLATFORM_TENANT_STORAGE_ROOT
+              value: {{ .Values.tenantStorageRoot | default "/var/lib/agents-platform/tenants" | quote }}
+            {{- if .Values.storageBackendConfigMap }}
+            - name: PLATFORM_STORAGE_BACKEND_CONFIG
+              value: "/etc/agents-platform/{{ .Values.storageBackendConfigKey }}"
+            {{- end }}
             {{- if .Values.env.existingSecret }}
             - name: JWT_SECRET_KEY
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.env.existingSecret }}
                   key: JWT_SECRET_KEY
-            - name: DATABASE_URL
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.env.existingSecret }}
-                  key: DATABASE_URL
             - name: RABBITMQ_URL
               valueFrom:
                 secretKeyRef:
@@ -94,6 +95,14 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: platform-data
+              mountPath: /var/lib/agents-platform
+            {{- if .Values.storageBackendConfigMap }}
+            - name: storage-backend-config
+              mountPath: /etc/agents-platform/{{ .Values.storageBackendConfigKey }}
+              subPath: {{ .Values.storageBackendConfigKey }}
+              readOnly: true
+            {{- end }}
             {{- if .Values.customCaBundleConfigMap }}
             - name: custom-ca-bundle
               mountPath: /etc/ssl/custom
@@ -102,6 +111,16 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: platform-data
+          emptyDir: {}
+        {{- if .Values.storageBackendConfigMap }}
+        - name: storage-backend-config
+          configMap:
+            name: {{ .Values.storageBackendConfigMap }}
+            items:
+              - key: {{ .Values.storageBackendConfigKey }}
+                path: {{ .Values.storageBackendConfigKey }}
+        {{- end }}
         {{- if .Values.customCaBundleConfigMap }}
         - name: custom-ca-bundle
           configMap:

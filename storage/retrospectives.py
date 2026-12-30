@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 import hashlib
 import json
+import sqlite3
 import uuid
 from typing import Any
 
@@ -182,31 +183,69 @@ def create_proposal(
     if not run_row:
         raise LookupError('Retrospective run not found in this department.')
 
-    existing = conn.execute(
-        """SELECT * FROM retrospective_proposals
-           WHERE organization_id=? AND department_id=? AND fingerprint_sha256=? AND status='PROPOSED'""",
-        (org_id, dept_id, fingerprint_sha256),
-    ).fetchone()
+    existing = find_proposal_by_fingerprint(
+        conn, org_id=org_id, dept_id=dept_id,
+        fingerprint_sha256=fingerprint_sha256, statuses=('PROPOSED',),
+    )
     if existing:
-        return {**_decode_proposal(existing), 'deduplicated': True}
+        return {**existing, 'deduplicated': True}
 
     proposal_id = 'rprop_' + uuid.uuid4().hex[:12]
     now_iso = _utc_now().isoformat()
     clean_ref = target_ref.strip() if isinstance(target_ref, str) and target_ref.strip() else None
-    conn.execute(
-        """INSERT INTO retrospective_proposals (
-            proposal_id, run_id, organization_id, department_id, source_kind, source_id,
-            fingerprint_sha256, evidence_sha256, evidence_summary_json, target_kind,
-            target_ref, proposed_diff_json, status, created_by, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PROPOSED', ?, ?)""",
-        (
-            proposal_id, run_id, org_id, dept_id, source_kind, source_id.strip(),
-            fingerprint_sha256, evidence_sha256, _canonical(evidence_summary), target_kind,
-            clean_ref, _canonical(proposed_diff), created_by, now_iso,
-        ),
-    )
+    try:
+        conn.execute(
+            """INSERT INTO retrospective_proposals (
+                proposal_id, run_id, organization_id, department_id, source_kind, source_id,
+                fingerprint_sha256, evidence_sha256, evidence_summary_json, target_kind,
+                target_ref, proposed_diff_json, status, created_by, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PROPOSED', ?, ?)""",
+            (
+                proposal_id, run_id, org_id, dept_id, source_kind, source_id.strip(),
+                fingerprint_sha256, evidence_sha256, _canonical(evidence_summary), target_kind,
+                clean_ref, _canonical(proposed_diff), created_by, now_iso,
+            ),
+        )
+    except sqlite3.IntegrityError:
+        existing = find_proposal_by_fingerprint(
+            conn, org_id=org_id, dept_id=dept_id,
+            fingerprint_sha256=fingerprint_sha256, statuses=('PROPOSED',),
+        )
+        if existing is not None:
+            return {**existing, 'deduplicated': True}
+        raise
     created = get_proposal(conn, org_id=org_id, dept_id=dept_id, proposal_id=proposal_id)
     return {**created, 'deduplicated': False}
+
+
+def find_proposal_by_fingerprint(
+    conn, *, org_id: str, dept_id: str, fingerprint_sha256: str,
+    statuses: tuple[str, ...] = ('PROPOSED', 'APPROVED', 'REJECTED'),
+) -> dict[str, Any] | None:
+    """Return an existing proposal matching (org_id, dept_id, fingerprint_sha256) in statuses."""
+    install_retrospectives(conn)
+    if not statuses:
+        return None
+    placeholders = ', '.join('?' for _ in statuses)
+    row = conn.execute(
+        f"""SELECT * FROM retrospective_proposals
+            WHERE organization_id=? AND department_id=? AND fingerprint_sha256=?
+              AND status IN ({placeholders})
+            ORDER BY CASE status WHEN 'PROPOSED' THEN 0 WHEN 'APPROVED' THEN 1 ELSE 2 END,
+                     created_at DESC, rowid DESC LIMIT 1""",
+        (org_id, dept_id, fingerprint_sha256, *statuses),
+    ).fetchone()
+    return _decode_proposal(row) if row else None
+
+
+def get_retrospective_run(conn, *, org_id: str, dept_id: str, run_id: str) -> dict[str, Any] | None:
+    """Fetch a single retrospective run scoped to organization and department."""
+    install_retrospectives(conn)
+    row = conn.execute(
+        'SELECT * FROM retrospective_runs WHERE organization_id=? AND department_id=? AND run_id=?',
+        (org_id, dept_id, run_id),
+    ).fetchone()
+    return _decode_run(row) if row else None
 
 
 def get_proposal(conn, *, org_id: str, dept_id: str, proposal_id: str) -> dict[str, Any]:
@@ -363,6 +402,10 @@ def approve_proposal(
         raise ValueError(f"Proposal is {proposal['status']} and cannot be approved.")
     if reviewer_id == proposal['created_by']:
         raise PermissionError('Separation of duties: proposal author cannot self-approve.')
+    target_ref = proposal.get('target_ref')
+    if proposal['target_kind'] == 'MEMORY' and isinstance(target_ref, str) and target_ref.strip():
+        if not _resolve_valid_project_id(conn, org_id=org_id, proposal=proposal):
+            raise LookupError('Target project not found in organization.')
     now_iso = _utc_now().isoformat()
     note = review_note.strip()[:500] if isinstance(review_note, str) and review_note.strip() else None
     cur = conn.execute(

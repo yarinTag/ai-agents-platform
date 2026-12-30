@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Drawer, Empty, Select, Space, Steps, Table, Tabs, Tag, Typography, message } from 'antd';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Button, Card, Drawer, Empty, Select, Space, Steps, Table, Tabs, Tag, Tooltip, Typography, message } from 'antd';
 import {
   ApartmentOutlined,
   CheckOutlined,
@@ -20,41 +20,17 @@ import {
 } from '../services/orchestrationsApi';
 
 const PIPELINE_ORDER: OrchestrationStatus[] = [
-  'REPORTED',
-  'TRIAGED',
-  'RCA_DONE',
-  'FIX_IN_PROGRESS',
-  'PR_OPENED',
-  'VERIFIED',
-  'COMPLETED',
+  'REPORTED', 'TRIAGED', 'RCA_DONE', 'FIX_IN_PROGRESS', 'PR_OPENED', 'VERIFIED', 'COMPLETED',
 ];
-
-const ALL_STATUSES: OrchestrationStatus[] = [
-  ...PIPELINE_ORDER,
-  'WAITING_APPROVAL',
-  'ESCALATED',
-  'CANCELLED',
-];
-
+const ALL_STATUSES: OrchestrationStatus[] = [...PIPELINE_ORDER, 'WAITING_APPROVAL', 'ESCALATED', 'CANCELLED'];
 const STATUS_COLORS: Record<OrchestrationStatus, string> = {
-  REPORTED: 'default',
-  TRIAGED: 'cyan',
-  RCA_DONE: 'geekblue',
-  FIX_IN_PROGRESS: 'processing',
-  PR_OPENED: 'purple',
-  VERIFIED: 'lime',
-  WAITING_APPROVAL: 'warning',
-  COMPLETED: 'success',
-  ESCALATED: 'error',
-  CANCELLED: 'default',
+  REPORTED: 'default', TRIAGED: 'cyan', RCA_DONE: 'geekblue', FIX_IN_PROGRESS: 'processing',
+  PR_OPENED: 'purple', VERIFIED: 'lime', WAITING_APPROVAL: 'warning', COMPLETED: 'success',
+  ESCALATED: 'error', CANCELLED: 'default',
 };
-
-const TERMINAL_STATUSES = new Set<OrchestrationStatus>(['COMPLETED', 'CANCELLED']);
-
+const TERMINAL_STATUSES = new Set<OrchestrationStatus>(['COMPLETED', 'CANCELLED', 'ESCALATED']);
 const DARK_SURFACE_STYLE: React.CSSProperties = {
-  background: 'rgba(15, 23, 42, 0.78)',
-  border: '1px solid rgba(56, 189, 248, 0.2)',
-  borderRadius: 10,
+  background: 'rgba(15, 23, 42, 0.78)', border: '1px solid rgba(56, 189, 248, 0.2)', borderRadius: 10,
 };
 
 function buildStageSteps(run: OrchestrationRun) {
@@ -83,15 +59,28 @@ function buildStageSteps(run: OrchestrationRun) {
 }
 
 const OrchestrationsPage: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, dir } = useTranslation();
+  const isRtl = dir === 'rtl';
   const { activeDepartmentId, user } = useAuth();
   const permissions = usePermissions();
+  const userId = user?.id ?? '';
+  const scopeKey = `${activeDepartmentId ?? ''}:${userId}`;
+  const requestSeqRef = useRef(0);
 
-  const [definitions, setDefinitions] = useState<OrchestrationDefinition[]>([]);
-  const [runs, setRuns] = useState<OrchestrationRun[]>([]);
+  const [definitionsState, setDefinitionsState] = useState<{ scope: string; items: OrchestrationDefinition[] }>({ scope: scopeKey, items: [] });
+  const [runsState, setRunsState] = useState<{ scope: string; items: OrchestrationRun[] }>({ scope: scopeKey, items: [] });
   const [statusFilter, setStatusFilter] = useState<OrchestrationStatus | 'ALL'>('ALL');
-  const [selectedRun, setSelectedRun] = useState<OrchestrationRun | null>(null);
+  const [selectedRunState, setSelectedRunState] = useState<{ scope: string; run: OrchestrationRun | null }>({ scope: scopeKey, run: null });
   const [loading, setLoading] = useState(false);
+  const [actingId, setActingId] = useState<string | null>(null);
+
+  const definitions = definitionsState.scope === scopeKey ? definitionsState.items : [];
+  const runs = runsState.scope === scopeKey ? runsState.items : [];
+  const selectedRun = selectedRunState.scope === scopeKey ? selectedRunState.run : null;
+  const setSelectedRun = (run: OrchestrationRun | null) => setSelectedRunState({ scope: scopeKey, run });
+
+  const isRunSodBlocked = (r: OrchestrationRun) =>
+    Boolean(userId && (r.created_by === userId || r.context?.last_completed_by === userId));
 
   const statusLabel = useCallback(
     (status: OrchestrationStatus) => t(`orchestrations.status${status}`, undefined, status.replace(/_/g, ' ')),
@@ -100,6 +89,8 @@ const OrchestrationsPage: React.FC = () => {
 
   const loadAll = useCallback(async () => {
     if (!activeDepartmentId) return;
+    const seq = ++requestSeqRef.current;
+    const currentScope = `${activeDepartmentId}:${userId}`;
     setLoading(true);
     try {
       const filter = statusFilter === 'ALL' ? undefined : statusFilter;
@@ -107,45 +98,119 @@ const OrchestrationsPage: React.FC = () => {
         orchestrationsApi.listDefinitions(activeDepartmentId),
         orchestrationsApi.listRuns(activeDepartmentId, filter),
       ]);
-      setDefinitions(defs);
-      setRuns(runList);
-      setSelectedRun((prev) => (prev ? runList.find((r) => r.run_id === prev.run_id) || null : null));
+      if (seq !== requestSeqRef.current) return;
+      setDefinitionsState({ scope: currentScope, items: defs });
+      setRunsState({ scope: currentScope, items: runList });
+      setSelectedRunState((prev) =>
+        prev.scope === currentScope && prev.run
+          ? { scope: currentScope, run: runList.find((r) => r.run_id === prev.run!.run_id) || prev.run }
+          : prev
+      );
     } catch {
-      setDefinitions([]);
-      setRuns([]);
+      if (seq !== requestSeqRef.current) return;
       message.error(t('orchestrations.loadFailed', undefined, 'Failed to load orchestrations'));
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [activeDepartmentId, statusFilter, t]);
+  }, [activeDepartmentId, userId, statusFilter, t]);
 
   useEffect(() => {
-    setSelectedRun(null);
-    void loadAll();
-  }, [activeDepartmentId, user?.id, loadAll]);
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) void loadAll();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadAll]);
 
-  const handleApprove = async (run: OrchestrationRun) => {
+  const executeRunAction = async (
+    run: OrchestrationRun,
+    action: () => Promise<OrchestrationRun>,
+    successMsg: string
+  ) => {
     if (!activeDepartmentId) return;
+    setActingId(run.run_id);
     try {
-      const updated = await orchestrationsApi.approveRun(activeDepartmentId, run.run_id);
-      message.success(t('orchestrations.approvedSuccess', undefined, 'Stage approved and run resumed'));
-      setSelectedRun(updated);
+      const updated = await action();
+      message.success(successMsg);
+      setSelectedRunState((prev) =>
+        prev.scope === scopeKey && prev.run?.run_id === run.run_id ? { scope: scopeKey, run: updated } : prev
+      );
       void loadAll();
-    } catch {
-      message.error(t('orchestrations.actionFailed', undefined, 'Orchestration action failed'));
+    } catch (err) {
+      const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      message.error(
+        typeof detail === 'string' && detail
+          ? detail
+          : t('orchestrations.actionFailed', undefined, 'Orchestration action failed')
+      );
+    } finally {
+      setActingId(null);
     }
   };
 
-  const handleCancel = async (run: OrchestrationRun) => {
-    if (!activeDepartmentId) return;
-    try {
-      const updated = await orchestrationsApi.cancelRun(activeDepartmentId, run.run_id, 'Cancelled from dashboard');
-      message.success(t('orchestrations.cancelledSuccess', undefined, 'Orchestration run cancelled'));
-      setSelectedRun(updated);
-      void loadAll();
-    } catch {
-      message.error(t('orchestrations.actionFailed', undefined, 'Orchestration action failed'));
-    }
+  const handleApprove = (run: OrchestrationRun) =>
+    executeRunAction(
+      run,
+      () => orchestrationsApi.approveRun(activeDepartmentId!, run.run_id),
+      t('orchestrations.approvedSuccess', undefined, 'Stage approved and run resumed')
+    );
+
+  const handleCancel = (run: OrchestrationRun) =>
+    executeRunAction(
+      run,
+      () => orchestrationsApi.cancelRun(activeDepartmentId!, run.run_id, 'Cancelled from dashboard'),
+      t('orchestrations.cancelledSuccess', undefined, 'Orchestration run cancelled')
+    );
+
+  const renderRunActions = (run: OrchestrationRun) => {
+    const isSodBlocked = isRunSodBlocked(run);
+    const isActing = actingId === run.run_id;
+    return (
+      <>
+        {permissions.canManage && run.status === 'WAITING_APPROVAL' && (
+          <Tooltip
+            title={
+              isSodBlocked
+                ? t(
+                    'orchestrations.selfApproveBlockedTooltip',
+                    undefined,
+                    'Separation of duties: creator or last stage completer cannot approve'
+                  )
+                : undefined
+            }
+          >
+            <span style={{ display: 'inline-block' }}>
+              <Button
+                size="small"
+                type="primary"
+                icon={<CheckOutlined />}
+                loading={isActing}
+                disabled={isSodBlocked || isActing}
+                onClick={() => void handleApprove(run)}
+              >
+                {t('orchestrations.approve', undefined, 'Approve')}
+              </Button>
+            </span>
+          </Tooltip>
+        )}
+        {permissions.canOperate && !TERMINAL_STATUSES.has(run.status) && (
+          <Button
+            size="small"
+            danger
+            icon={<CloseOutlined />}
+            loading={isActing}
+            disabled={isActing}
+            onClick={() => void handleCancel(run)}
+          >
+            {t('orchestrations.cancel', undefined, 'Cancel')}
+          </Button>
+        )}
+      </>
+    );
   };
 
   const statusOptions = useMemo(
@@ -202,7 +267,7 @@ const OrchestrationsPage: React.FC = () => {
           {PIPELINE_ORDER.map((st, i) => (
             <React.Fragment key={st}>
               <Tag color={STATUS_COLORS[st]} style={{ margin: 0 }}>{statusLabel(st)}</Tag>
-              {i < PIPELINE_ORDER.length - 1 && <Typography.Text type="secondary">→</Typography.Text>}
+              {i < PIPELINE_ORDER.length - 1 && <Typography.Text type="secondary">{isRtl ? '←' : '→'}</Typography.Text>}
             </React.Fragment>
           ))}
           <Typography.Text type="secondary">/</Typography.Text>
@@ -271,7 +336,7 @@ const OrchestrationsPage: React.FC = () => {
                         title: t('orchestrations.colStage', undefined, 'Current Stage'),
                         render: (_, r) => (
                           <Tag color="cyan">
-                            {r.current_stage_index + 1}/{Math.max(1, r.definition_stages.length)} · {r.current_stage_name}
+                            {r.current_stage_index + 1}/{Math.max(1, (r.definition_stages || []).length)} · {r.current_stage_name}
                           </Tag>
                         ),
                       },
@@ -292,26 +357,7 @@ const OrchestrationsPage: React.FC = () => {
                             <Button size="small" icon={<LinkOutlined />} onClick={() => setSelectedRun(r)}>
                               {t('orchestrations.inspect', undefined, 'Details')}
                             </Button>
-                            {permissions.canManage && r.status === 'WAITING_APPROVAL' && (
-                              <Button
-                                size="small"
-                                type="primary"
-                                icon={<CheckOutlined />}
-                                onClick={() => void handleApprove(r)}
-                              >
-                                {t('orchestrations.approve', undefined, 'Approve')}
-                              </Button>
-                            )}
-                            {permissions.canOperate && !TERMINAL_STATUSES.has(r.status) && (
-                              <Button
-                                size="small"
-                                danger
-                                icon={<CloseOutlined />}
-                                onClick={() => void handleCancel(r)}
-                              >
-                                {t('orchestrations.cancel', undefined, 'Cancel')}
-                              </Button>
-                            )}
+                            {renderRunActions(r)}
                           </Space>
                         ),
                       },
@@ -378,22 +424,7 @@ const OrchestrationsPage: React.FC = () => {
             ? `${t('orchestrations.runDrawerTitle', undefined, 'Run Details')} — ${selectedRun.external_ticket_id || selectedRun.run_id}`
             : ''
         }
-        extra={
-          selectedRun && (
-            <Space>
-              {permissions.canManage && selectedRun.status === 'WAITING_APPROVAL' && (
-                <Button type="primary" size="small" icon={<CheckOutlined />} onClick={() => void handleApprove(selectedRun)}>
-                  {t('orchestrations.approve', undefined, 'Approve')}
-                </Button>
-              )}
-              {permissions.canOperate && !TERMINAL_STATUSES.has(selectedRun.status) && (
-                <Button danger size="small" icon={<CloseOutlined />} onClick={() => void handleCancel(selectedRun)}>
-                  {t('orchestrations.cancel', undefined, 'Cancel')}
-                </Button>
-              )}
-            </Space>
-          )
-        }
+        extra={selectedRun && <Space>{renderRunActions(selectedRun)}</Space>}
       >
         {selectedRun && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

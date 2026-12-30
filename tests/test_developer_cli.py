@@ -18,7 +18,7 @@ from cli.commands_sync import (
     validate_workspace,
 )
 from cli.main import app as cli_app
-from config import ConfigManager
+from config import AgentConfig, ConfigManager
 from persistence import DatabaseManager
 from storage.regression_registry import install as install_regression
 from workflows.engine import WorkflowEngine
@@ -45,6 +45,24 @@ def cli_lab(tmp_path, monkeypatch):
         role="ORG_ADMIN",
         status="ACTIVE",
     )
+    for agent_id, name in (("tester", "Tester Agent"), ("default-agent", "Default Agent")):
+        db.save_agent(
+            AgentConfig(
+                id=agent_id,
+                name=name,
+                description=f"Seeded {agent_id} for CLI integration tests",
+                system_prompt="Execute workflow steps.",
+                organization_id="org1",
+                department_id="dept1",
+            )
+        )
+    db.save_mcp_connector({
+        "id": "repo",
+        "name": "Sample Repo Connector",
+        "provider": "github",
+        "status": "CONNECTED",
+        "organization_id": "org1",
+    })
 
     api = FastAPI()
     recorded_headers: list[tuple[str, str, dict[str, str]]] = []
