@@ -22,7 +22,7 @@ def create_access_lab(database_path, credentials_path):
     if not database.is_file():
         raise ValueError('An existing platform database is required; no default database is created.')
     # Never place passwords in a checkout or overwrite an existing credential file.
-    if credentials.is_relative_to(Path(__file__).resolve().parents[2]):
+    if credentials.is_relative_to(Path(__file__).resolve().parents[1]):
         raise ValueError('Credentials must be saved outside the repository.')
     credentials.parent.mkdir(parents=True, exist_ok=True)
     hash_password = _password_hasher()

@@ -22,6 +22,19 @@ ROUTE_PERMISSIONS = {
         read='list_environment_profiles list_agent_domains list_agent_domain_versions',
         manage='create_agent_domain set_agent_domain_freeze quarantine_agent_domain_version',
     ),
+    'retrospectives': rules(
+        read='list_retrospective_proposals get_retrospective_proposal',
+        operate='trigger_retrospective',
+        manage='approve_retrospective_proposal reject_retrospective_proposal',
+    ),
+    'orchestrations': rules(
+        read='list_orchestration_definitions list_orchestration_runs get_orchestration_run',
+        operate='create_orchestration_run advance_orchestration_run cancel_orchestration_run',
+        manage='create_orchestration_definition revise_orchestration_definition approve_orchestration_run',
+    ),
+    'oidc-sso': rules(
+        admin='get_oidc_config put_oidc_config verify_oidc_token_endpoint',
+    ),
     'governance': rules(read='list_capability_descriptors get_effective_capability_catalog explain_capability_decision list_channel_bindings get_channel_binding_catalog list_external_identities issue_identity_challenge read_identity_challenge confirm_identity_challenge unlink_external_identity list_identity_connectors',
         manage='get_department_capability_policy put_department_capability_policy list_department_capability_revisions list_managed_identities revoke_managed_identity',
         admin='get_organization_capability_policy put_organization_capability_policy create_channel_binding replace_channel_binding_uses delete_channel_binding rotate_identity_secret get_channel_ingress_diagnostics test_channel_ingress_configuration'),

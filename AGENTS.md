@@ -13,6 +13,23 @@ Enterprise governance extensions include:
   and `dashboard/src/pages/AgentEnvironmentsPage.tsx` (`/environments`).
 - **Attempt Capability Tokens (`AI-59`)**: `backend/security/attempt_capabilities.py`
   (short-lived HMAC-signed attempt-scoped tokens with immediate revocation).
+- **Automated Retrospectives (`O1`)**: `storage/retrospectives.py`, `workflows/retrospective_engine.py`,
+  `backend/api/retrospectives_api.py` (`/api/v1/retrospectives`), `backend/scheduler/retrospective_worker.py`,
+  and `dashboard/src/pages/RetrospectivesPage.tsx` (`/retrospectives`) — redacted, deduplicated,
+  manager-approved proposals only (no auto-apply).
+- **Jira/Linear Ticketing & Cross-Workflow Orchestrations (`O2`)**: `integrations/ticketing_connectors.py`,
+  `storage/orchestrations.py`, `workflows/orchestration_coordinator.py`, `backend/api/orchestrations_api.py`
+  (`/api/v1/orchestrations`), `backend/api/ticketing_ingress_api.py` (`/api/v1/ticketing-ingress`),
+  and `dashboard/src/pages/OrchestrationsPage.tsx` (`/orchestrations`).
+- **Enterprise Cloud Providers & Coding Harnesses (`O3`)**: `runtime/providers/bedrock_adapter.py`,
+  `runtime/providers/azure_openai_adapter.py`, `runtime/direct_config.py`, and
+  `runtime/coding_harnesses/` (`contract.py`, `codex_harness.py`, `cursor_harness.py`).
+- **Developer CLI (`O4`)**: `cli/` (`agents-platform` entrypoint in `pyproject.toml`) for
+  Workflow-as-Code `init`, `validate`, `sync`, and `run`.
+- **Enterprise Deployment Readiness (`O5` — `AI-61`, `AI-66`, `AI-67`)**: `backend/security/oidc_sso.py`,
+  `backend/api/oidc_sso_api.py` (`/api/v1/oidc-sso`), `deploy/helm/ai-agents-platform/`,
+  `deploy/airgap/build_airgap_bundle.py`, `deploy/airgap/verify_airgap_bundle.py`, and
+  `docs/enterprise-deployment-guide.md`.
 
 Organizations support 3-tier hierarchical budgets (`DEPARTMENT` → `GROUP` → `TEAM`)
 via `departments.unit_type` and `parent_department_id`, enforcing `SUM(child_budgets) <= parent_budget`

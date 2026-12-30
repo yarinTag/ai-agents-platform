@@ -1,0 +1,11 @@
+apiVersion: v2
+name: ai-agents-platform
+description: Enterprise hardened Helm chart for AI Agents Platform (API, queue worker, and dashboard)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - ai-agents
+  - enterprise
+  - airgap
+  - zero-trust

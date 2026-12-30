@@ -13,9 +13,14 @@ mutations `ORG_ADMIN`-only.
 `route_permissions.py` registers all `/api/v1/regression` read, operate, and manage
 routes (`suites`, `environments`, `runs`, `cases`, `stream`, `artifacts`, `baselines`,
 `comparisons`, `quality-gate`, `waivers`, `triage`, `datasets`, `impact-mappings`)
-under the `regression` domain policy. `request_policy.py` skips the generic `tasks`
-table lookup for `run_id` under `domain == "regression"` because `RunsRepository`
-enforces exact `(organization_id, department_id)` scoping on `regression_runs`.
+under the `regression` domain policy. `request_policy.py` skips the generic `tasks` table lookup for `run_id` under
+`domain == "regression"` because `RunsRepository` enforces exact `(organization_id, department_id)`
+scoping on `regression_runs`, validates `workflow_execution_id` as an `execution` reference including
+nested `stages` lists (skipping the `execution` lookup on `orchestrations` advances whose outcome is
+`FAILED` or `BUDGET_EXCEEDED` so unpersisted execution IDs can escalate), and validates
+`orchestrations` stage `workflow_id` references at read level (`1`). Public webhook ingress
+`ticketing-ingress` is mounted outside `authenticate_request`/`authorize_request` and enforces its own
+64 KiB raw-body cap and constant-time HMAC verification before JSON parsing.
 
 Saved workflow tool output is a reviewed read route. The handler requires current access to both the execution and the task linked to its exact step.
 
@@ -282,3 +287,5 @@ manager and visible execution before data leaves the installation.
 
 
 Resources task reads check the immutable standalone root identity, organization, project and department binding. Global stream applies the same resource checks and sanitized projection. Workflow reliability collections use workflow_id.
+
+`oidc_sso.py` enforces strict base64url segment validation (`[A-Za-z0-9_-]+`), rejects non-finite JSON constants (`NaN`/`Infinity`) and non-finite numeric claims, caps `MAX_CA_BUNDLE_BYTES` at `196608` (192 KiB, fitting within `request_policy.py`'s 256 KiB JSON limit), disables proxy env var inheritance via `ProxyHandler({})` in `fetch_jwks`, compares UTF-8-encoded nonces via `hmac.compare_digest`, and fails closed in `provision_or_resolve_oidc_user` unless `config["enabled"]` is truthy and `claims.get("email_verified") is True`.

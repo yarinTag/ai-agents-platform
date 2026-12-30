@@ -4,6 +4,19 @@
 CAS approval, drift visibility, and revocation. `agent_environments.py` (mounted under
 `/api/v1/agent-environments`) exposes Runner machine profile summaries, persistent
 `AgentDomain` management, immutable version history, freeze, and version quarantine.
+`retrospectives_api.py` (`/api/v1/retrospectives`: project read check on `MEMORY` triggers, level-4
+admin gate on direct `project_memories` promotion, `403` on separation-of-duties errors, consistent
+`_actor_id(actor)` principal helper using `service:<type>` when `user_id` is absent),
+`orchestrations_api.py` (`/api/v1/orchestrations`: `403` on separation-of-duties errors, consistent
+`_actor_id(actor)` principal helper, `Literal[...]` typing on `GET /runs?status=` and
+`AdvanceRunRequest.outcome`), `ticketing_ingress_api.py` (exports public `receiver` mounted at
+`/api/v1/ticketing-ingress` in `router_registry.py` without `authenticate_request`/`authorize_request`;
+enforces lowercase `[a-z0-9_]` binding IDs to prevent env-key collisions, 64 KiB raw-body cap,
+single-source server-pinned env-OR-DB bindings scoped by organization with collision rejection,
+mandatory constant-time HMAC verification, body-digest replay dedup key, and minimal duplicate
+responses), and `oidc_sso_api.py` (`/api/v1/oidc-sso`, `ORG_ADMIN` only).
+`retrospectives`, `orchestrations`, and `oidc-sso` are registered in `router_registry.py`,
+`route_permissions.py`, and `request_policy.py`.
 
 `organizations_models.py` and `organizations_crud.py` expose `unit_type`
 (`DEPARTMENT` | `GROUP` | `TEAM`), `parent_department_id`, `allocated_children_budget_usd`,

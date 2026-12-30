@@ -24,7 +24,7 @@ TABLES = (
          'plugins_source_mode plugins_git_repo plugins_local_path',
          query='SELECT * FROM organizations WHERE id=?'),
     spec('departments', 'id name description budget_action organization_id created_at '
-         'updated_at parent_department_id plugins_source_mode plugins_git_repo',
+         'updated_at parent_department_id unit_type plugins_source_mode plugins_git_repo',
          reals='monthly_budget_usd current_spend_usd alert_threshold_pct'),
     spec('users', 'id organization_id email full_name role status password_hash '
          'created_at updated_at last_login_at'),

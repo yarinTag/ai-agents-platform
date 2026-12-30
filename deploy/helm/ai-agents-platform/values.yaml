@@ -1,0 +1,108 @@
+nameOverride: ""
+fullnameOverride: ""
+
+replicaCount:
+  api: 2
+  worker: 2
+  dashboard: 2
+
+imagePullSecrets: []
+
+serviceAccount:
+  create: true
+  name: ""
+  automountServiceAccountToken: false
+  annotations: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+
+api:
+  image:
+    repository: registry.example.invalid/ai-agents-platform/api
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    pullPolicy: IfNotPresent
+  port: 8000
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+worker:
+  image:
+    repository: registry.example.invalid/ai-agents-platform/worker
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    pullPolicy: IfNotPresent
+  concurrency: 4
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+
+dashboard:
+  image:
+    repository: registry.example.invalid/ai-agents-platform/dashboard
+    digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    pullPolicy: IfNotPresent
+  # Non-root nginx listens on an unprivileged port; rebuild dashboard image accordingly.
+  port: 8080
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+# Optional ConfigMap containing key "ca-bundle.pem" for internal PKI / private IdPs.
+customCaBundleConfigMap: ""
+customCaBundleKey: ca-bundle.pem
+
+# Optional ConfigMap containing key "storage-backend.json" mounted as a regular file
+# (via subPath) for PLATFORM_STORAGE_BACKEND_CONFIG.
+storageBackendConfigMap: ""
+storageBackendConfigKey: storage-backend.json
+tenantStorageRoot: /var/lib/agents-platform/tenants
+
+env:
+  # Secret containing JWT_SECRET_KEY and RABBITMQ_URL.
+  existingSecret: ""
+  corsOrigins: ""
+  postgresPort: 5432
+  rabbitmqPort: 5671
+
+networkPolicy:
+  enabled: true
+  dnsNamespace: kube-system
+  ingressNamespace: ingress-nginx
+  ingressPodSelector: {}
+  # Explicit CIDR blocks (e.g. ["10.20.0.0/16"]) permitted for database and broker egress.
+  databaseCidrs: []
+  rabbitmqCidrs: []
+  extraEgressRules: []
+  extraIngressRules: []
+
+pdb:
+  enabled: true
+  minAvailable: 1
