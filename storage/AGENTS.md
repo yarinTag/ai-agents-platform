@@ -4,6 +4,18 @@
 `APPROVED`, `DRIFT_BLOCKED`, `REVOKED`) with CAS approval and fail-closed `assert_tool_approved`.
 `agent_domains.py` persists single-writer fenced `agent_domains`, immutable `agent_domain_versions`
 (`promote()` with CAS on `head_version` + `attempt_epoch`), domain freeze, and `agent_domain_quarantine`.
+`retrospectives.py` persists immutable `retrospective_runs` and deduplicated `retrospective_proposals`
+(`find_proposal_by_fingerprint` + `sqlite3.IntegrityError` race handling on `idx_retro_proposals_dedup`,
+verifying run ownership in `(org, dept)`, strict `projects.organization_id` match failing closed with
+`LookupError` before the approval CAS update when `MEMORY` has a `target_ref`, separation-of-duties
+blocking self-approval, and CAS status transition before `project_memories` promotion).
+`orchestrations.py` owns `VALID_TRANSITIONS` (`ESCALATED` terminal; `WAITING_APPROVAL` permits resuming
+stage `0` to `REPORTED`) and persists CAS-versioned `orchestration_definitions`, immutable
+`orchestration_definition_revisions`, idempotent `orchestration_runs` with strict 10-state transitions
+(disallowing `COMPLETED`/`CANCELLED`/`ESCALATED`/`WAITING_APPROVAL` on all stages, validating adjacent
+stage `run_status` transitions, reserved server context key stripping, atomic terminal guards on
+escalate/cancel), `orchestration_stage_links`, and `(organization_id, department_id, provider,
+delivery_id)`-scoped `ticketing_webhook_receipts` delivery deduplication.
 
 `organization_schema.py`, `configuration_migration_spec.py`, `departments.py`, `records.py`, `hosted_budget.py`,
 `postgres_budget_hierarchy.py`, and `postgres_live_ports.py` support 3-tier

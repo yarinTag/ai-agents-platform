@@ -18,6 +18,8 @@ import {
   ApartmentOutlined,
   SafetyCertificateOutlined,
   CloudServerOutlined,
+  BranchesOutlined,
+  BulbOutlined,
 } from '@ant-design/icons';
 
 interface AppSidebarProps {
@@ -57,6 +59,20 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({ collapsed, onToggleColla
           icon: <SafetyCertificateOutlined style={{ fontSize: '15px' }} />,
           badge: 'QA',
           badgeColor: '#10b981',
+        },
+        {
+          to: '/orchestrations',
+          label: text.orchestrations,
+          icon: <BranchesOutlined style={{ fontSize: '15px' }} />,
+          badge: 'SDLC',
+          badgeColor: '#3b82f6',
+        },
+        {
+          to: '/retrospectives',
+          label: text.retrospectives,
+          icon: <BulbOutlined style={{ fontSize: '15px' }} />,
+          badge: 'AI',
+          badgeColor: '#f59e0b',
         },
         {
           to: '/flow',

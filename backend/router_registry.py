@@ -36,6 +36,9 @@ ROUTERS = (
     ("filesystem", ".api.filesystem", "/api/v1/fs", False),
     ("workflows", ".api.workflows", "/api/v1/workflows", False),
     ("regression", ".api.regression", "/api/v1/regression", False),
+    ("retrospectives", ".api.retrospectives_api", "/api/v1/retrospectives", False),
+    ("orchestrations", ".api.orchestrations_api", "/api/v1/orchestrations", False),
+    ("oidc-sso", ".api.oidc_sso_api", "/api/v1/oidc-sso", False),
     ("agent-environments", ".api.agent_environments", "/api/v1/agent-environments", False),
     ("queue-api", ".queue.router", "/api/v1/queue", False),
     ("mcp", ".api.mcp", "/api/v1/mcp", False),
@@ -128,5 +131,7 @@ def register_routers(app):
             _register_unavailable(app, name, prefix)
     from .api.channel_ingress import receiver
     from .api.external_identities import proof_router
+    from .api.ticketing_ingress_api import receiver as ticketing_receiver
     app.include_router(receiver)
     app.include_router(proof_router)
+    app.include_router(ticketing_receiver, prefix="/api/v1/ticketing-ingress", tags=["ticketing-ingress"])
