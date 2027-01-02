@@ -9,6 +9,7 @@ import { WorkflowRepositoryFields } from './WorkflowRepositoryFields';
 import { DagApprovalFields } from './DagApprovalFields';
 import { SharedWorkspaceFields } from './SharedWorkspaceFields';
 import { WorkflowStepAttemptFields } from './WorkflowStepAttemptFields';
+import { WorkflowDomainField } from './WorkflowDomainField';
 
 export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWorkflowBuilder> }) {
   const {
@@ -363,7 +364,11 @@ export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWork
                             style={{ width: '100%' }}
                             aria-label="Assigned agent"
                             value={st.agent_id}
-                            onChange={(val) => handleUpdateStep(idx, { agent_id: val })}
+                            onChange={(val) => {
+                              const params = { ...st.params };
+                              delete params.agent_domain_id;
+                              handleUpdateStep(idx, { agent_id: val, params });
+                            }}
                             options={agentOptions.map(option => option.value === '__workflow_runner__' ? { ...option, label: text.plannedRunner } : option)}
                           />
                         </Col>
@@ -419,6 +424,16 @@ export function WorkflowStepsPanel({ model }: { model: ReturnType<typeof useWork
                           />
                         </Col>
                         </Row>
+                      {model.effectiveDepartmentId && st.agent_id !== '__workflow_runner__' &&
+                        ((!st.type && !st.params?.dag_approval && !st.params?.shared_workspace) || st.params?.agent_domain_id) &&
+                        <WorkflowDomainField key={JSON.stringify([model.effectiveDepartmentId, st.agent_id, st.key])}
+                          department={model.effectiveDepartmentId} agent={st.agent_id} value={st.params?.agent_domain_id}
+                          onChange={id => {
+                            const params = { ...st.params };
+                            if (id) params.agent_domain_id = id;
+                            else delete params.agent_domain_id;
+                            handleUpdateStep(idx, { params });
+                          }} />}
                       <WorkflowStepAttemptFields step={st} workflowRestricted={workflowRestricted} sharedWorkflow={Boolean(model.sharedWorkspace)}
                         workflowBackend={model.executionBackend} onChange={changes => handleUpdateStep(idx, changes)} />
                       <PrPermissionSummary step={st} />

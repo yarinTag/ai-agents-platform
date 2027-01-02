@@ -51,3 +51,6 @@ def record_running(journal, cursor, row, proof):
     if changed is None:
         raise RunnerConflict('Start authority changed during engine settlement.')
     journal.history(cursor, changed, 'ENGINE_START_VERIFIED', identifier)
+    if changed.get('submission_task_id'):
+        from .runner_results import record_started
+        record_started(cursor, changed)

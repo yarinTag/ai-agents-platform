@@ -1,5 +1,6 @@
 """Source-only migration cases using real SQLite/PostgreSQL, never live agents."""
 import json
+from contextlib import closing
 import sqlite3
 import uuid
 
@@ -17,7 +18,7 @@ from tests.test_runner_postgres import journal
 
 @pytest.fixture
 def agent_source(history_source):
-    with sqlite3.connect(history_source) as connection:
+    with closing(sqlite3.connect(history_source)) as connection, connection:
         event_schema(connection)
         connection.execute('INSERT INTO projects '
             '(id,name,working_directory,organization_id,skills,allowed_tools) '

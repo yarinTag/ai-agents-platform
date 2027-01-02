@@ -5,7 +5,7 @@ import { getRequestDepartment } from './requestScope';
 export const AUTH_TOKEN_KEY = 'agents_platform_auth_token';
 export const AUTH_SESSION_KEY = 'agents_platform_auth_session';
 
-const API_BASE_URL = 'http://localhost:8000';
+const API_BASE_URL = import.meta.env.PROD ? window.location.origin : 'http://localhost:8000';
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
@@ -38,6 +38,7 @@ api.interceptors.response.use(
       const url = error.config?.url || '';
       const isAuthExempt =
         url.includes('/auth/login') ||
+        url.includes('/auth/oidc/') ||
         url.includes('/auth/org-register') ||
         url.includes('/invitations/accept');
 

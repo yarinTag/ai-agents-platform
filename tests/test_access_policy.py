@@ -1,6 +1,7 @@
 """Real SQLite/FastAPI permission boundaries; no workers, providers or live sends."""
 import asyncio
 import json
+import sys
 from argparse import Namespace
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -423,6 +424,24 @@ def test_tenant_paths_cannot_escape_via_sibling_absolute_or_symlink(tmp_path, mo
     (allowed / 'escape').symlink_to(external, target_is_directory=True)
     with pytest.raises(ValueError):
         tenant_workspace('atlas', 'engineering', allowed / 'escape')
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='Windows directory junction')
+def test_windows_junction_cannot_transfer_tenant_workspace(tmp_path, monkeypatch):
+    import os
+    import subprocess
+    monkeypatch.setenv('PLATFORM_TENANT_STORAGE_ROOT', str(tmp_path))
+    workspace = tenant_workspace('atlas', 'engineering', create=True)
+    target = tmp_path / 'boreal'
+    target.mkdir()
+    link = workspace / 'escape'
+    subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command',
+                    'New-Item -ItemType Junction -Path $env:TEST_JUNCTION -Target $env:TEST_TARGET '
+                    '-ErrorAction Stop | Out-Null'], check=True, timeout=15,
+                   env={**os.environ, 'TEST_JUNCTION': str(link), 'TEST_TARGET': str(target)})
+    assert link.resolve() == target.resolve()
+    with pytest.raises(ValueError):
+        tenant_workspace('atlas', 'engineering', link)
 
 
 def test_operator_can_operate_own_agent_but_not_manage_it(access_lab):

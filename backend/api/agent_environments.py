@@ -1,5 +1,4 @@
 """Agent Environments, Machine Profiles and Persistent Domain Continuity API (AI-57 / AI-68)."""
-import os
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -32,24 +31,19 @@ class QuarantineVersionRequest(BaseModel):
 @router.get('/profiles')
 def list_environment_profiles(request: Request):
     """Return configured Runner machine profiles or explicit UNCONFIGURED metadata (no secrets)."""
-    config_path = os.environ.get('PLATFORM_RUNNER_PROFILES_CONFIG', '').strip()
-    if not config_path:
-        return {
-            'configured': False,
-            'profiles': [
-                {'name': 'Standard', 'cpu': '500m', 'memory': '512Mi', 'status': 'UNCONFIGURED'},
-                {'name': 'Large', 'cpu': '1000m', 'memory': '1024Mi', 'status': 'UNCONFIGURED'},
-                {'name': 'X-Large', 'cpu': '2000m', 'memory': '2048Mi', 'status': 'UNCONFIGURED'},
-            ],
-        }
-    return {
-        'configured': True,
-        'profiles': [
-            {'name': 'Standard', 'cpu': '500m', 'memory': '512Mi', 'status': 'PINNED'},
-            {'name': 'Large', 'cpu': '1000m', 'memory': '1024Mi', 'status': 'PINNED'},
-            {'name': 'X-Large', 'cpu': '2000m', 'memory': '2048Mi', 'status': 'PINNED'},
-        ],
-    }
+    from workflows.runner_admission import configured_runner_profiles, RunnerAdmissionUnavailable
+    sizes = ('Standard', 'Large', 'X-Large')
+    try:
+        config = configured_runner_profiles()
+    except RunnerAdmissionUnavailable:
+        return {'configured': False, 'profiles': [
+            {'name': name, 'cpu': '—', 'memory': '—', 'status': 'UNCONFIGURED'} for name in sizes]}
+    profiles = []
+    for name in sizes:
+        profile = config.profiles.for_size(name)
+        profiles.append({'name': name, 'cpu': f'{profile.cpu_millis}m',
+                         'memory': f'{profile.memory_mib}Mi', 'status': 'PINNED'})
+    return {'configured': True, 'profiles': profiles}
 
 
 @router.get('/domains')
@@ -75,6 +69,11 @@ def create_agent_domain(
     actor.require(department_id, 3)
     with db._get_connection() as conn:
         conn.execute('BEGIN IMMEDIATE')
+        if not body.name.strip():
+            raise HTTPException(422, 'Domain name is required.')
+        if not conn.execute('SELECT 1 FROM agents WHERE id=? AND organization_id=? AND department_id=?',
+                            (body.agent_id, actor.organization_id, department_id)).fetchone():
+            raise HTTPException(404, 'Agent not found in this department.')
         dom = store.create_domain(
             conn,
             org_id=actor.organization_id,

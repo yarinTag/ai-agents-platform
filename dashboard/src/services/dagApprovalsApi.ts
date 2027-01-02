@@ -4,6 +4,7 @@ export type ApprovalView = 'pending' | 'history';
 export type DagApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'TIMED_OUT';
 
 export type DagApproval = {
+  isolated?: boolean;
   id: string;
   execution_id: string;
   workflow_id: string;
@@ -25,6 +26,12 @@ export type DagApproval = {
 };
 
 const base = '/api/v1/workflows/dag-approvals';
+const reviewPath = (row: DagApproval) =>
+  `/api/v1/workflows/executions/${encodeURIComponent(row.execution_id)}/approvals/${encodeURIComponent(row.step_key)}`;
+export const getIsolatedReview = (row: DagApproval, signal: AbortSignal) =>
+  api.get<{ state: string; evidence_sha256: string; evidence: Record<string, unknown> }>(reviewPath(row), { signal });
+export const decideIsolatedReview = (row: DagApproval, approved: boolean, signal: AbortSignal) =>
+  api.post<{ state: string }>(reviewPath(row), { approved, evidence_sha256: row.id }, { signal });
 export const listDagApprovals = (department_id: string, after: string | undefined, signal: AbortSignal, view: ApprovalView, execution_id?: string) =>
   api.get<{ items: DagApproval[]; next_after: string | null }>(base, { params: { department_id, after, view, execution_id }, signal });
 export type TerminalApprovalSummary = {

@@ -144,6 +144,18 @@ jobs:
               tests/test_workflow_agent_sessions.py
               tests/test_workflow_agent_session_acceptance.py
               tests/test_workflow_notification_modes.py
+          - suite: offline-release
+            files: >-
+              tests/test_offline_release.py
+              tests/test_custom_engine.py
+              tests/test_installation_oidc.py
+              tests/test_closed_engines.py
+              tests/test_private_mcp_link.py
+              tests/test_workspace_effects.py
+              tests/test_security_audit.py
+              tests/test_workflow_agent_domains.py
+              tests/test_oidc_and_airgap.py
+              tests/test_backend_selection.py
           - suite: native-cache
             files: tests/test_workflow_npm_cache_docker.py::test_npm_cache_restores_locked_node_modules_in_docker[native]
           - suite: windows-resume
@@ -170,6 +182,17 @@ jobs:
           enable-cache: true
       - name: Install locked dependencies
         run: uv sync --frozen --extra dev --no-install-project
+      - name: Prepare offline release verification tools
+        if: matrix.suite == 'offline-release'
+        run: |
+          uv sync --frozen --extra dev --extra postgres --no-install-project
+          uv run --no-sync python -c "import psycopg2"
+          cd "$RUNNER_TEMP"
+          curl --fail --location --silent --show-error --max-time 90 \
+            https://get.helm.sh/helm-v3.17.3-linux-amd64.tar.gz -o helm.tar.gz
+          echo 'ee88b3c851ae6466a3de507f7be73fe94d54cbf2987cbaa3d1a3832ea331f2cd  helm.tar.gz' | sha256sum --check
+          tar -xzf helm.tar.gz linux-amd64/helm
+          echo "HELM_BIN=$RUNNER_TEMP/linux-amd64/helm" >> "$GITHUB_ENV"
       - name: Check Python syntax
         run: uv run --no-sync python -m compileall -q backend storage workflows regression integrations runtime orchestration governance events runner shared tests
       - name: Run contracts with isolated test dependencies

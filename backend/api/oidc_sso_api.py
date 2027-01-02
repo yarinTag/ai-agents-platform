@@ -36,6 +36,10 @@ class VerifyOidcTokenRequest(BaseModel):
 
 
 def _require_admin_actor(request: Request, db: DatabaseManager):
+    from backend.security.installation_oidc import configured
+    from runtime.engine_boundary import connectivity
+    if configured() or connectivity() == 'air_gapped':
+        raise HTTPException(403, 'This installation uses operator-managed OIDC trust.')
     actor = getattr(request.state, "access_actor", None)
     if actor is None:
         if not getattr(request.state, "user", None):

@@ -124,6 +124,22 @@ def get_execution_status(
             "SELECT * FROM workflow_step_runs WHERE execution_id = ? ORDER BY started_at, step_key, id",
             (execution_id,)
         ).fetchall()]
+        from storage.workspace_effects import evidence
+        for step in step_runs:
+            effect = evidence(conn, execution_id, step.get('task_run_id'), step['step_key'])
+            if effect:
+                step['publication'] = {key: effect[key] for key in ('operation_id', 'push', 'draft', 'branch_creation')}
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='workflow_domain_attempts'").fetchone():
+            bindings = {row['step_run_id']: dict(row) for row in conn.execute("""
+                SELECT b.step_run_id, b.domain_id, b.epoch, b.base_version, b.promoted_version, b.state
+                FROM workflow_domain_attempts b JOIN agent_domains d ON d.domain_id=b.domain_id
+                JOIN workflow_step_runs s ON s.id=b.step_run_id AND s.execution_id=b.execution_id
+                    AND s.task_run_id=b.task_id AND s.agent_id=d.agent_id
+                WHERE b.execution_id=? AND d.organization_id=? AND d.department_id=?
+            """, (execution_id, wf.organization_id, exec_record.department_id))}
+            for step in step_runs:
+                if step['id'] in bindings:
+                    step['agent_domain'] = bindings[step['id']]
     attempts = {}
     for step in step_runs:
         task = db.get_task_run(step["task_run_id"]) if step.get("task_run_id") else None
@@ -139,7 +155,7 @@ def get_execution_status(
         step["earlier_event_cursor"] = older_count + 1 if older_count else None
         step["earlier_event_anchor"] = step_history_anchor(execution_id, step['id'], task, older_count + 1) if older_count else None
         step["has_earlier_tool_activity"] = bool(older_count and any(map(project_tool_activity, events[:older_count])))
-        step["error"] = task.error if task else None
+        step["error"] = step.get("error_message") or (task.error if task else None)
         step["task_status"] = task.status.value if task else None
     resources = _request_resources(request, db)
     actor = resources.actor
@@ -169,6 +185,76 @@ def get_execution_status(
             and publication.state in ('PUSH_IN_FLIGHT', 'PR_IN_FLIGHT')
         )
     return response
+
+
+@router.get('/executions/{execution_id}/steps/{step_id}/publication/patch')
+def download_workspace_patch(execution_id: str, step_id: str, request: Request,
+                             db: DatabaseManager = Depends(get_db_manager)):
+    from fastapi import Response
+    from integrations.workspace_reconciliation import retained_patch
+    from integrations.tool_definitions import ToolAccessError
+    actor = load_actor(request,db)
+    execution = _get_scoped_execution(execution_id,request,db)
+
+    def authorize():
+        current = load_actor(request,db)
+        run = Resources(current).require('execution',execution_id,3)
+        if (not current.user_id or current.service or current.user_id!=actor.user_id
+                or current.organization_id!=actor.organization_id or not run.department_id
+                or run.department_id!=execution.department_id
+                or run.status not in _RECONCILABLE_STATUSES | {'COMPLETED'}):
+            raise HTTPException(403,'Personal manager access to a stopped run required.')
+        current.require(run.department_id,3)
+
+    try:
+        patch,digest = retained_patch(db,execution_id,step_id,actor,authorize)
+    except (ValueError,ToolAccessError,OSError,PermissionError):
+        raise HTTPException(404,'Retained patch unavailable in this scope.') from None
+    db.log_audit(action='workflow.publication.patch',actor=actor.user_id,
+                 entity_type='workflow_execution',entity_id=execution_id,
+                 details={'step_id':step_id,'sha256':digest,'bytes':len(patch)},
+                 ip_address=request.client.host if request.client else None)
+    return Response(content=patch,media_type='application/octet-stream',headers={
+        'Content-Disposition':f'attachment; filename="{digest}.patch"',
+        'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Patch-SHA256':digest})
+
+
+@router.post('/executions/{execution_id}/steps/{step_id}/publication/reconcile')
+def reconcile_workspace_publication(execution_id: str, step_id: str, request: Request,
+                                    db: DatabaseManager = Depends(get_db_manager)):
+    from integrations.workspace_reconciliation import reconcile
+    from integrations.tool_definitions import ToolAccessError
+    actor = load_actor(request, db)
+    execution = _get_scoped_execution(execution_id, request, db)
+
+    def authorize():
+        current = load_actor(request, db)
+        run = Resources(current).require('execution', execution_id, 3)
+        if (not current.user_id or current.user_id != actor.user_id or current.organization_id != actor.organization_id
+                or not run.department_id or run.department_id != execution.department_id):
+            raise HTTPException(403, 'Reconciliation requires a personal manager.')
+        current.require(run.department_id, 3)
+        if run.status not in _RECONCILABLE_STATUSES | {'COMPLETED'}:
+            raise HTTPException(409, 'Reconcile only after the execution has stopped.')
+
+    def audit(outcome):
+        db.log_audit(action='workflow.publication.reconcile', actor=actor.user_id,
+                     entity_type='workflow_execution', entity_id=execution_id,
+                     details={'step_id': step_id, 'outcome': outcome},
+                     ip_address=request.client.host if request.client else None)
+
+    authorize()
+    audit('STARTED')
+    try:
+        state = reconcile(db, execution_id, step_id, actor, authorize)
+    except HTTPException:
+        audit('DENIED')
+        raise
+    except (ValueError, ToolAccessError, OSError, PermissionError) as exc:
+        audit('UNRESOLVED')
+        raise HTTPException(409, 'Publication outcome could not be verified.') from exc
+    audit(state)
+    return {'state': state}
 
 
 @router.post('/executions/{execution_id}/shared-publication/reconcile',

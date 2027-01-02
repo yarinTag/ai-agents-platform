@@ -51,6 +51,7 @@ export const en = {
     subtitle: 'Enterprise Autonomous AI Fleet & Organizational Governance',
     rbacBadge: 'Multi-Tenant Tenant Isolation & RBAC',
     signInTab: 'Sign In to Org',
+    organizationSSO: 'Sign in with your organization',
     registerTab: 'Register New Org',
     inviteTab: 'Join with Invite Token',
     emailLabel: 'User / Admin Email',

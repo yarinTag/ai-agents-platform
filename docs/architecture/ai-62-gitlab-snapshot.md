@@ -67,3 +67,15 @@ The Runner snapshot API retains its attempt-bound opaque receipt.
 Workflow source trees can admit explicitly bound gitlinks for separately
 authorized submodules. Runner snapshots continue to require regular files
 and directory trees.
+## Optional workflow and Runner blob cache
+
+Set PLATFORM_GITLAB_BLOB_CACHE=1 on the trusted reader to reuse verified raw
+blob bytes in that process. The cache holds up to 2048 entries and 32 MiB
+of content. An entry becomes unusable after five minutes. Expiry is checked
+on lookup. The cache uses a process-private keyed digest over tenant, connector,
+numeric project, origin, CA digest and credential. No token is stored in it.
+Every request resolves the requested ref and reads the current tree from GitLab
+before looking up content. Errors stop the attempt. Only authorized selected
+blobs can hit the cache. Each hit verifies the Git object ID again and uses
+the path and mode from this attempt's tree. Workflow materialization writes
+independent files. Cache reuse grants no mount or execution privilege.

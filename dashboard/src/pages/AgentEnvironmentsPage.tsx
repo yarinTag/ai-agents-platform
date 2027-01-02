@@ -121,6 +121,10 @@ const AgentEnvironmentsPage: React.FC = () => {
                       { title: t('environments.name', undefined, 'Domain'), dataIndex: 'name' },
                       { title: t('environments.agent', undefined, 'Agent'), dataIndex: 'agent_id', render: (a: string) => <code>{a}</code> },
                       { title: 'Head', dataIndex: 'head_version', render: (v: number) => <Tag color="blue">v{v}</Tag> },
+                      { title: t('environments.writer', undefined, 'Writer'), dataIndex: 'writer_active',
+                        render: (active: boolean, domain) => active
+                          ? <Tag color="processing">{t('environments.inUse', undefined, 'In use')} · #{domain.writer_epoch}</Tag>
+                          : '—' },
                       {
                         title: t('environments.status', undefined, 'Status'),
                         dataIndex: 'status',

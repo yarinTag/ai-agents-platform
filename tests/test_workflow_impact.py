@@ -146,7 +146,7 @@ def test_unanchored_provider_pr_remains_unobserved(baseline, monkeypatch):
     assert row['average_time_to_merge_seconds'] is None
 
 
-@pytest.mark.parametrize('execution_mode', ['publisher', 'workflow'])
+@pytest.mark.parametrize('execution_mode', ['publisher', 'workflow', 'lost-push', 'lost-draft'])
 def test_workflow_publication_and_real_git_history_update_impact(baseline, monkeypatch, tmp_path, execution_mode):
     db, client = baseline
     configure(db, monkeypatch)
@@ -180,9 +180,12 @@ def test_workflow_publication_and_real_git_history_update_impact(baseline, monke
     run_git = repo_workspace._run
 
     def local_git(args, env, timeout=180, *, stdin=None):
-        return run_git([args[0], '-c', 'protocol.file.allow=always', '-c', 'protocol.https.allow=never',
+        result = run_git([args[0], '-c', 'protocol.file.allow=always', '-c', 'protocol.https.allow=never',
                         '-c', f'url.{remote.as_uri()}.insteadOf=https://github.com/{REPOSITORY}.git',
                         *args[1:]], env, timeout, stdin=stdin)
+        if execution_mode == 'lost-push' and 'push' in args:
+            raise TimeoutError()
+        return result
 
     provider = FastAPI()
     pull = {}
@@ -217,16 +220,27 @@ def test_workflow_publication_and_real_git_history_update_impact(baseline, monke
         pull.update(branch=draft['head'], head=git(remote, 'rev-parse', f"refs/heads/{draft['head']}"),
                     created_at=int(time.time()))
         pull['response'] = {'number': 17, 'html_url': f'https://github.com/{REPOSITORY}/pull/17',
-            'draft': True, 'changed_files': 1, 'updated_at': stamp(pull['created_at']),
+            'draft': True, 'state': 'open', 'changed_files': 1, 'updated_at': stamp(pull['created_at']),
             'head': {'sha': pull['head'], 'ref': pull['branch'], 'repo': {'full_name': REPOSITORY}},
             'base': {'sha': base, 'ref': 'main', 'repo': {'full_name': REPOSITORY}}}
         return pull['response']
+
+    @provider.get('/repos/owner/repository/git/ref/heads/{branch:path}')
+    def branch_head(branch: str):
+        return {'ref': 'refs/heads/' + branch, 'object': {'type': 'commit', 'sha': git(remote, 'rev-parse', branch)}}
+
+    @provider.get('/repos/owner/repository/pulls')
+    def list_drafts(head: str, base: str):
+        assert head == 'owner:' + pull['branch'] and base == 'main'
+        return [pull['response']]
 
     with TestClient(provider) as github:
         def open_draft(host, path, headers, *, payload, accepted):
             assert host == 'api.github.com'
             response = github.post(path, headers=headers, json=payload)
             assert response.status_code in accepted, response.text
+            if execution_mode == 'lost-draft':
+                raise TimeoutError()
             return response.json()
 
         monkeypatch.setattr(repo_workspace, '_run', local_git)
@@ -277,14 +291,32 @@ def test_workflow_publication_and_real_git_history_update_impact(baseline, monke
                 conn.execute("""INSERT INTO task_runs(run_id,agent_id,organization_id,prompt,status,created_at)
                     VALUES (?,?, 'atlas','Publish the report.','completed',?)""", (task_id, department, stamp(now)))
                 conn.execute("""INSERT INTO workflow_step_runs(id,execution_id,step_key,agent_id,status,task_run_id)
-                    VALUES ('impact-step',?,'publish',?,'COMPLETED',?)""", (execution.id, department, task_id))
+                    VALUES ('impact-step',?,'publish',?,'RUNNING',?)""", (execution.id, department, task_id))
             git(tmp_path, '-c', 'protocol.file.allow=always', 'clone', f'--separate-git-dir={gitdir}',
                 remote.as_uri(), str(worktree))
             (worktree / 'report.txt').write_text('Updated report\n', encoding='utf-8')
             workspace = {'worktree': str(worktree), 'gitdir': str(gitdir), 'connector_id': CONNECTOR,
                          'repository': REPOSITORY, 'execution_id': execution.id, 'task_id': task_id,
                          'base_branch': 'main', 'commit': base}
+            if execution_mode.startswith('lost-'):
+                with pytest.raises(repo_workspace.ToolAccessError):
+                    repo_workspace.publish_workspace(db, parsed.steps[0], workspace, 'Fixture update.')
+                db.update_workflow_execution(execution.id, status='FAILED')
+                def observe(host, path, headers, params):
+                    assert host == 'api.github.com'
+                    return github.get(path, headers=headers, params=params).json()
+                monkeypatch.setattr(github_prs, 'request_json', observe)
+                url = f'/api/v1/workflows/executions/{execution.id}/steps/impact-step/publication/reconcile'
+                assert client.post(url, headers=auth('MEMBER')).status_code in (403, 404)
+                result = client.post(url, headers=auth())
+                assert result.status_code == 200, result.text
+                assert result.json()['state'] == execution_mode[5:].upper() + '_CONFIRMED'
+                assert client.post(url, headers=auth()).status_code == 409
+                assert bool(pull) == (execution_mode == 'lost-draft')
+                return
             repo_workspace.publish_workspace(db, parsed.steps[0], workspace, 'Fixture update.')
+            with db._get_connection() as conn:
+                conn.execute("UPDATE workflow_step_runs SET status='COMPLETED' WHERE id='impact-step'")
             db.update_workflow_execution(execution.id, status='COMPLETED')
 
     evidence, = [call for call in db.list_mcp_tool_calls(task_id=task_id) if (call.arguments or {}).get('branch') == pull['branch']]

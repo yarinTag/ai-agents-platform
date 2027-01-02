@@ -1,0 +1,18 @@
+{{- range $component := list "api" "dashboard" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $.Release.Name }}-{{ $component }}
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: {{ $.Chart.Name }}
+    app.kubernetes.io/instance: {{ $.Release.Name }}
+    app.kubernetes.io/component: {{ $component }}
+  ports:
+    - name: http
+      protocol: TCP
+      port: {{ (index $.Values $component).port }}
+      targetPort: http
+{{- end }}

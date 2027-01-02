@@ -10,7 +10,9 @@ from storage.connection import ConnectionStore, SourceAuthorityUnavailable
 from storage.source_authority import CONFIG_ENV, configured_source_authority
 from storage.operational_snapshot import extract_operational_history
 from storage.sqlite_cutover_fence import freeze_source, inspect_frozen
-from tests.cutover_test_support import single_org_source
+from tests.cutover_test_support import single_org_source, domain_source
+from storage.domain_history_archive import preview
+from storage.workflow_history_snapshot import extract_workflow_history
 from tests.test_configuration_migration import source
 from tests.test_execution_migration import history_source
 from tests.test_agent_migration import agent_source
@@ -20,6 +22,66 @@ from tests.operational_migration_support import operational_source
 def freeze(path, identifier='a' * 32):
     snapshot = extract_operational_history(path, 'org-a')
     return freeze_source(path, 'org-a', 'user-org-a', identifier, expected_sha256=snapshot.sha256)
+
+
+def test_schema_archive_checks_digest_and_connector(single_org_source):
+    from storage.mcp_tool_approvals import record_discovered_tool, approve_tool_schema
+    from storage.domain_history_archive import capture
+    with closing(sqlite3.connect(single_org_source)) as conn, conn:
+        conn.row_factory = sqlite3.Row
+        key = dict(org_id='org-a', connector_id='connector-a', tool_name='read_file')
+        record_discovered_tool(conn, **key, schema_obj={'type': 'object'})
+        approve_tool_schema(conn, **key, actor_id='user-org-a')
+        assert capture(conn, 'org-a')['mcp_tool_schema_approvals'][0]['status'] == 'APPROVED'
+        conn.execute("UPDATE mcp_tool_schema_approvals SET latest_schema_json='{}'")
+        with pytest.raises(MigrationConflict, match='schema hash mismatch'):
+            capture(conn, 'org-a')
+        conn.execute("UPDATE mcp_tool_schema_approvals SET connector_id='foreign'")
+        with pytest.raises(MigrationConflict, match='foreign schema approval'):
+            capture(conn, 'org-a')
+
+
+def test_domain_freeze_binds_preview_and_quarantine(domain_source):
+    archive = preview(domain_source, 'org-a')
+    assert archive['counts']['agent_domain_quarantine'] == 1
+    snapshot = extract_workflow_history(domain_source, 'org-a')
+    assert snapshot.report()['agent_domain_archive']['sha256'] == archive['sha256']
+    args = dict(expected_sha256=snapshot.sha256, profile='workflow-history')
+    with pytest.raises(MigrationConflict, match='reviewed preview'):
+        freeze_source(domain_source, 'org-a', 'user-org-a', 'b' * 32, **args)
+    proof = freeze_source(domain_source, 'org-a', 'user-org-a', 'b' * 32,
+                          expected_domain_sha256=archive['sha256'], **args)
+    assert inspect_frozen(domain_source, 'org-a') == proof
+    with closing(sqlite3.connect(domain_source)) as conn, conn:
+        with pytest.raises(sqlite3.Error, match='SOURCE_AUTHORITY_FROZEN'):
+            conn.execute('DELETE FROM agent_domain_quarantine')
+        conn.execute('DROP TRIGGER domain_freeze_agent_domain_quarantine_delete')
+    with pytest.raises(MigrationConflict, match='guards changed'):
+        inspect_frozen(domain_source, 'org-a')
+
+
+@pytest.mark.parametrize('mutation', [
+    "UPDATE agent_domains SET head_version=2",
+    "UPDATE agent_domains SET active_writer_attempt_id='busy'",
+    "UPDATE agent_domains SET project_id='unowned'",
+    "UPDATE agent_domain_quarantine SET organization_id='foreign'",
+    "DROP TRIGGER agent_domain_versions_no_UPDATE; UPDATE agent_domain_versions SET manifest_json='[]'",
+])
+def test_invalid_domain_history_rejected(domain_source, mutation):
+    with closing(sqlite3.connect(domain_source)) as conn, conn:
+        conn.executescript(mutation)
+    with pytest.raises(MigrationConflict, match='Agent domain archive'):
+        preview(domain_source, 'org-a')
+
+
+def test_activation_rejects_populated_unmapped_journals(single_org_source):
+    from storage.postgres_installation import require_complete_inventory
+    with closing(sqlite3.connect(single_org_source)) as connection:
+        connection.execute('CREATE TABLE IF NOT EXISTS "future""journal" (id TEXT)')
+        require_complete_inventory(connection)
+        connection.execute('INSERT INTO "future""journal" VALUES (?)', ('pending',))
+        with pytest.raises(MigrationConflict, match='outside v5 migration inventory'):
+            require_complete_inventory(connection)
 
 
 def test_freeze_blocks_new_and_previously_open_prepared_writers(single_org_source):

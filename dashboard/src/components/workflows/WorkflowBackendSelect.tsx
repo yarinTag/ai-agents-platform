@@ -14,8 +14,9 @@ interface Props {
 export const WorkflowBackendSelect: React.FC<Props> = ({ value, onChange, backends, disabled }) => {
   const text = useWorkflowSettingsText();
   const selected = backends.find(backend => backend.id === value);
-  const options = backends.length ? backends.map(backend => ({
+  const options: Array<{value: ExecutionBackend; label: string; disabled: boolean; title?: string}> = backends.length ? backends.map(backend => ({
     value: backend.id,
+    title: backend.configuration_error || backend.unavailable_reason || backend.name,
     label: backend.name + (!backend.implemented ? ` · ${text.backendPending}` : backend.configured === false ? ` · ${text.backendSetupNeeded}` : ''),
     disabled: !backend.implemented || backend.configured === false,
   })) : [{ value: 'direct_api', label: 'Direct API', disabled: false }];
@@ -27,7 +28,8 @@ export const WorkflowBackendSelect: React.FC<Props> = ({ value, onChange, backen
     <Typography.Text type="secondary">{text.backendHelp}</Typography.Text>
     <Select<ExecutionBackend> value={value} onChange={onChange} options={options}
       disabled={disabled} style={{ width: '100%' }} />
-    {value !== 'direct_api' && (!selected?.implemented || selected.configured === false) && <Alert type="warning" showIcon
-      message={text.backendBlocked} description={text.backendBlockedHelp} />}
+    {((selected && (!selected.implemented || selected.configured === false)) || (!selected && value !== 'direct_api')) &&
+      <Alert type="warning" showIcon message={text.backendBlocked}
+        description={selected?.configuration_error || selected?.unavailable_reason || text.backendBlockedHelp} />}
   </Space>;
 };

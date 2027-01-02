@@ -1,5 +1,10 @@
 # Dashboard logic tests
 
+The shared Chromium request classifier routes /api/v1/ on both the preview
+origin and the development API origin to the test backend. Navigation and
+assets stay on preview. Unrelated origins remain blocked. The metrics journey
+uses the same classifier. See isolatedBrowserContext.test.mjs.
+
 The Workflow Logs Chromium test loads redacted tool output from historical events and exercises forward and backward paging.
 It verifies actual computed syntax colors in assistant Markdown at completion
 and the same code fence after page reload.

@@ -11,6 +11,21 @@ from storage.backend_selection import (
 from storage.source_authority import CONFIG_ENV as SQLITE_AUTHORITY_ENV
 
 
+def test_postgres_selection_never_opens_legacy_database(tmp_path, monkeypatch):
+    import persistence
+    source = tmp_path / 'must-not-exist.db'
+    config = tmp_path / 'selection.json'
+    config.write_text(json.dumps(dict(backend='postgres', organization_id='org-a', recovery_epoch=1,
+        authority_decision_id='1' * 32, namespace='pilot', target_dsn_file=str(tmp_path / 'absent.dsn'))))
+    monkeypatch.setenv(BACKEND_CONFIG_ENV, str(config))
+    monkeypatch.setattr(persistence, 'DEFAULT_DB_PATH', source)
+    with pytest.raises(BackendSelectionError):
+        persistence.DatabaseManager(str(source))
+    with pytest.raises(BackendSelectionError):
+        persistence.application_database()
+    assert not source.exists()
+
+
 def test_default_backend_is_sqlite_when_unconfigured(monkeypatch, tmp_path):
     monkeypatch.delenv(BACKEND_CONFIG_ENV, raising=False)
     monkeypatch.delenv(SQLITE_AUTHORITY_ENV, raising=False)

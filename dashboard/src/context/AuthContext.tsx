@@ -11,6 +11,7 @@ import {
   AUTH_TOKEN_KEY,
   AUTH_SESSION_KEY,
   loginOrganizationUser,
+  finishOrganizationSignIn,
   registerOrganization,
   acceptOrgInvitation,
   getCurrentUserProfile,
@@ -28,6 +29,7 @@ export interface AuthContextType {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (data: LoginDto) => Promise<void>;
+  finishSSO: (state: string, code: string) => Promise<void>;
   register: (data: RegisterOrgDto) => Promise<void>;
   acceptInvitation: (data: AcceptInviteDto) => Promise<void>;
   logout: () => void;
@@ -262,6 +264,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => window.removeEventListener('storage', synchronizeLogin);
   }, [refreshUserProfile]);
 
+  const finishSSO = async (state: string, code: string) => {
+    const { data } = await finishOrganizationSignIn(state, code);
+    saveAuthSession(data.token, data.user, data.organization, data.departments || []);
+    eventStream.connect();
+  };
+
   const login = async (data: LoginDto) => {
     const res = await loginOrganizationUser(data);
     const { token: newToken, user: newUser, organization: newOrg, departments: newDepts } = res.data;
@@ -295,6 +303,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthenticated,
         isLoading,
         login,
+        finishSSO,
         register,
         acceptInvitation,
         logout,

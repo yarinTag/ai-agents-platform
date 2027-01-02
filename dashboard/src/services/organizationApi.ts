@@ -6,6 +6,12 @@ import type {
 } from '../types/auth';
 
 // Enterprise Organization & Authentication
+export const installationSignIn = () => api.get<{enabled: boolean}>('/api/v1/auth/oidc/status');
+export const startOrganizationSignIn = () =>
+  api.post<{authorization_url: string}>('/api/v1/auth/oidc/start');
+export const finishOrganizationSignIn = (state: string, code: string) =>
+  api.post<AuthResponse>('/api/v1/auth/oidc/finish', { state, code });
+
 export const loginOrganizationUser = (data: LoginDto) =>
   api.post<AuthResponse>('/api/v1/auth/login', data);
 

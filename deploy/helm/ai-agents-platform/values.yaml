@@ -1,6 +1,13 @@
 nameOverride: ""
 fullnameOverride: ""
 
+oidc:
+  installationId: ""
+  profileSecret: ""
+  address: ""
+  port: 443
+  profileSha256: ""
+
 replicaCount:
   api: 2
   worker: 2
@@ -65,7 +72,7 @@ dashboard:
     repository: registry.example.invalid/ai-agents-platform/dashboard
     digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
     pullPolicy: IfNotPresent
-  # Non-root nginx listens on an unprivileged port; rebuild dashboard image accordingly.
+  # The dashboard image listens on this unprivileged port.
   port: 8080
   resources:
     requests:
@@ -82,6 +89,8 @@ customCaBundleKey: ca-bundle.pem
 # Optional ConfigMap containing key "storage-backend.json" mounted as a regular file
 # (via subPath) for PLATFORM_STORAGE_BACKEND_CONFIG.
 storageBackendConfigMap: ""
+tenantStorageClaim: ""
+postgresDsnSecret: ""
 storageBackendConfigKey: storage-backend.json
 tenantStorageRoot: /var/lib/agents-platform/tenants
 
@@ -94,10 +103,13 @@ env:
 
 networkPolicy:
   enabled: true
-  dnsNamespace: kube-system
   ingressNamespace: ingress-nginx
-  ingressPodSelector: {}
-  # Explicit CIDR blocks (e.g. ["10.20.0.0/16"]) permitted for database and broker egress.
+  ingressPodSelector:
+    app.kubernetes.io/name: ingress-nginx
+    app.kubernetes.io/component: controller
+  databaseHost: ""
+  rabbitmqHost: ""
+  # One /32 per internal service. No DNS egress.
   databaseCidrs: []
   rabbitmqCidrs: []
   extraEgressRules: []

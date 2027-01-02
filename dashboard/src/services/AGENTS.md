@@ -1,5 +1,8 @@
 # AGENTS.md - Networking & Real-Time Event Services
 
+dagApprovalsApi reads isolated review details by execution and step. Only
+the approved boolean and matching evidence_sha256 go to the decision route.
+
 `workflowsApi.ts` adds `getWorkflowResourceLocks`, `retireCleanWorkflowResourceLock`,
 `prepareWorkflowInterruptionProposal`, and `reconcileWorkflowInterruption` for
 operator resource-lock diagnostics and signed interruption settlement.
@@ -68,7 +71,7 @@ Implementation ownership (all filenames are under `src/services/`):
 `getPlatformCapabilities(signal?: AbortSignal)` GETs `/api/v1/capabilities`, returning `CapabilityReport` from `src/types/capabilities.ts`: `{capabilities: Record<string,{state: CapabilityState, reason: string|null}>}`. States are DISABLED, STARTING, READY, DEGRADED, UNAVAILABLE, STOPPING. It uses the same authenticated transport, supports request cancellation, and is not cached. It supplies availability information, never authorization or provider-connectivity proof. Route gates inspect only their own router key; runtime UNAVAILABLE must not hide persisted task reads. Failure of this report does not block trying a route. Existing 401 handling stays unchanged; network errors and 5xx responses do not cause logout.
 
 ### 2.1 Configuration & Interceptors
-* **Base URL**: `http://localhost:8000` (timeout: 10,000ms).
+* Production uses the page origin. Development uses `http://localhost:8000` with a 10,000 ms HTTP timeout.
 * **Request Interceptor**:
   * Reads `localStorage.getItem('agents_platform_auth_token')`.
   * If present, injects `config.headers.Authorization = 'Bearer ' + token`.

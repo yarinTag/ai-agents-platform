@@ -38,6 +38,11 @@ def require_resource_input(workflow, payload):
         raise HTTPException(422, str(error)) from error
 
 async def _queue_execution(database, workflow, payload, trigger_type, payload_hash, user_context=None):
+    from workflows.backend_policy import reject_legacy_runner_dispatch
+    try:
+        reject_legacy_runner_dispatch(workflow)
+    except ValueError as exc:
+        raise HTTPException(409, 'This workflow cannot use the legacy dispatch queue.') from exc
     publisher = get_task_queue_publisher()
     execution_id = f"wf_exec_{uuid.uuid4().hex[:12]}"
     record = database.create_workflow_execution(

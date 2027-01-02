@@ -400,17 +400,16 @@ def test_helm_chart_structure_and_security_context():
     assert "kind: NetworkPolicy" in netpol
     assert "egress: []" in netpol
     assert "ingress: []" in netpol
-    assert "allow-dashboard-egress" in netpol
+    assert "allow-dashboard-egress" not in netpol
     assert "allow-backend-egress" in netpol
     assert "allow-dashboard-ingress" in netpol
     assert "allow-api-ingress" in netpol
     assert "dashboard.port" in netpol
     assert "api.port" in netpol
-    assert "port: 53" in netpol
+    assert "port: 53" not in netpol
     assert "postgresPort" in netpol
     assert "rabbitmqPort" in netpol
-    dash_egress = netpol.split("allow-dashboard-egress", 1)[1].split("allow-backend-egress", 1)[0]
-    assert "databaseCidrs" not in dash_egress and "rabbitmqCidrs" not in dash_egress
+    assert 'podSelector:' in netpol and 'ingressPodSelector' in netpol
     assert oidc_sso.MAX_CA_BUNDLE_BYTES == 196608
 
     sa = (CHART_DIR / "templates" / "serviceaccount.yaml").read_text(encoding="utf-8")

@@ -230,3 +230,23 @@ def test_rls_blocks_unscoped_sql_for_restricted_test_role(journal):
         cursor.execute("UPDATE sandbox_runner_installations SET recovery_epoch=999 "
                        "WHERE organization_id='org-b'")
         assert cursor.rowcount == 0
+
+
+def test_guest_stream_one_reservation_per_attempt(journal):
+
+    owner = owned(journal)
+
+    def reserve(_):
+        try:
+            with journal.transaction('org-a') as cursor:
+                row,installation = journal.locked_attempt(cursor,'org-a',owner['attempt_id'])
+                journal.check_owner(cursor,row,installation,owner['claim_token'],owner['owner_epoch'])
+                assert journal.reserve_stream(cursor,row)==row['revision']+1
+            return True
+        except RunnerConflict as error:
+            assert 'already reserved' in str(error)
+            return False
+
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(reserve,range(2)))==[False,True]
+    assert not reserve(None)

@@ -17,6 +17,11 @@ class Resources:
         key = (kind, identifier)
         if key in self.cache:
             return self.cache[key]
+        from storage.postgres_oidc import PostgresIdentityStore
+        if isinstance(self.db, PostgresIdentityStore):
+            result = self.db.scoped_resource(self.actor.user_id, kind, identifier)
+            self.cache[key] = result
+            return result
         methods = {"agent": "get_agent", "project": "get_project", "task": "get_task_run",
                    "workflow": "get_workflow", "execution": "get_workflow_execution",
                    "department": "get_department", "organization": "get_organization",
@@ -65,6 +70,10 @@ class Resources:
         if kind == "execution":
             if not check("workflow", field(record, "workflow_id")) or not self.actor.allows(field(record, "department_id"), level):
                 return False
+            from storage.postgres_oidc import PostgresIdentityStore
+            if isinstance(self.db, PostgresIdentityStore):
+                # scoped_resource validated all step, task, agent and project bindings.
+                return True
             if identifier not in self.execution_steps:
                 with self.db._get_connection() as conn:
                     self.execution_steps[identifier] = [dict(row) for row in conn.execute(
@@ -82,6 +91,10 @@ class Resources:
                         return False
             return True
         if kind in ("task", "schedule"):
+            from storage.postgres_oidc import PostgresIdentityStore
+            if isinstance(self.db, PostgresIdentityStore):
+                return (kind == 'task' and field(record,'organization_id') == self.actor.organization_id
+                        and self.actor.allows(field(record,'department_id'), level))
             org = field(record, "organization_id")
             if org and org != self.actor.organization_id:
                 return False

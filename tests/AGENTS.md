@@ -1,5 +1,49 @@
 # Test source organization
 
+AI-73 and AI-64 reserve WORKLOAD_STREAM_RESERVED once per attempt under the PostgreSQL owner lock. Duplicate attachments close without revoking the active stream. See [custom engines](../docs/custom-engine.md) and [pilot admission](../docs/runner-pilot-admission.md).
+
+test_gitlab_drafts.py covers host credential isolation and blocked CI renames using local Git. The isolated PostgreSQL activation test also compares archived publication bytes against the source journal.
+
+test_workspace_effects.py verifies binary Git patch replay and tamper rejection. Cache tests exercise isolation and concurrency. Runner fixtures check scoped restart settlement and exact container exit without live cluster acceptance.
+
+runner_transfer_support.py exercises private artifact transfer, reviewer access, role revocation and quarantine on disposable PostgreSQL with signed storage fixtures. This does not qualify a cluster.
+
+test_internal_inference.py covers offline route, price and response validation. runner_pilot_support.py checks rejection before engine start on disposable PostgreSQL.
+
+[AI-64 pilot admission](../docs/runner-pilot-admission.md)
+runner_review_support.py exercises real installed approval routes, stale content, duplicate voting, expiry, rejection, cancellation and invalidated authority after quorum.
+
+The pilot
+uses an opt-in PostgreSQL queue for private tool-free task and workflow plans.
+runner_pilot_support.py exercises the installed HTTP routes through test_postgres_live_ports.py.
+
+[AI-69 recovery and support](../docs/installation-recovery-and-support.md)
+covers test_security_audit.py and disposable PostgreSQL restore and epoch tests.
+
+AI-52 exercises v5 plus agent versions, quarantine, workflow receipts, schema
+approvals and publication recovery in test_sqlite_cutover_fence.py,
+test_workflow_agent_domains.py and test_workspace_effects.py. The isolated
+PostgreSQL activation and archive RLS check lives in test_postgres_live_ports.py.
+
+[Closed network controls](../docs/closed-network.md) pin broker TLS, database
+and identity routes and require signed flow observations. The
+[OIDC installation procedure](../docs/installation-oidc.md) covers audited
+bootstrap, profile rotation, revocation and temporary recovery.
+
+[Publication recovery](../docs/workspace-publication-recovery.md) documents the
+SQLite workspace_effects journal, scoped reconciliation and late draft outcomes.
+The [AI-54 benchmark](../docs/internal-model-benchmark.md) defines signed pilot.v2
+observations. Passing local fixtures cannot qualify a model.
+
+`test_offline_release.py` builds temporary signed OCI and reviewer fixtures.
+Set HELM_BIN or install Helm on PATH to include real lint and render checks.
+Install psycopg2 in the isolated test environment for DSN validation.
+No registry copy, cluster installation or live database is required.
+
+The shared pytest session uses a temporary SQLite file and configuration
+directory. Session startup must refuse cleanup if the database singleton
+points outside that session. Keep provider and integration fixtures isolated.
+
 `test_workflow_resource_operator_api.py` verifies scoped resource-lock listing,
 blocker diagnostics, clean-terminal retirement with audit logging, and
 host-trusted Ed25519 interruption reconciliation with preserved `UNKNOWN` billing

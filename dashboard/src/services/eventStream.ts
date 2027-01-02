@@ -32,7 +32,7 @@ class EventStreamService {
   private listeners: Map<string, Set<EventHandler>> = new Map();
   private statusListeners: Set<(status: ConnectionStatus) => void> = new Set();
   private reconnectTimer: any = null;
-  private baseUrl: string = 'http://localhost:8000';
+  private baseUrl: string = import.meta.env.PROD ? window.location.origin : 'http://localhost:8000';
 
   constructor() {
     this.listeners.set('*', new Set());

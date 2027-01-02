@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { requestTarget } = require('./isolatedBrowserContext.cjs');
 const { chromium } = require(process.env.WORKFLOW_PLAYWRIGHT_MODULE || 'playwright');
 
 const origin = 'http://127.0.0.1:4178';
@@ -37,8 +38,9 @@ async function verify(browser, { locale, width, role }) {
   await context.route('**/*', async route => {
     const request = route.request();
     const url = new URL(request.url());
-    if (url.origin === origin) return route.continue();
-    if (url.origin !== 'http://localhost:8000') return route.abort();
+    const target = requestTarget(url, origin);
+    if (target === 'dashboard') return route.continue();
+    if (target !== 'api') return route.abort();
     const httpHeaders = { 'access-control-allow-origin': origin, 'access-control-allow-headers': '*',
       'access-control-allow-methods': 'GET, POST, OPTIONS' };
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: httpHeaders });

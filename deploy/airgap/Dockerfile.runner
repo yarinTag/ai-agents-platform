@@ -1,0 +1,6 @@
+ARG PYTHON_BASE
+FROM ${PYTHON_BASE}
+WORKDIR /worker
+COPY runtime/direct_worker.py runtime/isolated_inference.py /worker/
+USER 65532:65532
+ENTRYPOINT ["python3","-E","-s","-S","-B","/worker/direct_worker.py","--isolated-job"]

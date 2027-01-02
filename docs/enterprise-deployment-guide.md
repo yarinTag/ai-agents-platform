@@ -6,7 +6,7 @@ This guide covers the Phase O5 enterprise deployment building blocks:
 - **AI-66**: Hardened Helm v2 chart (`deploy/helm/ai-agents-platform/`).
 - **AI-67**: Deterministic Ed25519-signed air-gap bundle builder and offline verifier (`deploy/airgap/`).
 
-> **Integration Status**: The OIDC SSO API router (`backend/api/oidc_sso_api.py`) is shipped as a standalone module and is **not yet mounted** in `backend/router_registry.py` or mapped in `backend/security/route_permissions.py` / `request_policy.py`. See [Live-Cluster Acceptance Gates](#live-cluster-acceptance-gates) below.
+The OIDC diagnostic router is mounted at `/api/v1/oidc-sso` for organization administrators. Interactive authorization-code login with PKCE and live IdP acceptance remain open.
 
 ---
 
@@ -80,77 +80,18 @@ Chart location: `deploy/helm/ai-agents-platform/`
 - `serviceAccount.automountServiceAccountToken: false` (also enforced on every Pod spec).
 - Pod `securityContext`: `runAsNonRoot: true`, UID/GID/fsGroup `10001`, `seccompProfile.type: RuntimeDefault`.
 - Container `securityContext`: `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true`, `runAsNonRoot: true`, `capabilities.drop: ["ALL"]`, `seccompProfile.type: RuntimeDefault`.
-- Writable `emptyDir` mounts restricted to `/tmp` and `/var/lib/agents-platform` (`PLATFORM_TENANT_STORAGE_ROOT=/var/lib/agents-platform/tenants`) for API/worker, plus `/var/cache/nginx` and `/var/run` for dashboard. Storage backend selection uses `PLATFORM_STORAGE_BACKEND_CONFIG` mounted as a regular file via `subPath` when `storageBackendConfigMap` is set (replacing unused `DATABASE_URL`).
-- Explicit CPU/memory `requests` and `limits` on all workloads.
-- `PodDisruptionBudget` (`policy/v1`, `minAvailable: 1`) for API, worker, and dashboard.
-- `NetworkPolicy` default-deny egress and default-deny ingress (`policyTypes: [Ingress]`, `ingress: []`), plus explicit ingress rules for ingress controller -> dashboard (`8080`) and API (`8000`) and dashboard -> API (`8000`), dashboard egress restricted to DNS (`53`) and API (`api.port`), and backend (`api`/`worker`) egress for DNS (`kube-system`, port 53 TCP/UDP), database CIDRs (`env.postgresPort`, default `5432`), RabbitMQ CIDRs (`env.rabbitmqPort`, default `5671`), and `networkPolicy.extraEgressRules`. Add IdP HTTPS (`443`) egress rules via `networkPolicy.extraEgressRules` when remote JWKS fetches are used.
-- Dashboard runs on unprivileged port `8080`. The production dashboard container image must configure nginx to listen on `8080` as a non-root user.
+- API and worker mount the operator’s encrypted ReadWriteMany claim at `/var/lib/agents-platform`. Only scratch directories use `emptyDir`. Both Pods run `deploy.preflight` before startup. That check verifies the mounted CA and DSN, writes and removes a temporary volume probe, verifies PostgreSQL authority read-only and performs an AMQPS TLS handshake.
+- ClusterIP Services expose API port 8000 and dashboard port 8080. Route `/api/` to the API and `/` to the dashboard on one HTTPS origin. Disable proxy buffering for SSE. Production HTTP and event clients use that origin. The dashboard image runs nginx as UID 10001.
+- Workloads have resource requests, limits and disruption budgets. Policies deny ingress and egress by default. They allow ingress controller traffic, dashboard-to-API traffic, DNS and scoped database and RabbitMQ traffic. Unrestricted additional rules are disabled in this pilot. Separately review and test internal model, GitLab and IdP routes before enabling them.
 
-### Example Render / Install Command
+## 4. Installation and offline delivery
 
-```bash
-helm upgrade --install ai-agents-platform deploy/helm/ai-agents-platform \
-  --namespace ai-agents --create-namespace \
-  --set api.image.repository=registry.internal/ai-agents-platform/api \
-  --set api.image.digest=sha256:<api-digest> \
-  --set worker.image.repository=registry.internal/ai-agents-platform/worker \
-  --set worker.image.digest=sha256:<worker-digest> \
-  --set dashboard.image.repository=registry.internal/ai-agents-platform/dashboard \
-  --set dashboard.image.digest=sha256:<dashboard-digest> \
-  --set env.existingSecret=ai-agents-secrets \
-  --set customCaBundleConfigMap=internal-ca-bundle \
-  --set 'networkPolicy.databaseCidrs={10.20.0.0/16}' \
-  --set 'networkPolicy.rabbitmqCidrs={10.21.0.0/16}'
-```
+Follow the [pilot operator runbook](enterprise-pilot-runbook.md) for the exact bundle layout, key rotation, preflight, installation, recovery and evidence commands. Default values contain placeholders. Rendering a deployable chart requires approved site values.
 
----
+The generic v1 verifier checks the signature and file inventory. The pilot release command adds the site trust policy, exact installation lock, OCI image contents and SBOM bindings. Use the pilot command before import.
 
-## 4. Air-Gap Signed Bundles (`AI-67`)
+## 5. Live-cluster acceptance gates
 
-### Build a Deterministic Bundle
+The chart packages the API, worker and dashboard. PostgreSQL, RabbitMQ, ingress, storage, registry, IdP, Cilium, Kata, Runner controller and brokers remain installation-owned. Verifying a STAGED decision in the init container does not switch application repositories to PostgreSQL. The application still has SQLite code paths. Block production admission until the [storage authority](architecture/ai-52-current-postgres-authority.md) and [Runner delivery](architecture/ai-50-delivery-status.md) checks succeed in the target installation.
 
-Generate an Ed25519 signing key pair outside the repository and store the private key in an offline KMS/HSM or air-gapped signing workstation.
-
-```bash
-python deploy/airgap/build_airgap_bundle.py \
-  --output-dir ./dist/airgap-bundle \
-  --private-key /secure/keys/release-ed25519-private.pem \
-  --helm-dir deploy/helm/ai-agents-platform \
-  --migrations-dir ./release-artifacts/migrations \
-  --wheels-dir ./release-artifacts/wheels \
-  --image-digest api=sha256:<64-hex> \
-  --image-digest worker=sha256:<64-hex> \
-  --image-digest dashboard=sha256:<64-hex>
-```
-
-Builder guarantees:
-
-- Produces canonical sorted JSON `manifest.json` and deterministic base64 Ed25519 signature `manifest.sig`.
-- Records SHA-256 digests, byte sizes, and `signer_public_key_sha256`.
-- Rejects symlinks (on source roots, ancestors, subdirectories, and files), special non-regular files, absolute paths, backslashes, `..` traversal segments, and non-empty output directories.
-
-### Verify Offline on the Air-Gapped Host
-
-```bash
-python deploy/airgap/verify_airgap_bundle.py \
-  --bundle-dir ./airgap-bundle \
-  --public-key /etc/ai-agents/release-ed25519-public.pem
-```
-
-Verifier guarantees (zero network access):
-
-- Verifies Ed25519 signature over raw `manifest.json` bytes and confirms canonical JSON encoding.
-- Confirms `signer_public_key_sha256` is present, non-empty, and matches the supplied verification key.
-- Fails closed on any symlink, special file, missing artifact, byte/size/SHA-256 mismatch, or unexpected extra file in the bundle directory.
-
----
-
-## 5. Live-Cluster Acceptance Gates
-
-Before production cutover, operators must verify these environment-specific gates:
-
-1. **Router & RBAC wiring**: Mount `backend/api/oidc_sso_api.py` in `backend/router_registry.py`, add level-4 route permission entries in `backend/security/route_permissions.py`, and add the interactive OIDC authorization-code + PKCE callback flow when enabling SSO login end-to-end.
-2. **IdP interoperability**: Verify live JWKS rotation, private CA trust (`PLATFORM_CUSTOM_CA_BUNDLE`), `aud`/`azp`/`iss` claims, and group claim formatting against the target enterprise IdP.
-3. **Container images & non-root dashboard**: Build and sign real container images, update `dashboard/Dockerfile` (or downstream image) to run nginx unprivileged on port `8080`, mirror images by SHA-256 digest into the private registry, and replace all placeholder digests in `values.yaml`.
-4. **Helm & NetworkPolicy verification**: Run `helm lint` and `helm template`, deploy to a target cluster with a CNI enforcing `NetworkPolicy`, and confirm egress is blocked except DNS, database, RabbitMQ, and explicitly allowed IdP CIDRs.
-5. **Key custody & air-gap rehearsal**: Establish Ed25519 signing key rotation/revocation procedures with offline custody, transfer a full signed bundle (chart, SQL migrations, wheels, mirrored images), and rehearse offline verification + clean installation.
+Keep the independent operator drill, live identity flow, clean disconnected install, traffic captures, actual task execution and rollback open until the release-specific evidence has been reviewed. The [AI-51 targets](architecture/ai-51-pilot-decision.md) apply to the tested profile only.

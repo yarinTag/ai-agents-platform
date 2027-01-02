@@ -102,6 +102,22 @@ class PostgresRunnerJournal:
                        (row['organization_id'], row['attempt_id'], event,
                         effect_id, row['owner_epoch'], self.now(cursor)))
 
+    def reserve_stream(self, cursor, row):
+        """Commit one stream per attempt after caller checks the locked owner and workload."""
+        org, attempt = row['organization_id'], row['attempt_id']
+        cursor.execute("""UPDATE sandbox_runner_attempts SET revision=revision+1, updated_at=%s
+            WHERE organization_id=%s AND attempt_id=%s AND revision=%s AND owner_epoch=%s
+              AND NOT revoked AND NOT EXISTS (
+                SELECT 1 FROM sandbox_runner_history WHERE organization_id=%s AND attempt_id=%s
+                AND event='WORKLOAD_STREAM_RESERVED')
+            RETURNING revision""",
+            (self.now(cursor), org, attempt, row['revision'], row['owner_epoch'], org, attempt))
+        saved = cursor.fetchone()
+        if not saved:
+            raise RunnerConflict('Guest stream already reserved or authority changed.')
+        self.history(cursor, row, 'WORKLOAD_STREAM_RESERVED')
+        return saved['revision']
+
     def register_installation(self, org, installation):
         if not org or not installation:
             raise RunnerConflict('Exact installation and organization are required.')
@@ -122,7 +138,19 @@ class PostgresRunnerJournal:
             raise RunnerConflict('Execution identity is required.')
         org, attempt = plan.attempt.organization_id, plan.attempt.attempt_id
         with self.transaction(org) as cursor:
+            cursor.execute("""SELECT 1 FROM pg_tables WHERE schemaname=current_schema()
+                              AND tablename='installation_cutover_decisions'""")
+            if cursor.fetchone():
+                cursor.execute("""SELECT * FROM installation_cutover_decisions
+                                  WHERE organization_id=%s AND state='STAGED' FOR SHARE""", (org,))
+                decision = cursor.fetchone()
+                if not decision or decision.get('recovery_hold') is not False or not decision.get('live_epoch'):
+                    raise RunnerConflict('Installation admission is held.')
+            else:
+                decision = None
             installation = self.installation(cursor, org, installation_id)
+            if decision and installation['recovery_epoch'] != decision['live_epoch']:
+                raise RunnerConflict('Installation epoch differs from current authority.')
             cursor.execute('INSERT INTO sandbox_runner_attempts '
                 '(organization_id,attempt_id,installation_id,execution_id,recovery_epoch,'
                 'plan_json,plan_sha256,deadline_at,updated_at) '
@@ -157,6 +185,9 @@ class PostgresRunnerJournal:
                            "AND state IN ('IN_FLIGHT','UNKNOWN') LIMIT 1", (org, attempt))
             if cursor.fetchone():
                 raise RunnerConflict('Unresolved effect prohibits ownership takeover.')
+            if row.get('submission_task_id'):
+                from .runner_submissions import current_input
+                current_input(cursor, row)
             token = secrets.token_hex(32)
             cursor.execute('UPDATE sandbox_runner_attempts SET owner_epoch=owner_epoch+1,'
                 'revision=revision+1,claim_token=%s,lease_until=%s,updated_at=%s '
@@ -172,6 +203,9 @@ class PostgresRunnerJournal:
                     row['claim_token'] or '', token) or
                 min(row['lease_until'], row['deadline_at']) <= self.now(cursor)):
             raise RunnerConflict('Expired, revoked or stale ownership.')
+        if row.get('submission_task_id'):
+            from .runner_submissions import current_input
+            current_input(cursor, row)
 
     def renew(self, org, attempt, token, epoch, lease_seconds):
         if type(lease_seconds) is not int or not 1 <= lease_seconds <= 300:

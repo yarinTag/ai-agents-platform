@@ -1,5 +1,8 @@
 # Workflow operations and incident recovery
 
+[AI-69 recovery and support](../docs/installation-recovery-and-support.md)
+covers scoped diagnostics, restored installation epochs and Runner admission holds.
+
 Start in MCP Hub → Webhook Diagnostics for ingress, Workflow Logs → Run audit timeline for dispatch and receipts, and Run approvals for the persisted decision. Correlate by execution ID. Record the affected organization, department, connector, time window, ingress ID, workflow revision, approval ID and receipt IDs. Keep raw payloads, message text, credentials and callback data out of incident notes.
 
 ## Webhooks and outbox

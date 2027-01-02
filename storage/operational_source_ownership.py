@@ -34,7 +34,8 @@ def validate_source_ownership(connection, org, rows, *, covered_tables=()):
     known = {table.name for table in spec.TABLES} | {
         'platform_settings', 'sandbox_runner_attempts', 'platform_authority_fence', 'task_tool_outputs',
         'workflow_agent_session_checkpoints'} | SCHEDULE_TABLES | RESOURCE_DISPATCH_TABLES | INTERACTIVE_SESSION_TABLES | IMPACT_TABLES | EVALUATION_TABLES
-    if present - known:
+    from .domain_history_archive import ORDER
+    if present - known - (set(covered_tables) & ORDER.keys()):
         raise MigrationConflict('Source contains tables outside the reviewed operational inventory.')
     covered_tables = set(covered_tables)
     for table in sorted(present & SCHEDULE_TABLES - covered_tables):

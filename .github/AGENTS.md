@@ -1,5 +1,12 @@
 # GitHub automation
 
+[AI-69 recovery and support](../docs/installation-recovery-and-support.md)
+covers test_security_audit.py and disposable PostgreSQL restore and epoch tests.
+
+The offline-release backend shard verifies the pinned Helm archive before
+linting and rendering. It uses temporary keys, OCI layouts and signed pilot
+observations. It never imports registry images or grants release approval.
+
 The runtime shard includes `test_workflow_cleanup_recovery.py` with real
 SQLite and loopback Direct subprocesses, including terminal cleanup recovery
 and reviewer settlement.

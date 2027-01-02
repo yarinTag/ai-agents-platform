@@ -77,10 +77,16 @@ def validate_control(connection, identity, row):
     return proof
 
 
-def excluded_digest(connection):
+def excluded_digest(connection, org, schema_version):
     rows = [dict(row) for row in connection.execute('SELECT * FROM platform_settings ORDER BY key LIMIT 10001')]
     if len(rows) > 10000:
         raise MigrationConflict('Global settings exceed source freeze bound.')
+    if schema_version == 2:
+        from .domain_history_archive import capture, guard_inventory
+        domains = capture(connection, org)
+        if any(domains.values()):
+            return digest({'settings': rows, 'domains': digest(domains),
+                           'guards': guard_inventory(connection)})
     return digest(rows)
 
 
@@ -105,7 +111,7 @@ def _snapshot(connection, org, schema_version, max_rows):
 
 
 def freeze_source(source_path, org, actor_id, cutover_id, *, expected_sha256, max_rows=100000,
-                  profile='operational-history'):
+                  profile='operational-history', expected_domain_sha256=None):
     """Caller authenticates actor ID; source current role and final hash are checked.
 
     Writer lock is acquired before preview extraction. No importing facade, DDL
@@ -136,17 +142,25 @@ def freeze_source(source_path, org, actor_id, cutover_id, *, expected_sha256, ma
         snapshot = _snapshot(connection, org, schema_version, max_rows)
         if snapshot.sha256 != expected_sha256:
             raise MigrationConflict('Source changed after the approved preview.')
+        if schema_version == 2:
+            from .domain_history_archive import capture, guard_inventory
+            domains = capture(connection, org)
+            if (any(domains.values()) or expected_domain_sha256 is not None) and digest(domains) != expected_domain_sha256:
+                raise MigrationConflict('Agent domain archive requires an exact reviewed preview.')
         if previous and previous['state'] == 'FROZEN':
-            if proof.excluded_sha256 != excluded_digest(connection):
+            if proof.excluded_sha256 != excluded_digest(connection, org, schema_version):
                 raise MigrationConflict('Excluded source settings changed after freeze.')
             return proof
         if not previous:
             initialize(connection, schema_version)
         elif proof.schema_version != schema_version:
             extend_workflow_guards(connection)
+        if schema_version == 2:
+            guard_inventory(connection, install=True)
         proof = receipt_class(organization_id=org, cutover_id=cutover_id,
             source_identity_sha256=identity, snapshot_sha256=snapshot.sha256,
-            guards_sha256=guard_digest(connection, schema_version), excluded_sha256=excluded_digest(connection),
+            guards_sha256=guard_digest(connection, schema_version),
+            excluded_sha256=excluded_digest(connection, org, schema_version),
             frozen_by=actor_id, frozen_at=int(time.time()))
         connection.execute(f'INSERT INTO {CONTROL_TABLE} '
             '(id,organization_id,cutover_id,state,proof_json,guards_sha256,frozen_by,updated_at) '
@@ -165,7 +179,7 @@ def inspect_frozen(source_path, org, *, max_rows=100000):
             raise MigrationConflict('Source is not frozen for this organization.')
         proof = validate_control(connection, identity, row)
         if (_snapshot(connection, org, proof.schema_version, max_rows).sha256 != proof.snapshot_sha256 or
-                excluded_digest(connection) != proof.excluded_sha256):
+                excluded_digest(connection, org, proof.schema_version) != proof.excluded_sha256):
             raise MigrationConflict('Frozen source content changed.')
         return proof
 

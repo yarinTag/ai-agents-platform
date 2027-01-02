@@ -1,5 +1,13 @@
 # AGENTS.md - UI Component Library & Design System
 
+DagApprovalsInbox binds isolated decisions to a selected, current evidence
+digest. Render evidence as text and abort stale detail requests on scope change.
+
+`workflows/WorkflowDomainField.tsx` lists project-free domains for the
+assigned agent in the workflow department. Managers can create a domain
+immediately. Changing agents clears the selection. Workflow Logs shows
+the recorded writer epoch, base, promotion outcome and resulting version.
+
 `workflows/ResourceLocksPanel.tsx` displays active/stuck workflow resource locks,
 ownership state, queued webhook counts, missing evidence tags, clean-terminal
 retirement, and the two-step nonce-challenge / signed-receipt reconciliation modal.

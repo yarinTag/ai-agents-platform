@@ -1,5 +1,10 @@
 # AGENTS.md - Queue & Distributed Message Broker Service
 
+[Closed network controls](../../docs/closed-network.md) pin broker TLS, database
+and identity routes and require signed flow observations. The
+[OIDC installation procedure](../../docs/installation-oidc.md) covers audited
+bootstrap, profile rotation, revocation and temporary recovery.
+
 RabbitMQ queue metrics use a fresh passive AMQP declaration on a separate
 channel, with a three-second deadline. This reads current ready-message counts
 and isolates a failed probe from the publishing channel.

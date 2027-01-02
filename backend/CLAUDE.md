@@ -1,5 +1,27 @@
 # CLAUDE.md - Backend Guidelines (FastAPI & Services)
 
+[AI-64 pilot admission](../docs/runner-pilot-admission.md)
+uses an opt-in PostgreSQL queue for private tool-free task and workflow plans.
+Controller deployment and internal inference qualification remain separate gates.
+
+[AI-69 recovery and support](../docs/installation-recovery-and-support.md)
+requires personal admin scope for audit reads and local support downloads.
+
+[Closed network controls](../docs/closed-network.md) pin broker TLS, database
+and identity routes and require signed flow observations. The
+[OIDC installation procedure](../docs/installation-oidc.md) covers audited
+bootstrap, profile rotation, revocation and temporary recovery.
+
+[AI-61 installation OIDC](../docs/installation-oidc.md) uses an operator-activated
+profile, one-time browser state and server-owned account bindings. The SQLite
+bootstrap and 15-minute recovery path require an authorized local operator.
+PostgreSQL and live IdP qualification remain open.
+
+[Publication recovery](../docs/workspace-publication-recovery.md) documents the
+SQLite workspace_effects journal, scoped reconciliation and late draft outcomes.
+The [AI-54 benchmark](../docs/internal-model-benchmark.md) defines signed pilot.v2
+observations. Passing local fixtures cannot qualify a model.
+
 Use the shared `runtime.file_lock.file_lease` for database-local outbound
 channel worker ownership on Linux and Windows. Keep locks held through
 dispatch and release them during worker cleanup.

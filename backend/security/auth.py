@@ -114,10 +114,14 @@ async def authenticate_request(
 
     # Exempt public documentation, health check, and auth onboarding endpoints
     exempt_paths = {
+        "/api/v1/auth/oidc/start", "/api/v1/auth/oidc/finish", "/api/v1/auth/oidc/status",
         "/", "/health", "/docs", "/openapi.json", "/redoc",
         "/api/v1/auth/status", "/api/v1/auth/login", "/api/v1/auth/org-register", "/api/v1/invitations/accept",
         "/api/v1/approvals/telegram-callback", "/api/v1/approvals/slack-callback"
     }
+    from .installation_oidc import required
+    if path in {"/api/v1/auth/login", "/api/v1/auth/org-register", "/api/v1/invitations/accept"} and required(db_manager):
+        raise HTTPException(403, "This installation requires organization sign-in.")
     if path in exempt_paths or request.url.path in exempt_paths or request.url.path.startswith("/api/v1/workflows/webhooks/"):
         return {
             "authenticated": True,
@@ -150,6 +154,8 @@ async def authenticate_request(
                 "user": jwt_claims
             }
 
+    if required(db_manager):
+        raise HTTPException(401, "Organization sign-in required.")
     # 2. Check PLATFORM_API_KEY from X-API-Key or Bearer header (never a query parameter)
     configured_key = get_configured_api_key()
     if configured_key:

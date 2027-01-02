@@ -195,8 +195,14 @@ def validate_rows(org, rows):
     canonical(rows)
 
 
-def validate_source_ownership(connection, org, rows):
-    validate_base_source(connection, org, rows, covered_tables={table.name for table in spec.ADDITIONAL_TABLES})
+def validate_source_ownership(connection, org, rows, *, domain_report=None):
+    from .domain_history_archive import ORDER, capture
+    domains = capture(connection, org)
+    if domain_report is not None and any(domains.values()):
+        domain_report.update(sha256=digest(domains), counts={k: len(v) for k, v in domains.items()},
+                             disposition='separate_archive_at_activation')
+    validate_base_source(connection, org, rows,
+                         covered_tables={table.name for table in spec.ADDITIONAL_TABLES} | set(ORDER))
     references = defaultdict(set)
     for table, column, parent in (
         ('workflow_schedules', 'principal_id', 'users'), ('workflow_schedule_deliveries', 'principal_id', 'users'),
@@ -254,16 +260,22 @@ def snapshot_digest(org, rows):
 
 @dataclass(frozen=True)
 class WorkflowHistorySnapshot(base.OperationalSnapshot):
+    domain_report: dict | None = None
+
     def report(self):
         return {**super().report(), 'format_version': 5, 'scope': 'workflow_capability_history',
+                **({'agent_domain_archive': self.domain_report} if self.domain_report else {}),
                 'held_operational_records': len(recovery_holds(self.rows))}
 
 
 def extract_workflow_history(source_path, organization_id, *, max_rows=100000):
+    report = {}
+    def validate(connection, org, rows):
+        validate_source_ownership(connection, org, rows, domain_report=report)
     rows = extract_rows(source_path, organization_id, tables=spec.TABLES, max_rows=max_rows,
-                        source_validator=validate_source_ownership)
+                        source_validator=validate)
     validate_rows(organization_id, rows)
-    return WorkflowHistorySnapshot(organization_id, rows, snapshot_digest(organization_id, rows))
+    return WorkflowHistorySnapshot(organization_id, rows, snapshot_digest(organization_id, rows), report or None)
 
 
 def workflow_history_on_connection(connection, organization_id, *, max_rows=100000):

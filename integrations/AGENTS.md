@@ -1,8 +1,30 @@
 # Optional external adapters
 
+gitlab_drafts.py checks a pinned CI-disabled project and separate host writer, creates only a new branch, and verifies an opened draft by project, URL, branches and exact diff refs. workspace_patch.py renders bounded Git binary patches.
+
+PLATFORM_GITLAB_BLOB_CACHE=1 enables scoped in-memory blob reuse after current ref and tree refresh. Ordinary GitHub drafts retain an exact patch before push.
+
+[Publication recovery](../docs/workspace-publication-recovery.md) documents the
+SQLite workspace_effects journal, scoped reconciliation and late draft outcomes.
+The [AI-54 benchmark](../docs/internal-model-benchmark.md) defines signed pilot.v2
+observations. Passing local fixtures cannot qualify a model.
+
+[Closed engine and private MCP decisions](../docs/architecture/closed-engine-and-mcp-decisions.md)
+cover AI-70–72 and AI-77. PLATFORM_CONNECTIVITY=air_gapped prevents external
+engine admission. Private HTTPS MCP requires a pinned installation and tenant
+identity. Isolated TLS checks do not establish customer network acceptance.
+
 `mcp_ssrf_guard.py` enforces remote MCP SSRF and redirect protection (blocking cloud
 metadata endpoints, non-HTTPS schemes, embedded URL credentials, unapproved private/loopback
 IPs, and cross-origin redirects).
+
+HTTPS and SSE pin a validated address for each session while retaining the
+configured TLS identity. Set `allow_private_endpoint: true` only in an approved
+deployment profile for a private endpoint. Metadata destinations stay blocked.
+The first read records a pending schema and fails before tool invocation.
+Approve the observed digest in MCP tool approvals, then start a new read.
+Input/output schema or profile changes require explicit approval again.
+Stdio keeps its deployment-owned recipe policy.
 
 `ticketing_connectors.py` provides constant-time HMAC webhook verification, event parsing,
 and SSRF-guarded (`follow_redirects=False`, pinned origin, redacted errors) `JiraClient`

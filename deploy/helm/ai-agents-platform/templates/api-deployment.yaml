@@ -24,6 +24,10 @@ spec:
     spec:
       serviceAccountName: {{ default (printf "%s-sa" .Release.Name) .Values.serviceAccount.name }}
       automountServiceAccountToken: false
+      enableServiceLinks: false
+      hostAliases:
+        {{- include "agents.privateHosts" . | nindent 8 }}
+      terminationGracePeriodSeconds: 90
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -35,6 +39,8 @@ spec:
         fsGroup: {{ .Values.podSecurityContext.fsGroup }}
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        {{- include "agents.preflight" . | nindent 8 }}
       containers:
         - name: api
           image: "{{ .Values.api.image.repository }}@{{ .Values.api.image.digest }}"
@@ -45,6 +51,18 @@ spec:
               containerPort: {{ .Values.api.port }}
               protocol: TCP
           env:
+            - name: PLATFORM_RABBITMQ_HOST
+              value: {{ .Values.networkPolicy.rabbitmqHost | quote }}
+            - name: PLATFORM_INSTALLATION_ID
+              value: {{ .Values.oidc.installationId | quote }}
+            - name: PLATFORM_OIDC_PROFILE
+              value: /etc/agents-platform/oidc/profile.json
+            - name: PLATFORM_OIDC_SHA256
+              value: {{ .Values.oidc.profileSha256 | quote }}
+            - name: PLATFORM_OIDC_TARGET
+              value: {{ printf "%s:%v" .Values.oidc.address .Values.oidc.port | quote }}
+            - name: PLATFORM_CONNECTIVITY
+              value: "air_gapped"
             - name: PLATFORM_CORS_ORIGINS
               value: {{ .Values.env.corsOrigins | quote }}
             - name: PLATFORM_TENANT_STORAGE_ROOT
@@ -93,10 +111,17 @@ spec:
           resources:
             {{- toYaml .Values.api.resources | nindent 12 }}
           volumeMounts:
+            - name: oidc-profile
+              mountPath: /etc/agents-platform/oidc
+              readOnly: true
             - name: tmp
               mountPath: /tmp
             - name: platform-data
               mountPath: /var/lib/agents-platform
+            - name: postgres-dsn
+              mountPath: /etc/agents-platform/postgres.dsn
+              subPath: postgres.dsn
+              readOnly: true
             {{- if .Values.storageBackendConfigMap }}
             - name: storage-backend-config
               mountPath: /etc/agents-platform/{{ .Values.storageBackendConfigKey }}
@@ -109,10 +134,25 @@ spec:
               readOnly: true
             {{- end }}
       volumes:
+        - name: oidc-profile
+          secret:
+            secretName: {{ .Values.oidc.profileSecret | quote }}
+            defaultMode: 0440
+            items:
+              - key: profile.json
+                path: profile.json
         - name: tmp
           emptyDir: {}
         - name: platform-data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: {{ .Values.tenantStorageClaim | quote }}
+        - name: postgres-dsn
+          secret:
+            secretName: {{ .Values.postgresDsnSecret | quote }}
+            defaultMode: 0440
+            items:
+              - key: postgres.dsn
+                path: postgres.dsn
         {{- if .Values.storageBackendConfigMap }}
         - name: storage-backend-config
           configMap:

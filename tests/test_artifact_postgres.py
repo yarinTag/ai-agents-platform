@@ -61,6 +61,25 @@ def test_pending_manifest_is_invisible_then_atomic_idempotent_promotion(artifact
         assert cursor.fetchone()['n'] == 1
 
 
+def test_support_projection_binds_runner_artifact_and_installation(artifacts, journal):
+    from storage.execution_support import _runner
+    owner = owned(journal)
+    snapshot = commit(artifacts, owner)
+    artifacts.promote(*args(owner), snapshot, expected_base_version=0)
+    with journal.transaction('org-a') as cursor:
+        def report(site, agent):
+            return _runner(cursor, 'org-a', 'execution-a', [{'agent_id': agent}],
+                           lambda kind, value: hashlib.sha256(value.encode()).hexdigest(), site)
+        assert report('another', 'agent-a') == []
+        with pytest.raises(PermissionError):
+            report('install-a', 'foreign')
+        attempt, = report('install-a', 'agent-a')
+        assert attempt['cleanup'] == [] and attempt['job'] is None
+        assert attempt['artifacts'] == [dict(snapshot=hashlib.sha256(snapshot.encode()).hexdigest(),
+                                             promoted=True, quarantined=False)]
+        assert 'approved data' not in json.dumps(attempt) and owner['claim_token'] not in json.dumps(attempt)
+
+
 def test_two_attempts_cannot_overwrite_same_environment_head(artifacts, journal):
     first = owned(journal)
     journal.create(plan(attempt='e' * 32), 'install-a', 'execution-b')

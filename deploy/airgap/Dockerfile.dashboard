@@ -1,0 +1,17 @@
+# NODE_BASE contains the reviewed npm cache matching dashboard/package-lock.json.
+ARG NODE_BASE
+ARG WEB_BASE
+FROM ${NODE_BASE} AS build
+WORKDIR /build
+COPY dashboard/package.json dashboard/package-lock.json ./
+RUN --network=none npm ci --offline --no-audit --no-fund
+COPY dashboard/ ./
+RUN --network=none npm run build
+
+FROM ${WEB_BASE}
+COPY dashboard/nginx.conf /etc/nginx/nginx.conf
+COPY --from=build /build/dist /usr/share/nginx/html
+USER 10001:10001
+EXPOSE 8080
+ENTRYPOINT ["nginx"]
+CMD ["-g", "daemon off;"]

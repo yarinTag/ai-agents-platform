@@ -1,5 +1,26 @@
 # AGENTS.md - Workflows Engine & Playbooks Service
 
+A required pull request must match the confirmed publication journal for the same execution, task and step. The host verifies the draft URL, revision pair and retained patch before accepting the result.
+
+runner_pilot.py validates publish_artifact and artifact_inputs against DAG ancestry. Operator retention is mandatory for transfer. Ordering alone shares no data.
+
+Pilot policy requires inference_sha256 over the validated route including token ceilings and prices.
+
+[AI-64 pilot admission](../docs/runner-pilot-admission.md)
+Barrier accepts params.dag_approval only at complete stage boundaries. Playground and channel approvals are excluded. No model or tool runs at a barrier.
+
+The pilot
+uses an opt-in PostgreSQL queue for private tool-free task and workflow plans.
+Controller deployment and internal inference qualification remain separate gates.
+
+Ordinary agent steps can set `params.agent_domain_id` to an existing
+department-local, project-free domain belonging to that agent. Preflight
+checks domain eligibility before dispatch. Admission claims one writer for
+up to an hour in the task and step transaction. A competing writer fails
+admission. Playground, interactive sessions and deterministic actions cannot
+write domain versions. Successful settlement records an output digest only.
+No domain contents are injected into prompts or restored to worker files.
+
 `runner_admission.py` resolves workflow `machine_size` (`small`/`medium`/`large`
 or `Standard`/`Large`/`X-Large`) to operator-pinned `RunnerMachineProfiles` from
 `PLATFORM_RUNNER_PROFILES_CONFIG` and is invoked by `backend_policy.preflight_backends`

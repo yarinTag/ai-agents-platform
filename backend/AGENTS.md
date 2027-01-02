@@ -1,5 +1,15 @@
 # AGENTS.md - Backend Architecture & Service Guide
 
+[AI-64 pilot admission](../docs/runner-pilot-admission.md)
+GET and POST /api/v1/workflows/executions/{execution_id}/approvals/{step_key} require personal operator scope and an exact current reviewer role. Votes bind evidence_sha256.
+
+The pilot
+uses an opt-in PostgreSQL queue for private tool-free task and workflow plans.
+Controller deployment and internal inference qualification remain separate gates.
+
+[AI-69 recovery and support](../docs/installation-recovery-and-support.md)
+requires personal admin scope for audit reads and local support downloads.
+
 Slack Socket Mode and Telegram polling use the shared cross-platform
 `runtime.file_lock.file_lease` on their existing database-local lock paths.
 Slack retains its nonblocking lease until worker shutdown; Telegram retains

@@ -1,6 +1,7 @@
 """Opt-in GitLab project snapshots for workflow-owned source directories."""
 import hashlib
 import json
+import os
 
 from governance.enforcement import require_capability
 from .git_submodules import checked_links
@@ -117,7 +118,12 @@ def stage_gitlab_checkout(db, execution_id, step, source, directory, require_act
                 client.allowed_blobs = frozenset(node.oid for node in selected)
                 return selected
 
-            commit, _, files = read_snapshot_parts(client, ref, select=select)
+            cache_scope = None
+            if os.environ.get('PLATFORM_GITLAB_BLOB_CACHE')=='1':
+                workflow = db.get_workflow(db.get_workflow_execution(execution_id).workflow_id)
+                cache_scope = (workflow.organization_id,source.connector_id,target.project_id,
+                               target.connection.server,hashlib.sha256(target.connection.ca_pem.encode()).hexdigest())
+            commit, _, files = read_snapshot_parts(client, ref, select=select,cache_scope=cache_scope)
     except GitLabReadError as error:
         raise ToolAccessError(str(error)) from None
     current()

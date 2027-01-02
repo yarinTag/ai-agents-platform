@@ -1,5 +1,5 @@
 /** Per-workflow execution settings and write-only secret metadata (`/api/v1/workflows/{id}/settings|secrets`). */
-export type ExecutionBackend = 'direct_api' | 'claude_code' | 'codex_cli' | 'antigravity_cli';
+export type ExecutionBackend = 'direct_api' | 'claude_code' | 'sandbox_runner' | 'codex_cli' | 'cursor_agent' | 'antigravity_cli';
 
 export interface ExecutionBackendDescriptor {
   id: ExecutionBackend;

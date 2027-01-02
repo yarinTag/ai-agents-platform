@@ -17,6 +17,8 @@ IMAGE_PATTERN = re.compile(r'[a-z0-9][a-z0-9._/:-]{0,255}@sha256:[0-9a-f]{64}')
 
 
 def configured_image():
+    from runtime.engine_boundary import enforce_engine
+    enforce_engine('claude_code')
     if os.getenv('PLATFORM_ENABLE_CLAUDE_SDK', '').lower() != 'true':
         raise ValueError('Claude Agent SDK is disabled. Set PLATFORM_ENABLE_CLAUDE_SDK=true after deployment verification.')
     image = os.getenv(IMAGE_ENV, '').strip()

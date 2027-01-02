@@ -126,7 +126,10 @@ def verify_attempt_token(
         raise AttemptCapabilityError('Attempt capability token is unrecognized.')
     if row['revoked_at'] is not None:
         raise AttemptCapabilityError('Attempt capability token has been revoked.')
-    if row['organization_id'] != payload.get('org') or row['attempt_id'] != payload.get('att'):
+    if (row['organization_id'] != payload.get('org') or row['attempt_id'] != payload.get('att')
+            or row['department_id'] != payload.get('dept') or row['execution_id'] != payload.get('exec')
+            or json.loads(row['capabilities_json']) != payload.get('caps')
+            or int(datetime.fromisoformat(row['expires_at']).timestamp()) != payload['exp']):
         raise AttemptCapabilityError('Attempt capability token binding mismatch.')
     if expected_org_id and row['organization_id'] != expected_org_id:
         raise AttemptCapabilityError('Cross-organization attempt capability token denied.')

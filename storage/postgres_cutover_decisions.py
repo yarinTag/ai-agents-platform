@@ -157,6 +157,8 @@ class PostgresCutoverDecisions(PostgresOperationalHistory):
                 raise MigrationConflict('Frozen source profile differs from the target history profile.')
             previous = self._row(cursor, org, proof.cutover_id)
             if previous:
+                if previous.get('live_epoch') is not None:
+                    raise MigrationConflict('An active target cannot be aborted.')
                 if previous['source_proof_json'] != canonical(proof.model_dump()):
                     raise MigrationConflict('Cutover abort belongs to another frozen source.')
                 if previous['state'] == 'ABORTED':
@@ -181,6 +183,8 @@ class PostgresCutoverDecisions(PostgresOperationalHistory):
             row = self._row(cursor, org, cutover_id)
             if row is None:
                 raise MigrationConflict('Cutover decision is missing.')
+            if row.get('live_epoch') is not None:
+                raise MigrationConflict('An active target cannot be aborted.')
             if row['state'] == 'ABORTED':
                 return self._report(row)
             if row['revision'] != expected_revision:

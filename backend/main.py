@@ -30,6 +30,13 @@ from .channel_approval_worker import run as run_channel_approval_worker
 from .slack_socket_worker import run as run_slack_socket_worker
 from .telegram_polling_worker import run as run_telegram_polling_worker
 from .workflow_session_worker import run as run_workflow_session_worker
+from .dependencies import get_db_manager
+from storage.postgres_oidc import PostgresIdentityStore
+
+
+def _postgres_ready(db):
+    from deploy.oidc_profile import profile
+    db.check_identity(profile())
 
 
 @asynccontextmanager
@@ -37,6 +44,11 @@ async def lifespan(app: FastAPI):
     """Application lifespan manager."""
     # Startup: refuse to serve with a missing/weak JWT secret (no built-in fallback key).
     validate_token_configuration()
+    db = get_db_manager()
+    if isinstance(db, PostgresIdentityStore):
+        _postgres_ready(db)
+        yield
+        return
     stop_channel_worker = asyncio.Event()
     channel_worker = None
     approval_worker = None
@@ -106,7 +118,11 @@ app.add_middleware(CorrelationIdMiddleware)
 auth_deps = [Depends(authenticate_request)]
 
 # Optional module imports are isolated by the composition root.
-register_routers(app)
+if isinstance(get_db_manager(), PostgresIdentityStore):
+    from .api.postgres_installation import register
+    register(app)
+else:
+    register_routers(app)
 
 
 @app.get("/")
@@ -136,7 +152,11 @@ async def core_readiness():
     from .dependencies import get_db_manager
     from fastapi.responses import JSONResponse
     try:
-        with get_db_manager()._get_connection() as connection:
+        db = get_db_manager()
+        if isinstance(db, PostgresIdentityStore):
+            _postgres_ready(db)
+            return {"status": "ready", "backend": "postgres", "scope": "identity-and-catalog"}
+        with db._get_connection() as connection:
             connection.execute("SELECT 1")
     except Exception:
         return JSONResponse(status_code=503, content={"status": "unavailable"})

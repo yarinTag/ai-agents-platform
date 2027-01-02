@@ -6,7 +6,7 @@ import json
 from datetime import datetime
 from typing import Dict, Optional, Any
 from runtime.models import AgentRun, TaskStatus
-from .parser import WorkflowStepDefinition
+from .parser import WorkflowStepDefinition, workflow_domain_id
 from .execution_models import WorkflowStepResult, MCPGovernanceViolationError
 from .cancellation import admit_step, cancellation_requested, settle_step_runtime, stopped_before_start
 from .script_config import script_configuration
@@ -136,6 +136,9 @@ class WorkflowStepRunner:
         execution = self.db.get_workflow_execution(execution_id)
         workflow = self.db.get_workflow(execution.workflow_id)
         agent = self.db.get_agent(step.agent_id)
+        domain_id = workflow_domain_id(step)
+        if domain_id and (not agent or playground_workspace):
+            raise ValueError('Domain writes require a configured workflow agent outside Playground.')
         if workflow.organization_id and agent and agent.organization_id != workflow.organization_id:
             raise ValueError("Workflow execution agent is outside its organization")
         actual_agent_id = step.agent_id
@@ -181,7 +184,7 @@ class WorkflowStepRunner:
             "task_run_id": task_id, "input_data": formatted_prompt,
             "started_at": now_dt.isoformat(), "completed_at": None,
             "output_data": None, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0,
-        }):
+        }, domain_id=domain_id):
             return stopped_before_start(step)
 
         if (step.params or {}).get('human_approval') is not None:
@@ -331,9 +334,9 @@ class WorkflowStepRunner:
                     # The backend, not the model, publishes: new branch + draft PR, never a merge.
                     from integrations.repo_workspace import publish_workspace
                     receipt = publish_workspace(self.db, step, workspace, finished.result)
-                    if step.params.get('required_outcome') == 'pull_request' and (
-                            not receipt.get('changed') or not receipt.get('pull_request_url')):
-                        raise RuntimeError('This step requires a created pull request, but no PR receipt was returned.')
+                    if step.params.get('required_outcome') == 'pull_request':
+                        from storage.workspace_effects import require_confirmed_draft
+                        require_confirmed_draft(self.db, execution_id, task_id, step.key, receipt)
                     note = (f"Draft pull request for human review: {receipt['pull_request_url']}"
                             if receipt["changed"] else "No file changes; no pull request was opened.")
                     finished.result = f"{finished.result or ''}\n\n[REPOSITORY RESULT]\n{note}"
@@ -405,7 +408,7 @@ class WorkflowStepRunner:
             step_cost += review.cost_usd or 0.0
 
         now_iso = datetime.now().isoformat()
-        self.db.save_workflow_step_run({
+        final_record = {
             "id": step_record_id, "execution_id": execution_id,
             "step_key": step.key, "agent_id": actual_agent_id, "status": step_status,
             "task_run_id": task_id, "input_data": formatted_prompt,
@@ -413,7 +416,13 @@ class WorkflowStepRunner:
             "output_tokens": step_out_tok, "cost_usd": step_cost,
             "started_at": now_dt.isoformat(),
             "completed_at": now_iso if step_status in {"COMPLETED", "FAILED", "CANCELLED"} else None,
-        })
+        }
+        if domain_id:
+            from storage.agent_domains import settle_workflow_writer
+            settle_workflow_writer(self.db, final_record, observed_result=updated_run.result)
+            step_status, step_error = final_record['status'], final_record['error_message']
+        else:
+            self.db.save_workflow_step_run(final_record)
         if not stop_unconfirmed and step_status in ('COMPLETED', 'FAILED', 'CANCELLED'):
             from storage.workflow_resource_recovery import record_task_cleanup
             record_task_cleanup(self.db, updated_run)

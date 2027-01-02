@@ -1,5 +1,27 @@
 # AGENTS.md - REST API Routers Architecture & Contracts
 
+GET /api/v1/workflows/executions/{execution_id}/steps/{step_id}/publication/patch returns an audited no-store attachment only for an authorized stopped run.
+
+[AI-64 pilot admission](../../docs/runner-pilot-admission.md)
+GET and POST /api/v1/workflows/executions/{execution_id}/approvals/{step_key} require personal operator scope and an exact current reviewer role. Votes bind evidence_sha256.
+
+The pilot
+uses an opt-in PostgreSQL queue for private tool-free task and workflow plans.
+Controller deployment and internal inference qualification remain separate gates.
+
+[AI-69 recovery and support](../../docs/installation-recovery-and-support.md)
+requires personal admin scope for audit reads and local support downloads.
+
+[AI-61 installation OIDC](../../docs/installation-oidc.md) uses an operator-activated
+profile, one-time browser state and server-owned account bindings. The SQLite
+bootstrap and 15-minute recovery path require an authorized local operator.
+PostgreSQL and live IdP qualification remain open.
+
+Execution detail optionally includes `step_runs[].agent_domain` for matching
+department, organization, task and step evidence. Runner profile limits come
+from the same validated deployment configuration as admission. Invalid or
+missing configuration exposes no claimed limits.
+
 `mcp_tool_approvals_api.py` (mounted under `/api/v1/mcp`) exposes tool schema recording,
 CAS approval, drift visibility, and revocation. `agent_environments.py` (mounted under
 `/api/v1/agent-environments`) exposes Runner machine profile summaries, persistent

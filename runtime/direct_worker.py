@@ -3,6 +3,16 @@
 This is launched by Python, not by Claude Code. Process isolation reuses existing
 cancellation, lifecycle, persistence and subscriber handling in the parent.
 """
+import sys
+
+if __name__ == '__main__' and sys.argv[1:] == ['--isolated-job']:
+    from isolated_inference import run
+    try:
+        run()
+    except Exception:
+        sys.exit(1)
+    sys.exit(0)
+
 import argparse
 import asyncio
 import json
