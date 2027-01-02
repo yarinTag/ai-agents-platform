@@ -1,5 +1,8 @@
 # AGENTS.md - Frontend Architecture & UI Agents Guide
 
+Chromium acceptance routes production same-origin and development /api/v1/
+requests through the shared [isolated browser context](tests/AGENTS.md).
+
 The [AI-64 inbox](../docs/runner-pilot-admission.md) loads exact isolated
 evidence separately and requires its digest before a personal decision.
 

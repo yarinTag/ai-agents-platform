@@ -1,5 +1,8 @@
 # CLAUDE.md - Frontend Guidelines (Dashboard)
 
+Browser tests must route same-origin /api/v1/ requests before preview assets.
+Keep the development API origin covered by the shared isolatedBrowserContext helper.
+
 [AI-61 installation OIDC](../docs/installation-oidc.md) uses an operator-activated
 profile, one-time browser state and server-owned account bindings. The SQLite
 bootstrap and 15-minute recovery path require an authorized local operator.
