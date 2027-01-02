@@ -74,6 +74,10 @@ class MessageBroker:
                 return True
 
             mode = os.getenv("PLATFORM_QUEUE_MODE", "rabbitmq").strip().lower()
+            from runtime.engine_boundary import connectivity
+            closed = connectivity() == 'air_gapped'
+            if closed and mode != 'rabbitmq':
+                raise QueueUnavailableError("Closed installations require the approved broker.")
             if mode == "memory":
                 self._setup_fallback_queues()
                 self._using_fallback = True
@@ -84,9 +88,13 @@ class MessageBroker:
                 raise QueueUnavailableError("Unsupported queue transport mode")
             try:
                 import aio_pika
+                options = {}
+                if closed:
+                    from deploy.private_transport import broker_tls
+                    options['ssl_context'] = broker_tls(self.amqp_url)
                 logger.info("Connecting to RabbitMQ broker")
                 self._connection = await asyncio.wait_for(
-                    aio_pika.connect_robust(self.amqp_url),
+                    aio_pika.connect_robust(self.amqp_url, **options),
                     timeout=3.0
                 )
                 self._channel = await self._connection.channel(publisher_confirms=True, on_return_raises=True)

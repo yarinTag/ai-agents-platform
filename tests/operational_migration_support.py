@@ -1,4 +1,5 @@
 """Real SQLite operational fixture; source-only, no workers or external services."""
+from contextlib import closing
 import sqlite3
 
 import pytest
@@ -11,7 +12,7 @@ from tests.test_agent_migration import agent_source
 
 @pytest.fixture
 def operational_source(agent_source):
-    with sqlite3.connect(agent_source) as connection:
+    with closing(sqlite3.connect(agent_source)) as connection, connection:
         collaboration_schema(connection)
         connection.execute('INSERT INTO org_invitations '
             '(id,organization_id,department_id,email,invite_token,expires_at) '

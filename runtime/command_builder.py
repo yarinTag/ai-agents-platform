@@ -48,6 +48,8 @@ class RuntimeCommandBuilder:
         agent_config: Optional[AgentConfig] = None,
     ) -> Dict[str, str]:
         """Build environment variables for Claude Code subprocess."""
+        from runtime.engine_boundary import enforce_engine
+        enforce_engine('direct_api')
         provider_id = self.resolve_runtime_provider(agent_config)
 
         from .env_hygiene import strip_secrets

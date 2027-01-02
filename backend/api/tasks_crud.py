@@ -46,6 +46,8 @@ async def create_task(
             detail=f"Agent not found: {task_data.agent_id}"
         )
 
+    if getattr(agent, 'runtime_provider', None) == 'sandbox_runner':
+        raise HTTPException(409, 'Sandbox Runner requires the installed PostgreSQL pilot queue.')
     # Extract prompt
     prompt = task_data.prompt
     if not prompt and task_data.input_data:

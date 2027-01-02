@@ -41,6 +41,9 @@ class DatabaseManager:
         return sorted(set(super().__dir__()) | METHOD_OWNERS.keys())
 
     def __init__(self, db_path: Optional[str] = None):
+        from storage.backend_selection import resolve_storage_backend, BackendSelectionError
+        if resolve_storage_backend().backend != 'sqlite':
+            raise BackendSelectionError('SQLite is unavailable on a PostgreSQL installation.')
         self.max_agents = int(os.getenv("PLATFORM_MAX_AGENTS", "18"))
         path = DEFAULT_DB_PATH if db_path is None else db_path
         authority = None
@@ -83,4 +86,15 @@ class DatabaseManager:
     def _seed_default_agents(self, conn):
         return _seed_default_agents(conn)
 
-db_manager = DatabaseManager()
+def application_database():
+    from storage.backend_selection import resolve_storage_backend
+    selected = resolve_storage_backend()
+    if selected.backend == 'postgres':
+        from storage.postgres_oidc import PostgresIdentityStore
+        store = PostgresIdentityStore(selected)
+        store.ready()
+        return store
+    return DatabaseManager()
+
+
+db_manager = application_database()

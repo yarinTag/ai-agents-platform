@@ -1,5 +1,19 @@
 # Isolated Runner foundation (AI-56)
 
+AI-73 and AI-64 reserve WORKLOAD_STREAM_RESERVED once per attempt under the PostgreSQL owner lock. Duplicate attachments close without revoking the active stream. See [custom engines](../docs/custom-engine.md) and [pilot admission](../docs/runner-pilot-admission.md).
+
+pilot_controller.py binds input, relay, monitor and inference, with a separate release recovery scan. custom_controller.py verifies enrolled no-input Jobs, terminal Pod identity and independent termination.
+
+internal_inference.py uses an operator-pinned RFC1918 mTLS route, fixed request path, bounded output and validated token accounting.
+
+[AI-64 pilot admission](../docs/runner-pilot-admission.md)
+uses an opt-in PostgreSQL queue for private tool-free task and workflow plans.
+Controller deployment and internal inference qualification remain separate gates.
+
+[AI-73 custom engines](../docs/custom-engine.md) use tenant-scoped offline
+OCI enrollment and bounded agents.events.v1 output. The isolated example and
+supervisor require installation-specific Runner wiring and live qualification.
+
 `RunnerLifecycleMonitor` requests evidence for the current engine-start,
 termination or release revision using the private mutual-TLS
 `POST /internal/runner/monitor/v1/observation`. The closed JSON query contains

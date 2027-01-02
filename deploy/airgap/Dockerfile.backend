@@ -1,0 +1,29 @@
+# The reviewed base includes the locked Python environment, Git, libpq and internal CA.
+ARG BACKEND_BASE
+FROM ${BACKEND_BASE} AS common
+WORKDIR /app
+ENV PYTHONPATH=/app PYTHONDONTWRITEBYTECODE=1 PIP_NO_INDEX=1 UV_OFFLINE=1 HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
+COPY backend/ backend/
+COPY deploy/ deploy/
+COPY events/ events/
+COPY governance/ governance/
+COPY integrations/ integrations/
+COPY orchestration/ orchestration/
+COPY plugins/ plugins/
+COPY regression/ regression/
+COPY runner/ runner/
+COPY runtime/ runtime/
+COPY storage/ storage/
+COPY workflows/ workflows/
+COPY config.py persistence.py runtime_adapter.py runtime_providers.py skills_service.py start_api.py pyproject.toml uv.lock ./
+RUN --network=none python -m pip check
+USER 10001:10001
+
+FROM common AS api
+EXPOSE 8000
+ENTRYPOINT ["python", "start_api.py"]
+CMD []
+
+FROM common AS worker
+ENTRYPOINT ["python", "backend/queue/run_worker.py"]
+CMD []

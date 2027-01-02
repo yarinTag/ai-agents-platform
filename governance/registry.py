@@ -43,6 +43,10 @@ def descriptors():
                          server_only=True, approval_required=approval)
         result[cap.id] = cap
     if gitlab_checkout_enabled():
+        from integrations.gitlab_drafts import enabled
+        if enabled():
+            result['gitlab.open_pull_request'] = Capability('gitlab.open_pull_request','gitlab',
+                'open_pull_request','write','repository','Publish a draft GitLab merge request.',server_only=True)
         for operation, effect, description in (
             ('clone_repository', 'read', 'Read a bound GitLab project snapshot at an exact ref.'),
             ('run_repository_script', 'execute', 'Consume an approved GitLab snapshot in a read-only script workspace.'),

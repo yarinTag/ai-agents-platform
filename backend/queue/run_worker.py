@@ -33,6 +33,10 @@ from backend.dependencies import shutdown_services
 
 async def run_worker():
     """Use the same injected runtime/workflow composition as the API worker."""
+    from backend.dependencies import get_db_manager
+    from storage.postgres_oidc import PostgresIdentityStore
+    if isinstance(get_db_manager(), PostgresIdentityStore):
+        raise RuntimeError('PostgreSQL Runner dispatch is unavailable. No legacy queue consumption is permitted.')
     worker = get_queue_worker()
     worker.worker_id = os.environ.get("HOSTNAME", f"worker_{os.getpid()}")
     worker.max_concurrency = int(os.environ.get("WORKER_CONCURRENCY", "10"))

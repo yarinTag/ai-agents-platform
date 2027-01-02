@@ -187,6 +187,8 @@ export interface WorkflowExecution {
   can_rerun?: boolean;
   cost_summary?: CostSummary | null;
   step_runs?: Array<{
+    publication?: { operation_id: string; push: string; draft: string; branch_creation: string };
+    agent_domain?: { domain_id: string; epoch: number; base_version: number; promoted_version: number | null; state: string };
     attempt?: number;
     id: string;
     step_key: string;

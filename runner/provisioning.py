@@ -109,6 +109,15 @@ class PostgresClusterProvisioner:
             raise RunnerConflict('Prerequisite authority or durable receipts changed during observation.')
         return Inspection('OBSERVED', 'CLUSTER_PREREQUISITES_MATCH')
 
+    def prepare_pilot_input(self, blobs, parent):
+        """Build an input receipt exclusively from current installed submission rows."""
+        from .pilot_input import bind_pilot_input
+        authority = self.authority
+        attempt = authority.plan.attempt
+        assembler, sources = bind_pilot_input(authority.journal, blobs, attempt.organization_id,
+                                             attempt.attempt_id, authority.owner_token, authority.owner_epoch)
+        return self.prepare_input(assembler, parent, sources=sources)
+
     def prepare_input(self, assembler, parent, *, sources):
         """Create a verified host-only input copy under the current Preparing operation."""
         if (not isinstance(assembler, PostgresArtifactInputAssembler)

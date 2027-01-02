@@ -158,7 +158,7 @@ class WorkflowToolExecutor:
                     self.authorize(entry, inputs)
             elif entry['provider'] == 'mcp':
                 from .mcp_transport import execute_read
-                output = execute_read(self._mcp_profile(connector, entry), inputs.resource_id, authorize)
+                output = execute_read(self._mcp_profile(connector, entry), inputs.resource_id, authorize, db=self.db)
             else:
                 output = send_message(connector, inputs.channel_id, inputs.text, authorize)
             self.db.update_mcp_tool_call(identifier, status='COMPLETED', result=json.dumps(output, ensure_ascii=False),

@@ -12,6 +12,25 @@ def step_backend(settings, step):
     return parse_backend(settings.execution_backend if value is None else value)
 
 
+def reject_legacy_runner_dispatch(workflow):
+    """No RabbitMQ publication of pilot input, even before the engine preflight."""
+    from .parser import WorkflowParser
+    from .git_clone_config import clone_configuration
+    from .script_config import script_configuration
+    try:
+        definition = WorkflowParser.from_json(workflow.definition_json)
+    except ValueError:
+        definition = WorkflowParser.from_yaml(workflow.definition_json)
+    settings = validate_settings(definition.settings)
+    for step in definition.steps:
+        if step_backend(settings, step).value != 'sandbox_runner':
+            continue
+        if (clone_configuration(step) or script_configuration(step)
+                or any(step.params.get(k) is not None for k in ('channel_action','human_approval','dag_approval'))):
+            continue
+        raise ValueError('Sandbox Runner requires the installed PostgreSQL pilot queue.')
+
+
 def validate_step_backends(definition):
     """Authoring accepts known pending backends; execution admission is separate."""
     settings = validate_settings(definition.settings)
@@ -27,7 +46,24 @@ def preflight_backends(definition, *, playground=False, db=None, workflow=None, 
     from .agent_session_config import session_configuration, sessions_enabled
     preflight_shared_workspace(definition, playground=playground, enabled=shared_enabled)
     settings = validate_settings(definition.settings)
+    from .parser import workflow_domain_id
+    from storage.agent_domains import get_domain
     for step in definition.steps:
+        domain_id = workflow_domain_id(step)
+        if domain_id:
+            if playground or db is None or workflow is None:
+                raise ValueError('Agent domains require a scoped workflow outside Playground.')
+            with db._get_connection() as conn:
+                try:
+                    domain = get_domain(conn, org_id=workflow.organization_id,
+                                        dept_id=workflow.department_id, domain_id=domain_id)
+                except LookupError:
+                    raise ValueError('Agent domain unavailable in this department.') from None
+                if (domain['agent_id'] != step.agent_id or domain['project_id'] is not None
+                        or domain['status'] != 'ACTIVE' or domain['quarantined_versions']
+                        or not conn.execute('SELECT 1 FROM agents WHERE id=? AND organization_id=? AND department_id=?',
+                                            (step.agent_id, workflow.organization_id, workflow.department_id)).fetchone()):
+                    raise ValueError('Agent domain is unavailable for this workflow step.')
         if clone_configuration(step):
             if playground:
                 raise ValueError('git.clone is unavailable in Playground.')
@@ -65,6 +101,7 @@ def preflight_backends(definition, *, playground=False, db=None, workflow=None, 
                 sandbox_image()
                 continue
             if selected.value == 'direct_api':
+                require_backend(selected)
                 from .repo_sandbox import sandbox_image
                 from runtime.claude_hosted.policy import read_tools
                 from runtime.claude_hosted.shared_policy import validate_shared_role
@@ -95,6 +132,8 @@ def preflight_backends(definition, *, playground=False, db=None, workflow=None, 
             if selected.value == 'sandbox_runner':
                 from .runner_admission import preflight_runner_step
                 preflight_runner_step(definition, step, settings)
+                if db is not None:
+                    raise ValueError('Sandbox Runner requires the installed PostgreSQL pilot queue.')
             if selected.value == 'claude_code':
                 from runtime.claude_hosted.policy import connector_only_step, require_read_workspace
                 if not connector_only_step(step, settings):

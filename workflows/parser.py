@@ -295,6 +295,20 @@ class WorkflowParser:
         return wf.to_yaml()
 
 
+def workflow_domain_id(step):
+    params = step.params or {}
+    if 'agent_domain_id' not in params:
+        return None
+    domain_id = params['agent_domain_id']
+    if (not isinstance(domain_id, str) or not re.fullmatch(r'dom_[a-f0-9]{12}', domain_id)
+            or step.type not in (None, 'agent', 'agent.run')
+            or set(params).intersection({'human_approval', 'dag_approval', 'shared_workspace', 'session',
+                                         'channel_action', 'script', 'repos', 'open_pr_source',
+                                         'discover_open_prs_author', 'pr_write_approval'})):
+        raise ValueError('A valid agent domain requires an ordinary agent step.')
+    return domain_id
+
+
 def validate_workflow_definition(data: Any) -> Dict[str, Any]:
     if not isinstance(data, dict) or not isinstance(data.get("steps", []), list):
         raise ValueError("Workflow definition must be an object with a steps array")
@@ -312,6 +326,7 @@ def validate_workflow_definition(data: Any) -> Dict[str, Any]:
     from .channel_action import action_configuration
     from integrations.repo_workspace import workspace_configuration
     for step in parsed.steps:
+        workflow_domain_id(step)
         action_configuration(step)
         workspace_configuration(step)
     keys = [step.get("key") or step.get("id") or item.key

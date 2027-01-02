@@ -407,6 +407,10 @@ class CodingHarnessAdapter(ABC):
         self._conn, self._secret_key, self._executor, self._clock = conn, secret_key, executor, clock
 
     def _check_capability(self, request: HarnessExecutionRequest) -> dict[str, Any]:
+        from runtime.engine_boundary import blocked_reason
+        reason = blocked_reason(self.harness_id)
+        if reason:
+            raise HarnessSecurityError(reason)
         return verify_harness_capability(
             self._conn, request.capability_token, secret_key=self._secret_key,
             expected_org_id=request.organization_id, expected_attempt_id=request.attempt_id,

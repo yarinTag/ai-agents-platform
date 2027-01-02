@@ -1,5 +1,59 @@
 # AGENTS.md - Root AI Agents Platform Architecture & Directory Index
 
+AI-73 and AI-64 reserve WORKLOAD_STREAM_RESERVED once per attempt under the PostgreSQL owner lock. Duplicate attachments close without revoking the active stream. See [custom engines](docs/custom-engine.md) and [pilot admission](docs/runner-pilot-admission.md).
+
+AI-63 adds opt-in GitLab draft publication and journal-backed required outcomes. See [publication recovery](docs/workspace-publication-recovery.md) for the credential and reconciliation contract.
+
+AI-63 retains bounded Git patches in the AI-52 archive. AI-62 supports opt-in verified GitLab blob reuse. AI-64 and AI-73 controllers require an attested relay and independent monitor. Live installation acceptance is outstanding.
+
+AI-64 private output transfer requires explicit publication and selection. Current producer authority, signed output, retention and quarantine are checked on consumption.
+
+AI-64 now includes a one-shot guest and private mTLS broker with release-gated settlement.
+
+[AI-64 pilot admission](docs/runner-pilot-admission.md)
+PostgreSQL DAG approvals now gate private queue admission on exact reviewed evidence and current voter authority.
+
+The pilot
+uses an opt-in PostgreSQL queue for private tool-free task and workflow plans.
+Controller deployment and internal inference qualification remain separate gates.
+
+[AI-69 recovery and support](docs/installation-recovery-and-support.md)
+covers scoped diagnostics, restored installation epochs and Runner admission holds.
+
+[AI-52 installation authority](docs/architecture/postgres-installation-authority.md)
+requires a separately activated v5 epoch and a restricted PostgreSQL role.
+Unmapped populated SQLite journals block activation. PostgreSQL mode currently
+exposes scoped identity, inventory and support routes and does not run legacy workers.
+
+[Closed network controls](docs/closed-network.md) pin broker TLS, database
+and identity routes and require signed flow observations. The
+[OIDC installation procedure](docs/installation-oidc.md) covers audited
+bootstrap, profile rotation, revocation and temporary recovery.
+
+[AI-61 installation OIDC](docs/installation-oidc.md) uses an operator-activated
+profile, one-time browser state and server-owned account bindings. The SQLite
+bootstrap and 15-minute recovery path require an authorized local operator.
+Disposable PostgreSQL identity tests passed. Live IdP qualification remains open.
+
+[AI-73 custom engines](docs/custom-engine.md) use tenant-scoped offline
+OCI enrollment and bounded agents.events.v1 output. The isolated example and
+supervisor require installation-specific Runner wiring and live qualification.
+
+[Publication recovery](docs/workspace-publication-recovery.md) documents the
+SQLite workspace_effects journal, scoped reconciliation and late draft outcomes.
+The [AI-54 benchmark](docs/internal-model-benchmark.md) defines signed pilot.v2
+observations. Passing local fixtures cannot qualify a model.
+
+[Closed engine and private MCP decisions](docs/architecture/closed-engine-and-mcp-decisions.md)
+cover AI-70–72 and AI-77. PLATFORM_CONNECTIVITY=air_gapped prevents external
+engine admission. Private HTTPS MCP requires a pinned installation and tenant
+identity. Isolated TLS checks do not establish customer network acceptance.
+
+AI-66/67/74/75 pilot packaging uses `deploy/preflight.py`, the Helm chart
+and `python -m deploy.airgap.release`. The [operator runbook](docs/enterprise-pilot-runbook.md)
+specifies the independent trust policy, installation inventory and signed
+measurement gates. Offline fixture results do not authorize live cutover.
+
 The repository root now directly hosts all platform packages (`backend/`, `storage/`,
 `workflows/`, `regression/`, `integrations/`, `runtime/`, `dashboard/`, `tests/`, etc.)
 with the legacy `poc/` wrapper directory removed.

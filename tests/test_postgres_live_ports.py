@@ -20,7 +20,7 @@ from storage.postgres_live_ports import (
 )
 from storage.workflow_history_postgres import WorkflowHistoryMigration
 from storage.workflow_history_snapshot import extract_workflow_history
-from tests.cutover_test_support import single_org_source
+from tests.cutover_test_support import single_org_source, domain_source
 from tests.test_postgres_current_authority import add_roles
 from tests.test_configuration_migration import source
 from tests.test_execution_migration import history_source
@@ -189,7 +189,12 @@ def test_concurrent_resource_lock_release_boundary_and_budget_fencing(live_pg):
     assert any(a['action'] == 'workflow.resource_lock.retired' and a['entity_id'] == winner for a in audits)
 
 
-def test_verify_active_authority_enforces_staged_cutover_decision(single_org_source, journal):
+def test_verify_active_authority_enforces_staged_cutover_decision(domain_source, journal, tmp_path, monkeypatch):
+    import json
+    single_org_source = domain_source
+    from tests.cutover_test_support import archived_publication
+    from storage.workspace_effects import decode_patch
+    operation,patch = archived_publication(single_org_source)
     namespace = 'auth_ports_' + uuid.uuid4().hex[:20]
     migration = WorkflowHistoryMigration(journal.connect, namespace)
     snapshot = extract_workflow_history(single_org_source, 'org-a')
@@ -213,12 +218,126 @@ def test_verify_active_authority_enforces_staged_cutover_decision(single_org_sou
         freeze_source(
             single_org_source, 'org-a', 'user-org-a', cutover_id,
             expected_sha256=snapshot.sha256, profile='workflow-history',
+            expected_domain_sha256=snapshot.report()['agent_domain_archive']['sha256'],
         )
         decisions.stage('org-a', single_org_source, 'user-org-a')
         proof = verify_active_authority(cfg, connect=journal.connect)
         assert proof.backend == 'postgres'
         assert proof.authority_decision_id == cutover_id
+        from dataclasses import replace
+        from storage.postgres_installation import InstalledPostgres, activate_target
+        from storage.configuration_snapshot import MigrationConflict
+        installed = InstalledPostgres(cfg, connect=journal.connect)
+        with pytest.raises(BackendSelectionError):
+            installed.ready()
+        assert activate_target(cfg, single_org_source, actor_id='user-org-a', expected_revision=1,
+                               change_id='review-1', connect=journal.connect) == 2
+        assert installed.ready()
+        with installed.transaction('org-a') as cursor:
+            cursor.execute('SELECT payload,hold FROM installation_domain_archive')
+            receipt = cursor.fetchone()
+            assert receipt['hold'] == 'ARCHIVE_ONLY'
+            assert json.loads(receipt['payload'])['agent_domain_quarantine'][0]['reason'] == 'review'
+            archive = json.loads(receipt['payload'])
+            effect, = archive['workspace_effects']
+            payload, = archive['workspace_patches']
+            assert operation == effect['operation_id'] == payload['operation_id']
+            assert json.loads(effect['receipt'])['project_id'] == 17
+            assert decode_patch(json.loads(effect['manifest']),payload['payload']) == patch
+            cursor.execute('DELETE FROM installation_domain_archive')
+            assert cursor.rowcount == 0
+            cursor.execute("SELECT set_config('app.current_org_id','org-b',true)")
+            cursor.execute('SELECT 1 FROM installation_domain_archive')
+            assert cursor.fetchone() is None
+        assert installed.list_users('org-a', 'user-org-a')
+        _assert_identity_routes(cfg, journal.connect, tmp_path, monkeypatch)
+        from tests.runner_pilot_support import verify_submission
+        verify_submission(cfg, journal.connect, tmp_path, monkeypatch)
+        with pytest.raises(BackendSelectionError):
+            InstalledPostgres(replace(cfg, recovery_epoch=2), connect=journal.connect).ready()
+        with pytest.raises(BackendSelectionError):
+            installed.list_users('org-b', 'user-org-a')
+        with pytest.raises(MigrationConflict):
+            decisions.abort('org-a', cutover_id, 2, 'user-org-a')
+        with pytest.raises(MigrationConflict):
+            decisions.record_abort('org-a', single_org_source, 'user-org-a')
     finally:
         from psycopg2 import sql
         with journal.transaction('org-a') as cursor:
             cursor.execute(sql.SQL('DROP SCHEMA IF EXISTS {} CASCADE').format(sql.Identifier(namespace)))
+
+
+def _assert_identity_routes(config, connect, tmp_path, monkeypatch, *, active=True):
+    import json
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from backend.api.postgres_installation import register
+    from backend.dependencies import get_db_manager
+    from backend.security.tokens import create_access_token
+    from deploy.oidc_profile import profile
+    from storage.postgres_oidc import PostgresIdentityStore
+    from tests.test_oidc_and_airgap import _rsa_keypair_and_jwks, _self_signed_ca_pem
+    _, jwks = _rsa_keypair_and_jwks()
+    path = tmp_path / 'identity.json'
+    path.write_text(json.dumps(dict(installation_id='site', organization_id='org-a', client_id='web',
+        issuer='https://idp.example.test', authorization_endpoint='https://idp.example.test/auth',
+        token_endpoint='https://idp.example.test/token', address='10.0.0.2', redirect_uri='https://app.example.test/',
+        ca_pem=_self_signed_ca_pem().decode(), jwks=jwks, revision=1,
+        subjects={'subject': 'user-org-a'}, required_group='platform')))
+    monkeypatch.setenv('PLATFORM_INSTALLATION_ID', 'site')
+    monkeypatch.setenv('PLATFORM_OIDC_PROFILE', str(path))
+    store = PostgresIdentityStore(config, connect=connect)
+    cfg = profile()
+    store.activate_identity(cfg, actor='user-org-a', ticket='change-1', previous='initial')
+    expiry = int(datetime.now(timezone.utc).timestamp()) + 120
+    store.check_identity(cfg, state=('b' * 64, expiry))
+    with pytest.raises(ValueError):
+        store.check_identity(cfg, state=('b' * 64, expiry))
+    app = FastAPI()
+    register(app)
+    app.dependency_overrides[get_db_manager] = lambda: store
+    token = create_access_token(dict(sub='user-org-a', org_id='org-a', oidc_profile=cfg.digest(), exp=expiry))
+    with TestClient(app, headers={'Authorization': 'Bearer ' + token}) as client:
+        for suffix in ('auth/me', 'departments', 'organizations/org-a/users', 'agents', 'workflows'):
+            reply = client.get('/api/v1/' + suffix)
+            assert reply.status_code == 200, reply.text
+            assert 'password_hash' not in reply.text and 'webhook_token' not in reply.text
+        assert client.get('/api/v1/organizations/org-b/users').status_code in (403, 404)
+        assert client.post('/api/v1/auth/login').status_code == 404
+        logs = client.get('/api/v1/audit/logs', params={'action': 'oidc.bootstrap'})
+        assert logs.status_code == 200, logs.text
+        assert len(logs.json()) == 1 and logs.json()[0]['details'] is None
+        bundle = client.post('/api/v1/audit/support-export')
+        assert bundle.status_code == 200 and bundle.json()['records']
+        assert 'user-org-a' not in bundle.text and 'org-a' not in bundle.text
+        run = client.post('/api/v1/audit/executions/exec-a/support-export')
+        assert run.status_code == 200, run.text
+        assert run.json()['steps'][0]['result'] == 'WAITING_APPROVAL'
+        assert 'task-a' not in run.text and 'private-task' not in run.text
+        assert run.json()['runner'] is None
+        from contextlib import contextmanager
+        from storage.runner_postgres import PostgresRunnerJournal, initialize
+        from storage.artifact_postgres import initialize as initialize_artifacts
+        from tests.test_runner_postgres import plan
+
+        @contextmanager
+        def installed_connection():
+            with store.transaction('org-a') as cursor:
+                yield cursor.connection
+
+        with installed_connection() as connection:
+            initialize(connection)
+            initialize_artifacts(connection)
+        journal = PostgresRunnerJournal(installed_connection)
+        journal.register_installation('org-a', 'site')
+        if not active:
+            return
+        journal.create(plan(), 'site', 'exec-a')
+        journal.register_installation('org-a', 'other')
+        journal.create(plan(attempt='e' * 32), 'other', 'exec-a')
+        run = client.post('/api/v1/audit/executions/exec-a/support-export')
+        assert run.status_code == 200, run.text
+        attempt, = run.json()['runner']
+        assert attempt['agent'] == run.json()['steps'][0]['agent']
+        assert attempt['lifecycle'] == 'Requested' and attempt['artifacts'] == []
+        assert 'agent-a' not in run.text and 'registry.invalid' not in run.text

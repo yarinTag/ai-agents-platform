@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass
 from enum import Enum
 from types import MappingProxyType
 from typing import Optional
+from .engine_boundary import blocked_reason
 
 
 class ExecutionBackend(str, Enum):
@@ -14,6 +15,7 @@ class ExecutionBackend(str, Enum):
     CLAUDE_CODE = 'claude_code'
     SANDBOX_RUNNER = 'sandbox_runner'
     CODEX_CLI = 'codex_cli'
+    CURSOR_AGENT = 'cursor_agent'
     ANTIGRAVITY_CLI = 'antigravity_cli'
 
 
@@ -47,9 +49,13 @@ class BackendDescriptor:
                 configured_runner_profiles()
             except ValueError as exc:
                 configured, configuration_error = False, str(exc)
+        reason = blocked_reason(self.id.value)
+        if reason:
+            configured, configuration_error = False, reason
         return {**asdict(self), 'id': self.id.value, 'configured': configured,
+                'unavailable_reason': reason or self.unavailable_reason,
                 'configuration_error': configuration_error,
-                'supports_session_resume': self.id in (ExecutionBackend.DIRECT_API, ExecutionBackend.CLAUDE_CODE),
+                'supports_session_resume': not reason and self.id in (ExecutionBackend.DIRECT_API, ExecutionBackend.CLAUDE_CODE),
                 'verification': 'source_contract_only'}
 
 
@@ -68,6 +74,9 @@ BACKENDS = MappingProxyType({
     ExecutionBackend.CODEX_CLI: BackendDescriptor(
         ExecutionBackend.CODEX_CLI, 'Codex CLI', 'codex_exec', False, True,
         False, False, 'direct_openai', _CLI_BLOCKED),
+    ExecutionBackend.CURSOR_AGENT: BackendDescriptor(
+        ExecutionBackend.CURSOR_AGENT, 'Cursor Agent', 'cursor_agent', False, True,
+        False, False, None, 'Cursor Agent has no approved workflow runtime or broker integration.'),
     ExecutionBackend.ANTIGRAVITY_CLI: BackendDescriptor(
         ExecutionBackend.ANTIGRAVITY_CLI, 'Antigravity CLI', 'agy_headless', False, True,
         False, False, None, _CLI_BLOCKED),
@@ -82,7 +91,7 @@ def parse_backend(value=None) -> ExecutionBackend:
         return ExecutionBackend(value)
     except (ValueError, TypeError):
         raise ValueError('Unknown execution_backend; use direct_api, claude_code, '
-                         'sandbox_runner, codex_cli or antigravity_cli.') from None
+                         'sandbox_runner, codex_cli, cursor_agent or antigravity_cli.') from None
 
 
 def backend_catalog():
@@ -91,6 +100,9 @@ def backend_catalog():
 
 def require_backend(value=None, *, playground=False, governed_connectors=False):
     backend = BACKENDS[parse_backend(value)]
+    reason = blocked_reason(backend.id.value)
+    if reason:
+        raise BackendUnavailable(reason)
     if not backend.implemented:
         raise BackendUnavailable(f'{backend.name}: {backend.unavailable_reason}')
     if backend.id == ExecutionBackend.CLAUDE_CODE:

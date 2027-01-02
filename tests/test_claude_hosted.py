@@ -1,6 +1,7 @@
 """Hosted SDK policy/budget cases using real SQLite, no SDK/Docker/provider execution."""
 import base64
 import json
+import socket
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -75,6 +76,23 @@ def hosted(setup, monkeypatch, tmp_path):
                 'connector_id': 'github', 'execution_id': 'sdk-exec', 'mode': 'read', 'worktree': str(tmp_path)})))
     context = context_for_task(db, run, agent, 'claude-sonnet-4-20250514')
     return db, run, agent, context, credentials, tmp_path
+
+
+def test_broker_revocation_is_immediate_and_attempt_local(hosted):
+    from backend.security.attempt_capabilities import revoke_attempt_tokens
+    db, _, _, context, _, path = hosted
+    first, second = (CredentialBroker(db, context, path) for _ in range(2))
+    with db._get_connection() as conn:
+        assert revoke_attempt_tokens(conn, org_id=context.organization_id, attempt_id=first.attempt_id) == 1
+        conn.commit()
+    for route in ('/authorize', '/v1/messages'):
+        with pytest.raises(ValueError, match='authorization denied'):
+            first.dispatch(route, first.token, {'tool': 'Read'})
+    assert second.dispatch('/authorize', second.token, {'tool': 'Read'})[0] == b'{"allowed":true}'
+    second.__exit__()
+    with db._get_connection() as conn:
+        assert conn.execute('SELECT revoked_at FROM attempt_capability_tokens WHERE attempt_id=?',
+                            (second.attempt_id,)).fetchone()[0]
 
 
 def test_broker_authorizes_only_bound_capability_routes_and_grants(hosted):
@@ -377,6 +395,18 @@ def test_hosted_requests_summary_only_for_requested_supported_adaptive_thinking(
     assert validate_request({**submitted, 'model': unknown.model}, unknown)['thinking'] == thinking
 
 
+def test_broker_failed_start_revokes_grant(hosted):
+    db, _, _, context, _, path = hosted
+    broker = CredentialBroker(db, context, path / 'absent')
+    with pytest.raises((OSError, ValueError)):
+        with broker:
+            pytest.fail('Socket startup unexpectedly succeeded')
+    with db._get_connection() as conn:
+        assert conn.execute('SELECT revoked_at FROM attempt_capability_tokens WHERE attempt_id=?',
+                            (broker.attempt_id,)).fetchone()[0]
+
+
+@pytest.mark.skipif(not hasattr(socket, 'AF_UNIX'), reason='Hosted relay requires Unix sockets')
 def test_private_unix_http_transport_checks_real_authorization(hosted):
     from runtime.claude_hosted.relay import UnixConnection
     db, _, _, context, _, path = hosted

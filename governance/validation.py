@@ -30,7 +30,8 @@ def validate_document(db, actor, document, scope_type, scope_id, previous):
                 raise PermissionError('Managers may restrict only connectors currently granted to their department.')
         if not set(rule.resource_ids) <= set(configured_resources(connector, cap)):
             raise ValueError('Policy resources must be exact currently configured resource identifiers.')
-        if rule.branches and (cap.provider != 'github' or cap.operation not in ('clone_repository', 'open_pull_request')):
+        if rule.branches and (cap.provider not in ('github', 'gitlab')
+                              or cap.operation not in ('clone_repository', 'open_pull_request')):
             raise ValueError('Branch constraints are supported only by repository workspace capabilities.')
         for identifier in rule.user_ids:
             user = db.get_user(identifier)

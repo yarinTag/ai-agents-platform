@@ -75,17 +75,11 @@ def filter_payload(request, payload):
         return payload
     if path == "/api/v1/events/system/stats":
         return {**scoped_stats(actor, resources), "timestamp": payload.get("timestamp"), "runtime_available": payload.get("runtime_available", False)}
-    if domain == "audit" or path == "/api/v1/auth/logs":
-        def visible_log(row):
-            details = row.get("details") or {}
-            if isinstance(details, str):
-                try:
-                    details = json.loads(details)
-                except ValueError:
-                    return False
-            kind = {"task_run": "task", "department": "department", "organization": "organization", "agent": "agent", "workflow": "workflow", "project": "project", "user": "user", "mcp_connector": "connector"}.get(row.get("entity_type"))
-            return resources.allows(kind, row.get("entity_id")) if kind else details.get("organization_id") == actor.organization_id
-        return sanitize([row for row in payload if visible_log(row)])
+    if domain in ('audit', 'auth') and path.endswith(('/logs', '/support-export')):
+        if not actor.admin or not actor.user_id or actor.service:
+            raise HTTPException(403, 'Personal administrator required.')
+        # security_audit binds every record to its current owner before pagination.
+        return sanitize(payload)
     if domain == "events" and path.endswith("/recent-activity"):
         payload["activity"] = [row for row in payload.get("activity", []) if resources.allows("task", row.get("entity_id"))]
     # Plugin definitions and auth profiles are already projected by their tenant source;

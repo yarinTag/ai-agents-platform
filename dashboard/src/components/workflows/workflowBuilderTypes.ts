@@ -41,7 +41,7 @@ export interface WorkflowStep {
   allow_failure?: boolean;
   mcp_servers?: string[];
   skills?: string[];
-  params?: { workspace?: RepositoryWorkspaceConfig; required_outcome?: 'pull_request';
+  params?: { agent_domain_id?: string; workspace?: RepositoryWorkspaceConfig; required_outcome?: 'pull_request';
     script?: { interpreter: 'bash' | 'python'; path: string; args?: string[]; success_exit_codes?: number[];
       dependency_cache?: { kind: 'npm' | 'python'; lockfile?: string } };
     session?: ({ provider?: 'slack'; binding_id: string; thread_ts: string }

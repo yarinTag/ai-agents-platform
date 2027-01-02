@@ -14,6 +14,9 @@ from socketserver import ThreadingMixIn
 from urllib.parse import urlsplit
 
 import httpx
+from backend.security.attempt_capabilities import (
+    AttemptCapabilityError, mint_attempt_token, revoke_attempt_tokens, verify_attempt_token,
+)
 from runtime.direct_pricing import pricing, totals
 from runtime.direct_reasoning import anthropic_thinking
 from runtime.mcp_bridge import MCPBridge
@@ -89,8 +92,24 @@ class UnixServer(ThreadingMixIn, HTTPServer):
 
 class CredentialBroker:
     def __init__(self, db, context, directory):
+        from runtime.engine_boundary import enforce_engine
+        enforce_engine('claude_code')
         self.db, self.context = db, context
         self.token = secrets.token_urlsafe(48)
+        # Keep signed claims and the signing key on the host. The worker sees only
+        # the opaque, single-broker handle, including on native session resumes.
+        self.attempt_id = 'hosted_' + secrets.token_hex(16)
+        self._key = secrets.token_urlsafe(48)
+        caps = ['model:messages', *('authorize:' + name for name in context.tools)]
+        if context.connector_only:
+            caps.extend('invoke:' + name for name in context.tools)
+        with db._get_connection() as conn:
+            self._grant = mint_attempt_token(
+                conn, org_id=context.organization_id, dept_id=context.department_id,
+                execution_id=context.execution_id, attempt_id=self.attempt_id,
+                capabilities=caps, secret_key=self._key, ttl_seconds=3600,
+            )['token']
+            conn.commit()
         self.path = str(directory / 'broker.sock')
         self.server = None
         self.thread = None
@@ -165,6 +184,21 @@ class CredentialBroker:
                 'turn': len(self.calls), **call, 'cost_summary': turn_summary,
                 'session_cost_summary': session_summary})
 
+    def _require(self, capability):
+        from runtime.engine_boundary import enforce_engine
+        enforce_engine('claude_code')
+        try:
+            with self.db._get_connection() as conn:
+                grant = verify_attempt_token(
+                    conn, self._grant, required_capability=capability, secret_key=self._key,
+                    expected_org_id=self.context.organization_id, expected_attempt_id=self.attempt_id,
+                )
+        except AttemptCapabilityError:
+            raise ValueError('Hosted authorization denied.') from None
+        if (grant['department_id'], grant['execution_id']) != (
+                self.context.department_id, self.context.execution_id):
+            raise ValueError('Hosted authorization denied.')
+
     def dispatch(self, path, token, data, send_stream=None):
         if not self.active or not hmac.compare_digest(token or '', self.token):
             raise ValueError('Hosted authorization denied.')
@@ -178,20 +212,24 @@ class CredentialBroker:
             if route.path == '/authorize' and not route.query:
                 if not isinstance(data, dict) or data.get('tool') not in self.context.tools:
                     raise ValueError('Hosted tool access denied.')
+                self._require('authorize:' + data['tool'])
                 return b'{"allowed":true}', 'application/json'
             if route.path == '/tools/call' and not route.query:
                 if (not self.context.connector_only or not isinstance(data, dict)
                         or set(data) != {'name', 'arguments'} or data['name'] not in self.context.tools
                         or not isinstance(data['arguments'], dict) or len(json.dumps(data).encode()) > 16_000):
                     raise ValueError('Hosted connector call denied.')
+                self._require('invoke:' + data['name'])
                 result = MCPBridge(self.db, self.context.task_id, hosted=True).call(data['name'], data['arguments'])
                 if not self.active:
                     raise ValueError('Hosted session closed.')
                 self.context.authorize(self.db)
+                self._require('invoke:' + data['name'])
                 self.completed_connector_tools.add(data['name'])
                 return result.encode(), 'application/json'
             if route.path != '/v1/messages' or route.query not in ('', 'beta=true'):
                 raise ValueError('Unsupported hosted API route.')
+            self._require('model:messages')
             if len(self.calls) >= 40:
                 raise ValueError('Hosted model-call limit exceeded.')
             body = validate_request(data, self.context)
@@ -210,9 +248,11 @@ class CredentialBroker:
                 if not self.active:
                     raise ValueError('Hosted session closed.')
                 self.context.authorize(self.db)
+                self._require('model:messages')
 
             try:
                 self.context.authorize(self.db)  # Recheck revocation after reserving.
+                self._require('model:messages')
                 key = credentials.resolve_credential('direct_anthropic')
                 if not key or credentials.credential_version('direct_anthropic') != self.context.credential_version:
                     raise ValueError('Organization credential unavailable or changed.')
@@ -286,19 +326,31 @@ class CredentialBroker:
                 self.send_header('Content-Length', str(len(result)))
                 self.end_headers()
                 self.wfile.write(result)
-        self.server = UnixServer(self.path, Handler)
-        os.chmod(self.path, 0o600)
-        if os.getuid() == 0:
-            os.chown(self.path, 1000, 1000)
-        self.server.timeout = 1
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
+        try:
+            self.server = UnixServer(self.path, Handler)
+            os.chmod(self.path, 0o600)
+            if os.getuid() == 0:
+                os.chown(self.path, 1000, 1000)
+            self.server.timeout = 1
+            self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+            self.thread.start()
+        except BaseException:
+            self.__exit__()
+            raise
         return self
 
     def __exit__(self, *args):
         self.active = False
-        if self.server:
+        try:
+            with self.db._get_connection() as conn:
+                revoke_attempt_tokens(conn, org_id=self.context.organization_id, attempt_id=self.attempt_id)
+                conn.commit()
+        finally:
+            self._close_server()
+
+    def _close_server(self):
+        if self.thread and self.thread.is_alive():
             self.server.shutdown()
-            self.server.server_close()
-        if self.thread:
             self.thread.join(timeout=5)
+        if self.server:
+            self.server.server_close()

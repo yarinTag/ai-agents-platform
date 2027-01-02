@@ -1,5 +1,22 @@
 # AGENTS.md - Frontend Architecture & UI Agents Guide
 
+The [AI-64 inbox](../docs/runner-pilot-admission.md) loads exact isolated
+evidence separately and requires its digest before a personal decision.
+
+[AI-61 installation OIDC](../docs/installation-oidc.md) uses an operator-activated
+profile, one-time browser state and server-owned account bindings. The SQLite
+bootstrap and 15-minute recovery path require an authorized local operator.
+PostgreSQL and live IdP qualification remain open.
+
+[Closed engine and private MCP decisions](../docs/architecture/closed-engine-and-mcp-decisions.md)
+cover AI-70–72 and AI-77. PLATFORM_CONNECTIVITY=air_gapped prevents external
+engine admission. Private HTTPS MCP requires a pinned installation and tenant
+identity. Isolated TLS checks do not establish customer network acceptance.
+
+The production dashboard uses same-origin API and event requests. Route
+`/api/` to the backend before the SPA fallback. The non-root dashboard
+image serves port 8080 and uses /tmp for the nginx PID and request buffers.
+
 `AgentEnvironmentsPage.tsx` (`/environments`, `agentEnvironmentsApi.ts`) displays Runner
 machine profiles, persistent single-writer Agent Domains, version history, freeze/unfreeze,
 and version quarantine. `McpToolApprovalsDrawer.tsx` provides remote MCP tool schema

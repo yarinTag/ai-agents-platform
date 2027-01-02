@@ -64,6 +64,9 @@ def _expand_manager_descendants(db, org_id, departments):
 
 def load_actor(request, db):
     claims = getattr(request.state, "user", None) or {}
+    from .installation_oidc import session_valid
+    if not session_valid(claims, db):
+        raise HTTPException(401, "The installation session is no longer valid.")
     org_id = claims.get("org_id")
     if not org_id or not db.get_organization(org_id):
         raise HTTPException(401, "The organization session is no longer valid.")
@@ -83,7 +86,17 @@ def load_actor(request, db):
             raise HTTPException(403, "Unrecognized account role.")
         # Replace stale role/email claims before existing endpoint-specific checks run.
         request.state.user = {**claims, "role": role, "email": user.email}
-    if role == "ORG_ADMIN":
+    from storage.postgres_oidc import PostgresIdentityStore
+    if isinstance(db, PostgresIdentityStore):
+        from storage.postgres_identity import load_actor as pg_actor
+        with db.transaction(org_id) as cursor:
+            try:
+                current = pg_actor(cursor, org_id, user_id)
+            except PermissionError:
+                raise HTTPException(401, "The user session is no longer valid.") from None
+        role, departments = current.role, dict(current.departments)
+        request.state.user = {**request.state.user, "role": role}
+    elif role == "ORG_ADMIN":
         departments = {d.id: 4 for d in db.list_departments(organization_id=org_id) if d}
     else:
         departments = {m["department_id"]: min(LEVELS[role], LEVELS.get(m.get("department_role"), 0))

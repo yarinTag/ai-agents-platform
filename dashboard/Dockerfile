@@ -10,7 +10,10 @@ RUN npm run build
 
 # Production serve stage
 FROM nginx:alpine
+COPY nginx.conf /etc/nginx/nginx.conf
 COPY --from=build /app/dist /usr/share/nginx/html
-EXPOSE 80
+USER 10001:10001
+EXPOSE 8080
+ENTRYPOINT ["nginx"]
 
-CMD ["nginx", "-g", "daemon off;"]
+CMD ["-g", "daemon off;"]

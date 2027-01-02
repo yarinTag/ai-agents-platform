@@ -1,5 +1,48 @@
 # SQLite storage components
 
+AI-73 and AI-64 reserve WORKLOAD_STREAM_RESERVED once per attempt under the PostgreSQL owner lock. Duplicate attachments close without revoking the active stream. See [custom engines](../docs/custom-engine.md) and [pilot admission](../docs/runner-pilot-admission.md).
+
+GitLab workspace_effects manifests bind the numeric project and origin, CA and repository fingerprint. The receipt includes the verified URL digest. The v5 domain archive retains workspace_patches as archive-only evidence.
+
+workspace_patches stores base64 Git data in the UNKNOWN push transaction. The v5 domain archive binds payload, scope, size and digest and rejects orphan patches.
+
+runner_artifacts.py binds runner-outcome.v1 manifests to settled signed text and transitive sources. No promoted environment head is created. Quarantine and expiry deny reads.
+
+runner_inference.py commits IN_FLIGHT before model dispatch. Tenant-scoped signed outcomes remain pending until independent release. Never retry ambiguous calls.
+
+[AI-64 pilot admission](../docs/runner-pilot-admission.md)
+sandbox_runner_reviews and sandbox_runner_votes enforce tenant-scoped evidence, distinct quorum and atomic continuation. Queue polling expires outstanding waits.
+
+The pilot
+uses an opt-in PostgreSQL queue for private tool-free task and workflow plans.
+Controller deployment and internal inference qualification remain separate gates.
+
+[AI-69 recovery and support](../docs/installation-recovery-and-support.md)
+covers scoped diagnostics, restored installation epochs and Runner admission holds.
+
+[AI-52 installation authority](../docs/architecture/postgres-installation-authority.md)
+requires a separately activated v5 epoch and a restricted PostgreSQL role.
+Unmapped populated SQLite journals block activation. PostgreSQL mode currently
+exposes scoped identity, inventory and support routes and does not run legacy workers.
+domain_history_archive.py preserves validated versions, workflow attempts,
+publication evidence and MCP schema approvals under an archive-only hold.
+
+[Closed network controls](../docs/closed-network.md) pin broker TLS, database
+and identity routes and require signed flow observations. The
+[OIDC installation procedure](../docs/installation-oidc.md) covers audited
+bootstrap, profile rotation, revocation and temporary recovery.
+
+[Publication recovery](../docs/workspace-publication-recovery.md) documents the
+SQLite workspace_effects journal, scoped reconciliation and late draft outcomes.
+The [AI-54 benchmark](../docs/internal-model-benchmark.md) defines signed pilot.v2
+observations. Passing local fixtures cannot qualify a model.
+
+`workflow_domain_attempts` binds the exact execution, step, task, domain,
+writer epoch and base version. Terminal settlement persists the step and
+the digest of its filtered output in one transaction. Failed or cancelled
+steps release only their own lease. Unsettled workers retain the lease until
+expiry. Frozen domains and quarantined histories block promotion.
+
 `mcp_tool_approvals.py` persists tenant-scoped MCP tool schema snapshots (`PENDING_APPROVAL`,
 `APPROVED`, `DRIFT_BLOCKED`, `REVOKED`) with CAS approval and fail-closed `assert_tool_approved`.
 `agent_domains.py` persists single-writer fenced `agent_domains`, immutable `agent_domain_versions`

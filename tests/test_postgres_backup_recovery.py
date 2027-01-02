@@ -1,6 +1,7 @@
 """Restore an encrypted, real PostgreSQL dump of a held cutover into a disposable database."""
 from contextlib import contextmanager, closing
 import os
+from pathlib import Path
 import re
 import sqlite3
 import subprocess
@@ -11,7 +12,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 import pytest
 
-from tests.cutover_test_support import single_org_source
+from tests.cutover_test_support import single_org_source, domain_source
 from tests.operational_migration_support import operational_source
 from tests.test_agent_migration import agent_source
 from tests.test_configuration_migration import source
@@ -30,12 +31,27 @@ def backup_configuration():
     container = os.getenv('RUNNER_TEST_BACKUP_CONTAINER', '')
     admin_dsn = os.getenv('RUNNER_TEST_BACKUP_ADMIN_DSN', '')
     restricted_dsn = os.getenv('RUNNER_TEST_POSTGRES_DSN', '')
-    if not (container and admin_dsn and restricted_dsn):
+    native = os.getenv('RUNNER_TEST_BACKUP_BIN')
+    if not ((container or native) and admin_dsn and restricted_dsn):
         if os.getenv('RUNNER_TEST_REQUIRE_BACKUP') == '1':
             pytest.fail('Required disposable PostgreSQL backup fixture is incomplete.')
         pytest.skip('Requires the explicit disposable PostgreSQL backup fixture.')
-    assert re.fullmatch('[0-9a-f]{64}', container)
     admin, restricted = urlsplit(admin_dsn), urlsplit(restricted_dsn)
+    if native and not container:
+        import psycopg2
+        cluster = Path(os.environ['RUNNER_TEST_BACKUP_CLUSTER']).resolve(strict=True)
+        assert cluster.is_relative_to(Path('.pytest_cache').resolve()) and cluster.name == 'data'
+        assert cluster.parent.name.startswith('pilotpg-')
+        assert Path(native).is_absolute()
+        assert admin.port == restricted.port and admin.port and admin.port != 5432
+        for dsn, role in ((admin, 'postgres'), (restricted, 'runner_ci')):
+            assert dsn.hostname == '127.0.0.1' and dsn.username == role
+            assert dsn.path == '/runner_acceptance' and not dsn.query and not dsn.fragment
+        with closing(psycopg2.connect(admin_dsn)) as db, db.cursor() as cursor:
+            cursor.execute('SHOW data_directory')
+            assert Path(cursor.fetchone()[0]).resolve(strict=True) == cluster
+        return None, admin_dsn, restricted_dsn
+    assert re.fullmatch('[0-9a-f]{64}', container)
     assert (admin.hostname, admin.port, admin.username, admin.path) == (
         '127.0.0.1', 5432, 'postgres', '/runner_acceptance')
     assert (restricted.hostname, restricted.port, restricted.username, restricted.path) == (
@@ -44,8 +60,16 @@ def backup_configuration():
 
 
 def postgres_command(container, utility, *args, input_bytes=None):
-    result = subprocess.run(['docker', 'exec', '-i', container, utility, *args],
-                            input=input_bytes, capture_output=True, timeout=60, check=False)
+    if container:
+        command = ['docker', 'exec', '-i', container, utility, *args]
+        env = None
+    else:
+        assert utility in ('pg_dump', 'pg_restore', 'psql')
+        admin = urlsplit(os.environ['RUNNER_TEST_BACKUP_ADMIN_DSN'])
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith(('PG', 'RUNNER_TEST_'))}
+        env.update(PGHOST='127.0.0.1', PGPORT=str(admin.port), PGPASSWORD=admin.password)
+        command = [str(Path(os.environ['RUNNER_TEST_BACKUP_BIN']) / utility), *args]
+    result = subprocess.run(command, env=env, input=input_bytes, capture_output=True, timeout=60, check=False)
     assert result.returncode == 0, f'Disposable {utility} exited with {result.returncode}'
     return result.stdout
 
@@ -129,6 +153,8 @@ def test_encrypted_postgres_backup_restores_exact_held_authority(profile, reques
         AESGCM(AESGCM.generate_key(bit_length=256)).decrypt(sealed[:12], sealed[12:], backup_aad)
     with pytest.raises(InvalidTag):
         AESGCM(backup_key).decrypt(sealed[:12], sealed[12:], backup_aad + b':wrong-snapshot')
+    with pytest.raises(InvalidTag):
+        AESGCM(backup_key).decrypt(sealed[:12], sealed[12:-1], backup_aad)
     with restored_database(admin_dsn, restricted_dsn) as (name, connect):
         postgres_command(container, 'pg_restore', '-U', 'postgres', '-d', name,
                          '--exit-on-error', '--single-transaction',
@@ -165,3 +191,100 @@ def test_encrypted_postgres_backup_restores_exact_held_authority(profile, reques
             with pytest.raises(PermissionError):
                 history.get_tool_output_page('org-a', 'exec-a', 'step-a', CALL_ID, 1, actor_id='user-org-b')
     assert inspect_frozen(source_path, 'org-a') == proof
+
+
+@pytest.mark.parametrize('active', [True, False])
+def test_restore_active_target_fences_surviving_work(domain_source, journal, tmp_path, monkeypatch, active):
+    from psycopg2 import sql
+    from deploy.oidc_profile import profile
+    from storage.backend_selection import BackendSelectionError, StorageBackendConfig
+    from storage.configuration_snapshot import MigrationConflict
+    from storage.installation_recovery import fence_restored_target, release_recovery_hold
+    from storage.postgres_installation import activate_target
+    from storage.postgres_oidc import PostgresIdentityStore
+    from storage.runner_postgres import PostgresRunnerJournal, RunnerConflict
+    from storage.runner_postgres_effects import PostgresRunnerEffects
+    from storage.workflow_history_postgres import WorkflowHistoryMigration
+    from tests.test_postgres_live_ports import _assert_identity_routes
+    from tests.test_runner_postgres import plan
+    import hashlib
+
+    container, admin_dsn, restricted_dsn = backup_configuration()
+    ns = 'restored_' + uuid4().hex
+    org, user, cutover = 'org-a', 'user-org-a', 'a' * 32
+    config = StorageBackendConfig('postgres', org, 1, cutover, ns)
+    migration = WorkflowHistoryMigration(journal.connect, ns)
+    snapshot = extract_workflow_history(domain_source, org)
+    migration.apply(snapshot, expected_sha256=snapshot.sha256)
+
+    def runner(store):
+        @contextmanager
+        def connect():
+            with store.transaction(org) as cursor:
+                yield cursor.connection
+        return PostgresRunnerJournal(connect)
+
+    try:
+        decisions = PostgresWorkflowCutoverDecisions(journal.connect, ns)
+        decisions.initialize(org, user)
+        freeze_source(domain_source, org, user, cutover, expected_sha256=snapshot.sha256,
+                      profile='workflow-history', expected_domain_sha256=snapshot.domain_report['sha256'])
+        decisions.stage(org, domain_source, user)
+        activate_target(config, domain_source, actor_id=user, expected_revision=1,
+                        change_id='initial', connect=journal.connect)
+        _assert_identity_routes(config, journal.connect, tmp_path, monkeypatch, active=active)
+        initial = profile()
+        running = runner(PostgresIdentityStore(config, connect=journal.connect))
+        if active:
+            claimed = running.claim(org, 'b' * 32, 1, 120)
+            args = (org, claimed['attempt_id'], claimed['claim_token'], claimed['owner_epoch'])
+            effects = PostgresRunnerEffects(running)
+            effects.reserve(*args, 'publish', 'a' * 64)
+            effects.begin(*args, 'publish')
+        raw = postgres_command(container, 'pg_dump', '-U', 'postgres', '-d', 'runner_acceptance',
+                               '--format=custom', '--schema', ns)
+        key, nonce = AESGCM.generate_key(bit_length=256), os.urandom(12)
+        sealed = AESGCM(key).encrypt(nonce, raw, ns.encode())
+        with restored_database(admin_dsn, restricted_dsn) as (name, connect):
+            postgres_command(container, 'pg_restore', '-U', 'postgres', '-d', name,
+                             '--exit-on-error', '--single-transaction',
+                             input_bytes=AESGCM(key).decrypt(nonce, sealed, ns.encode()))
+            options = dict(actor_id=user, expected_revision=2, change_id='restore',
+                           backup_sha256=hashlib.sha256(sealed).hexdigest(), connect=connect)
+            with pytest.raises(ValueError):
+                fence_restored_target(config, next_epoch=1, **options)
+            current = fence_restored_target(config, next_epoch=7, **options)
+            with pytest.raises(MigrationConflict):
+                fence_restored_target(config, next_epoch=8, **options)
+            with pytest.raises(BackendSelectionError):
+                PostgresIdentityStore(config, connect=connect).ready()
+            store = PostgresIdentityStore(current, connect=connect)
+            assert store.ready()
+            with pytest.raises(ValueError):
+                store.check_identity(initial)
+            restored = runner(store)
+            review = dict(actor_id=user, expected_revision=3, change_id='review',
+                          review_sha256='d' * 64, connect=connect)
+            with pytest.raises(MigrationConflict, match='rotated'):
+                release_recovery_hold(current, **review)
+            store.activate_identity(initial.model_copy(update={'revision': 2}), actor=user,
+                                    ticket='rotation', previous=initial.digest())
+            if not active:
+                assert release_recovery_hold(current, **review) == 4
+                assert restored.create(plan(), 'site', 'exec-a')['recovery_epoch'] == 7
+                return
+            assert restored.get(org, args[1])['revoked']
+            with pytest.raises(RunnerConflict):
+                restored.renew(*args, 30)
+            with pytest.raises(RunnerConflict):
+                restored.create(plan(attempt='f' * 32), 'site', 'exec-a')
+            with store.transaction(org) as cursor:
+                cursor.execute("SELECT state FROM sandbox_runner_effects WHERE effect_id='publish'")
+                assert cursor.fetchone()['state'] == 'UNKNOWN'
+            late = PostgresRunnerEffects(restored).settle(*args, 'publish', 'SUCCEEDED', {'receipt': 'provider'})
+            assert late['state'] == 'SUCCEEDED'
+            with pytest.raises(MigrationConflict, match='reconciliation'):
+                release_recovery_hold(current, **review)
+    finally:
+        with journal.transaction(org) as cursor:
+            cursor.execute(sql.SQL('DROP SCHEMA IF EXISTS {} CASCADE').format(sql.Identifier(ns)))

@@ -54,6 +54,18 @@ def _write_profiles(tmp_path):
     return cfg
 
 
+def test_environment_profile_projection_uses_validated_limits(tmp_path, monkeypatch):
+    from backend.api.agent_environments import list_environment_profiles
+    config = _write_profiles(tmp_path)
+    monkeypatch.setenv(RUNNER_PROFILES_ENV, str(config))
+    response = list_environment_profiles(None)
+    assert response['configured']
+    assert response['profiles'][2] == dict(name='X-Large', cpu='4000m', memory='4096Mi', status='PINNED')
+    config.write_text('{}', encoding='utf-8')
+    response = list_environment_profiles(None)
+    assert not response['configured'] and all(p['status'] == 'UNCONFIGURED' for p in response['profiles'])
+
+
 def test_sandbox_runner_fails_closed_when_unconfigured(monkeypatch):
     monkeypatch.delenv(RUNNER_PROFILES_ENV, raising=False)
     catalog = {entry['id']: entry for entry in backend_catalog()}

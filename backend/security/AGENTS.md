@@ -1,5 +1,24 @@
 # AGENTS.md - Security & Production Hardening Service
 
+download_workspace_patch requires a personal manager and a fresh original and current repository read decision. Publication metadata grants no patch access.
+
+PostgreSQL workflow admission checks the strict pilot definition. Isolated approval handlers check exact stage grants transactionally, independently of general execution access.
+
+[AI-64 pilot admission](../../docs/runner-pilot-admission.md)
+GET and POST /api/v1/workflows/executions/{execution_id}/approvals/{step_key} require personal operator scope and an exact current reviewer role. Votes bind evidence_sha256.
+
+The pilot
+uses an opt-in PostgreSQL queue for private tool-free task and workflow plans.
+Controller deployment and internal inference qualification remain separate gates.
+
+[AI-69 recovery and support](../../docs/installation-recovery-and-support.md)
+requires personal admin scope for audit reads and local support downloads.
+
+[AI-61 installation OIDC](../../docs/installation-oidc.md) uses an operator-activated
+profile, one-time browser state and server-owned account bindings. The SQLite
+bootstrap and 15-minute recovery path require an authorized local operator.
+PostgreSQL and live IdP qualification remain open.
+
 `attempt_capabilities.py` mints, verifies (fail-closed HMAC-SHA256, TTL, scope, capability),
 and immediately revokes short-lived attempt-scoped capability tokens (`attempt_capability_tokens`).
 

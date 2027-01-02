@@ -10,6 +10,9 @@ from fastapi import APIRouter
 
 router = APIRouter()
 
+from .oidc_login import router as oidc_login_router
+router.include_router(oidc_login_router)
+
 
 def _session_departments(db: DatabaseManager, user, memberships):
     """Project selectable departments separately from membership-based JWT claims."""
@@ -17,7 +20,10 @@ def _session_departments(db: DatabaseManager, user, memberships):
         return memberships
     member_by_id = {entry["department_id"]: entry for entry in memberships}
     result = []
-    for department in db.list_departments(organization_id=user.organization_id):
+    from storage.postgres_oidc import PostgresIdentityStore
+    departments = (db.session_departments(user.organization_id, user.id) if isinstance(db, PostgresIdentityStore)
+                   else db.list_departments(organization_id=user.organization_id))
+    for department in departments:
         if department is None:
             continue
         entry = {**department.to_dict(), "department_id": department.id}

@@ -222,6 +222,8 @@ class AzureOpenAIAdapter:
         db: Any = None,
         budget_context: Any = None,
     ) -> dict[str, Any]:
+        from runtime.engine_boundary import enforce_engine
+        enforce_engine('direct_api')
         if model_id not in AZURE_OPENAI_PRICING:
             raise AzureOpenAIError(f'Unsupported or unpriced Azure OpenAI model: {model_id!r}.')
         if type(max_tokens) is not int or max_tokens <= 0:

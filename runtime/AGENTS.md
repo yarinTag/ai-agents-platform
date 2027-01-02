@@ -1,5 +1,16 @@
 # AGENTS.md - Runtime & Execution Service
 
+PLATFORM_GITLAB_DRAFT_PROFILES is host-only and is stripped even when explicitly requested for worker passthrough.
+
+isolated_inference.py accepts up to eight plan-bound workflow outputs as untrusted user data. It cannot turn output bytes into tools or system messages.
+
+The standalone direct_worker.py --isolated-job path uses only isolated_inference.py and the standard library. Keep model credentials, tools and network outside the guest. See [AI-64](../docs/runner-pilot-admission.md).
+
+[Closed engine and private MCP decisions](../docs/architecture/closed-engine-and-mcp-decisions.md)
+cover AI-70–72 and AI-77. PLATFORM_CONNECTIVITY=air_gapped prevents external
+engine admission. Private HTTPS MCP requires a pinned installation and tenant
+identity. Isolated TLS checks do not establish customer network acceptance.
+
 `execution_backends.py` registers opt-in `ExecutionBackend.SANDBOX_RUNNER`
 (`sandbox_runner`). It reports `configured: false` and fails closed with
 `BackendUnavailable` unless `PLATFORM_RUNNER_PROFILES_CONFIG` supplies valid

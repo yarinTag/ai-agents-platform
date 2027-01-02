@@ -1,5 +1,10 @@
 # Isolated Claude Agent SDK hosting
 
+Each broker instance owns a separate, revocable one-hour grant for model
+messages and the exact authorized tool names. Only the opaque handle reaches
+the worker. The broker checks persisted grants alongside live authorization
+and revokes them on shutdown or socket startup failure.
+
 The hosted executor checkpoints public activity and usage roughly once per
 second, including when the SDK becomes idle. Model progress and reasoning
 summaries, authorized tool activity and assistant messages trigger an immediate

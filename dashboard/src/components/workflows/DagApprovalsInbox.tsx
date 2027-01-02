@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTranslation } from '../../i18n';
 import { useDagApprovalsText } from '../../i18n/dagApprovals';
 import { decideDagApproval, listDagApprovals, type ApprovalView, type DagApproval } from '../../services/dagApprovalsApi';
+import { getIsolatedReview, decideIsolatedReview } from '../../services/dagApprovalsApi';
 
 export function DagApprovalsInbox({ open = true, onClose, execution }: {
   open?: boolean; onClose: () => void; execution?: { id: string; department_id?: string | null };
@@ -66,7 +67,26 @@ function Inbox({ department, executionId, view, active, onDecisionBusy }: {
   const mutation = useRef<AbortController | undefined>(undefined);
   const current = reviewed && rows.find(row => row.id === reviewed.id);
   const selected = current ?? reviewed;
-  const canDecide = view === 'pending' && current?.can_decide;
+  const [proof, setProof] = useState<{ id: string; text: string }>();
+  const isolatedId = detailsOpen && active && view === 'pending' && current?.isolated ? current.id : undefined;
+  const ready = !current?.isolated || (!!isolatedId && proof?.id === isolatedId);
+  const canDecide = view === 'pending' && current?.can_decide && ready;
+  useEffect(() => {
+    setProof(undefined);
+    if (!isolatedId || !reviewed) return;
+    const request = new AbortController();
+    void getIsolatedReview(reviewed, request.signal).then(({ data }) => {
+      if (request.signal.aborted) return;
+      if (data.state !== 'WAITING_APPROVAL' || data.evidence_sha256 !== isolatedId || !data.evidence) {
+        setNotice('loadError');
+        return;
+      }
+      const text = JSON.stringify(data.evidence, null, 2).replace(/[\u202a-\u202e\u2066-\u2069]/g,
+        char => '\\u' + char.charCodeAt(0).toString(16));
+      setProof({ id: isolatedId, text });
+    }).catch(() => { if (!request.signal.aborted) setNotice('loadError'); });
+    return () => request.abort();
+  }, [isolatedId, reviewed, department]);
   const after = cursors[cursors.length - 1];
   useEffect(() => () => mutation.current?.abort(), []);
   useEffect(() => {
@@ -95,8 +115,10 @@ function Inbox({ department, executionId, view, active, onDecisionBusy }: {
     mutation.current = request;
     setBusy(true); onDecisionBusy(true); setNotice(undefined);
     try {
-      const response = await decideDagApproval(department, selected.id, approve, request.signal);
-      if (!request.signal.aborted) setNotice(response.data.status === 'TIMED_OUT' ? 'decisionError' : 'recorded');
+      const state = selected.isolated
+        ? (await decideIsolatedReview(selected, approve, request.signal)).data.state
+        : (await decideDagApproval(department, selected.id, approve, request.signal)).data.status;
+      if (!request.signal.aborted) setNotice(state === 'TIMED_OUT' ? 'decisionError' : 'recorded');
     } catch {
       if (!request.signal.aborted) setNotice('decisionError');
     } finally {
@@ -138,7 +160,7 @@ function Inbox({ department, executionId, view, active, onDecisionBusy }: {
         </>}
       </Space>}>
       {view === 'pending' && !current && <Alert type="info" title={t.noLongerPending} />}
-      {view === 'pending' && current && !canDecide && <Alert type="info" showIcon
+      {view === 'pending' && current && !current.can_decide && <Alert type="info" showIcon
         title={current.my_vote ? t.voteAlreadyRecorded : t.readOnlyDecision} />}
       <Descriptions column={1} items={[
         { key: 'workflow', label: t.workflow, children: selected.workflow_name },
@@ -155,6 +177,10 @@ function Inbox({ department, executionId, view, active, onDecisionBusy }: {
           style: 'currency', currency: 'USD', maximumFractionDigits: 6,
         }).format(selected.cost_usd) },
       ]} />
+      {isolatedId && proof?.id === isolatedId && <pre dir="ltr" style={{
+        whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '50vh', overflow: 'auto',
+      }}>{proof.text}</pre>}
+      {isolatedId && !ready && notice === 'loadError' && <Alert type="error" title={t.loadError} />}
       {selected.outputs.map(output => <section key={output.step_key}>
         <Typography.Text strong><bdi>{output.step_key}</bdi>{output.truncated ? ` · ${t.truncated}` : ''}</Typography.Text>
         <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }} dir="auto">{output.excerpt}</pre>

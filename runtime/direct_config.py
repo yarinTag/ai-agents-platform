@@ -275,6 +275,8 @@ def resolve_model_for_provider(provider: str, raw_model: Optional[str], db: Any 
 
 
 def configuration(provider: str, db: Any = None):
+    from runtime.engine_boundary import enforce_engine
+    enforce_engine('direct_api')
     if db is None:
         # Trusted parent context, never an inherited provider API key.
         from persistence import DatabaseManager

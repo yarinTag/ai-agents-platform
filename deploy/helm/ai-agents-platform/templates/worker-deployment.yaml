@@ -24,6 +24,10 @@ spec:
     spec:
       serviceAccountName: {{ default (printf "%s-sa" .Release.Name) .Values.serviceAccount.name }}
       automountServiceAccountToken: false
+      enableServiceLinks: false
+      hostAliases:
+        {{- include "agents.privateHosts" . | nindent 8 }}
+      terminationGracePeriodSeconds: 90
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -35,12 +39,18 @@ spec:
         fsGroup: {{ .Values.podSecurityContext.fsGroup }}
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        {{- include "agents.preflight" . | nindent 8 }}
       containers:
         - name: worker
           image: "{{ .Values.worker.image.repository }}@{{ .Values.worker.image.digest }}"
           imagePullPolicy: {{ .Values.worker.image.pullPolicy }}
           command: ["python", "-m", "backend.queue.run_worker"]
           env:
+            - name: PLATFORM_RABBITMQ_HOST
+              value: {{ .Values.networkPolicy.rabbitmqHost | quote }}
+            - name: PLATFORM_CONNECTIVITY
+              value: "air_gapped"
             - name: WORKER_CONCURRENCY
               value: {{ .Values.worker.concurrency | quote }}
             - name: PLATFORM_TENANT_STORAGE_ROOT
@@ -81,6 +91,10 @@ spec:
               mountPath: /tmp
             - name: platform-data
               mountPath: /var/lib/agents-platform
+            - name: postgres-dsn
+              mountPath: /etc/agents-platform/postgres.dsn
+              subPath: postgres.dsn
+              readOnly: true
             {{- if .Values.storageBackendConfigMap }}
             - name: storage-backend-config
               mountPath: /etc/agents-platform/{{ .Values.storageBackendConfigKey }}
@@ -96,7 +110,15 @@ spec:
         - name: tmp
           emptyDir: {}
         - name: platform-data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: {{ .Values.tenantStorageClaim | quote }}
+        - name: postgres-dsn
+          secret:
+            secretName: {{ .Values.postgresDsnSecret | quote }}
+            defaultMode: 0440
+            items:
+              - key: postgres.dsn
+                path: postgres.dsn
         {{- if .Values.storageBackendConfigMap }}
         - name: storage-backend-config
           configMap:

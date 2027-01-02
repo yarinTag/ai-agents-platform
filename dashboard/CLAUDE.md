@@ -1,5 +1,19 @@
 # CLAUDE.md - Frontend Guidelines (Dashboard)
 
+[AI-61 installation OIDC](../docs/installation-oidc.md) uses an operator-activated
+profile, one-time browser state and server-owned account bindings. The SQLite
+bootstrap and 15-minute recovery path require an authorized local operator.
+PostgreSQL and live IdP qualification remain open.
+
+[Closed engine and private MCP decisions](../docs/architecture/closed-engine-and-mcp-decisions.md)
+cover AI-70–72 and AI-77. PLATFORM_CONNECTIVITY=air_gapped prevents external
+engine admission. Private HTTPS MCP requires a pinned installation and tenant
+identity. Isolated TLS checks do not establish customer network acceptance.
+
+Production HTTP and SSE requests use the page origin. The pilot ingress
+routes /api/ to the backend and other paths to non-root nginx on 8080.
+Keep development API access on localhost:8000.
+
 `ResourceLocksPanel` aborts pending `/api/v1/workflows/resource-locks` fetches
 when department or scope changes and uses paired English/Hebrew labels from
 `i18n/resourceLocks.ts`.

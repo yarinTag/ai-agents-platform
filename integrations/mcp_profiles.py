@@ -11,6 +11,8 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field
 
 from .tool_definitions import ToolAccessError
+from .mcp_private_link import PrivateLink
+from runtime.engine_boundary import connectivity
 
 PROVIDER = 'mcp'
 OPERATION = 'read_resource'
@@ -31,6 +33,8 @@ class MCPProfile(BaseModel):
     command: str | None = None
     args: list[str] = Field(default_factory=list, max_length=32)
     url: str | None = None
+    allow_private_endpoint: bool = False
+    private_link: PrivateLink | None = None
     sse_post_path: str | None = None
     bearer_token_file: str | None = None
     ca_pem: str | None = Field(default=None, min_length=1, max_length=65536)
@@ -41,7 +45,7 @@ class MCPProfile(BaseModel):
             raise ValueError('Invalid resource identity.')
         if self.transport == 'stdio':
             if (not self.command or not Path(self.command).is_absolute() or self.url or self.sse_post_path
-                    or self.bearer_token_file or self.ca_pem is not None
+                    or self.bearer_token_file or self.ca_pem is not None or self.allow_private_endpoint or self.private_link
                     or Path(self.command).suffix.lower() in ('.bat', '.cmd', '.ps1')):
                 raise ValueError('Stdio requires an absolute deployment-managed executable.')
             return
@@ -57,6 +61,10 @@ class MCPProfile(BaseModel):
         self.tls_verification()
 
     def tls_verification(self) -> ssl.SSLContext | Literal[True]:
+        if self.private_link is not None:
+            return self.private_link.context(self)
+        if connectivity() == 'air_gapped':
+            raise ValueError('Air-gapped remote MCP requires a customer-local authenticated route.')
         if self.ca_pem is None:
             return True
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
@@ -69,6 +77,10 @@ class MCPProfile(BaseModel):
     def fingerprint(self):
         # A new optional trust bundle must not invalidate previously frozen default-trust profiles.
         fields = self.model_dump(exclude={'ca_pem'} if self.ca_pem is None else None)
+        if not self.allow_private_endpoint:
+            fields.pop('allow_private_endpoint')
+        if self.private_link is None:
+            fields.pop('private_link')
         return hashlib.sha256(json.dumps(fields, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 

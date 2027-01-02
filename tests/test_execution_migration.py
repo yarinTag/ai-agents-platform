@@ -1,5 +1,6 @@
 """Execution evidence migration with real SQLite/PostgreSQL; source only, unrun."""
 import json
+from contextlib import closing
 import sqlite3
 import uuid
 
@@ -16,7 +17,7 @@ from tests.test_runner_postgres import journal
 
 @pytest.fixture
 def history_source(source):
-    with sqlite3.connect(source) as connection:
+    with closing(sqlite3.connect(source)) as connection, connection:
         connection.execute('PRAGMA foreign_keys=ON')
         connection.execute('INSERT INTO agents (id,name,system_prompt,organization_id,department_id) '
             "VALUES ('agent-a','Agent','Fixture','org-a','dept-org-a')")

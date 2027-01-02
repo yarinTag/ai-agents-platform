@@ -410,9 +410,18 @@ export const WorkflowLogsPage: React.FC = () => {
                           <div id={`workflow-log-${step.id}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, width: '100%' }}>
                             <Space wrap size={8}>
                               <Tag icon={statusIcon(step.status)} color={statusColor(step.status)} style={{ marginInlineEnd: 0, fontWeight: 600 }}>
-                                {step.task_status || step.status}
+                                {step.agent_domain?.state === 'BLOCKED' ? step.status : step.task_status || step.status}
                               </Tag>
                               <strong style={{ color: '#f0f6fc', fontSize: 13 }}>{step.step_key}</strong>
+                              {step.publication && <Tag title={step.publication.operation_id}
+                                color={step.publication.draft === 'CONFIRMED' ? 'green' : 'warning'}>
+                                <bdi dir="ltr">Push {step.publication.push} · Draft PR {step.publication.draft}</bdi>
+                              </Tag>}
+                              {step.agent_domain && <Tag color={step.agent_domain.state.endsWith('BLOCKED') ? 'error' : 'blue'}>
+                                <bdi dir="ltr">{step.agent_domain.domain_id} · #{step.agent_domain.epoch} · v{step.agent_domain.base_version}
+                                  {step.agent_domain.promoted_version != null && ` → v${step.agent_domain.promoted_version}`}
+                                  {' · '}{step.agent_domain.state}</bdi>
+                              </Tag>}
                               {(step.attempt ?? 0) > 1 && <Tag>{runText.stepAttempt.replace('{number}', String(step.attempt))}</Tag>}
                               {(step.events || []).some(event => event.type === 'reasoning_summary' && event.status === 'available') && (
                                 <Tag color="geekblue">{runText.reasoning} ({(step.events || []).filter(event => event.type === 'reasoning_summary' && event.status === 'available').length})</Tag>

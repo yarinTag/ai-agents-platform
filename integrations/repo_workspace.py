@@ -1,10 +1,10 @@
-"""Governed GitHub repository workspaces: policy, clone and draft pull requests.
+"""Governed repository workspaces: policy, clone and draft pull requests.
 
 The backend clones and publishes; the model only edits files inside a Docker
 sandbox (workflows.repo_sandbox). Git metadata lives outside the sandbox mount,
 credentials travel only in per-command environment variables, and publication
 creates a new branch plus a draft pull request. Nothing is pushed to an existing
-branch and nothing is merged; merging stays a human decision on GitHub.
+branch and nothing is merged; merging stays a human decision.
 """
 import base64
 import hashlib
@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from .workspace_patch import _publication_patch
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -30,7 +31,7 @@ CLONE_OPERATION = 'clone_repository'
 PUBLISH_OPERATION = 'open_pull_request'
 SCRIPT_OPERATION = 'run_repository_script'
 OPERATIONS = {
-    CLONE_OPERATION: 'Clone an approved GitHub repository into an isolated workflow sandbox.',
+    CLONE_OPERATION: 'Clone an approved repository into an isolated workflow sandbox.',
     PUBLISH_OPERATION: 'Push sandbox changes to a new branch and open a draft pull request.',
     SCRIPT_OPERATION: 'Run a saved Bash or Python file in an isolated read-only repository sandbox.',
 }
@@ -45,6 +46,7 @@ _ROOT = Path(tempfile.gettempdir()) / 'ai_agents_repo_workspaces'
 
 class RepositoryWorkspace(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
+    provider: Literal['github','gitlab'] = 'github'
     connector_id: str = Field(min_length=1, max_length=200)
     repository: str = Field(min_length=3, max_length=150)
     ref: Optional[str] = Field(default=None, min_length=1, max_length=200)
@@ -69,7 +71,14 @@ def workspace_configuration(step):
     parsed = RepositoryWorkspace.model_validate(raw)
     if (step.params or {}).get('required_outcome') == 'pull_request' and parsed.mode != 'write':
         raise ValueError('A required pull request needs a write repository workspace.')
-    validate_repository_target(parsed.repository, parsed.ref)
+    if parsed.provider=='gitlab':
+        from workflows.git_clone_config import valid_gitlab_repository
+        if (not valid_gitlab_repository(parsed.repository) or parsed.mode!='write' or not parsed.ref
+                or getattr(step,'type',None)=='script.run'):
+            raise ValueError('GitLab drafts require a write workspace and exact branch.')
+        validate_repository_target('group/project',parsed.ref)
+    else:
+        validate_repository_target(parsed.repository, parsed.ref)
     if step.mcp_servers:
         raise ValueError('A repository workspace step cannot also declare connector tools.')
     if (step.params or {}).get('channel_action') is not None:
@@ -101,9 +110,13 @@ def authorize_workspace(db, execution_id, step, config, *, approval_check=None, 
         raise ToolAccessError('Workflow execution context is missing.')
     require_initiator(db, context.get('initiator_id'), organization_id, department_id)
     connector = connector_authorized(db, config.connector_id, organization_id, department_id, agent)
-    if connector.provider.lower() != 'github':
-        raise ToolAccessError('Repository workspaces require a GitHub connector.')
-    require_credentials(connector)
+    if connector.provider.lower() != config.provider:
+        raise ToolAccessError('Repository provider differs from the connector.')
+    if config.provider=='gitlab':
+        from .gitlab_drafts import target_for
+        target_for(connector,config.repository)
+    else:
+        require_credentials(connector)
     if config.repository not in resource_values(connector.configuration or {}, 'repositories'):
         raise ToolAccessError('The repository is not on this connector\'s approved repository list.')
     operations = [CLONE_OPERATION] + ([PUBLISH_OPERATION] if config.mode == 'write' else [])
@@ -233,7 +246,9 @@ def open_workspace(db, task_id, execution_id, step, config, *, pinned_commit=Non
         Path(workspace['cwd']).mkdir(mode=0o700)
         from .repo_cache import checkout_repository
         from .github_app_auth import CLONE_ACCESS, credential_for
-        credential = credential_for(connector, config.repository)
+        from .gitlab_drafts import target_for,checkout
+        gitlab = config.provider=='gitlab'
+        credential = target_for(connector,config.repository) if gitlab else credential_for(connector, config.repository)
 
         def authorize_cache_use():
             current, _ = authorize_workspace(db, execution_id, step, config)
@@ -242,14 +257,21 @@ def open_workspace(db, task_id, execution_id, step, config, *, pinned_commit=Non
             state = str(getattr(task.status, 'value', task.status)).lower() if task else ''
             if not execution or execution.status != 'RUNNING' or state != 'running':
                 raise ToolAccessError('Repository checkout was cancelled or is no longer running.')
-            credential.require_current(current)
+            if gitlab:
+                if target_for(current,config.repository)!=credential:
+                    raise ToolAccessError('GitLab checkout target changed.')
+            else:
+                credential.require_current(current)
 
         cache_root = os.environ.get('PLATFORM_REPO_CACHE_DIR') or str(Path(db.db_path).resolve().parent / 'repo_cache')
-        workspace['repository_cache'] = checkout_repository(
-            cache_root, workflow.organization_id, connector.id, config.repository, config.ref,
-            root / 'repo', root / 'git', run=_run, git_env=_git_env,
-            token=lambda: credential.issue(CLONE_ACCESS, authorize_cache_use)[0],
-            authorize=authorize_cache_use, pinned_commit=pinned_commit)
+        if gitlab:
+            checkout(workspace,connector,config,authorize_cache_use)
+        else:
+            workspace['repository_cache'] = checkout_repository(
+                cache_root, workflow.organization_id, connector.id, config.repository, config.ref,
+                root / 'repo', root / 'git', run=_run, git_env=_git_env,
+                token=lambda: credential.issue(CLONE_ACCESS, authorize_cache_use)[0],
+                authorize=authorize_cache_use, pinned_commit=pinned_commit)
         workspace['commit'] = _git(workspace, 'rev-parse', 'HEAD').strip()
         try:
             workspace['base_branch'] = _git(workspace, 'symbolic-ref', '--short', 'HEAD').strip()
@@ -372,18 +394,19 @@ def _reject_secret_values(workspace, names):
 def publish_workspace(db, step, workspace, summary):
     """Commit all sandbox changes, push a new branch and open a draft PR. Returns a receipt."""
     config = RepositoryWorkspace(connector_id=workspace['connector_id'], repository=workspace['repository'],
+                                 provider=workspace.get('provider','github'),ref=workspace['base_branch'],
                                  mode='write', pr_title=workspace.get('pr_title'))
     _git(workspace, 'add', '--all', '--', '.')
-    names = [n for n in _git(workspace, 'diff', '--cached', '--name-only', '-z').split('\0') if n]
+    names = [n for n in _git(workspace, 'diff', '--cached', '--no-renames', '--name-only', '-z').split('\0') if n]
     if not names:
         return {'changed': False, 'pull_request_url': None}
-    if any(n.startswith(BLOCKED_PREFIXES) or n in BLOCKED_FILES for n in names):
+    if any(n.startswith(BLOCKED_PREFIXES) or n in BLOCKED_FILES or n=='.gitlab-ci.yml' for n in names):
         raise ToolAccessError('Changes to CI workflows, actions or submodules are never published automatically.')
     if len(names) > MAX_CHANGED_FILES:
         raise ToolAccessError(f'The change touches more than {MAX_CHANGED_FILES} files; it was not published.')
     _reject_secret_values(workspace, names)
     lines = 0
-    for row in _git(workspace, 'diff', '--cached', '--numstat').splitlines():
+    for row in _git(workspace, 'diff', '--cached', '--no-renames', '--numstat').splitlines():
         added, removed = row.split('\t')[:2]
         lines += (int(added) if added.isdigit() else 0) + (int(removed) if removed.isdigit() else 0)
     if lines > MAX_CHANGED_LINES:
@@ -397,11 +420,20 @@ def publish_workspace(db, step, workspace, summary):
          'commit', '--no-verify', '--no-gpg-sign', '-m', title,
          '-m', f'Workflow {execution.workflow_id}, execution {execution.id}, step {step.key}.')
     commit = _git(workspace, 'rev-parse', 'HEAD').strip()
+    if _git(workspace, 'rev-parse', 'HEAD^').strip() != workspace['commit']:
+        raise ToolAccessError('Publication base no longer matches the workspace.')
+    patch = _publication_patch(workspace,commit)
+    diff_sha256 = hashlib.sha256(patch).hexdigest()
     connector, agent = authorize_workspace(db, workspace['execution_id'], step, config)
     audit = _audit(db, workspace['task_id'], agent.id, connector, PUBLISH_OPERATION,
                    {'repository': config.repository, 'branch': branch, 'base': workspace['base_branch'],
                     'commit': commit, 'changed_files': len(names)})
     try:
+        if config.provider=='gitlab':
+            from .gitlab_drafts import publish
+            receipt = publish(db,step,workspace,connector,config,branch,commit,title,patch,len(names))
+            _finish(db,audit,receipt)
+            return receipt
         from .github_app_auth import credential_for, headers
         credential = credential_for(connector, config.repository)
 
@@ -410,9 +442,13 @@ def publish_workspace(db, step, workspace, summary):
             credential.require_current(current)
 
         token, _ = credential.issue({'contents': 'write'}, authorize)
+        from storage import workspace_effects as effects
+        authorize()
+        operation = effects.start_push(db, workspace, step, branch, commit, diff_sha256,patch=patch)
         # An empty lease value asserts the branch does not exist: never overwrite or force-push.
         _git(workspace, 'push', '--no-verify', f'--force-with-lease=refs/heads/{branch}:',
-             f'https://github.com/{config.repository}.git', f'HEAD:refs/heads/{branch}', token=token)
+             f'https://github.com/{config.repository}.git', f'{commit}:refs/heads/{branch}', token=token)
+        effects.confirm_push(db, operation)
         authorize()
         body = ('Opened automatically by an AI Agents Platform workflow as a **draft**. '
                 'It needs human review and approval before merging.\n\n'
@@ -420,18 +456,17 @@ def publish_workspace(db, step, workspace, summary):
                 f'- Base commit: `{workspace["commit"]}`\n\nAgent summary (untrusted model output):\n\n'
                 + _fenced((summary or 'No summary provided.')[:20000]))
         pr_token, _ = credential.issue({'pull_requests': 'write'}, authorize)
+        authorize()
+        effects.start_draft(db, operation, step)
         response = request_json('api.github.com', f'/repos/{config.repository}/pulls', headers(pr_token),
             payload={'title': title, 'head': branch, 'base': workspace['base_branch'], 'body': body, 'draft': True},
             accepted=(201,))
-        url = response.get('html_url') if isinstance(response, dict) else None
-        if not isinstance(url, str) or not url.startswith(f'https://github.com/{config.repository}/pull/'):
-            raise ToolAccessError('GitHub returned an unexpected pull request response.')
+        pinned = effects.confirm_draft(db, operation, response)
+        url = response['html_url']
         receipt = {'changed': True, 'branch': branch, 'commit': commit, 'changed_files': len(names),
                    'pull_request_url': url, 'pull_request_number': response.get('number'), 'draft': True}
-        from .github_pr_evidence import publication_pin
-        pinned = publication_pin(response, config.repository, branch, commit, workspace['base_branch'])
-        if pinned:
-            receipt['pull_request'] = pinned
+        receipt['pull_request'] = pinned
+        receipt['operation_id'] = operation
         _finish(db, audit, receipt)
         return receipt
     except ToolAccessError as exc:

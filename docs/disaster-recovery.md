@@ -1,5 +1,8 @@
 # Credential and state recovery
 
+[AI-69 recovery and support](../docs/installation-recovery-and-support.md)
+covers scoped diagnostics, restored installation epochs and Runner admission holds.
+
 Use this guide with the [operations runbook](operations-runbook.md).
 
 1. Scope the incident by organization, connector, account, binding and time window. Pause affected ingress or channel actions. Preserve a consistent database backup and relevant receipt metadata in restricted storage.

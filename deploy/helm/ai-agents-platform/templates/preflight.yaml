@@ -1,0 +1,29 @@
+{{- if or (not .Values.networkPolicy.ingressPodSelector) (not .Values.networkPolicy.databaseHost) (not .Values.networkPolicy.rabbitmqHost) (eq .Values.networkPolicy.databaseHost .Values.networkPolicy.rabbitmqHost) }}
+  {{- fail "Pin separate internal service names and an ingress controller selector" }}
+{{- end }}
+{{- range $cidr := concat .Values.networkPolicy.databaseCidrs .Values.networkPolicy.rabbitmqCidrs }}
+  {{- if not (regexMatch "^(10[.][0-9]{1,3}|172[.](1[6-9]|2[0-9]|3[01])|192[.]168)([.][0-9]{1,3}){2}/32$" $cidr) }}
+    {{- fail "Only a single private IPv4 host per endpoint is allowed" }}
+  {{- end }}
+{{- end }}
+{{- if or (not .Values.oidc.profileSecret) (not (regexMatch "^[A-Za-z0-9_.-]{1,128}$" .Values.oidc.installationId)) (not (regexMatch "^[0-9a-f]{64}$" .Values.oidc.profileSha256)) }}
+  {{- fail "Supply the installation identity, OIDC profile Secret and approved SHA-256" }}
+{{- end }}
+{{- if not (regexMatch "^(10[.]|172[.](1[6-9]|2[0-9]|3[01])[.]|192[.]168[.])([0-9]{1,3}[.]){1,2}[0-9]{1,3}$" .Values.oidc.address) }}
+  {{- fail "Supply a single internal IPv4 IdP address" }}
+{{- end }}
+{{- range $name := list "api" "dashboard" "worker" }}
+  {{- $image := (index $.Values $name).image }}
+  {{- if or (contains ".invalid/" $image.repository) (eq $image.digest (printf "sha256:%s" (repeat 64 "0"))) }}
+    {{- fail (printf "Supply the private repository and immutable digest for %s" $name) }}
+  {{- end }}
+{{- end }}
+{{- if or (not .Values.env.existingSecret) (not .Values.customCaBundleConfigMap) (not .Values.storageBackendConfigMap) (not .Values.tenantStorageClaim) (not .Values.postgresDsnSecret) }}
+  {{- fail "Supply env.existingSecret, customCaBundleConfigMap, storageBackendConfigMap, tenantStorageClaim and postgresDsnSecret" }}
+{{- end }}
+{{- if or (not .Values.networkPolicy.enabled) (not .Values.networkPolicy.databaseCidrs) (not .Values.networkPolicy.rabbitmqCidrs) }}
+  {{- fail "Enable network policy and declare database and RabbitMQ CIDRs" }}
+{{- end }}
+{{- if and (not .Values.serviceAccount.create) (not .Values.serviceAccount.name) }}
+  {{- fail "Specify an existing service account when creation is disabled" }}
+{{- end }}

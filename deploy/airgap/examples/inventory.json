@@ -1,0 +1,40 @@
+{
+  "lock": {
+    "release": "0.1.0",
+    "chart": "0.1.0",
+    "architecture": "amd64",
+    "kubernetes": "1.36.1",
+    "postgres": "18.1",
+    "cilium": "1.19.0",
+    "kata": "3.20.0",
+    "storage": "example-rwx-v1",
+    "gitlab": "19.0.0",
+    "model": "example-revision-1",
+    "engine": "direct-api-1",
+    "hardware": "example-host-1"
+  },
+  "registry": "registry.example.test/platform",
+  "registry_tls": false,
+  "rbac": false,
+  "cni_enforced": false,
+  "postgres_authority": false,
+  "rabbitmq_tls": false,
+  "ca_valid": false,
+  "storage_rwx": false,
+  "secrets_ready": false,
+  "idp_tls": false,
+  "oidc": {
+    "installationId": "example-pilot",
+    "profileSecret": "installation-oidc",
+    "profileSha256": "REPLACE_WITH_PROFILE_DIGEST",
+    "address": "10.20.1.10",
+    "port": 443
+  },
+  "resources": {
+    "tenantStorageClaim": "tenant-data",
+    "customCaBundleConfigMap": "internal-ca",
+    "storageBackendConfigMap": "storage-policy",
+    "postgresDsnSecret": "postgres-dsn",
+    "existingSecret": "platform-runtime"
+  }
+}

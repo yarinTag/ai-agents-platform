@@ -416,6 +416,8 @@ class BedrockAdapter:
         extra_body: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Reserve budget before dispatch, settle actual usage, or retain UNKNOWN on failure."""
+        from runtime.engine_boundary import enforce_engine
+        enforce_engine('direct_api')
         if api not in ('converse', 'invoke_model'):
             raise BedrockAdapterError(f'Unsupported Bedrock API mode: {api!r}.')
         resolved = validate_bedrock_model(model_id)

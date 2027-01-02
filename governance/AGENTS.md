@@ -1,5 +1,7 @@
 # Capability governance
 
+GitLab draft publication requires both checkout and draft enablement. gitlab.open_pull_request is server-only and requires an explicit grant. Branch selectors apply to GitLab clone and draft workspace policies.
+
 `store.capture_on_connection` maps and validates both capability policy layers
 on an existing read transaction. Ordinary SQLite capture retains its own
 transaction; repository script rechecks share a fresh transaction with current

@@ -162,11 +162,11 @@ def make_postgres_connector(dsn_file: Path, *, read_only: bool = False):
     """Build a fail-closed psycopg2 connection context manager from a host regular DSN file."""
     @contextmanager
     def connect():
-        import psycopg2
-        from psycopg2.extras import RealDictCursor
         dsn = _read_regular_text(dsn_file, max_bytes=_MAX_DSN_BYTES, label='PostgreSQL DSN file').strip()
         if not dsn:
             raise BackendSelectionError('PostgreSQL DSN file is empty.')
+        import psycopg2
+        from psycopg2.extras import RealDictCursor
         opts = '-c statement_timeout=5000 -c lock_timeout=5000'
         if read_only:
             opts = '-c default_transaction_read_only=on ' + opts

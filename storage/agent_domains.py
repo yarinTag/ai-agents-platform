@@ -100,7 +100,9 @@ def get_domain(conn, *, org_id: str, dept_id: str, domain_id: str) -> dict[str, 
         'SELECT COUNT(*) FROM agent_domain_quarantine WHERE organization_id=? AND department_id=? AND domain_id=?',
         (org_id, dept_id, domain_id),
     ).fetchone()[0]
-    return {**dict(row), 'quarantined_versions': int(q_count)}
+    return {**dict(row), 'quarantined_versions': int(q_count),
+            'writer_active': bool(row['active_writer_attempt_id'] and row['lease_expires_at']
+                                  and row['lease_expires_at'] > _utc_now().isoformat())}
 
 
 def list_domains(conn, *, org_id: str, dept_id: str) -> list[dict[str, Any]]:
@@ -125,6 +127,8 @@ def claim_writer(
     dom = get_domain(conn, org_id=org_id, dept_id=dept_id, domain_id=domain_id)
     if dom['status'] != 'ACTIVE':
         raise ValueError('Agent domain is frozen and cannot accept new writers.')
+    if dom['quarantined_versions']:
+        raise ValueError('Agent domain history is quarantined.')
     now = _utc_now()
     now_iso = now.isoformat()
     if (
@@ -163,6 +167,8 @@ def promote(
         raise ValueError('Agent domain is frozen.')
     if dom['active_writer_attempt_id'] != attempt_id or int(dom['writer_epoch']) != attempt_epoch:
         raise ValueError('Stale or unauthorized writer epoch (fencing violation).')
+    if not dom['writer_active'] or dom['quarantined_versions']:
+        raise ValueError('Writer lease expired or domain history quarantined.')
     if int(dom['head_version']) != expected_base_version:
         raise ValueError(f"Base version conflict: expected {expected_base_version}, current head is {dom['head_version']}.")
     if not isinstance(artifact_manifest, list) or not artifact_manifest:
@@ -211,9 +217,11 @@ def set_domain_frozen(conn, *, org_id: str, dept_id: str, domain_id: str, frozen
     conn.execute(
         """UPDATE agent_domains
            SET status=?, active_writer_attempt_id=CASE WHEN ?='FROZEN' THEN NULL ELSE active_writer_attempt_id END,
+               lease_expires_at=CASE WHEN ?='FROZEN' THEN NULL ELSE lease_expires_at END,
                updated_at=?
            WHERE organization_id=? AND department_id=? AND domain_id=?""",
-        ('FROZEN' if frozen else 'ACTIVE', 'FROZEN' if frozen else 'ACTIVE', now_iso, org_id, dept_id, domain_id),
+        ('FROZEN' if frozen else 'ACTIVE', 'FROZEN' if frozen else 'ACTIVE',
+         'FROZEN' if frozen else 'ACTIVE', now_iso, org_id, dept_id, domain_id),
     )
     return get_domain(conn, org_id=org_id, dept_id=dept_id, domain_id=domain_id)
 
@@ -234,6 +242,87 @@ def quarantine_version(conn, *, org_id: str, dept_id: str, domain_id: str, versi
         (domain_id, version, org_id, dept_id, reason[:256], actor_id, now_iso),
     )
     return {'domain_id': domain_id, 'version': version, 'quarantined': True, 'reason': reason[:256]}
+
+
+def bind_workflow_writer(conn, record, domain_id):
+    """Called inside the step admission transaction, before any worker starts."""
+    scope = conn.execute("""
+        SELECT w.organization_id, x.department_id FROM workflow_executions x
+        JOIN workflows w ON w.id=x.workflow_id AND w.department_id=x.department_id
+        JOIN agents a ON a.id=? AND a.organization_id=w.organization_id AND a.department_id=x.department_id
+        WHERE x.id=? AND x.status='RUNNING' AND x.trigger_type!='PLAYGROUND'
+    """, (record['agent_id'], record['execution_id'])).fetchone()
+    if not scope:
+        raise ValueError('Workflow agent is outside the active domain scope.')
+    key = dict(org_id=scope[0], dept_id=scope[1], domain_id=domain_id)
+    domain = get_domain(conn, **key)
+    if domain['agent_id'] != record['agent_id'] or domain['project_id'] is not None:
+        raise ValueError('Agent domain does not match this workflow agent or project.')
+    lease = claim_writer(conn, **key, attempt_id=record['task_run_id'], ttl_seconds=3600)
+    conn.execute("""CREATE TABLE IF NOT EXISTS workflow_domain_attempts (
+        step_run_id TEXT PRIMARY KEY, execution_id TEXT NOT NULL, task_id TEXT NOT NULL UNIQUE,
+        domain_id TEXT NOT NULL, epoch INTEGER NOT NULL, base_version INTEGER NOT NULL,
+        promoted_version INTEGER, state TEXT NOT NULL)""")
+    conn.execute("""INSERT INTO workflow_domain_attempts VALUES (?,?,?,?,?,?,NULL,'CLAIMED')""",
+                 (record['id'], record['execution_id'], record['task_run_id'], domain_id,
+                  lease['attempt_epoch'], domain['head_version']))
+
+
+def settle_workflow_writer(db, record, *, observed_result):
+    """Commit a sanitized output digest and the exact step outcome together."""
+    with db._get_connection() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        row = conn.execute("""
+            SELECT b.*, d.organization_id, d.department_id, x.status AS execution_status,
+                   t.status AS task_status, t.result AS task_result
+            FROM workflow_domain_attempts b
+            JOIN workflow_step_runs s ON s.id=b.step_run_id AND s.execution_id=b.execution_id
+                AND s.task_run_id=b.task_id AND s.status='RUNNING'
+            JOIN workflow_executions x ON x.id=b.execution_id
+            JOIN workflows w ON w.id=x.workflow_id AND w.department_id=x.department_id
+            JOIN agent_domains d ON d.domain_id=b.domain_id AND d.organization_id=w.organization_id
+                AND d.department_id=x.department_id AND d.agent_id=s.agent_id
+            JOIN task_runs t ON t.run_id=b.task_id AND t.agent_id=s.agent_id AND t.organization_id=d.organization_id
+            WHERE b.step_run_id=? AND b.task_id=? AND b.execution_id=? AND s.agent_id=? AND s.step_key=?
+                AND b.state='CLAIMED'
+        """, (record['id'], record['task_run_id'], record['execution_id'], record['agent_id'],
+              record['step_key'])).fetchone()
+        if not row:
+            raise ValueError('Workflow domain attempt is no longer current.')
+        version = None
+        state = 'RELEASED'
+        if record['status'] == 'COMPLETED':
+            try:
+                if (row['execution_status'] != 'RUNNING' or row['task_status'].upper() != 'COMPLETED'
+                        or row['task_result'] != observed_result
+                        or not conn.execute('SELECT 1 FROM agents WHERE id=? AND organization_id=? AND department_id=?',
+                                            (record['agent_id'], row['organization_id'], row['department_id'])).fetchone()):
+                    raise ValueError('Workflow or agent authority changed before domain promotion.')
+                digest = hashlib.sha256(record['output_data'].encode('utf-8')).hexdigest()
+                version = promote(conn, org_id=row['organization_id'], dept_id=row['department_id'],
+                                  domain_id=row['domain_id'], attempt_id=row['task_id'], attempt_epoch=row['epoch'],
+                                  expected_base_version=row['base_version'], actor_id=record['agent_id'],
+                                  artifact_manifest=[{'artifact_id': record['id'], 'kind': 'workflow_step_output',
+                                                      'sha256': digest}])['version']
+                state = 'PROMOTED'
+            except ValueError as exc:
+                state = 'BLOCKED'
+                record.update(status='FAILED', error_message=str(exc))
+                from .workspace_effects import evidence
+                effect = evidence(conn, record['execution_id'], record['task_run_id'], record['step_key'])
+                if effect and effect['draft'] == 'CONFIRMED':
+                    state = 'PUBLISHED_PROMOTION_BLOCKED'
+                    record.update(status='COMPLETED', error_message='Draft published. Domain promotion blocked. ' + str(exc))
+        if record['status'] not in ('FAILED', 'CANCELLED', 'COMPLETED'):
+            state = 'UNSETTLED'
+        elif version is None:
+            conn.execute("""UPDATE agent_domains SET active_writer_attempt_id=NULL, lease_expires_at=NULL,
+                         updated_at=? WHERE domain_id=? AND active_writer_attempt_id=? AND writer_epoch=?""",
+                         (_utc_now().isoformat(), row['domain_id'], row['task_id'], row['epoch']))
+        conn.execute('UPDATE workflow_domain_attempts SET state=?, promoted_version=? WHERE step_run_id=?',
+                     (state, version, record['id']))
+        db.save_workflow_step_run(record, connection=conn)
+        conn.commit()
 
 
 def list_versions(conn, *, org_id: str, dept_id: str, domain_id: str) -> list[dict[str, Any]]:

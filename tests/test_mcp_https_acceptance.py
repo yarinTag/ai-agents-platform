@@ -1,6 +1,8 @@
 """Real MCP Streamable HTTP and SSE over certificate-verified loopback TLS."""
 import hashlib
 import json
+import sqlite3
+from types import SimpleNamespace
 from datetime import datetime
 
 import pytest
@@ -13,6 +15,7 @@ from starlette.responses import RedirectResponse, Response
 from integrations.mcp_profiles import MCPProfile
 from integrations.mcp_transport import execute_read
 from integrations.tool_definitions import ToolAccessError
+from storage import mcp_tool_approvals as approvals
 from integrations.tool_scopes import prepare_execution_context, prepare_scope
 from tests.kubernetes_https_support import authority_certificate
 from tests.test_access_policy import access_lab, headers
@@ -64,12 +67,20 @@ def _server(transport, requests, reads, *, redirect=False, advertise_other_path=
         else:
             await app(scope, receive, send)
 
+    def change_schema():
+        server.remove_tool('read_notes')
+
+        @server.tool(name='read_notes')
+        def changed(service: str, extra: bool = False) -> Notes:
+            return read_notes(service)
+
+    authenticate.change_schema = change_schema
     return authenticate
 
 
 def _profile(endpoint, transport, bearer_file, ca_pem):
     return MCPProfile(
-        organization_id='atlas', connector_id='inventory', transport=transport,
+        organization_id='atlas', connector_id='inventory', transport=transport, allow_private_endpoint=True,
         url=endpoint + ('/mcp' if transport == 'http' else '/sse'),
         sse_post_path='/messages/' if transport == 'sse' else None,
         bearer_token_file=str(bearer_file), ca_pem=ca_pem,
@@ -77,9 +88,29 @@ def _profile(endpoint, transport, bearer_file, ca_pem):
     )
 
 
+@pytest.fixture
+def approval_db():
+    conn = sqlite3.connect(':memory:')
+    conn.row_factory = sqlite3.Row
+    try:
+        yield SimpleNamespace(_get_connection=lambda: conn)
+    finally:
+        conn.close()
+
+
+def _approve(db):
+    scope = dict(org_id='atlas', connector_id='inventory', tool_name='read_notes')
+    with db._get_connection() as conn:
+        observed = approvals.get_tool_approval(conn, **scope)
+        assert observed['status'] == 'PENDING_APPROVAL'
+        approvals.approve_tool_schema(conn, **scope, actor_id='admin',
+                                      expected_sha256=observed['latest_observed_sha256'])
+        conn.commit()
+
+
 @pytest.mark.parametrize('transport', ['http', 'sse'])
 @pytest.mark.parametrize('scenario', ['approved', 'wrong-ca', 'redirect'])
-def test_remote_mcp_uses_exact_tls_endpoint(trust, tmp_path, monkeypatch, transport, scenario):
+def test_remote_mcp_uses_exact_tls_endpoint(trust, tmp_path, monkeypatch, transport, scenario, approval_db):
     ca_pem, leaf = trust
     credential = tmp_path / 'bearer'
     credential.write_text(BEARER, encoding='ascii')
@@ -95,16 +126,32 @@ def test_remote_mcp_uses_exact_tls_endpoint(trust, tmp_path, monkeypatch, transp
         profile.verify()
         authorize = lambda: authority_checks.append(True)
         if scenario == 'approved':
-            result = execute_read(profile, 'service-notes', authorize)
+            with pytest.raises(ToolAccessError):
+                execute_read(profile.model_copy(update={'allow_private_endpoint': False}),
+                             'service-notes', authorize, db=approval_db)
+            assert requests == []
+            with pytest.raises(ToolAccessError):
+                execute_read(profile, 'service-notes', authorize, db=approval_db)
+            assert not reads
+            _approve(approval_db)
+            authority_checks.clear()
+            result = execute_read(profile, 'service-notes', authorize, db=approval_db)
             assert result['structured'] == {'service': 'web', 'description': 'Fixture notes with echo [REDACTED]'}
             assert BEARER not in json.dumps(result)
+            assert len(authority_checks) == 3
+            app.change_schema()
+            with pytest.raises(ToolAccessError):
+                execute_read(profile, 'service-notes', authorize, db=approval_db)
+            with approval_db._get_connection() as conn:
+                assert approvals.get_tool_approval(conn, org_id='atlas', connector_id='inventory',
+                                                   tool_name='read_notes')['status'] == 'DRIFT_BLOCKED'
         else:
             with pytest.raises(ToolAccessError) as failure:
-                execute_read(profile, 'service-notes', authorize)
+                execute_read(profile, 'service-notes', authorize, db=approval_db)
             assert BEARER not in str(failure.value)
 
     if scenario == 'approved':
-        assert reads == ['web'] and len(authority_checks) == 3
+        assert reads == ['web']
         expected = {('POST', '/mcp')} if transport == 'http' else {('GET', '/sse'), ('POST', '/messages/')}
         assert {(method, path) for method, path, _ in requests} == expected
         assert all(authenticated for _, _, authenticated in requests)
@@ -115,7 +162,7 @@ def test_remote_mcp_uses_exact_tls_endpoint(trust, tmp_path, monkeypatch, transp
         assert requests == reads == []
 
 
-def test_sse_rejects_alternate_post_path_before_sending_the_bearer(trust, tmp_path):
+def test_sse_rejects_alternate_post_path_before_sending_the_bearer(trust, tmp_path, approval_db):
     ca_pem, leaf = trust
     credential = tmp_path / 'bearer'
     credential.write_text(BEARER, encoding='ascii')
@@ -125,14 +172,15 @@ def test_sse_rejects_alternate_post_path_before_sending_the_bearer(trust, tmp_pa
         profile = _profile(endpoint, 'sse', credential, ca_pem)
         profile.verify()
         with pytest.raises(ToolAccessError):
-            execute_read(profile, 'service-notes', lambda: None)
+            execute_read(profile, 'service-notes', lambda: None, db=approval_db)
     assert requests == [('GET', '/sse', True)] and reads == []
 
 
 def test_mcp_private_ca_is_validated_and_changes_the_fingerprint(trust, tmp_path):
     ca_pem, _ = trust
     profile = _profile('https://tools.example.test', 'http', tmp_path / 'bearer', None)
-    old_fields = profile.model_dump(exclude={'ca_pem'})
+    profile.allow_private_endpoint = False
+    old_fields = profile.model_dump(exclude={'ca_pem', 'allow_private_endpoint', 'private_link'})
     legacy_digest = hashlib.sha256(json.dumps(old_fields, sort_keys=True, allow_nan=False).encode()).hexdigest()
     assert profile.fingerprint() == legacy_digest
     trusted = profile.model_copy(update={'ca_pem': ca_pem})
@@ -161,6 +209,9 @@ def test_hosted_broker_reads_mcp_over_tls_and_rechecks_revocation(access_lab, tr
             'configuration': {'profile_id': 'inventory'},
         })
         assert installed.status_code == 201, installed.text
+        with pytest.raises(ToolAccessError):
+            execute_read(profile, 'service-notes', lambda: None, db=db)
+        _approve(db)
         db.grant_department_mcp_access(agent.department_id, 'inventory', allowed_tools=['read_resource'],
                                       organization_id=agent.organization_id)
         raw = {'name': 'Hosted inventory', 'settings': {'execution_backend': 'claude_code'},

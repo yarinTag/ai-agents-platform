@@ -1,0 +1,83 @@
+{
+  "publishers": [],
+  "reviewers": [],
+  "revoked": [],
+  "manifest_sha256": "REPLACE_WITH_APPROVED_DIGEST",
+  "challenge": "REPLACE_WITH_FRESH_CHALLENGE",
+  "registry": "registry.example.test/platform",
+  "lock": {
+    "release": "0.1.0",
+    "chart": "0.1.0",
+    "architecture": "amd64",
+    "kubernetes": "1.36.1",
+    "postgres": "18.1",
+    "cilium": "1.19.0",
+    "kata": "3.20.0",
+    "storage": "example-rwx-v1",
+    "gitlab": "19.0.0",
+    "model": "example-revision-1",
+    "engine": "direct-api-1",
+    "hardware": "example-host-1"
+  },
+  "values": {
+    "oidc": {
+      "installationId": "example-pilot",
+      "profileSecret": "installation-oidc",
+      "profileSha256": "REPLACE_WITH_PROFILE_DIGEST",
+      "address": "10.20.1.10",
+      "port": 443
+    },
+    "env": {
+      "existingSecret": "platform-runtime",
+      "corsOrigins": "https://agents.example.test"
+    },
+    "tenantStorageClaim": "tenant-data",
+    "customCaBundleConfigMap": "internal-ca",
+    "storageBackendConfigMap": "storage-policy",
+    "postgresDsnSecret": "postgres-dsn",
+    "networkPolicy": {
+      "databaseHost": "db.example.test",
+      "rabbitmqHost": "queue.example.test",
+      "databaseCidrs": [
+        "10.20.1.8/32"
+      ],
+      "rabbitmqCidrs": [
+        "10.20.1.9/32"
+      ]
+    }
+  },
+  "operator_minutes_max": 120,
+  "inference": {
+    "server": "example-internal-server",
+    "server_version": "1.0.0",
+    "endpoint_id": "internal-inference",
+    "placement": "customer_internal",
+    "protocol": "chat-completions",
+    "authentication": "broker-mtls",
+    "tool_parser": "example-parser-1",
+    "context_tokens": 8192,
+    "fixture_sha256": "REPLACE_WITH_REVIEWED_FIXTURE_DIGEST"
+  },
+  "benchmark_ids": [
+    "case-1",
+    "case-2",
+    "case-3",
+    "case-4",
+    "case-5",
+    "case-6",
+    "case-7",
+    "case-8",
+    "case-9",
+    "case-10",
+    "case-11",
+    "case-12",
+    "case-13",
+    "case-14",
+    "case-15",
+    "case-16",
+    "case-17",
+    "case-18",
+    "case-19",
+    "case-20"
+  ]
+}

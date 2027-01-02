@@ -23,6 +23,11 @@ LIST_REFERENCES = {"member_agent_ids": "agent", "participant_agent_ids": "agent"
 
 async def authorize_request(request: Request, db=Depends(get_db_manager)):
     path = request.url.path.rstrip("/")
+    if path in {"/api/v1/auth/oidc/start", "/api/v1/auth/oidc/finish", "/api/v1/auth/oidc/status"}:
+        return
+    from .installation_oidc import required
+    if path in PUBLIC - {"/api/v1/auth/status"} and required(db):
+        raise HTTPException(403, "This installation requires organization sign-in.")
     if path in PUBLIC:
         return
     # Global callback secrets do not identify a tenant user or department approver.
@@ -87,6 +92,15 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
     if domain == "messages":
         extra["message_id"] = "message"
     for key, kind in {**REFERENCES, **extra}.items():
+        if domain == 'workflows' and key == 'execution_id' and parameters.get(key):
+            from storage.postgres_oidc import PostgresIdentityStore
+            if isinstance(db,PostgresIdentityStore):
+                from backend.api import runner_pilot
+                if request.scope.get('endpoint') in (runner_pilot.get_review,runner_pilot.decide_review,
+                                                      runner_pilot.list_dag_approvals):
+                    # Reviewers have a separate exact stage grant, never general run access.
+                    # The endpoint checks eligibility in the locked evidence transaction.
+                    continue
         if domain == "regression" and key == "run_id":
             continue
         if kind and parameters.get(key):
@@ -231,6 +245,20 @@ async def authorize_request(request: Request, db=Depends(get_db_manager)):
 
 
 def require_execution_agents(resources, workflow):
+    from storage.postgres_oidc import PostgresIdentityStore
+    if isinstance(resources.db, PostgresIdentityStore):
+        from workflows.runner_pilot import parse_workflow, Barrier
+        try:
+            steps = parse_workflow(workflow.definition_json).steps
+        except (ValueError, RecursionError):
+            raise HTTPException(409, 'Invalid isolated workflow definition.') from None
+        for step in steps:
+            if isinstance(step,Barrier):
+                continue
+            agent = resources.require('agent',step.agent_id,2)
+            if agent.department_id != workflow.department_id:
+                raise HTTPException(403,'Step agents must belong to the workflow department.')
+        return
     from workflows.parser import WorkflowParser
     try:
         definition = WorkflowParser.from_json(workflow.definition_json)

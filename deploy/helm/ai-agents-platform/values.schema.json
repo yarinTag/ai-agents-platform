@@ -1,0 +1,167 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "definitions": {
+    "name": {
+      "type": "string",
+      "maxLength": 63,
+      "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$"
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "cidrs": {
+      "type": "array",
+      "maxItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-fA-F:.]+/[1-9][0-9]{0,2}$"
+      }
+    },
+    "component": {
+      "type": "object",
+      "required": [
+        "image",
+        "resources"
+      ],
+      "properties": {
+        "port": {
+          "$ref": "#/definitions/port"
+        },
+        "image": {
+          "type": "object",
+          "required": [
+            "repository",
+            "digest",
+            "pullPolicy"
+          ],
+          "properties": {
+            "repository": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9.-]*(:[0-9]+)?(/[a-z0-9][a-z0-9._-]*)+$"
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "pullPolicy": {
+              "enum": [
+                "IfNotPresent",
+                "Never"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "properties": {
+    "api": {
+      "$ref": "#/definitions/component"
+    },
+    "worker": {
+      "$ref": "#/definitions/component"
+    },
+    "dashboard": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/component"
+        },
+        {
+          "properties": {
+            "port": {
+              "enum": [
+                8080
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "oidc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["installationId", "profileSecret", "address", "port", "profileSha256"],
+      "properties": {
+        "installationId": {"type": "string"},
+        "profileSecret": {"$ref": "#/definitions/name"},
+        "address": {"type": "string", "format": "ipv4"},
+        "port": {"$ref": "#/definitions/port"},
+        "profileSha256": {"type": "string"}
+      }
+    },
+    "networkPolicy": {
+      "properties": {
+        "ingressPodSelector": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "string", "minLength": 1}},
+        "databaseHost": {"type": "string", "format": "hostname"},
+        "rabbitmqHost": {"type": "string", "format": "hostname"},
+        "enabled": {
+          "enum": [
+            true
+          ]
+        },
+        "extraIngressRules": {
+          "maxItems": 0
+        },
+        "extraEgressRules": {
+          "maxItems": 0
+        },
+        "databaseCidrs": {
+          "$ref": "#/definitions/cidrs"
+        },
+        "rabbitmqCidrs": {
+          "$ref": "#/definitions/cidrs"
+        }
+      }
+    },
+    "podSecurityContext": {
+      "properties": {
+        "runAsUser": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "runAsGroup": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "fsGroup": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "env": {
+      "properties": {
+        "existingSecret": {
+          "$ref": "#/definitions/name"
+        },
+        "postgresPort": {
+          "enum": [5432]
+        },
+        "rabbitmqPort": {
+          "enum": [5671]
+        }
+      }
+    },
+    "tenantStorageRoot": {
+      "enum": [
+        "/var/lib/agents-platform/tenants"
+      ]
+    },
+    "tenantStorageClaim": {
+      "$ref": "#/definitions/name"
+    },
+    "postgresDsnSecret": {
+      "$ref": "#/definitions/name"
+    },
+    "storageBackendConfigMap": {
+      "$ref": "#/definitions/name"
+    },
+    "customCaBundleConfigMap": {
+      "$ref": "#/definitions/name"
+    }
+  }
+}

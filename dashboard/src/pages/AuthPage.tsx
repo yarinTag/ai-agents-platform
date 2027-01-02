@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Card, Typography, Alert, Space, Tabs } from 'antd';
+import { Card, Typography, Alert, Space, Tabs, Button, Spin } from 'antd';
+import { installationSignIn, startOrganizationSignIn } from '../services/organizationApi';
 import {
   UserOutlined,
   BankOutlined,
@@ -14,11 +15,48 @@ import { SignInForm, RegisterOrgForm, AcceptInviteForm } from '../components/aut
 const { Title, Text, Paragraph } = Typography;
 
 export const AuthPage: React.FC = () => {
-  const { login, register, acceptInvitation } = useAuth();
+  const { login, register, acceptInvitation, finishSSO } = useAuth();
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<'signin' | 'register' | 'invite'>('signin');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
+  const [sso, setSSO] = useState<boolean | null>(null);
+  const started = React.useRef(false);
+  React.useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const state = params.get('state');
+    if (state?.startsWith('oidc.')) {
+      window.history.replaceState(null, '', window.location.pathname);
+      setSSO(true);
+      setLoading(true);
+      const code = params.get('code');
+      if (!code || params.has('error')) {
+        setErrorMessage(t('auth.loginFailed'));
+        setLoading(false);
+        return;
+      }
+      void finishSSO(state, code).catch(() => setErrorMessage(t('auth.loginFailed')))
+        .finally(() => setLoading(false));
+      return;
+    }
+    void installationSignIn().then(({data}) => setSSO(data.enabled))
+      .catch(() => { setSSO(false); setErrorMessage(t('auth.loginFailed')); });
+  }, [finishSSO, t]);
+
+  const signInThroughProvider = async () => {
+    setLoading(true);
+    try {
+      const {data} = await startOrganizationSignIn();
+      const target = new URL(data.authorization_url);
+      if (target.protocol !== 'https:') throw new Error();
+      window.location.assign(target.href);
+    } catch {
+      setErrorMessage(t('auth.loginFailed'));
+      setLoading(false);
+    }
+  };
 
   const handleSignIn = async (values: any) => {
     setLoading(true);
@@ -209,7 +247,11 @@ export const AuthPage: React.FC = () => {
           />
         )}
 
-        <Tabs
+        {sso === null ? <Spin /> : sso ? (
+          <Button type="primary" block loading={loading} onClick={signInThroughProvider}>
+            {t('auth.organizationSSO')}
+          </Button>
+        ) : <Tabs
           activeKey={activeTab}
           onChange={(key) => {
             setActiveTab(key as any);
@@ -218,7 +260,7 @@ export const AuthPage: React.FC = () => {
           items={tabItems}
           centered
           tabBarStyle={{ borderColor: '#21262d', marginBottom: 20 }}
-        />
+        />}
       </Card>
 
       {/* Footer information */}

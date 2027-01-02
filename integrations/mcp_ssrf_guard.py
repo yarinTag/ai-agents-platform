@@ -19,13 +19,40 @@ class SSRFViolationError(ValueError):
 def _is_restricted_ip(ip_str: str) -> bool:
     addr = ipaddress.ip_address(ip_str)
     return (
-        addr.is_private
+        not addr.is_global
+        or addr.is_private
         or addr.is_loopback
         or addr.is_link_local
         or addr.is_multicast
         or addr.is_reserved
         or addr.is_unspecified
     )
+
+
+def _check_address(value, explicitly_allowed):
+    addr = ipaddress.ip_address(value)
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped:
+        addr = addr.ipv4_mapped
+    if (str(addr) in _METADATA_HOSTS or addr.is_link_local or addr.is_unspecified
+            or addr.is_multicast or addr.is_reserved):
+        raise SSRFViolationError('Blocked MCP metadata or special-use address.')
+    if _is_restricted_ip(str(addr)) and not explicitly_allowed:
+        raise SSRFViolationError('Unapproved private MCP address.')
+
+
+def pinned_address(url, *, allow_private_endpoint=False):
+    """Validate every DNS answer and connect to one of those exact addresses."""
+    host = urlparse(url).hostname
+    answers = []
+
+    def resolve(*args, **kwargs):
+        records = socket.getaddrinfo(*args, **kwargs)
+        answers.extend(item[4][0] for item in records)
+        return records
+
+    validate_remote_mcp_url(url, allowed_internal_hosts=(host,) if allow_private_endpoint else (),
+                            resolver=resolve)
+    return str(ipaddress.ip_address(answers[0] if answers else host))
 
 
 def validate_remote_mcp_url(
@@ -61,8 +88,7 @@ def validate_remote_mcp_url(
         is_literal_ip = False
 
     if is_literal_ip:
-        if _is_restricted_ip(host) and not explicitly_allowed:
-            raise SSRFViolationError(f'Private or restricted IP is not allowlisted: {host}.')
+        _check_address(host, explicitly_allowed)
         return url.strip()
 
     resolve_fn = resolver or socket.getaddrinfo
@@ -75,10 +101,7 @@ def validate_remote_mcp_url(
     if not ips:
         raise SSRFViolationError(f'No IP addresses resolved for MCP host: {host}.')
     for ip_str in ips:
-        if ip_str in _METADATA_HOSTS:
-            raise SSRFViolationError(f'Host {host} resolved to blocked metadata IP {ip_str}.')
-        if _is_restricted_ip(ip_str) and not explicitly_allowed:
-            raise SSRFViolationError(f'Host {host} resolved to unapproved private IP {ip_str}.')
+        _check_address(ip_str, explicitly_allowed)
     return url.strip()
 
 

@@ -5,10 +5,14 @@ from .gitlab_snapshot_contracts import (
 )
 
 
-def read_snapshot_parts(client, ref, *, select=None):
+def read_snapshot_parts(client, ref, *, select=None, cache_scope=None):
     resolved = client.resolve_ref(ref)
     commit = resolved['commit_sha']
     client._authorize('repository_snapshot', commit)
+    if cache_scope:
+        from .gitlab_blob_cache import cache
+        token = client._token()
+        namespace = cache.namespace(*cache_scope,token)
     nodes, page = [], 1
     while page is not None:
         batch, page = client._read('repository_tree', f'{commit}:{page}')
@@ -26,17 +30,37 @@ def read_snapshot_parts(client, ref, *, select=None):
     if len(selected) != len(set(selected)) or not set(selected) <= set(blobs):
         raise GitLabReadError('GITLAB_SNAPSHOT_SELECTION_INVALID')
     for node in selected:
-        value = decode_blob(client._read('read_blob', f'{commit}:{node.oid}'), node)
+        subject = f'{commit}:{node.oid}'
+        if cache_scope:
+            client._authorize('read_blob',subject)
+            if client._token()!=token:
+                raise GitLabReadError('GITLAB_CREDENTIAL_CHANGED')
+            value = cache.lookup(namespace,node)
+            if value is None:
+                raw = client._read('read_blob',subject)
+                if client._token()!=token:
+                    raise GitLabReadError('GITLAB_CREDENTIAL_CHANGED')
+                value = cache.remember(namespace,node,raw)
+            client._authorize('read_blob',subject)
+        else:
+            value = decode_blob(client._read('read_blob',subject),node)
         total += len(value.content)
         if total > MAX_TOTAL_BYTES:
             raise GitLabReadError('GITLAB_SNAPSHOT_LIMIT')
         files.append(value)
     client._authorize('repository_snapshot', commit)
+    if cache_scope and token!=client._token():
+        raise GitLabReadError('GITLAB_CREDENTIAL_CHANGED')
     return commit, tuple(nodes), tuple(files)
 
 
 def read_snapshot(client, ref):
-    commit, nodes, files = read_snapshot_parts(client, ref)
+    import os
+    scope = client.scope
+    cache_scope = None
+    if os.environ.get('PLATFORM_GITLAB_BLOB_CACHE')=='1':
+        cache_scope = (scope.organization_id,scope.connector_id,scope.project_id,scope.origin,scope.ca_sha256)
+    commit, nodes, files = read_snapshot_parts(client, ref,cache_scope=cache_scope)
     try:
         result = GitLabSnapshot(scope=client.scope, requested_ref=ref, commit_sha=commit,
                                tree=tuple(nodes), files=tuple(files))

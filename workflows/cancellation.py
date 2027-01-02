@@ -31,7 +31,7 @@ def settle_step_runtime(runtime, task_id, *, stop=False, confirm_undispatched=Fa
         return False
 
 
-def admit_step(db, task, record):
+def admit_step(db, task, record, *, domain_id=None):
     with db._get_connection() as conn:
         conn.execute('BEGIN IMMEDIATE')
         if not conn.execute("""SELECT 1 FROM workflow_executions x WHERE id=? AND status='RUNNING'
@@ -39,6 +39,9 @@ def admit_step(db, task, record):
                                 WHERE l.execution_id=x.id AND l.pre_dispatch_until IS NOT NULL)""",
                             (record['execution_id'],)).fetchone():
             return False
+        if domain_id:
+            from storage.agent_domains import bind_workflow_writer
+            bind_workflow_writer(conn, record, domain_id)
         db.save_task_run(task, connection=conn)
         db.save_workflow_step_run(record, connection=conn)
         return True

@@ -15,6 +15,7 @@ export interface AgentDomainSummary {
   status: 'ACTIVE' | 'FROZEN';
   head_version: number;
   writer_epoch: number;
+  writer_active: boolean;
   active_writer_attempt_id: string | null;
   quarantined_versions: number;
   updated_at: string;
@@ -35,6 +36,10 @@ export interface AgentDomainVersion {
 const ROOT = '/api/v1/agent-environments';
 
 export const agentEnvironmentsApi = {
+  createDomain: (departmentId: string, agentId: string, name: string) =>
+    api.post<AgentDomainSummary>(`${ROOT}/domains`, { agent_id: agentId, name },
+      { params: { department_id: departmentId } }).then(r => r.data),
+
   getProfiles: () =>
     api.get<{ configured: boolean; profiles: MachineProfileSummary[] }>(`${ROOT}/profiles`).then((r) => r.data),
 

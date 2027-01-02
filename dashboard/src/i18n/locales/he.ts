@@ -53,6 +53,7 @@ export const he: TranslationDictionary = {
     subtitle: 'Enterprise Autonomous AI Fleet & Organizational Governance',
     rbacBadge: 'Multi-Tenant Tenant Isolation & RBAC',
     signInTab: 'התחברות לארגון',
+    organizationSSO: 'כניסה דרך ספק הזהות הארגוני',
     registerTab: 'רישום ארגון חדש',
     inviteTab: 'הצטרפות עם טוקן הזמנה',
     emailLabel: 'אימייל משתמש / מנהל',

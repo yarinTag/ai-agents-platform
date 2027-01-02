@@ -5,7 +5,7 @@ and the total number of agents in the database never exceeds 18.
 """
 
 import pytest
-import os
+import tempfile
 import sys
 from pathlib import Path
 
@@ -14,12 +14,23 @@ poc_dir = Path(__file__).resolve().parent.parent
 if str(poc_dir) not in sys.path:
     sys.path.insert(0, str(poc_dir))
 
+from storage import paths
+
+# Set the path before persistence constructs the application singleton. Never
+# run session cleanup against a developer database, even on an early import.
+_session_dir = tempfile.TemporaryDirectory(prefix='agents-pytest-')
+_session_db = Path(_session_dir.name) / 'agents_platform.db'
+paths.DEFAULT_DB_PATH = _session_db
+import config
+
+config_manager = config.config_manager = config.ConfigManager(str(_session_db.parent / 'config'))
 from persistence import db_manager
-from config import config_manager
 
 
 def pytest_sessionstart(session):
     """Clean and initialize database to baseline state at the start of pytest session."""
+    if db_manager.db_path != _session_db:
+        raise pytest.UsageError('Refusing to reset a database outside the isolated pytest session.')
     db_manager.clean_database(seed_baseline=True)
 
 

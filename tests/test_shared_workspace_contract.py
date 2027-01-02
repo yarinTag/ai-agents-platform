@@ -29,6 +29,14 @@ def shared_definition():
     }
 
 
+def test_air_gap_blocks_shared_direct_before_sandbox(monkeypatch):
+    monkeypatch.setenv('PLATFORM_CONNECTIVITY', 'air_gapped')
+    data = shared_definition()
+    data['steps'][0]['params']['execution_backend'] = 'direct_api'
+    with pytest.raises(ValueError, match='external services'):
+        preflight_backends(WorkflowParser.from_dict(data), shared_enabled=True)
+
+
 def test_shared_contract_survives_json_and_yaml_conversion():
     data = validate_workflow_definition(shared_definition())
     parsed = WorkflowParser.from_dict(data)
